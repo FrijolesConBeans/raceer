@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>GT Arcade Racer</title>
+<style>
+  body { margin:0; background:#111; color:#fff; font-family:sans-serif; overflow:hidden; }
+  #ui { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none; }
+  .panel { position:absolute; background:rgba(0,0,0,0.85); padding:20px; border-radius:8px; pointer-events:auto; }
+  #menu { top:50%; left:50%; transform:translate(-50%,-50%); text-align:center; }
+  #hud { top:10px; left:10px; display:none; }
+  #results { top:50%; left:50%; transform:translate(-50%,-50%); display:none; }
+  button { background:#e63946; color:#fff; border:none; padding:10px 20px; margin:5px; cursor:pointer; font-size:16px; border-radius:4px; }
+  button:hover { background:#c1121f; }
+  select, input { padding:8px; margin:5px; font-size:14px; border-radius:4px; }
+  canvas { display:block; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="ui">
+  <div id="menu" class="panel">
+    <h1>GT ARCADE PRO</h1>
+    <label>Car:</label><select id="carSelect"></select><br>
+    <button id="createBtn">Create Race</button>
+    <input id="joinCode" placeholder="Enter 6-char code"><button id="joinBtn">Join by Code</button>
+    <input id="nameInput" placeholder="Your Name" maxlength="10"><br>
+    <small style="color:#aaa;">Solo mode auto-creates local bot</small>
+  </div>
+  <div id="hud" class="panel">
+    <div id="speed">0 km/h</div><div id="lap">Lap 1/2</div><div id="pos">#1</div>
+  </div>
+  <div id="results" class="panel">
+    <h2>Race Results</h2><div id="rankList"></div>
+    <button onclick="location.reload()">Back to Menu</button>
+  </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const io = io();
+
+// UI Elements
+const menu = document.getElementById('menu');
+const hud = document.getElementById('hud');
+const results = document.getElementById('results');
+const speedEl = document.getElementById('speed');
+const lapEl = document.getElementById('lap');
+const posEl = document.getElementById('pos');
+const rankList = document.getElementById('rankList');
+
+// Fill car selector
+const CAR_NAMES = ['Circuit GT','Touring GT','Sport GT','Muscle GT','Luxury GT'];
+const sel = document.getElementById('carSelect');
+CAR_NAMES.forEach((n,i) => { const o = document.createElement('option'); o.value=i; o.textContent=n; sel.appendChild(o); });
+
+// State
+let myId = null;
+let isLocal = false;
+let localBot = { id: 'bot', x:0, y:0, angle:0, speed:0, lap:1, progress:0, carIndex:1, rank:-1 };
+let networkPlayers = [];
+let keys = {};
+let camera = { x:0, y:0 };
+let lastTime = performance.now();
+let raceActive = false;
+
+// Input
+window.addEventListener('keydown', e => keys[e.key.toLowerCase()] = true);
+window.addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+// Buttons
+document.getElementById('createBtn').onclick = () => {
+  isLocal = true;
+  io.emit('createLobby', { carIndex: parseInt(sel.value) });
+};
+document.getElementById('joinBtn').onclick = () => {
+  isLocal = false;
+  io.emit('joinLobby', { code: document.getElementById('joinCode').value.toUpperCase(), carIndex: parseInt(sel.value), name: document.getElementById('nameInput').value });
+};
+
+// Network Events
+io.on('lobbyCreated', ({code}) => alert(`Lobby Created! Share code: ${code}`));
+io.on('joinedLobby', ({code, players}) => alert(`Joined Lobby ${code}. Players: ${players.join(', ')}`));
+io.on('stateSync', (states) => {
+  networkPlayers = states;
+  if (!raceActive) return;
+});
+io.on('raceEnd', (sorted) => {
+  raceActive = false;
+  hud.style.display = 'none';
+  results.style.display = 'block';
+  rankList.innerHTML = sorted.map((p,i) => `<div>${i+1}. ${CAR_NAMES[p.carIndex]} (Progress: ${(p.progress/p.lap*100).toFixed(0)}%)</div>`).join('');
+});
+
+// Game Loop
+function loop(now) {
+  const dt = (now - lastTime) / 1000;
+  lastTime = now;
+
+  resize();
+  draw(dt);
+  sendInput();
+  requestAnimationFrame(loop);
+}
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+
+function getMyState() {
+  return isLocal ? { ...localBot, id: 'me' } : networkPlayers.find(p => p.id === myId) || { x:0,y:0,angle:0,speed:0,lap:1,progress:0,carIndex:parseInt(sel.value) };
+}
+
+function sendInput() {
+  const input = {
+    throttle: keys['w'] || keys['arrowup'],
+    brake: keys['s'] || keys['arrowdown'],
+    left: keys['a'] || keys['arrowleft'],
+    right: keys['d'] || keys['arrowright']
+  };
+  if (isLocal) {
+    updateBot(input);
+  } else {
+    io.emit('input', input);
+  }
+}
+
+function updateBot(input) {
+  const STATS = CAR_STATS[parseInt(sel.value)];
+  if (input.throttle) localBot.speed = Math.min(localBot.speed + STATS.accel, STATS.maxSpeed);
+  if (input.brake) localBot.speed = Math.max(localBot.speed - STATS.accel*1.5, 0);
+  if (Math.abs(localBot.speed) > 1) {
+    const turn = (input.left?-1:0)+(input.right?1:0);
+    localBot.angle += turn * STATS.handling * (localBot.speed/STATS.maxSpeed);
+  }
+  localBot.x += Math.cos(localBot.angle) * localBot.speed;
+  localBot.y += Math.sin(localBot.angle) * localBot.speed;
+  localBot.speed *= 0.98;
+  // Fake lap tracking for solo
+  localBot.progress += (input.throttle ? 0.1 : 0);
+  if (localBot.progress > 100) { localBot.lap++; localBot.progress = 0; }
+}
+
+function draw(dt) {
+  const me = getMyState();
+  if (raceActive) {
+    // Center camera on me
+    camera.x = me.x - canvas.width/2;
+    camera.y = me.y - canvas.height/2;
+    
+    ctx.fillStyle = '#0f1115';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    
+    ctx.save();
+    ctx.translate(-camera.x, -camera.y);
+
+    // Draw Track (Map 1 for demo, swap index to change)
+    drawTrack(TRACK_INDEX);
+
+    // Draw Players
+    networkPlayers.forEach(p => {
+      if (p.id === me.id) return;
+      drawCar(p.x, p.y, p.angle, p.carIndex);
+    });
+    drawCar(me.x, me.y, me.angle, me.carIndex);
+
+    ctx.restore();
+
+    // HUD
+    speedEl.textContent = `${Math.floor(me.speed * 20)} km/h`;
+    lapEl.textContent = `Lap ${Math.floor(me.lap)+1}/2`;
+    const sorted = [...networkPlayers, me].sort((a,b) => (b.progress/b.lap) - (a.progress/a.lap));
+    posEl.textContent = `#${sorted.findIndex(p=>p.id===me.id)+1}`;
+  }
+}
+
+function drawTrack(index) {
+  const track = TRACK_DATA[index % TRACK_DATA.length];
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 60;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  track.forEach((p,i) => i===0 ? ctx.moveTo(p[0],p[1]) : ctx.lineTo(p[0],p[1]));
+  ctx.closePath();
+  ctx.stroke();
+
+  // Start/Finish Line
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([10,10]);
+  ctx.beginPath();
+  ctx.moveTo(track[0][0]-20, track[0][1]+40);
+  ctx.lineTo(track[0][0]+20, track[0][1]-40);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawCar(x, y, angle, carIdx) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.fillStyle = CAR_COLORS[carIdx];
+  ctx.fillRect(-20, -10, 40, 20);
+  // Windshield
+  ctx.fillStyle = '#222';
+  ctx.fillRect(0, -8, 12, 16);
+  ctx.restore();
+}
+
+// Data
+const TRACK_DATA = [
+  [[0,0],[200,-50],[400,0],[600,50],[700,200],[650,400],[400,500],[150,400],[0,200]],
+  [[50,50],[250,0],[450,50],[600,250],[550,450],[300,500],[100,400],[0,200]],
+  [[0,0],[300,-100],[500,0],[600,200],[500,400],[200,350],[0,150]],
+  [[100,100],[400,50],[650,150],[700,350],[500,500],[150,450],[0,250]],
+  [[50,50],[300,0],[500,100],[600,300],[400,450],[100,400],[-50,200]],
+  [[0,0],[250,-75],[450,0],[600,250],[500,450],[200,500],[0,300]]
+];
+let TRACK_INDEX = 0; // Change to 1..5 for other maps
+
+const CAR_COLORS = ['#e63946','#457b9d','#ffd700','#2a9d8f','#9d4edd'];
+const CAR_STATS = [
+  {maxSpeed:8.5, accel:0.25, handling:0.045},
+  {maxSpeed:7.8, accel:0.22, handling:0.055},
+  {maxSpeed:8.0, accel:0.32, handling:0.038},
+  {maxSpeed:9.2, accel:0.20, handling:0.030},
+  {maxSpeed:7.5, accel:0.18, handling:0.050}
+];
+
+// Auto-start race after joining/creating
+io.on('joinedLobby', startRace);
+io.on('lobbyCreated', startRace);
+function startRace() {
+  setTimeout(() => {
+    io.emit('startRace');
+    raceActive = true;
+    menu.style.display = 'none';
+    hud.style.display = 'block';
+    // Set initial positions visually
+    const t = TRACK_DATA[TRACK_INDEX % TRACK_DATA.length];
+    const a = Math.atan2(t[1][1]-t[0][1], t[1][0]-t[0][0]);
+    localBot.x = t[0][0]; localBot.y = t[0][1]; localBot.angle = a; localBot.speed=0;
+    networkPlayers = networkPlayers.filter(p => p.id !== me?.id); // prevent duplicate render
+  }, 1000);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
