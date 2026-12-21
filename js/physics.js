@@ -111,7 +111,12 @@ export function stepCar(car, inp, track, dt) {
 
   // steering (rotation about +Y, + = left): speed-sensitive lock, countersteer help, rate limit
   const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
-  let target = -st * lock;
+  // Open the line at road speeds. Preserve low-speed lock, handbrake
+  // turns and the opposite steering used to catch a slide.
+  const widening = hb || car._rev ? 0 : clamp((vlong-7)/9,0,1)
+    * clamp(1 + st*beta*12,0,1);
+  const cornerScale = 1 - .05*widening*Math.min(1,Math.abs(st)*4);
+  let target = -st * lock * (1-.045*widening);
   if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); target += clamp(T.csGain * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax, T.csMax); }
   // Positive sideslip means the nose points right of the direction of travel.
   // Keep the stick more responsive than a binary key during transitions.
@@ -225,6 +230,9 @@ export function stepCar(car, inp, track, dt) {
       const sx = kap / S.kp, sy = alp / S.ap, sg = Math.hypot(sx, sy) || 1e-9;
       const Fm = mu * Fn, F = Fm * Math.sin(S.C * Math.atan(S.B * sg));
       let Fx = F * sx / sg, Fy = -F * sy / sg;
+      // At high slip the tyre already reaches peak force, so steering
+      // angle alone cannot widen the line. Balance both axles together.
+      Fy *= cornerScale;
       if (!front) Fy *= 1 - load*((sp.drive==='awd' ? .13 : .055) + .1*(S.sand || 0));
       const cap = 0.5 * (m / 4) / h; // never reverse the relative velocity in one substep (stability at low speed)
       Fx = clamp(Fx, -cap * Math.max(Math.abs(vl), Math.abs(w.omega * R - vl)), cap * Math.max(Math.abs(vl), Math.abs(w.omega * R - vl)));
