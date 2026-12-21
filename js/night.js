@@ -165,6 +165,33 @@ export function buildHouston(scene,renderer,track){
       pool(...lit,24,true,.85);glow(...lit,7.8,0xffa246,9);cones.push(lit);
     }
   }
+  // Bayou bridges: parapets on a dark deck edge, with piers where the deck meets the bank. Driving stays at grade.
+  const wb=data.water.map(w=>w.reduce(([a,b,c,d],[x,z])=>[Math.min(a,x),Math.min(b,z),Math.max(c,x),Math.max(d,z)],[1e9,1e9,-1e9,-1e9]));
+  const wet=(x,z)=>data.water.some((w,k)=>{
+    const [a,b,c,d]=wb[k];if(x<a||x>c||z<b||z>d)return false;
+    let o=false;for(let i=0,j=w.length-1;i<w.length;j=i++){const p=w[i],q=w[j];if((p[1]>z)!==(q[1]>z)&&x<(q[0]-p[0])*(z-p[1])/(q[1]-p[1])+p[0])o=!o}return o;
+  });
+  for(const r of roads){
+    const P=local(r),L=r.len,ang=Math.atan2(r.dz,r.dx),spans=[];
+    for(let s=0;s<=L;s++)if(wet(...P(s))){const t=spans[spans.length-1];if(t&&s-t[1]<9)t[1]=s;else spans.push([s,s])}
+    for(const [s0,s1] of spans){
+      const a=Math.max(0,s0-4),b=Math.min(L,s1+4);
+      for(const side of [-1,1]){
+        const o=side*(r.w/2+2.75);
+        for(let s=a;s<b-.01;s+=4){
+          const e=Math.min(b,s+4),m=P((s+e)/2,o),n=nearest(...m);
+          if(n.r!==r&&n.dist<n.r.w/2+2.5)continue;
+          box(...m,-.3,e-s+.02,.56,.55,0x34323f,ang);
+          box(...m,.25,e-s+.02,.4,.72,0x7b7784,ang);
+          box(...m,.97,e-s+.02,.5,.11,0xb3ada0,ang);
+        }
+        for(const s of [a,b]){
+          const m=P(s,o),n=nearest(...m);
+          if(!wet(...P(s))&&!(n.r!==r&&n.dist<n.r.w/2+2.5))box(...m,-.3,1.3,1.3,1.75,0x8f8a93,ang);
+        }
+      }
+    }
+  }
   // Painted stalls along mapped surface lots. Skip shapes too small for a row.
   for(const pts of data.lots){
     if(pts.length<4)continue;
