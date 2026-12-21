@@ -1,5 +1,7 @@
 # Houston map notes (commit 267dea8)
 
+> Status (after the fix pass): every HIGH and MEDIUM item below is fixed; #7 dark dome was an inspector camera artifact (fixed in render.mjs). LOW items 16-18 fixed; 19-21 open.
+
 Coordinates are local metres (+x east, +z south). Evidence paths are relative to `tools/inspect/out/`. "Predicted" = derived from data/geometry, not seen in a render (software GL).
 
 Map totals: 916 road segments (743 nodes, 1 connected piece), 244 junctions (140 with a signal, 104 without), 773 buildings (422 lie wholly or partly outside data.box), 311 signals, 133 trees, 92 parks, 176 lots, 57 freeway pieces.

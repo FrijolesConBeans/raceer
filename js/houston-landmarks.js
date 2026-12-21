@@ -4,11 +4,12 @@ export function landmarks({box,wall,quad,strip,sign,glow,pool,fill}){
   const local=(x,z)=>(u,v)=>[x+ux*u+uz*v,z+uz*u-ux*v];
   const P=local(12.28,128.61);
   // Ballpark roof. Three sliding steel sections, upper rails and illuminated ribs.
-  const rise=u=>46+22*Math.sin(Math.PI*(u-27)/230);
+  // Roof starts behind Union Station (its front building reaches u=47.9) instead of covering it.
+  const rise=u=>46+22*Math.sin(Math.PI*(u-48)/209);
   for(let j=0;j<3;j++){
     const v=31+j*73,lift=j===1?3:0;
     for(let i=0;i<26;i++){
-      const a=27+230*i/26,b=27+230*(i+1)/26;
+      const a=48+209*i/26,b=48+209*(i+1)/26;
       const at=(u,v,h=0)=>[P(u,v)[0],rise(u)+h+lift,P(u,v)[1]];
       quad('solid',at(a,v),at(b,v),at(b,v+73),at(a,v+73),i%2?0x68758a:0x566675);
       for(const d of [v,v+72]){
@@ -20,9 +21,9 @@ export function landmarks({box,wall,quad,strip,sign,glow,pool,fill}){
         wall(P(a,d),P(a+.75,d),24,rise(a),0x859296);
       }
     }
-    for(const u of [27,257])wall(P(u,v),P(u,v+73),24,46,0x93a4ac,'glass',1.3,.38);
+    for(const u of [48,257])wall(P(u,v),P(u,v+73),24,46,0x93a4ac,'glass',1.3,.38);
   }
-  for(let u=34;u<255;u+=11){
+  for(let u=55;u<255;u+=11){
     box(...P(u,30),24,.77,1,rise(u)-24,0x6c8a99,angle);
     if(u%2===0)glow(...P(u,29),27,0xfec775,5);
   }

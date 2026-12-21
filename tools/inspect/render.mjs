@@ -41,9 +41,11 @@ await page.evaluate(async () => {
     if (o.ortho) { const [cx, cz, half] = o.ortho; cam = new THREE.OrthographicCamera(-half * w / h, half * w / h, half, -half, 1, 3000); cam.position.set(cx, 1500, cz); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz); }
     else { cam = new THREE.PerspectiveCamera(o.fov || 72, w / h, .1, 2600); cam.position.set(...o.pos); cam.lookAt(...o.look); }
     cam.updateMatrixWorld(true); cam.updateProjectionMatrix();
+    // The game keeps the sky dome on the player; follow this camera instead, or far views clip the dome into a false 'dark dome'.
+    const sky = scene.children.find(c => c.geometry?.parameters?.radius === 2050); if (sky && !o.ortho) sky.position.copy(cam.position);
     const nofog = !!o.nofog;
     scene.fog = nofog ? null : fog;
-    if (nofog) { ground.fragmentShader = window.__S.origFrag.replace('1.-exp(-dist*dist*.0000034)', '0.'); ground.needsUpdate = true; }
+    if (nofog) { ground.fragmentShader = window.__S.origFrag.replace(/1\.-exp\(-dist\*dist\*[\d.]+\)/, '0.'); ground.needsUpdate = true; }
     if (o.beam) ground.uniforms.beam.value.set(...o.beam);
     const pts = scene.children.filter(c => c.isPoints), pv = pts.map(c => c.visible); if (o.ortho) pts.forEach(c => (c.visible = false));
     renderer.render(scene, cam);
