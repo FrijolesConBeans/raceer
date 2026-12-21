@@ -5,12 +5,17 @@ export const finishes = [
   ['Factory', '#ee7333'], ['Cherry', '#ba1433'], ['Lagoon', '#148b99'],
   ['Pearl', '#e4e2db'], ['Violet', '#6642af']
 ];
+const factoryMaps = new WeakMap();
 export function paint(group, choice) {
   group.traverse(o => {
     const m = o.material;
     if (!m || !/rally.paint/i.test(m.name)) return;
     m.userData.stock ??= m.color.clone();
-    if (choice && finishes[choice]) m.color.set(finishes[choice][1]);
+    if (!factoryMaps.has(m)) factoryMaps.set(m, m.map);
+    const custom = choice && finishes[choice];
+    const map = custom ? null : factoryMaps.get(m);
+    if (m.map !== map) { m.map = map; m.needsUpdate = true; }
+    if (custom) m.color.set(custom[1]);
     else m.color.copy(m.userData.stock);
   });
 }
