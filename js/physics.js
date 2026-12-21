@@ -82,17 +82,36 @@ export function resetCar(car, track) {
   const c = track.centerline[track.nearest(car.pos.x, car.pos.z).i];
   car.pos = { x: c.x, y: c.y + 0.55, z: c.z }; car.quat = quatY(Math.atan2(c.dirX, c.dirZ));
   car.vel = { x: 0, y: 0, z: 0 }; car.angVel = { x: 0, y: 0, z: 0 };
-  car._steerIntent = 0; car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
+  car._brakePressure = car._reverseWait = 0; car._steerIntent = 0; car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
   for (const w of car.wheels) { w.omega = 0; w.steer = 0; w.load = 0; }
 }
 
+export const C5_BRAKE_DEFAULT = 35;
+
 export function stepCar(car, inp, track, dt) {
   const sp = car.spec, P = car._p, m = sp.mass, R = sp.wheelRadius, W = car.wheels, T = TUNE;
-  const thr = clamp(inp.throttle || 0, 0, 1), brk = clamp(inp.brake || 0, 0, 1), st = clamp(inp.steer || 0, -1, 1), hb = !!inp.handbrake;
+  const thr = clamp(inp.throttle || 0, 0, 1), pedal = clamp(inp.brake || 0, 0, 1), st = clamp(inp.steer || 0, -1, 1), hb = !!inp.handbrake;
   let q = car.quat;
   const fwd = rot(q, 0, 0, 1), left = rot(q, 1, 0, 0);
   const vlong = car.vel.x * fwd[0] + car.vel.y * fwd[1] + car.vel.z * fwd[2], vlatB = car.vel.x * left[0] + car.vel.y * left[1] + car.vel.z * left[2];
   const speed = Math.hypot(car.vel.x, car.vel.y, car.vel.z);
+
+  const c5 = sp.id === 'c5';
+  let brk = pedal;
+  if (c5) {
+    // Brake through the stop before a sustained press selects reverse.
+    // Pressing the brake from rest still backs up immediately.
+    if (pedal <= .1 || car._rev) car._reverseWait = 0;
+    else if (speed > .4) car._reverseWait = .45;
+    else car._reverseWait = Math.max(0, (car._reverseWait || 0)-dt);
+
+    const sensitivity = clamp(inp.brakeSensitivity ?? C5_BRAKE_DEFAULT,0,100)/100;
+    const targetPressure = pedal ** (1.8-.8*sensitivity);
+    const rise = inp.keyboard ? .48-.36*sensitivity : .24-.19*sensitivity;
+    const last = car._brakePressure || 0;
+    car._brakePressure = car._rev ? 0 : last + clamp(targetPressure-last,-dt*14,dt/rise);
+    if (!car._rev) brk = car._brakePressure;
+  }
 
   // Smooth throttle application and tire breakaway. The rear can step out
   // only when cornering forwards. Lifting restores the full lateral reserve.
@@ -143,7 +162,9 @@ export function stepCar(car, inp, track, dt) {
   W[0].steer = W[1].steer = car.steerAngle;
 
   // reverse logic: brake while (nearly) stopped -> reverse; throttle there -> forward again
-  if (!car._rev && brk > 0.1 && thr < 0.1 && vlong < 1) car._rev = true;
+  if (!car._rev && pedal > 0.1 && thr < 0.1 && vlong < 1 && !car._reverseWait) {
+    car._rev = true; brk = pedal;
+  }
   else if (car._rev && thr > 0.1 && brk < 0.1 && vlong > -1) { car._rev = false; car._g = 1; }
   const rev = car._rev, gs = rev ? -1 : 1, drive = rev ? brk : thr, foot = rev ? thr : brk;
 
@@ -167,8 +188,12 @@ export function stepCar(car, inp, track, dt) {
 
   // brakes (per wheel N*m), ABS on foot brake
   const hold = thr < 0.05 && brk < 0.05 && !rev ? T.hold * (1 - clamp(Math.abs(vlong) / 3, 0, 1)) : 0;
+  const progressive = c5 && foot > 0 && !rev;
   const tb = [0, 1, 2, 3].map((i) => {
-    const f = i < 2, b = Math.max(foot, hold) * (f ? sp.brakeF : sp.brakeR) * (foot > 0.01 ? clamp((T.absHi - Math.abs(W[i].slipRatio)) / (T.absHi - T.absLo), 0.15, 1) : 1);
+    const f = i < 2;
+    const abs = !progressive && foot > .01
+      ? clamp((T.absHi - Math.abs(W[i].slipRatio)) / (T.absHi - T.absLo), .15, 1) : 1;
+    const b = Math.max(foot, hold) * (f ? sp.brakeF : sp.brakeR) * abs;
     return b + (hb && !f ? T.handbrake : 0);
   });
 
@@ -240,8 +265,18 @@ export function stepCar(car, inp, track, dt) {
       Fx -= S.rr * Fn * clamp(vl / 1.5, -1, 1);
       // wheel spin: implicit in tyre feedback, then brake torque clamps toward zero
       const slope = Fm * S.C * S.B / S.kp;
-      w.omega += h / Iw * (td[i] - Fx * R) / (1 + h * R * R * slope / (Iw * Dv));
-      w.omega = clamp(Math.sign(w.omega) * Math.max(0, Math.abs(w.omega) - h * tb[i] / Iw), -300, 300);
+      const damping = 1 + h * R * R * slope / (Iw * Dv);
+      w.omega += h / Iw * (td[i] - Fx * R) / damping;
+      let torque = tb[i];
+      if (progressive) {
+        // Apply the same implicit tyre response to service brake torque.
+        // Re-evaluate ABS for each contact using braking slip only.
+        const parking = hb && !front ? T.handbrake : 0;
+        const slip = Math.max(0,-kap*Math.sign(vl));
+        const abs = Math.abs(vl)<2 ? 1 : clamp((S.kp*1.6-slip)/(S.kp*.65),0,1);
+        torque = parking + (torque-parking)*abs/damping;
+      }
+      w.omega = clamp(Math.sign(w.omega)*Math.max(0,Math.abs(w.omega)-h*torque/Iw),-300,300);
       w.spin = (w.spin + w.omega * h) % (2 * PI);
       w.slipAngle = alp; w.slipRatio = kap; sl += Math.min(sg, 3);
       const Fxw = n[0] * Fn + wx * Fx + lx * Fy, Fyw = n[1] * Fn + wy * Fx + ly * Fy, Fzw = n[2] * Fn + wz * Fx + lz * Fy;

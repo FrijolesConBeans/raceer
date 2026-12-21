@@ -4,7 +4,7 @@ import { createGarage } from './garage.js';
 // Game loop + wiring: menu -> countdown -> stage -> results. Fixed 60 Hz sim, interpolated render.
 import * as THREE from 'three';
 import { createTrack } from './track.js';
-import { CARS, createCar, stepCar, resetCar, wheelLocal } from './physics.js';
+import { C5_BRAKE_DEFAULT, CARS, createCar, stepCar, resetCar, wheelLocal } from './physics.js';
 import { createInput } from './input.js';
 import { createRecorder, encodeGhost, decodeGhost, sampleGhost } from './ghost.js';
 import { buildWorld, createDust } from './world.js';
@@ -51,9 +51,16 @@ document.getElementById('boot')?.remove();
 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('dr.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('dr.' + k, JSON.stringify(v)); } catch {} } };
 input.sensitivity = store.get('padSensitivity');
-const steering = {
-  get value() { return input.sensitivity; },
-  set value(percent) {
+const savedBrake = store.get('c5BrakeSensitivity');
+let brakeSensitivity = Number.isFinite(savedBrake) ? Math.max(0,Math.min(savedBrake,100)) : C5_BRAKE_DEFAULT;
+const settings = {
+  get brakes() { return brakeSensitivity; },
+  set brakes(percent) {
+    brakeSensitivity = percent;
+    store.set('c5BrakeSensitivity', percent);
+  },
+  get steering() { return input.sensitivity; },
+  set steering(percent) {
     input.sensitivity = percent;
     store.set('padSensitivity', input.sensitivity);
   }
@@ -164,7 +171,7 @@ function toMenu() {
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
-  hud.showMenu({ steering, onSelect:selectCar, cars:CAR_INFO, onCourse:selectCourse,
+  hud.showMenu({ settings, onSelect:selectCar, cars:CAR_INFO, onCourse:selectCourse,
     bestTime:id=>store.get(personal(id))?.t, courses, name: G.name, carId: G.carId,
     onStart(mode, carId, name) { G.carId = carId; G.name = (name || '').trim().slice(0, 16) || 'Driver'; store.set('car', carId); store.set('name', G.name); if (mode === 'online') toLobby(); else { G.online = false; startStage(); } },
     onLeaderboard: showBoard });
@@ -283,6 +290,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dtR = Math.min(0.1, (now - last) / 1000); last = now; frameEMA += (dtR * 1000 - frameEMA) * 0.05;
   const inp = input.read(dtR);
+  inp.brakeSensitivity = settings.brakes;
   inp.camera ||= cameraRequest;
   inp.pause ||= pauseRequest;
   cameraRequest = pauseRequest = false;
@@ -291,7 +299,7 @@ function frame(now) {
 
   if (G.mode === 'menu') { garage(renderer,dtR); return; }
   if (racing && !G.paused) {
-    if (inp.pause) { G.paused = true; hud.showPause({ steering, onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu }); }
+    if (inp.pause) { G.paused = true; hud.showPause({ settings, onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu }); }
     if (inp.reset && G.mode === 'race') { resetCar(car, track); prev = snap(car); }
     if (G.mode === 'count') {
       count -= dtR; const c = Math.ceil(count);
