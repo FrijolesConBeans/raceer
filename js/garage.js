@@ -2,21 +2,30 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const finishes = [
-  ['Factory', '#ee7333'], ['Cherry', '#ba1433'], ['Lagoon', '#148b99'],
+  ['Factory', 'linear-gradient(135deg,#211e61 40%,#fff 40% 66%,#ca0627 66%)'], ['Cherry', '#ba1433'], ['Lagoon', '#148b99'],
   ['Pearl', '#e4e2db'], ['Violet', '#6642af']
 ];
-const factoryMaps = new WeakMap();
+// The atlas includes windows and lamps. Match the navy panel ink in
+// linear RGB, keeping the factory graphics, trim and glass unchanged.
+const paintUniforms = new WeakMap();
 export function paint(group, choice) {
   group.traverse(o => {
     const m = o.material;
     if (!m || !/rally.paint/i.test(m.name)) return;
-    m.userData.stock ??= m.color.clone();
-    if (!factoryMaps.has(m)) factoryMaps.set(m, m.map);
-    const custom = choice && finishes[choice];
-    const map = custom ? null : factoryMaps.get(m);
-    if (m.map !== map) { m.map = map; m.needsUpdate = true; }
-    if (custom) m.color.set(custom[1]);
-    else m.color.copy(m.userData.stock);
+    if (!paintUniforms.has(m)) {
+      const tint = { value: new T.Color() };
+      paintUniforms.set(m,tint);
+      m.onBeforeCompile = shader => {
+        shader.uniforms.panelColor = tint;
+        shader.fragmentShader = 'uniform vec3 panelColor;\\n' + shader.fragmentShader.replace(
+          '#include <map_fragment>', `#include <map_fragment>
+          vec3 navy = vec3(0.01096,0.00972,0.09306);
+          float ink = 1.0 - smoothstep(0.008,0.047,distance(diffuseColor.rgb, navy));
+          diffuseColor.rgb += (panelColor - navy) * ink;`);
+      };
+      m.needsUpdate = true;
+    }
+    paintUniforms.get(m).value.set(choice && finishes[choice] ? finishes[choice][1] : '#1b1956');
   });
 }
 
