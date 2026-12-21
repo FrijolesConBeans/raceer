@@ -180,7 +180,7 @@ data.trees.forEach(([x, z], i) => { const n = track.nearest(x, z, true); if (n.e
   // Daikin Park roof / marquee / Union Station frontage
   L.push(['Daikin roof SW', P(27, 31)], ['Daikin roof NE', P(257, 31 + 3 * 73)], ['Daikin roof SE', P(257, 31)], ['Daikin roof NW', P(27, 31 + 219)], ['Daikin marquee', P(14, 33)], ['Daikin gate lamps', P(45, 14.8)], ['Union Station face', P(14, 50)]);
   L.push(['GRB west end', Bq(-1, 0)], ['GRB east end', Bq(-1, -16 * 29.1)], ['GRB far stacks', Bq(11, -9)]);
-  L.push(['Shell Energy stadium C', local(502, 656)(0, 0)], ['Discovery Green gate', Dq(7, 0)], ['Chase Tower crown', local(-626, -265)(0, 0)]);
+  L.push(['Shell Energy stadium C', local(502, 656)(0, 0)], ['Discovery Green gate', [-214.2, 432.5]], ['Chase Tower crown', local(-626, -265)(0, 0)]);
   // Daikin roof pts against roads: roof spans quads over u 27..257, v 31..250
   const roof = []; for (const u of [27, 142, 257]) for (const v of [31, 140, 250]) roof.push(P(u, v));
   roof.forEach(p => { const n = track.nearest(p[0], p[1], true); if (n.edge < 0) add('landmark_roof_over_road', { landmark: 'Daikin roof', at: p.map(R), road: n.r.name, intoRoad: R(-n.edge) }); });

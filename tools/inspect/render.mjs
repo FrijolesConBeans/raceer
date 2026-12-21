@@ -128,7 +128,7 @@ if (modes.includes('aerial')) {
     ['union_station_front_crawford', V(P, -5, 20, 2), V(P, 14, 55, 8)],
     ['grb_from_south', V(B, -40, -230, 40), V(B, 5, -230, 15)],
     ['grb_from_east', V(B, 60, -40, 25), V(B, -1, -240, 12)],
-    ['discovery_green_gate', V(D, -20, 0, 2), V(D, 10, 0, 3)],
+    ['discovery_green_gate', [-212, 2, 412], [-214, 2.6, 432.5]],
     ['discovery_green_park_lake', V(D, 60, 30, 30), V(D, 20, -10, 0)],
     ['shell_energy_stadium', [242, 50, 796], [502, 12, 656]],
     ['chase_tower_base', [-546, 15, -165], [-626, 150, -265]],

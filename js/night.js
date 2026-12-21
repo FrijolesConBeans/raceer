@@ -124,9 +124,10 @@ export function buildHouston(scene,renderer,track){
       signs.fillStyle=fg;signs.font='bold 45px Arial';signs.textAlign='center';signs.fillText(str,x+256,z+48,478);slots.set(id,[x,z]);
     }
     const [x,z]=slots.get(id);
-    wall(a,b,y,y+h,0xffffff,'sign',508/2048,60/2048,(x+2)/2048,1-(z+62)/2048);
+    // One face per side so the text reads correctly from both directions (a single double-sided quad shows it mirrored).
+    for(const [p,q] of [[a,b],[b,a]])wall(p,q,y,y+h,0xffffff,'sign',508/2048,60/2048,(x+2)/2048,1-(z+62)/2048);
   }
-  add('sign',basic(texture(signs)));
+  add('sign',Object.assign(basic(texture(signs)),{side:T.FrontSide}));
   strip([-1600,0],[1600,0],3200,-.18,0x4b5061);
   for(const p of data.parks)fill(p,-.105,0x245139);
   for(const p of data.lots)fill(p,-.12,0x383746);
@@ -215,7 +216,8 @@ export function buildHouston(scene,renderer,track){
         const short=n=>n.replace(' Street',' St').replace(' Avenue',' Ave').replace(' Boulevard',' Blvd');
         sign(here(t*.12,-t*.17),here(-t*3.7,-t*.17),4.06,.61,short(r.name),'#006657');
         sign(here(-t*.17,-t*3.7),here(-t*.17,t*.12),3.4,.61,short(other.name),'#006657');
-        const a=P(t*8.77,t*(s-.4)),b=P(t*8.77,t*(s-5.6));
+        // Stop the mast sign short of the signal head at 2.4 m so it is never cut through.
+        const a=P(t*8.77,t*(s-.4)),b=P(t*8.77,t*Math.max(s-5.6,2.98));
         sign(b,a,5.59,.8,other.name.replace(' Street',' St').replace(' Avenue',' Ave'));
       }
     }
@@ -272,6 +274,7 @@ export function buildHouston(scene,renderer,track){
   const treeLoc=[];
   function tree(x,z){
     if(nearest(x,z,true).edge<1.25||Math.abs(x)>950||Math.abs(z)>940)return;
+    if(x>-229&&x<-199&&z>424&&z<437)return; // keep the Discovery Green gate sign visible from McKinney St
     const s=2.1+rnd()*2.35;
     treeLoc.push([x,z,s]);box(x,z,-.15,.41,.41,s+1,0x433636);
   }
@@ -283,11 +286,12 @@ export function buildHouston(scene,renderer,track){
   for(const r of roads)if(r.len>55&&rnd()<.56){
     const P=local(r);for(let j=17;j<r.len-12;j+=14)tree(...P(j,r.w/2+2.24));
   }
-  const crowns=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true}),treeLoc.length*2);
+  // Lighter leaves and a warm emissive: at night canopies catch the sodium light from below instead of turning black.
+  const crowns=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),new T.MeshLambertMaterial({flatShading:true,emissive:0x2c1a0c}),treeLoc.length*2);
   const obj=new T.Object3D();
   treeLoc.forEach(([x,z,s],i)=>{for(let j=0;j<2;j++){
     obj.position.set(x+j*s*.33,s*1.32+j*s*.51,z+j*.52);obj.scale.set(s,s*.79,s*.83);obj.rotation.y=rnd()*6;obj.updateMatrix();
-    crowns.setMatrixAt(i*2+j,obj.matrix);crowns.setColorAt(i*2+j,new T.Color(j?0x35604d:0x163c39));
+    crowns.setMatrixAt(i*2+j,obj.matrix);crowns.setColorAt(i*2+j,new T.Color(j?0x5b8a62:0x2f6148));
   }});scene.add(crowns);
   for(const {mat,p,c,idx,uv} of batches.values()){
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));

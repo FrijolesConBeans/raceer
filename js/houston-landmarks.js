@@ -109,7 +109,9 @@ export function landmarks({box,wall,quad,strip,sign,glow,pool,fill}){
   sign(shell(-85,32),shell(-85,-32),12,6,'SHELL ENERGY STADIUM','#d95315');
   // Discovery Green gateway and park lights beside Kinder Lake.
   const D=local(-191,421);
-  sign(D(7,-11),D(7,17),1,3.3,'discovery green','#146849');
+  // Gate sign inside the park, parallel to McKinney St and clear of the sidewalk (it used to cross the corner).
+  sign([-204.2,431.8],[-224.2,433.2],1.2,3.3,'discovery green','#146849');
+  for(const [x,z] of [[-205,431.9],[-223.4,433.1]])box(x,z,0,.3,.3,1.2,0x40534c);
   for(let i=0;i<13;i++){
     const p=D(13+i*5.6,-8-6*Math.sin(.3*i));
     box(...p,0,.34,.34,4,0x567381);
