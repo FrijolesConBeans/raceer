@@ -41,11 +41,12 @@ export async function loadCarModels() {
 export function hasModel(id){return !!loaded[id] && (id!=='c5'||!!loaded.c5cabin)}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
-  const group = new THREE.Group(), model = loaded[id].clone(true), mats = [], box = new THREE.Box3(), size = new THREE.Vector3();
+  const group = new THREE.Group(), model = loaded[id].clone(true), mats = [], box = new THREE.Box3(), size = new THREE.Vector3(), lite = !!opts.lite;
   model.updateMatrixWorld(true);
   // Parts under 30 cm (lenses, badges, fasteners) sit inside the body's shadow: skip them in the shadow pass.
   model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = envMap; o.material.envMapIntensity = 0.9;
-    box.setFromObject(o).getSize(size); o.userData.shadow = o.castShadow = Math.max(size.x, size.y, size.z) >= SHADOW_MIN; o.receiveShadow = true; mats.push(o.material); } });
+    box.setFromObject(o).getSize(size); o.userData.shadow = o.castShadow = Math.max(size.x, size.y, size.z) >= SHADOW_MIN; o.receiveShadow = true; mats.push(o.material);
+    if (lite) { o.visible = o.userData.shadow; o.castShadow = false; } } }); // AI opponents: no small parts, blob shadow only
   group.add(model);
   const blob = shadowBlob(id==='c5'?4.57:id==='m4'?4.73:4.3); group.add(blob);
   // the model's own wheel parts, matched to FL/FR/RL/RR by position (+X is left)

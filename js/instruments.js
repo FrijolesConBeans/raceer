@@ -171,7 +171,7 @@ export function instruments(el, track, formatTime, controls) {
       el.classList.toggle('hide',!on);clearTimeout(splitTimer);split.classList.remove('on');setRivals([]);splitIndex=0;lastMap=-1;
     },
     begin(view,online,best){
-      setView(view);write($('.session span'),track.roam?'Houston  /  Free roam':online?'Live race':track.id==='akagi'?'Akagi · Lap 1/1':track.id==='momiji'?'Momiji Pass':'Time trial');
+      setView(view);write($('.session span'),track.roam?'Houston  /  Free roam':track.race?track.name:online?'Live race':track.id==='akagi'?'Akagi · Lap 1/1':track.id==='momiji'?'Momiji Pass':'Time trial');
       write($('.best'),best!=null?'PB  '+formatTime(best):'');
     },
     setTime(t){if(!track.roam)write(clock,formatTime(t));},

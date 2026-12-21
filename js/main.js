@@ -1,5 +1,6 @@
 import {C5_SIDE} from './c5-cabin.js';
 import {createHouston} from './houston.js';
+import { createCityRace, buildRaceDecor, createAI } from './race.js';
 import {buildHouston} from './night.js';
 import {createCircuit} from './circuit.js';
 import {buildPark} from './park.js';
@@ -30,15 +31,22 @@ addEventListener('resize', resize); resize();
 initCarEnv(renderer);
 await loadCarModels();
 const courses = { rally:createTrack(), momiji:createTrack('momiji'), akagi:createCircuit(), houston:createHouston() };
+// The two races reuse the Houston city (built once) with their own route, barriers and AI.
+courses.hsprint = createCityRace(courses.houston, 'sprint'); courses.hcircuit = createCityRace(courses.houston, 'circuit');
 let track=courses.rally, world, dust;
 const venues=new Map();
 function loadVenue(course){
-  if(!venues.has(course)){
+  const place=course.base||course;
+  if(!venues.has(place)){
     const stage=new THREE.Scene();
-    const build=course.roam?buildHouston:course.id==='akagi'?buildPark:buildWorld;
-    venues.set(course,{scene:stage,world:build(stage,renderer,course),dust:createDust(stage)});
+    const build=place.roam?buildHouston:place.id==='akagi'?buildPark:buildWorld;
+    venues.set(place,{scene:stage,world:build(stage,renderer,place),dust:createDust(stage)});
   }
-  ({scene,world,dust}=venues.get(course));
+  ({scene,world,dust}=venues.get(place));
+  for(const c of Object.values(courses))if(c.base){
+    if(c.base===place&&!c.decor){c.decor=buildRaceDecor(THREE,c).group;scene.add(c.decor);}
+    if(c.decor)c.decor.visible=c===course;
+  }
 }
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 function recordKey(id){return track.id ? track.id+'_'+id : id}
@@ -105,6 +113,7 @@ function makeView(id, opts) {
   v.holder = holder; v.base = pw[0].y; v.hintY = hint.pos.map(p => p[1]);
   v.eye = { cockpit: { position: v.cockpit.position.clone().add(v.group.position) } };
   if(id==='c5')v.eye.side=new V3(...C5_SIDE).add(v.group.position);
+  v.restY=spec.wheelRadius+.17; // body height at rest on flat ground (AI cars are placed, not simulated)
   return v;
 }
 function applyPose(v, pos, quat, st) {
@@ -153,6 +162,20 @@ async function loadGhosts(id) {
   if (track===current && top && id===G.carId && G.mode === 'count' && (!pb || top.time < pb.t - 0.01)) add(top.g, top.name + ' (record)');
 }
 
+// ---- AI opponents in the Houston races: a mix of all three cars, player starts last of six
+let ai = null, racePos = null;
+function startAI() {
+  dropAI();
+  if (!track.race) return;
+  const pool = ['m4', 'c5', 'gt'].filter(id => CAR_INFO.some(c => c.id === id)), mix = [0, 1, 2, 0, 1].map(k => pool[k % pool.length]);
+  ai = createAI(track, mix, id => makeView(id, { display: true, lite: true }));
+  ai.render(applyPose);
+  if (!racePos) { racePos = document.createElement('div'); racePos.style.cssText = 'position:fixed;top:92px;left:22px;font:800 italic 24px "Barlow Condensed",system-ui;color:#fff1e0;text-shadow:0 2px 8px #000a;pointer-events:none;z-index:5'; document.body.appendChild(racePos); }
+  racePos.hidden = false;
+}
+function dropAI() { ai?.ais.forEach(a => dropView(a.view)); ai = null; if (racePos) racePos.hidden = true; }
+function raceRank() { return ai ? ai.standings(progress, G.mode === 'done' ? raceT : null, G.name || 'You').findIndex(r => r.me) + 1 : null; }
+
 function startStage() {
   hud.hideScreen(); spawn(G.carId); progress = 0; nextCp = 0; splits = []; raceT = 0; offT = wrongT = 0;
   rec = createRecorder(20); shown = null; hud.countdown(null); G.mode = 'count'; count = G.online ? 5 : 3.2; G.paused = false;
@@ -162,6 +185,7 @@ function startStage() {
     G.mode='race';count=0;rec=null;best=null;acc=0;
     hud.begin(rig.mode,false,null);return;
   }
+  if (track.race) { G.online = false; startAI(); count = 3.2; }
   loadGhosts(G.carId);
   hud.begin(rig.mode, G.online, best?.t);
   if (G.online) net.setState('racing', { c: G.carId });
@@ -178,7 +202,7 @@ function finishStage() {
   if (G.online) {
     const done = [...net.remotes.values()].filter(r => r.finish != null).map(r => r.finish).concat(t).sort((a, b) => a - b);
     show(done.indexOf(t) + 1);
-  } else show(null);
+  } else show(raceRank());
   net.submit(G.name || 'Driver', recordKey(id), t, gs).then(async ok => {
     if (G.online) return; const rows = await net.leaderboard(recordKey(id)); const me = rows?.findIndex(r => r.me);
     if (G.mode === 'done' && me >= 0) show(me + 1);
@@ -186,6 +210,7 @@ function finishStage() {
 }
 
 function toMenu() {
+  dropAI();
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
@@ -224,7 +249,7 @@ function stepRace(inp) {
   const frozen = G.mode === 'count';
   stepCar(car, frozen ? { throttle: 0, brake: 0, steer: inp.steer, handbrake: true } : inp, track, DT);
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { resetCar(car, track); prev = snap(car); } // never lose the car
-  if (frozen) return;
+  if (frozen) { ai?.step(DT, 'count', { lat: 0, v: 0 }, locationS, 0); return; }
   if(track.roam){
     track.contain(car);
     const d=Math.hypot(car.pos.x-prev.pos.x,car.pos.z-prev.pos.z);
@@ -233,6 +258,7 @@ function stepRace(inp) {
   }
   raceT += DT; rec.push(raceT, car);
   const n = track.nearest(car.pos.x, car.pos.z);
+  if (ai) { ai.step(DT, G.mode, { lat: ai.lateral(car.pos.x, car.pos.z, locationS), v: car.speedKmh / 3.6 }, locationS, raceT); ai.collide(car); }
   if(track.advance){
     track.contain(car);
     locationS=track.advance(locationS,n);
@@ -378,6 +404,12 @@ function frame(now) {
         net.sendPose(dtR, car, progress);
         hud.setRivals([...net.remotes.values()].filter(r => r.state !== 'lobby').map(r => ({ name: r.name, progress01: r.finish != null ? 1 : r.progress / track.finishS })));
       }
+    }
+    if (ai) {
+      ai.render(applyPose);
+      const st = ai.standings(locationS, null, G.name || 'You'), pos = st.findIndex(r => r.me) + 1; // current position, not best distance
+      racePos.textContent = 'P' + pos + ' / ' + st.length + (track.laps > 1 ? '   ·   Lap ' + Math.min(track.laps, Math.floor(Math.max(0, progress) / track.lapLength) + 1) + ' / ' + track.laps : '');
+      hud.setRivals(ai.ais.map(a => ({ name: a.name, progress01: Math.min(1, Math.max(0, a.s) / track.finishS) })));
     }
     for (const gh of ghosts) {
       const s = G.mode === 'race' || G.mode === 'done' ? sampleGhost(gh.g, raceT) : sampleGhost(gh.g, 0);
