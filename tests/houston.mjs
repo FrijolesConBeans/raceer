@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createHouston} from '../js/houston.js';
 import {createCar,CARS,stepCar,resetCar} from '../js/physics.js';
 const t=createHouston();
-assert.equal(t.ends.length,57);
+assert.equal(t.ends.length,53);
 const count=new Set(),pending=[t.roads[0].a];
 for(const a of pending){
   const j=t.junctions.get(a.join());

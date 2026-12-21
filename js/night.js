@@ -167,6 +167,33 @@ export function buildHouston(scene,renderer,track){
       pool(...lit,24,true,.85);glow(...lit,7.8,0xffa246,9);cones.push(lit);
     }
   }
+  // Bayou bridges: parapets on a dark deck edge, with piers where the deck meets the bank. Driving stays at grade.
+  const wb=data.water.map(w=>w.reduce(([a,b,c,d],[x,z])=>[Math.min(a,x),Math.min(b,z),Math.max(c,x),Math.max(d,z)],[1e9,1e9,-1e9,-1e9]));
+  const wet=(x,z)=>data.water.some((w,k)=>{
+    const [a,b,c,d]=wb[k];if(x<a||x>c||z<b||z>d)return false;
+    let o=false;for(let i=0,j=w.length-1;i<w.length;j=i++){const p=w[i],q=w[j];if((p[1]>z)!==(q[1]>z)&&x<(q[0]-p[0])*(z-p[1])/(q[1]-p[1])+p[0])o=!o}return o;
+  });
+  for(const r of roads){
+    const P=local(r),L=r.len,ang=Math.atan2(r.dz,r.dx),spans=[];
+    for(let s=0;s<=L;s++)if(wet(...P(s))){const t=spans[spans.length-1];if(t&&s-t[1]<9)t[1]=s;else spans.push([s,s])}
+    for(const [s0,s1] of spans){
+      const a=Math.max(0,s0-4),b=Math.min(L,s1+4);
+      for(const side of [-1,1]){
+        const o=side*(r.w/2+2.75);
+        for(let s=a;s<b-.01;s+=4){
+          const e=Math.min(b,s+4),m=P((s+e)/2,o),n=nearest(...m);
+          if(n.r!==r&&n.dist<n.r.w/2+2.5)continue;
+          box(...m,-.3,e-s+.02,.56,.55,0x34323f,ang);
+          box(...m,.25,e-s+.02,.4,.72,0x7b7784,ang);
+          box(...m,.97,e-s+.02,.5,.11,0xb3ada0,ang);
+        }
+        for(const s of [a,b]){
+          const m=P(s,o),n=nearest(...m);
+          if(!wet(...P(s))&&!(n.r!==r&&n.dist<n.r.w/2+2.5))box(...m,-.3,1.3,1.3,1.75,0x8f8a93,ang);
+        }
+      }
+    }
+  }
   // Painted stalls along mapped surface lots. Skip shapes too small for a row.
   for(const pts of data.lots){
     if(pts.length<4)continue;
@@ -303,10 +330,34 @@ export function buildHouston(scene,renderer,track){
     obj.position.set(x+j*s*.33,s*1.32+j*s*.51,z+j*.52);obj.scale.set(s,s*.79,s*.83);obj.rotation.y=rnd()*6;obj.updateMatrix();
     crowns.setMatrixAt(i*2+j,obj.matrix);crowns.setColorAt(i*2+j,new T.Color(j?0x5b8a62:0x2f6148));
   }});scene.add(crowns);
+  // Each batch is cut into 250 m cells by triangle centre so off-screen blocks are frustum-culled.
+  // Sparse cells and triangles wider than a cell go to 1 km cells; triangles wider than that share one mesh.
+  const cellOf=(s,x,z)=>s+':'+Math.floor(x/s)+','+Math.floor(z/s);
   for(const {mat,p,c,idx,uv} of batches.values()){
-    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));
-    geo.setAttribute('color',new T.Float32BufferAttribute(c,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(idx);
-    scene.add(new T.Mesh(geo,mat));
+    const cells=new Map(),put=(k,t)=>{if(!cells.has(k))cells.set(k,[]);cells.get(k).push(t)};
+    for(let t=0;t<idx.length;t+=3){
+      const a=idx[t]*3,b=idx[t+1]*3,d=idx[t+2]*3;
+      const x0=Math.min(p[a],p[b],p[d]),x1=Math.max(p[a],p[b],p[d]),z0=Math.min(p[a+2],p[b+2],p[d+2]),z1=Math.max(p[a+2],p[b+2],p[d+2]);
+      const e=Math.max(x1-x0,z1-z0);
+      put(e>1000?'all':cellOf(e>250?1000:250,(x0+x1)/2,(z0+z1)/2),t);
+    }
+    for(const [k,list] of cells){
+      if(!k.startsWith('250:')||list.length>=1500)continue;
+      const [i,j]=k.slice(4).split(',').map(Number);
+      for(const t of list)put('1000:'+Math.floor(i/4)+','+Math.floor(j/4),t);
+      cells.delete(k);
+    }
+    for(const list of cells.values()){
+      const map=new Map(),P=[],C=[],U=[],I=[];
+      for(const t of list)for(let j=0;j<3;j++){
+        const v=idx[t+j];let n=map.get(v);
+        if(n===undefined){n=P.length/3;map.set(v,n);P.push(p[v*3],p[v*3+1],p[v*3+2]);C.push(c[v*3],c[v*3+1],c[v*3+2]);U.push(uv[v*2],uv[v*2+1])}
+        I.push(n);
+      }
+      const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(P,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(C,3));geo.setAttribute('uv',new T.Float32BufferAttribute(U,2));geo.setIndex(I);
+      scene.add(new T.Mesh(geo,mat));
+    }
   }
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('tint',new T.Float32BufferAttribute(colors,3));geo.setAttribute('size',new T.Float32BufferAttribute(sizes,1));
@@ -322,6 +373,17 @@ export function buildHouston(scene,renderer,track){
     fragmentShader:`varying float h,face,fade;void main(){gl_FragColor=vec4(vec3(1.,.5,.17)*.85*fade*face*face*pow(h,1.6),1.);}`}),cones.length);
   cones.forEach(([x,z],i)=>{obj.position.set(x,0,z);obj.scale.set(1,1,1);obj.rotation.set(0,0,0);obj.updateMatrix();beams.setMatrixAt(i,obj.matrix);});
   beams.frustumCulled=false;scene.add(beams);
+  // Tree crowns and light cones: one instanced mesh per 500 m cell, so they cull like the city.
+  for(const m of [crowns,beams]){
+    const groups=new Map(),e=m.instanceMatrix.array;
+    for(let i=0;i<m.count;i++){const k=cellOf(500,e[i*16+12],e[i*16+14]);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(i)}
+    for(const list of groups.values()){
+      const g=new T.InstancedMesh(m.geometry,m.material,list.length);
+      list.forEach((i,j)=>{g.instanceMatrix.array.set(e.subarray(i*16,i*16+16),j*16);if(m.instanceColor)g.setColorAt(j,new T.Color().fromArray(m.instanceColor.array,i*3))});
+      scene.add(g);
+    }
+    scene.remove(m);
+  }
   const key=new T.PointLight(0xffe3bc,41,11,2);scene.add(key);
   return {update(dt,p,q){
     sky.position.copy(p);key.position.set(p.x-2,p.y+4.7,p.z+1.2);

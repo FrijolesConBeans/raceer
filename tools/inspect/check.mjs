@@ -111,7 +111,10 @@ for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) {
   if (sig[i] === sig[j]) continue;
   if (polyOverlap(B[i][0], B[j][0])) {
     const hi = B[i][1], hj = B[j][1], ci = centroid(B[i][0]);
-    add('bld_overlap', { a: bname(B[i], i), b: bname(B[j], j), at: ci.map(R), heights: [hi, hj], areaA: R(Math.abs(area(B[i][0]))), areaB: R(Math.abs(area(B[j][0]))) });
+    // sampled shared area (0.5 m grid): footprints that only share a wall score ~0
+    const x0 = Math.max(a[0], c[0]), z0 = Math.max(a[1], c[1]), x1 = Math.min(a[2], c[2]), z1 = Math.min(a[3], c[3]); let n = 0;
+    for (let x = x0 + .25; x < x1; x += .5) for (let z = z0 + .25; z < z1; z += .5) if (inPoly(x, z, B[i][0]) && inPoly(x, z, B[j][0])) n++;
+    add('bld_overlap', { a: bname(B[i], i), b: bname(B[j], j), at: ci.map(R), heights: [hi, hj], areaA: R(Math.abs(area(B[i][0]))), areaB: R(Math.abs(area(B[j][0]))), overlapM2: n / 4 });
   }
 }
 // same-height overlapping buildings => coplanar roofs (z-fight)
@@ -157,6 +160,7 @@ roads.forEach(r => { const m = [(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2]; B
 // roads in water
 roads.forEach(r => { const m = [(r.a[0] + r.b[0]) / 2, (r.a[1] + r.b[1]) / 2]; for (const w of data.water) if (inPoly(m[0], m[1], w)) add('road_in_water', { road: r.name, ri: r.i, at: m.map(R) }); });
 res.bld_overlap_same_height = (res.bld_overlap || []).filter(o => o.heights[0] === o.heights[1]);
+res.bld_overlap_real = (res.bld_overlap || []).filter(o => o.overlapM2 >= 5); // more than a shared-wall sliver
 res.bld_overlap_deep = (res.bld_overlap || []).filter(o => Math.min(o.areaA, o.areaB) > 100);
 // ---- signals
 data.signals.forEach(([x, z], i) => {
