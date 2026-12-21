@@ -62,9 +62,23 @@ export function buildCar(id = 'gt', opts = {}) {
     for (const s of saved) { s.m.transparent = on || s.t; s.m.opacity = on ? 0.35 : s.o; s.m.depthWrite = on ? false : s.dw; s.m.color.copy(on ? new THREE.Color('#9fd3ff') : s.c); s.m.needsUpdate = true; }
     blob.visible = !on; model.traverse((o) => { if (o.isMesh) o.castShadow = !on; });
   }
+  // The C5 is a solid display body. Only the part ahead of the windshield
+  // should be visible from the seat. Preserve the original chase geometry.
+  const driverView={value:false};
+  if(id==='c5'&&!opts.display&&!opts.ghost) model.traverse(node=>{
+    if(!/Sculpted.hood/i.test(node.name)) return;
+    node.traverse(part=>{
+      if(!part.isMesh)return;
+      part.material.onBeforeCompile=shader=>{
+        shader.uniforms.driverView=driverView;
+        shader.vertexShader='varying float shellZ;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nshellZ=position.z;');
+        shader.fragmentShader='varying float shellZ; uniform bool driverView;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(driverView && shellZ < 0.82) discard;');
+      };
+    });
+  });
   const sides = mats.map((m) => m.side);
   // first person: draw the shell one-sided so it is see-through from inside, and show the cabin
-  function setInterior(on) { interior.visible = on;
+  function setInterior(on) { interior.visible = on; driverView.value=on;
     if(id==='c5') model.traverse(o=>{if(/Windshield|Side.glass|roof.seal/i.test(o.name))o.visible=!on;}); mats.forEach((m, i) => { m.side = on ? THREE.FrontSide : sides[i]; m.needsUpdate = true; }); }
   if (opts.ghost) setGhost(true);
   return { group, wheels, steeringWheel, cockpit, setGhost, setInterior, updateInterior: cabin.update, id };

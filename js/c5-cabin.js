@@ -68,7 +68,7 @@ export function buildC5Cabin(){
   box(0,.55,.51,1.81,.45,.58,leather,.085);
   box(.36,.692,.35,.636,.346,.244,leather,.071);
   box(.36,.703,.259,.598,.281,.064,rubber,.032);
-  box(.36,.84,.289,.555,.048,.246,leather,.021);
+  box(.36,.857,.32,.555,.029,.21,leather,.021);
   box(-.45,.733,.24,.68,.024,.046,trim);
   box(-.46,.62,.234,.56,.158,.023,rubber,.01);
   box(-.46,.615,.223,.548,.142,.022,leather);
@@ -78,7 +78,7 @@ export function buildC5Cabin(){
     box(s*.777,.664,-.11,.053,.031,.86,trim);
     box(s*.77,.738,-.125,.064,.042,1.19,rubber);
   }
-  box(0,1.216,-.14,1.64,.088,.66,rubber,.032);
+  box(0,1.229,-.43,1.64,.072,.46,rubber,.032);
   const tach=dial(.46,.725,.095,'RPM × 1000',7,7,5);
   const mph=dial(.26,.725,.095,'MPH',200,10);
   const oil=dial(.604,.767,.042,'PSI',80,2);
@@ -87,7 +87,7 @@ export function buildC5Cabin(){
   const fuel=dial(.116,.671,.042,'FUEL',1,2);
   const dic=surface(512,72,()=>{});
   dic.map.generateMipmaps=false;dic.map.minFilter=T.LinearFilter;
-  panel(dic,.36,.59,.218,.255,.036);
+  panel(dic,.36,.596,.218,.255,.036);
   const display=dic.map.image.getContext('2d');
   // Center stack angled toward the driver
   const stack=new T.Group();stack.position.set(-.084,.605,.193);stack.rotation.y=-.24;group.add(stack);
@@ -108,7 +108,7 @@ export function buildC5Cabin(){
   for(let i=0;i<6;i++)box((i-2.5)*.034,-.025,-.08,.029,.018,.014,trim,.003,stack);
   for(let i=0;i<4;i++)box(0,.078-i*.031,-.082,.116,.005,.008,i===0?leather:rubber,0,stack);
   // Four-spoke leather wheel with a recessed hub
-  const column=new T.Group();column.position.set(.36,.598,.039);column.rotation.x=.21;group.add(column);column.add(steeringWheel);
+  const column=new T.Group();column.position.set(.36,.693,.094);column.rotation.x=.21;group.add(column);column.add(steeringWheel);
   ring(0,0,0,.181,.0185,rubber,steeringWheel);
   for(const side of [-1,1]){
     for(const low of [false,true]){
@@ -116,7 +116,7 @@ export function buildC5Cabin(){
       spoke.rotation.z=side*(low?-.86:.13);
     }
     box(side*.152,.003,-.01,.034,.068,.023,leather,.011,steeringWheel);
-    box(.36+side*.169,.61,.135,.128,.014,.017,rubber);
+    box(.36+side*.169,.684,.155,.128,.014,.017,rubber);
   }
   box(0,-.018,-.015,.224,.145,.061,leather,.03,steeringWheel);
   const logo=surface(512,90,(p,w,h)=>{
