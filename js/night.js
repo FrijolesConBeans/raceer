@@ -128,10 +128,11 @@ export function buildHouston(scene,renderer,track){
     for(const [p,q] of [[a,b],[b,a]])wall(p,q,y,y+h,0xffffff,'sign',508/2048,60/2048,(x+2)/2048,1-(z+62)/2048);
   }
   add('sign',Object.assign(basic(texture(signs)),{side:T.FrontSide}));
-  strip([-1600,0],[1600,0],3200,-.18,0x4b5061);
-  for(const p of data.parks)fill(p,-.105,0x245139);
-  for(const p of data.lots)fill(p,-.12,0x383746);
-  for(const p of data.water)fill(p,-.09,0x153d5b);
+  strip([-1600,0],[1600,0],3200,-.3,0x4b5061);
+  // Ground layers 3-8 cm apart so a 24-bit depth buffer keeps them separate out to the fog (mm gaps flickered).
+  for(const p of data.parks)fill(p,-.16,0x245139);
+  for(const p of data.lots)fill(p,-.22,0x383746);
+  for(const p of data.water)fill(p,-.12,0x153d5b);
   const len=(a,b)=>Math.hypot(b[0]-a[0],b[1]-a[1]);
   for(const p of data.rail)for(let i=1;i<p.length;i++){
     const a=p[i-1],b=p[i];for(const s of [-.73,.73])strip(a,b,.115,.026,0x8793a1,s);
@@ -145,13 +146,13 @@ export function buildHouston(scene,renderer,track){
     const from=nearJ(a)?10:0,to=L-(nearJ(b)?10:0);
     if(to>from){
       for(const s of [-1,1]){
-        strip(P(from),P(to),.17,.012,0xbbb6a8,s*(w/2-.29));
-        strip(P(from),P(to),.26,.008,0xada99e,s*(w/2+.12));
+        strip(P(from),P(to),.17,.03,0xbbb6a8,s*(w/2-.29));
+        strip(P(from),P(to),.26,.03,0xada99e,s*(w/2+.12));
       }
       for(let j=1;j<lanes;j++){
         const o=w*(j/lanes-.5);
-        if(!one&&j===Math.floor(lanes/2)){for(const f of [-.13,.13])strip(P(from),P(to),.12,.016,0xffbf4d,o+f)}
-        else for(let s=from+1;s<to;s+=9)strip(P(s),P(Math.min(s+3,to)),.16,.016,0xc6c9c7,o);
+        if(!one&&j===Math.floor(lanes/2)){for(const f of [-.13,.13])strip(P(from),P(to),.12,.03,0xffbf4d,o+f)}
+        else for(let s=from+1;s<to;s+=9)strip(P(s),P(Math.min(s+3,to)),.16,.03,0xc6c9c7,o);
       }
     }
     if(L<21)continue;
@@ -177,7 +178,7 @@ export function buildHouston(scene,renderer,track){
       const s=Math.sign((mid[1]-a[1])*dx-(mid[0]-a[0])*dz);
       for(let j=6;j<L-5;j+=2.8){
         const Q=d=>[a[0]+dx*j-s*dz*d,a[1]+dz*j+s*dx*d];
-        if(nearest(...Q(5),true).edge>1)strip(Q(.7),Q(5.65),.105,-.098,0xb2ab94);
+        if(nearest(...Q(5),true).edge>1)strip(Q(.7),Q(5.65),.105,-.19,0xb2ab94);
       }
     }
   }
@@ -193,8 +194,8 @@ export function buildHouston(scene,renderer,track){
       const t=e.a===p?1:-1;
       if(e.len<15)continue;
       const Q=(u,v)=>[p[0]+u*e.dx*t-v*e.dz*t,p[1]+u*e.dz*t+v*e.dx*t];
-      for(let j=-e.w/2+.55;j<e.w/2;j+=1.15)strip(Q(8.35,j),Q(10.6,j),.54,.033,0xccccbd);
-      strip(Q(11.6,-e.w/2+.35),Q(11.6,e.w/2-.35),.32,.033,0xc6c3b4);
+      for(let j=-e.w/2+.55;j<e.w/2;j+=1.15)strip(Q(8.35,j),Q(10.6,j),.54,.05,0xccccbd);
+      strip(Q(11.6,-e.w/2+.35),Q(11.6,e.w/2-.35),.32,.05,0xc6c3b4);
     }
     if(!light)continue;
     for(const t of [-1,1]){
@@ -249,10 +250,19 @@ export function buildHouston(scene,renderer,track){
     }
   }
   // Extrude surveyed footprints. Windows are scaled in storeys, independently of wall width.
+  const inside=(p,x,z)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[e,f]=p[j];if((b>z)!==(f>z)&&x<(e-a)*(z-b)/(f-b)+a)c=!c}return c};
+  let bi=0;
   for(const [pts,height,kind,name] of data.buildings){
     const park=kind==='129025430',shell=kind==='261098257',grb=kind==='44129959',union=kind==='44129794';
     const h=park?26:shell?19:height,k=park||union?'brick':shell?'garage':grb?'glass':kind==='44130644'?'glass':kind==='25312761'?'stone':kind;
-    fill(pts,h,0x373749,'solid');
+    // Shell Energy Stadium is open (bowl in landmarks). Other roofs get one of three tints by index, not rnd, so window patterns stay put.
+    if(!shell)fill(pts,h,grb?0x2e3242:[0x373749,0x3e3a44,0x33394a][bi%3],'solid');
+    const cx=pts.reduce((t,q)=>t+q[0],0)/pts.length,cz=pts.reduce((t,q)=>t+q[1],0)/pts.length;
+    if(!shell&&!park&&!grb&&h>12&&bi%3===0&&inside(pts,cx,cz))box(cx,cz,h,4+bi%5,3+bi%4,1.6+bi%3*.7,0x4b4a57);
+    // GRB skylights on the downtown grid angle (.601), the same frame the landmarks use.
+    if(grb)for(let u=-260;u<260;u+=26)for(let v=-260;v<260;v+=30){const x=cx+Math.cos(.601)*u+Math.sin(.601)*v,z=cz+Math.sin(.601)*u-Math.cos(.601)*v;
+      if(inside(pts,x,z)&&inside(pts,x+8,z+8)&&inside(pts,x-8,z-8))box(x,z,h,5,14,1.1,0x7fb6dc,.601);}
+    bi++;
     const tone=[0xe9d7d0,0xbcd0f2,0xffe7d8,0xb7bbcc][Math.floor(rnd()*4)];
     for(let i=0;i<pts.length;i++){
       const a=pts[i],b=pts[(i+1)%pts.length],L=len(a,b);

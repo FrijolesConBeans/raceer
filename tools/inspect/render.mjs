@@ -131,6 +131,8 @@ if (modes.includes('aerial')) {
     ['discovery_green_gate', [-212, 2, 412], [-214, 2.6, 432.5]],
     ['discovery_green_park_lake', V(D, 60, 30, 30), V(D, 20, -10, 0)],
     ['shell_energy_stadium', [242, 50, 796], [502, 12, 656]],
+    ['shell_energy_bowl_top', [600, 150, 760], [502, 0, 656]],
+    ['grb_roof_top', [150, 160, 560], [-30, 20, 650]],
     ['chase_tower_base', [-546, 15, -165], [-626, 150, -265]],
     ['chase_tower_far', [-300, 100, 220], [-626, 150, -265]],
     ['bayou_north_edge', [100, 80, -400], [100, 0, -640]],

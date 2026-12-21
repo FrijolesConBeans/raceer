@@ -107,6 +107,20 @@ export function landmarks({box,wall,quad,strip,sign,glow,pool,fill}){
     if(i%4===0)glow(...Q(a,1),22,0xff7726,6);
   }
   sign(shell(-85,32),shell(-85,-32),12,6,'SHELL ENERGY STADIUM','#d95315');
+  // Open bowl: striped pitch, stepped stands up to the rim, a canopy over the seats and floodlights.
+  const ring=(f,h)=>t=>[shell(83*f*Math.cos(t),116*f*Math.sin(t))[0],h,shell(83*f*Math.cos(t),116*f*Math.sin(t))[1]];
+  fill([0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23].map(i=>shell(83*.66*Math.cos(i*Math.PI/12),116*.66*Math.sin(i*Math.PI/12))),.8,0x1d4a2c,'solid');
+  for(let k=0;k<10;k++)fill([shell(-34,-52.5+k*10.5),shell(34,-52.5+k*10.5),shell(34,-42+k*10.5),shell(-34,-42+k*10.5)],.9,k%2?0x2f7a3d:0x286b35,'solid');
+  for(let i=0;i<72;i++){
+    const a=i*Math.PI/36,b=(i+1)*Math.PI/36;
+    for(let r=0;r<6;r++){
+      const f0=.66+r*.04,f1=f0+.04,h0=1+r*3,h1=h0+3,lo=ring(f0,h0),hi=ring(f1,h1);
+      quad('solid',lo(a),lo(b),hi(b),hi(a),i%9===0?0x8a8d99:r%2?0x3b2a31:0x4a3037);
+    }
+    const c0=ring(.86,25),c1=ring(1.02,23.2);
+    quad('solid',c0(a),c0(b),c1(b),c1(a),0x2c2d36);
+    if(i%6===0){const p=ring(.95,25.4)(a);glow(p[0],p[2],p[1],0xfff3dc,7)}
+  }
   // Discovery Green gateway and park lights beside Kinder Lake.
   const D=local(-191,421);
   // Gate sign inside the park, parallel to McKinney St and clear of the sidewalk (it used to cross the corner).
