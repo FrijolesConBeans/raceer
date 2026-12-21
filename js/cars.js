@@ -29,6 +29,7 @@ function shadowBlob(len) {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.03; m.renderOrder = 1; return m;
 }
 
+const SHADOW_MIN = 0.3; // metres
 const MODELS = { c5:'models/c5.glb', gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
 export async function loadCarModels() {
   const L = new GLTFLoader();
@@ -38,8 +39,11 @@ export async function loadCarModels() {
 export function hasModel(id){return !!loaded[id]}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
-  const group = new THREE.Group(), model = loaded[id].clone(true), mats = [];
-  model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = envMap; o.material.envMapIntensity = 0.9; o.castShadow = true; o.receiveShadow = true; mats.push(o.material); } });
+  const group = new THREE.Group(), model = loaded[id].clone(true), mats = [], box = new THREE.Box3(), size = new THREE.Vector3();
+  model.updateMatrixWorld(true);
+  // Parts under 30 cm (lenses, badges, fasteners) sit inside the body's shadow: skip them in the shadow pass.
+  model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = envMap; o.material.envMapIntensity = 0.9;
+    box.setFromObject(o).getSize(size); o.userData.shadow = o.castShadow = Math.max(size.x, size.y, size.z) >= SHADOW_MIN; o.receiveShadow = true; mats.push(o.material); } });
   group.add(model);
   const blob = shadowBlob(id==='c5'?4.57:4.3); group.add(blob);
   // the model's own wheel parts, matched to FL/FR/RL/RR by position (+X is left)
@@ -60,7 +64,8 @@ export function buildCar(id = 'gt', opts = {}) {
   const saved = mats.map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, c: m.color.clone() }));
   function setGhost(on) {
     for (const s of saved) { s.m.transparent = on || s.t; s.m.opacity = on ? 0.35 : s.o; s.m.depthWrite = on ? false : s.dw; s.m.color.copy(on ? new THREE.Color('#9fd3ff') : s.c); s.m.needsUpdate = true; }
-    blob.visible = !on; model.traverse((o) => { if (o.isMesh) o.castShadow = !on; });
+    // Ghosts also skip the small parts: invisible at 35% opacity, and each one is a costly see-through draw.
+    blob.visible = !on; model.traverse((o) => { if (o.isMesh) { o.castShadow = !on && o.userData.shadow; o.visible = !on || o.userData.shadow; } });
   }
   // The C5 is a solid display body. Only the part ahead of the windshield
   // should be visible from the seat. Preserve the original chase geometry.

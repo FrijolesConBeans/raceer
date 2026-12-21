@@ -15,7 +15,8 @@ import { createNet } from './net.js';
 
 const DT = 1 / 60, V3 = THREE.Vector3;
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const MAX_PR = Math.min(devicePixelRatio, 1.5);
+renderer.setPixelRatio(MAX_PR);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 let scene;
@@ -284,10 +285,25 @@ function updateRemotes() {
   }
 }
 
+// ---- adaptive resolution: a GPU that can't hold ~50 fps draws fewer pixels (down to 60%); steps back up after a calm stretch
+const PR_STEPS = [1, 0.85, 0.72, 0.6], adMs = [];
+let prStep = 0, pixelRatio = MAX_PR, calm = 0, wait = 8, sinceRaise = 99;
+function adaptResolution(ms) {
+  if (adMs.push(ms) < 45) return;
+  adMs.sort((a, b) => a - b); // drop the 5 slowest: tab switches and one-off hitches (shader compiles) are not steady load
+  const avg = adMs.slice(0, 40).reduce((a, b) => a + b) / 40; adMs.length = 0; sinceRaise++;
+  let step = prStep;
+  if (avg > 20) { calm = 0; step = Math.min(step + 1, PR_STEPS.length - 1); if (sinceRaise < 3) wait = Math.min(wait * 2, 120); } // a raise that failed waits longer next time
+  else if (avg > 17.5) calm = 0;
+  else if (step > 0 && ++calm >= wait) { calm = 0; sinceRaise = 0; step--; }
+  if (step !== prStep) { prStep = step; pixelRatio = MAX_PR * PR_STEPS[step]; renderer.setPixelRatio(pixelRatio); }
+}
+
 // ---- main loop
 let last = performance.now(), menuSpin = 0, frameEMA = 16, shown = null;
 function frame(now) {
   requestAnimationFrame(frame);
+  adaptResolution(now - last);
   const dtR = Math.min(0.1, (now - last) / 1000); last = now; frameEMA += (dtR * 1000 - frameEMA) * 0.05;
   const inp = input.read(dtR);
   inp.brakeSensitivity = settings.brakes;
@@ -341,7 +357,7 @@ function frame(now) {
     world.update(dtR, pose.pos);
   }
   updateRemotes(); updateTags();
-  dust.update(dtR, camera);
+  dust.update(dtR, camera, pixelRatio / MAX_PR);
   renderer.render(scene, camera);
 }
 
@@ -350,4 +366,4 @@ selectCourse(Object.hasOwn(courses,savedCourse)?savedCourse:'rally');
 spawn(G.carId);
 toMenu();
 requestAnimationFrame(frame);
-window.__game = { G, get car() { return car; }, get view() { return view; }, get track(){return track}, get fps() { return 1000 / frameEMA; }, start: () => startStage() };
+window.__game = { G, get car() { return car; }, get view() { return view; }, get track(){return track}, get fps() { return 1000 / frameEMA; }, get pixelRatio() { return pixelRatio; }, start: () => startStage() };

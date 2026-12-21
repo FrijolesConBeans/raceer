@@ -235,9 +235,10 @@ export function createDust(scene, N = 1800) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
   g.setAttribute('aSize', new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage)); g.setAttribute('aAlpha', new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage));
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uScale: { value: 600 } },
-    vertexShader: `attribute float aSize,aAlpha; attribute vec3 aColor; uniform float uScale; varying float vA; varying vec3 vC;
-      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=min(aSize*uScale/max(-mv.z,.2),160.); vA=aAlpha*smoothstep(2.,6.,-mv.z); vC=aColor; }`,
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uScale: { value: 600 }, uCap: { value: 160 } },
+    vertexShader: `attribute float aSize,aAlpha; attribute vec3 aColor; uniform float uScale,uCap; varying float vA; varying vec3 vC;
+      void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=min(aSize*uScale/max(-mv.z,.2),uCap); vA=aAlpha*smoothstep(2.,6.,-mv.z); vC=aColor;
+        if(vA<.004){ gl_Position=vec4(2.,2.,2.,1.); gl_PointSize=0.; } }`, // dead or too close to see: skip the fill, every pixel would be discarded
     fragmentShader: `varying float vA; varying vec3 vC; void main(){ float d=length(gl_PointCoord-.5)*2.; float a=smoothstep(1.,.15,d)*vA; if(a<.004) discard; gl_FragColor=vec4(vC,a);
       #include <colorspace_fragment>
     }` });
@@ -252,8 +253,9 @@ export function createDust(scene, N = 1800) {
         col.set([c.r, c.g, c.b], j); age[i] = 0; life[i] = tar ? 0.6 + Math.random() * 0.5 : 1.1 + Math.random() * 1.2; s0[i] = (tar ? 0.7 : 0.9) + Math.random() * 0.9; a0[i] = tar ? 0.22 : 0.5; }
       g.attributes.aColor.needsUpdate = true;
     },
-    update(dt, camera) {
-      if (camera) mat.uniforms.uScale.value = (renderer_h() / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)));
+    update(dt, camera, res = 1) { // res: current pixel ratio / full pixel ratio (adaptive resolution)
+      if (camera) mat.uniforms.uScale.value = (renderer_h() * res / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)));
+      mat.uniforms.uCap.value = 160 * res;
       const damp = Math.exp(-dt * 1.8);
       for (let i = 0; i < N; i++) {
         if (life[i] <= 0) { alpha[i] = 0; continue; }
