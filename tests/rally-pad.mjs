@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import * as sim from '../js/physics.js';
 
 // 350Z on a controller: rear-drive rally handling. Power slides, lift-off oversteer and catchable slides.
-function run(pattern, v, road) {
-  const track = { heightAt: () => 0, surfaceAt: () => road, obstacles: [] }, spec = sim.CARS.gt;
+function run(pattern, v, road, id = 'gt') {
+  const track = { heightAt: () => 0, surfaceAt: () => road, obstacles: [] }, spec = sim.CARS[id];
   const c = sim.createCar(spec, { pos: { x: 0, y: .6, z: 0 }, heading: 0 });
   for (let i = 0; i < 90; i++) sim.stepCar(c, {}, track, 1 / 60);
   c.vel.z = v; for (const w of c.wheels) w.omega = v / spec.wheelRadius;
@@ -20,22 +20,24 @@ function run(pattern, v, road) {
 // A player who unwinds opposite lock as the slide closes.
 const driver = s => -Math.max(-1, Math.min(1, s.slip / 20));
 let n = 0;
-for (const road of ['gravel', 'tarmac']) {
-  assert(Math.abs(run([[180, 0, 1]], 8, road).at(-1).slip) < 3, road + ' straight launch');
+for (const id of ['gt', 'c5']) for (const road of ['gravel', 'tarmac']) {
+  assert(Math.abs(run([[180, 0, 1]], 8, road, id).at(-1).slip) < 3, road + ' straight launch');
   for (const v of [12, 15, 20, 25, 30]) {
-    const entry = run([[240, .6, 1]], v, road);
+    const entry = run([[240, .6, 1]], v, road, id);
     // Tall gears on tarmac at 108 km/h hold traction, as a real rear-drive car does.
-    if (road === 'gravel' || v < 30) assert(Math.max(...entry.map(s => s.slip)) > 25, `${road} ${v} power oversteer`);
+    if (road === 'gravel' || v < 30) assert(Math.max(...entry.map(s => s.slip)) > 25, `${id} ${road} ${v} power oversteer`);
     for (const [angle, thr] of [[25, .3], [25, .6], [40, 0], [40, .3]]) {
       const f = entry.findIndex(s => Math.abs(s.slip) > angle);
       if (f < 0) continue;
-      const end = run([[f, .6, 1], [180, driver, thr]], v, road).at(-1);
-      assert(Math.abs(end.slip) < 8, JSON.stringify({ road, v, angle, thr, end }));
+      const end = run([[f, .6, 1], [180, driver, thr]], v, road, id).at(-1);
+      assert(Math.abs(end.slip) < 8, JSON.stringify({ id, road, v, angle, thr, end }));
       n++;
     }
   }
 }
-const lift = run([[120, .35, .35], [40, .35, 0]], 20, 'gravel');
-assert(lift.at(-1).yaw > lift[119].yaw + 2, 'lift-off oversteer');
-assert(Math.max(...run([[30, .6, 0, true], [60, .6, 0]], 15, 'gravel').map(s => s.slip)) > 20, 'handbrake turn');
-console.log(n, '350Z pad slide catches passed');
+for (const id of ['gt', 'c5']) {
+  const lift = run([[120, .35, .35], [40, .35, 0]], 20, 'gravel', id);
+  assert(lift.at(-1).yaw > lift[119].yaw + 2, id + ' lift-off oversteer');
+  assert(Math.max(...run([[30, .6, 0, true], [60, .6, 0]], 15, 'gravel', id).map(s => s.slip)) > 20, id + ' handbrake turn');
+}
+console.log(n, '350Z and C5 pad slide catches passed');

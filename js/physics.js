@@ -97,8 +97,8 @@ export function stepCar(car, inp, track, dt) {
   const speed = Math.hypot(car.vel.x, car.vel.y, car.vel.z);
 
   const c5 = sp.id === 'c5';
-  // 350Z on a controller: rear-drive rally car. Tyres and weight transfer make the slide, only light countersteer help.
-  const sim = sp.id === 'gt' && !!inp.gamepad;
+  // 350Z and C5 on a controller: rear-drive rally cars. Tyres and weight transfer make the slide, only light countersteer help.
+  const sim = (sp.id === 'gt' || c5) && !!inp.gamepad;
   let brk = pedal;
   if (c5) {
     // Brake through the stop before a sustained press selects reverse.

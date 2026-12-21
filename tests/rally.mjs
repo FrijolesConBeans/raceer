@@ -45,13 +45,13 @@ for(const spec of [CARS.gt,CARS.c5])for(const device of ['gamepad','keyboard']){
     for(let i=0;i<90;i++)tick(1,device==='gamepad' ? .66 : 1);
     const q=c.quat,h=Math.atan2(2*(q.w*q.y+q.x*q.z),1-2*(q.x*q.x+q.y*q.y));
     const angle=(Math.atan2(c.vel.x,c.vel.z)-h)*180/Math.PI;
-    // The rear-drive 350Z pad fishtails once with hands off before settling.
-    const rwd=spec.id==='gt'&&device==='gamepad';
+    // Rear-drive pad handling fishtails once with hands off before settling.
+    const rwd=device==='gamepad';
     for(let i=0;i<(rwd?240:120);i++)tick(0,0);
     assert(Math.abs(c.angVel.y)<.1);
     return angle;
   });
   console.log(spec.id,device,'slide angles',slides.map(Math.round));
-  if(spec.id==='gt'&&device==='gamepad') assert(slides.every(s=>s>20&&s<45));
+  if(device==='gamepad') assert(slides.every(s=>s>20&&s<45));
   else assert(slides[1]>slides[0]+3 && slides[2]>slides[1]+1 && slides[2]<35);
 }
