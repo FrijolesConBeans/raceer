@@ -17,7 +17,7 @@ export function paint(group, choice) {
       paintUniforms.set(m,tint);
       m.onBeforeCompile = shader => {
         shader.uniforms.panelColor = tint;
-        shader.fragmentShader = 'uniform vec3 panelColor;\\n' + shader.fragmentShader.replace(
+        shader.fragmentShader = 'uniform vec3 panelColor;\n' + shader.fragmentShader.replace(
           '#include <map_fragment>', `#include <map_fragment>
           vec3 navy = vec3(0.01096,0.00972,0.09306);
           float ink = 1.0 - smoothstep(0.008,0.047,distance(diffuseColor.rgb, navy));
