@@ -1,3 +1,4 @@
+import { createGarage, paint } from './garage.js';
 // Game loop + wiring: menu -> countdown -> stage -> results. Fixed 60 Hz sim, interpolated render.
 import * as THREE from 'three';
 import { createTrack } from './track.js';
@@ -61,8 +62,15 @@ let locationS = track.progressAt(track.start.pos.x,track.start.pos.z);
 let offT = 0, wrongT = 0, ghosts = [], best = null; // ghosts: [{view, g, label}]
 const remoteViews = new Map(), tags = new Map();
 
+const displayCar = buildCar('gt');
+let finish = store.get('finish') || 0;
+function setFinish(n) {
+  finish = n; paint(displayCar.group, n); store.set('finish', n);
+}
+paint(displayCar.group, finish);
+const garage = createGarage(displayCar.group, document.querySelector('.dr-screen'));
 function spawn(id) {
-  dropView(view); view = makeView(id); view.setInterior?.(rig.mode === 'cockpit'); car = createCar(CARS[id], track.start); prev = snap(car);
+  dropView(view); view = makeView(id); paint(view.group, finish); view.setInterior?.(rig.mode === 'cockpit'); car = createCar(CARS[id], track.start); prev = snap(car);
   applyPose(view, car.pos, car.quat, car);
 }
 const snap = (c) => ({ pos: { ...c.pos }, quat: { ...c.quat } });
@@ -108,7 +116,7 @@ function toMenu() {
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
-  hud.showMenu({ cars: CAR_INFO, name: G.name, carId: G.carId,
+  hud.showMenu({ setFinish, finish, cars: CAR_INFO, name: G.name, carId: G.carId,
     onStart(mode, carId, name) { G.carId = carId; G.name = (name || '').trim().slice(0, 16) || 'Driver'; store.set('car', carId); store.set('name', G.name); if (mode === 'online') toLobby(); else { G.online = false; startStage(); } },
     onLeaderboard: showBoard });
 }
@@ -216,6 +224,7 @@ function frame(now) {
   const racing = G.mode === 'count' || G.mode === 'race';
   if (G.mode === 'menu' || G.mode === 'lobby' || G.mode === 'done' || G.paused) padMenu();
 
+  if (G.mode === 'menu') { garage(renderer,dtR); return; }
   if (racing && !G.paused) {
     if (inp.pause) { G.paused = true; hud.showPause({ onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu }); }
     if (inp.reset && G.mode === 'race') { resetCar(car, track); prev = snap(car); }
@@ -236,7 +245,7 @@ function frame(now) {
   if (car) {
     const pose = G.paused || !racing ? snap(car) : lerpPose(prev, car, acc / DT);
     applyPose(view, pose.pos, pose.quat, car);
-    if (G.mode === 'menu' || G.mode === 'lobby') { // slow orbit around the parked car
+    if (G.mode === 'lobby') { // slow orbit around the parked car
       menuSpin += dtR * 0.12; const p = car.pos;
       camera.position.set(p.x + Math.sin(menuSpin) * 7, p.y + 2.2, p.z + Math.cos(menuSpin) * 7); camera.lookAt(p.x, p.y + 0.4, p.z);
     } else rig.update(dtR, pose, view.eye, Math.abs(car.speedKmh), track.heightAt);
