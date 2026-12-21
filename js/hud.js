@@ -1,3 +1,4 @@
+import { finishes } from './garage.js';
 import { instruments } from './instruments.js';
 // Menus:  showMenu({cars:[{id,name,blurb,stats:{speed,grip,control}}], name, carId, onStart(mode,carId,name), onLeaderboard(), onControls?(), onBack?})
 //           mode is 'trial' | 'online'. Controls screen is built in.  getName() / getCarId() read the current choices.
@@ -27,7 +28,50 @@ const CSS = `
 .dr th{color:var(--mut);font-weight:500;font-size:14px}.dr tr.you td{color:var(--org)}.dr td:last-child,.dr th:last-child{text-align:right}.dr td.num{font-size:22px}
 .dr .res{font-size:84px;line-height:.9}.dr .dl.up{color:var(--ok)}.dr .dl.dn{color:var(--bad)}
 @media (prefers-reduced-motion:reduce){.dr *{animation:none!important;transition:none!important}}
-@media (max-width:640px){.dr .cars{grid-template-columns:1fr}}`;
+@media (max-width:640px){.dr .cars{grid-template-columns:1fr}}
+.dr-screen.garage{--edge:clamp(20px,4vw,84px);background:linear-gradient(90deg,#130e20fa,#191124d9 22%,transparent 53%),linear-gradient(0deg,#130e20e8,transparent 28%,transparent 84%,#180f2259);user-select:none}
+.garage .dr-col{position:relative;width:clamp(295px,31vw,490px);padding:6vh 0 6vh var(--edge);gap:clamp(16px,4vh,46px);justify-content:center;z-index:1;pointer-events:none}
+.garage .dr-col>*{pointer-events:auto}
+.garage h1.num{font-size:min(8vw,13vh);line-height:.81;text-transform:uppercase;text-shadow:0 5px 0 #411e31;letter-spacing:-.035em}
+.garage h1 span{color:#ff7548;display:block}
+.garage .eyebrow{font:bold 12px/1.2 system-ui;letter-spacing:.22em;text-transform:uppercase;color:#ffd89f;display:flex;align-items:center;gap:12px;margin-bottom:2vh}
+.garage .eyebrow:before{content:"";width:37px;height:13px;background:repeating-linear-gradient(90deg,#ff7647 0 8px,transparent 8px 13px);transform:skew(-22deg)}
+.garage label{letter-spacing:.18em;text-transform:uppercase;font:bold 11px system-ui}
+.garage input{background:#17132570;border:0;border-bottom:1px solid #fff5;font:600 17px system-ui;padding:0 10px;letter-spacing:normal}
+.garage .menu{gap:5px}
+.garage .menu button{font:italic 800 clamp(19px,3vh,30px)/1 'Barlow Condensed',Arial,sans-serif;text-transform:uppercase;letter-spacing:.035em;border:0;border-radius:0;background:transparent;min-height:clamp(38px,6.2vh,70px);padding:0 16px;transition:background .16s,padding .16s;display:flex;align-items:center;justify-content:space-between}
+.garage .menu button:after{content:'›';color:#fff7;font:normal 26px Arial}
+.garage .menu button:hover,.garage .menu button:focus-visible{background:#fcbda224;padding-left:23px;outline:0;box-shadow:inset 3px 0 #ffe1b2}
+.garage .menu .pri,.garage .menu .pri:focus-visible{background:#ff794c;color:#1f1224;min-height:clamp(45px,7.5vh,84px);clip-path:polygon(0 0,100% 0,100% 76%,95% 100%,0 100%)}
+.garage .menu .pri:after{content:'❯❯';font:bold 16px Arial;color:inherit;letter-spacing:-3px;padding-right:5px}
+.garage .menu .pri:hover{background:#ffac69}
+.turntable{position:absolute;inset:0;cursor:grab;touch-action:none}
+.turntable:active{cursor:grabbing}
+.garage .spec{position:absolute;left:38%;right:var(--edge);bottom:5vh;display:flex;justify-content:space-between;align-items:center;gap:2vw;pointer-events:none}
+.garage .spec strong{font-size:clamp(25px,3vw,50px);line-height:1;text-transform:uppercase}
+.garage .spec small,.garage .tip{display:block;font:700 11px/1.6 system-ui;letter-spacing:.15em;text-transform:uppercase;color:#ffdebc}
+.garage .bars{width:15vw}.garage .bar{color:#ffecd9}
+.garage .swatches{display:flex;gap:6px;pointer-events:auto}
+.garage .swatches button{width:clamp(29px,2.8vw,44px);padding:3px;min-height:36px;border:2px solid transparent;background:transparent;transform:skew(-10deg)}
+.garage .swatches button:before{content:'';display:block;background:var(--paint);height:26px}
+.garage .swatches button:is(:hover,[aria-pressed=true]){border-color:#fff2da}
+.garage .tip{position:absolute;right:var(--edge);top:5vh;pointer-events:none;text-shadow:0 1px 4px #140b1c}
+@media(max-aspect-ratio:1059/1000){
+.dr-screen.garage{background:linear-gradient(0deg,#150e21 0%,#150e21f7 43%,transparent 60%,transparent 83%,#1b1028ad)}
+.garage .dr-col{position:absolute;inset:53% var(--edge) 0;padding:0 4px 14px;width:auto;gap:10px;justify-content:flex-start;pointer-events:auto}
+.garage header{position:fixed;left:var(--edge);top:4vh;pointer-events:none}
+.garage h1.num{font-size:clamp(33px,9vw,66px)}.garage h1 span{display:inline}
+.garage .eyebrow{margin-bottom:10px;font-size:10px}
+.garage .spec{bottom:49%;left:var(--edge);gap:6px}.garage .spec small{font-size:9px}.garage .spec strong{font-size:23px}
+.garage .bars,.garage .tip{display:none}.garage .swatches{gap:3px}
+.garage .menu button{min-height:5.8vh}.garage input{height:38px}
+}
+@media(max-height:560px) and (min-aspect-ratio:106/100){
+.garage .dr-col{width:32%;padding:4vh 0 4vh var(--edge);gap:2vh;justify-content:flex-start;pointer-events:auto}
+.garage h1.num{font-size:5vw}.garage h1 span{display:inline}.garage .eyebrow,.garage .bars{display:none}
+.garage .menu button,.garage .menu button.pri{min-height:10vh;font-size:17px}
+.garage input{height:30px}.garage .spec{bottom:2vh}.garage .tip{font-size:9px}
+}`;
 
 export const formatTime = t => {
   if (t == null || !Number.isFinite(t)) return '--:--.--';
@@ -87,16 +131,26 @@ export function createHud(root, track, controls) {
     const bar = (l, v) => `<div class="bar">${l}<u><i style="width:${Math.round(v * 100)}%"></i></u></div>`;
     const go = (mode) => () => o.onStart && o.onStart(mode, S.carId, S.name.trim() || 'Driver');
     const menu = () => hud.showMenu(o);
-    open('', `<div class="dr-col"><h1 class="num">Dusk Rally</h1><p>One stage. Gravel into tarmac, driven into the sunset.</p>
-      <label>Driver name<input maxlength="16" value="${esc(S.name)}" placeholder="Your name" autocomplete="off"></label>
-      <div class="cars" role="radiogroup" aria-label="Car">${cars.map((c) => `<button class="car" role="radio" data-act="car" data-id="${esc(c.id)}" aria-pressed="${c.id === S.carId}"><strong>${esc(c.name)}</strong><small>${esc(c.blurb || '')}</small>${bar('Speed', c.stats?.speed ?? 0.5)}${bar('Grip', c.stats?.grip ?? 0.5)}${bar('Control', c.stats?.control ?? 0.5)}</button>`).join('')}</div>
-      <div class="menu"><button class="pri" data-act="trial">Time trial</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>`,
+    const c=cars[0];
+    open('garage', `<div class="turntable" aria-hidden="true"></div>
+      <div class="dr-col"><header><div class="eyebrow">Service garage</div><h1 class="num">Dusk <span>Rally</span></h1></header>
+      <label>Driver name<input maxlength="16" value="${esc(S.name)}" placeholder="Driver" autocomplete="off"></label>
+      <div class="menu"><button class="pri" data-act="trial">Time trial</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
+      <div class="tip">↔ &nbsp; Drag to rotate</div>
+      <div class="spec"><div><strong class="num">${esc(c.name)}</strong><small>AWD &nbsp; / &nbsp; Rally coupe</small></div>
+      <div class="bars">${bar('Speed',c.stats.speed)}${bar('Grip',c.stats.grip)}${bar('Control',c.stats.control)}</div>
+      <div><small id="paintlabel">Paint · ${finishes[o.finish][0]}</small><div class="swatches" role="group" aria-label="Body paint">
+      ${finishes.map(([name,color],i)=>`<button style="--paint:${color}" aria-label="${name}" title="${name}" data-act="paint" data-id="${i}" aria-pressed="${o.finish===i}"></button>`).join('')}</div></div></div>`,
     {
-      car: (b) => { S.carId = b.dataset.id; screen.querySelectorAll('.car').forEach((x) => x.setAttribute('aria-pressed', x === b)); },
+      paint: b => {
+        o.finish=Number(b.dataset.id);o.setFinish(o.finish);
+        screen.querySelector('#paintlabel').textContent='Paint · '+finishes[o.finish][0];
+        screen.querySelectorAll('.swatches button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+      },
       trial: go('trial'), online: go('online'), lb: () => o.onLeaderboard && o.onLeaderboard(),
       ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu)),
     });
-    screen.querySelector('input').oninput = (e) => { S.name = e.target.value; };
+    screen.querySelector('input').oninput = (e) => { o.name = S.name = e.target.value; };
   };
   hud.showControls = function (onBack) {
     const row = (a, k, p) => `<tr><td>${a}</td><td>${k}</td><td>${p}</td></tr>`;
