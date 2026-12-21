@@ -8,6 +8,8 @@ import { buildCabin, EYE } from './cabin.js';
 // wheel centres in the model, same as physics wheelLocal for 'gt' (FL, FR, RL, RR)
 export const WHEEL_HINTS = {
   c5: { r:.34, pos:[[.782,.331,1.35],[-.782,.331,1.35],[.786,.346,-1.3055],[-.786,.346,-1.3055]] },
+  // M4 GTS from Gus's Blender file: front -Y in Blender, wheels at y -1.41 / +1.402, right-hand drive.
+  m4: { r:.35, pos:[[.813,.345,1.41],[-.813,.345,1.41],[.822,.354,-1.402],[-.822,.354,-1.402]] },
   gt: { r: 0.377, pos: [[0.818, 0.377, 1.153], [-0.818, 0.377, 1.153], [0.853, 0.377, -1.333], [-0.853, 0.377, -1.333]] },
 };
 
@@ -30,12 +32,25 @@ function shadowBlob(len) {
 }
 
 const SHADOW_MIN = 0.3; // metres
-const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
+const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', m4:'models/m4.glb', gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
 export async function loadCarModels() {
   const L = new GLTFLoader();
-  await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, err=>{if(id==='c5'||id==='c5cabin'){console.error('C5 unavailable',err);ok()}else fail(err)}))));
+  await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, err=>{if(id==='c5'||id==='c5cabin'||id==='m4'){console.error('C5 unavailable',err);ok()}else fail(err)}))));
 }
 
+// The M4's interior lives in its body model: turn its own steering wheel, behind the right-hand seat.
+const M4_EYE = [-.365, 1.13, -.2];
+function m4Cabin(model) {
+  const group = new THREE.Group(), steeringWheel = new THREE.Group(), pivot = new THREE.Group(), parts = [];
+  group.visible = false; model.updateMatrixWorld(true);
+  model.traverse(o => { if (o.isMesh && /^(Steering wheel|Wheel pad)/.test(o.name)) parts.push(o); });
+  if (parts.length) {
+    const c = new THREE.Box3().setFromObject(parts[0]).getCenter(new THREE.Vector3());
+    parts[0].parent.add(pivot); pivot.position.copy(parts[0].parent.worldToLocal(c.clone()));
+    for (const p of parts) pivot.attach(p);
+  }
+  return { group, steeringWheel, update() { pivot.rotation.z = steeringWheel.rotation.z; } };
+}
 export function hasModel(id){return !!loaded[id] && (id!=='c5'||!!loaded.c5cabin)}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
@@ -45,22 +60,22 @@ export function buildCar(id = 'gt', opts = {}) {
   model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = envMap; o.material.envMapIntensity = 0.9;
     box.setFromObject(o).getSize(size); o.userData.shadow = o.castShadow = Math.max(size.x, size.y, size.z) >= SHADOW_MIN; o.receiveShadow = true; mats.push(o.material); } });
   group.add(model);
-  const blob = shadowBlob(id==='c5'?4.57:4.3); group.add(blob);
+  const blob = shadowBlob(id==='c5'?4.57:id==='m4'?4.73:4.3); group.add(blob);
   // the model's own wheel parts, matched to FL/FR/RL/RR by position (+X is left)
   const parts = []; model.traverse((o) => { if (/10[ _]spoke/i.test(o.name)) parts.push(o); });
   const wheels = WHEEL_HINTS[id].pos.map(([x, , z]) => {
     let w = parts.find((p) => Math.sign(p.position.x) === Math.sign(x) && Math.sign(p.position.z) === Math.sign(z));
     if (!w) { w = new THREE.Object3D(); w.position.set(x, WHEEL_HINTS[id].r, z); group.add(w); }
     // Keep the original wheel orientation and scale below the steering pivot.
-    if (id==='c5' && w.parent) {
+    if ((id==='c5'||id==='m4') && w.parent) {
       const pivot=new THREE.Group();pivot.position.copy(w.position);
       w.parent.add(pivot);pivot.add(w);w.position.set(0,0,0);w=pivot;
     }
     w.rotation.order = 'YXZ'; return w;
   });
   const cabin = opts.ghost || opts.display ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
-    id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
-  const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:EYE)); group.add(cockpit); // driver's eye (left seat)
+    id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : id==='m4' ? m4Cabin(model) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
+  const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:id==='m4'?M4_EYE:EYE)); group.add(cockpit); // driver's eye (left seat; M4 right)
   const saved = mats.map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, c: m.color.clone() }));
   function setGhost(on) {
     for (const s of saved) { s.m.transparent = on || s.t; s.m.opacity = on ? 0.35 : s.o; s.m.depthWrite = on ? false : s.dw; s.m.color.copy(on ? new THREE.Color('#9fd3ff') : s.c); s.m.needsUpdate = true; }

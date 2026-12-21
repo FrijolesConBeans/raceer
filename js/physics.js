@@ -42,6 +42,10 @@ export const CARS = {
   c5: { id: 'c5', name: 'Corvette C5', mass: 1460, drive: 'rwd', split: 0, wheelbase: 2.6555, track: 1.568, wf: .51, dims: [4.57,1.87,1.21],
     wheelRadius: .34, torque: 495, redline: 6500, gears: [2.97,2.07,1.55,1.17,.94,.77], final: 4.48, reverse: 3.28,
     brakeF: 1950, brakeR: 1190, grip: 1.18, gripF: 1, gripR: .99, arbF: 20700, arbR: 13600, cdA: .58 },
+  // BMW M4 GTS: 1510 kg, 600 Nm, RWD, 2.812 m wheelbase, first six DCT ratios.
+  m4: { id: 'm4', name: 'M4 GTS', mass: 1510, drive: 'rwd', split: 0, wheelbase: 2.812, track: 1.635, wf: .52, dims: [4.73, 1.87, 1.38],
+    wheelRadius: .35, torque: 600, redline: 7600, gears: [4.81, 2.59, 1.7, 1.28, 1, .84], final: 3.46, reverse: 4.24,
+    brakeF: 2200, brakeR: 1350, grip: 1.24, gripF: 1, gripR: 1, arbF: 23000, arbR: 15000, cdA: .62 },
   gt: { id: 'gt', name: 'Dusk GT', mass: 1300, drive: 'awd', split: 0.45, wheelbase: 2.486, track: 1.67, wf: 0.536, dims: [4.3, 2.1, 1.4],
     wheelRadius: 0.377, torque: 340, redline: 7600, gears: [3.4, 2.3, 1.7, 1.3, 1.05, 0.86], final: 6.3, reverse: 3.2,
     brakeF: 1800, brakeR: 1050, grip: 1.15, gripF: 1.0, gripR: 0.95, arbF: 18000, arbR: 11000, cdA: 0.7 },
@@ -98,7 +102,9 @@ export function stepCar(car, inp, track, dt) {
 
   const c5 = sp.id === 'c5';
   // 350Z and C5 on a controller: rear-drive rally cars. Tyres and weight transfer make the slide, only light countersteer help.
-  const sim = (sp.id === 'gt' || c5) && !!inp.gamepad;
+  const sim = (sp.id === 'gt' || c5 || sp.id === 'm4') && !!inp.gamepad;
+  // M4 'race' handling on a controller (default): traction control, more yaw damping and countersteer help, so it grips instead of drifting.
+  const race = sim && sp.id === 'm4' && inp.handling !== 'drift';
   let brk = pedal;
   if (c5) {
     // Brake through the stop before a sustained press selects reverse.
@@ -140,7 +146,7 @@ export function stepCar(car, inp, track, dt) {
   // 350Z pad: opposite lock grows with the slide (up to full rack lock) so a stick can catch it without overcorrecting.
   const lockUse = sim && -st*vlatB > 0 ? Math.min(T.lockLow, lock + Math.abs(beta)) : lock;
   let target = -st * lockUse * (1-.045*widening);
-  if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); const cs = sim ? .6 : 1; target += clamp(T.csGain * cs * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax * cs, T.csMax * cs); }
+  if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); const cs = race ? 1.2 : sim ? .6 : 1; target += clamp(T.csGain * cs * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax * cs, T.csMax * cs); }
   // Positive sideslip means the nose points right of the direction of travel.
   // Keep the stick more responsive than a binary key during transitions.
   const digital = (sp.id === 'gt' || sand>0) && inp.keyboard && !hb && !car._rev;
@@ -231,7 +237,7 @@ export function stepCar(car, inp, track, dt) {
     for (const [ax, a, b] of [[0, 0, 1], [1, 2, 3]]) {
       const t = tw * share[ax], gA = comp[a] > 0, gB = comp[b] > 0;
       const x = clamp(T.lsdK * (W[a].omega - W[b].omega), -T.lsdMax, T.lsdMax);
-      const f = (i) => (t > 0 && !sim ? clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1) : 1);
+      const f = (i) => (t > 0 && (!sim || race) ? clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1) : 1);
       td[a] = gA ? (t / 2 - x) * f(a) : 0; td[b] = gB ? (t / 2 + x) * f(b) : 0;
     }
     const wv = car.angVel;
@@ -292,7 +298,7 @@ export function stepCar(car, inp, track, dt) {
     const v = car.vel; v.x += fx / m * h; v.y += fy / m * h; v.z += fz / m * h;
     const tl = rot(q, tx, ty, tz, -1), wl = rot(q, wv.x, wv.y, wv.z, -1), u = rot(q, 0, 1, 0, -1);
     if (nGround > 0) {
-      tl[1] -= T.yawDamp * (hb ? 0.3 : 1) * P.Iyy * wl[1];
+      tl[1] -= T.yawDamp * (hb ? 0.3 : race ? 2.6 : 1) * P.Iyy * wl[1];
       if (!hb && vlong > 3) tl[1] += T.stab * P.Iyy * clamp(Math.atan2(vlatB, vlong), -0.5, 0.5) * speed / (speed + 8);
       if (!hb && vlong>4) {
         // Bounded yaw assist complements the combined tire forces. Countersteer

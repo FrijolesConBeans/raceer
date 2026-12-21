@@ -61,7 +61,10 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem('dr.' + k)
 input.sensitivity = store.get('padSensitivity');
 const savedBrake = store.get('c5BrakeSensitivity');
 let brakeSensitivity = Number.isFinite(savedBrake) ? Math.max(0,Math.min(savedBrake,100)) : C5_BRAKE_DEFAULT;
+let m4Drift = store.get('m4Handling') === 'drift';
 const settings = {
+  get m4drift() { return m4Drift ? 100 : 0; },
+  set m4drift(v) { m4Drift = v >= 50; store.set('m4Handling', m4Drift ? 'drift' : 'race'); },
   get brakes() { return brakeSensitivity; },
   set brakes(percent) {
     brakeSensitivity = percent;
@@ -89,6 +92,7 @@ function selectCourse(key){
 const CAR_INFO = [
   { id: 'gt', name: 'Dusk GT', blurb: 'AWD  ·  350Z  /  V6', type:'Rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
   { id:'c5', name:'Corvette C5', blurb:'RWD  ·  C5  /  V8', type:'Sport coupe', stats:{speed:.97,grip:.76,control:.64} },
+  { id:'m4', name:'M4 GTS', blurb:'RWD  ·  M4 GTS  /  I6 turbo', type:'Track coupe', stats:{speed:.95,grip:.9,control:.82} },
 ].filter(c=>hasModel(c.id));
 
 // ---- car views: model origin is the ground under the wheels; physics origin is the body centre
@@ -326,6 +330,7 @@ function frame(now) {
   const dtR = Math.min(0.1, (now - last) / 1000); last = now; frameEMA += (dtR * 1000 - frameEMA) * 0.05;
   const inp = input.read(dtR);
   inp.brakeSensitivity = settings.brakes;
+  inp.handling = m4Drift ? 'drift' : 'race';
   inp.camera ||= cameraRequest;
   inp.pause ||= pauseRequest;
   cameraRequest = pauseRequest = false;

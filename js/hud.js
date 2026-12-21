@@ -278,6 +278,11 @@ export function createHud(root, track, controls) {
         <input type="range" data-tune="brakes" min="0" max="100" step="5" aria-label="C5 brake sensitivity">
         <small>Lower for gentler braking with LT, L2 or S. ABS stays on.</small>
       </label>
+      <label class="tuning">
+        <span>M4 controller handling <output></output></span>
+        <input type="range" data-tune="m4drift" min="0" max="100" step="100" aria-label="M4 controller handling, race or drift">
+        <small>Race: traction control and grip for circuit driving. Drift: loose rear like the 350Z.</small>
+      </label>
       <p>Squeeze the right trigger to build a slide. Lift off to straighten up.</p>
       <table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
       ${row('Throttle', 'W or Up', 'Right trigger')}${row('Brake, reverse', 'S or Down', 'Left trigger')}${row('Steer', 'A / D or arrows', 'Left stick')}${row('Handbrake', 'Space', 'A')}
@@ -289,10 +294,11 @@ export function createHud(root, track, controls) {
       const key = slider.dataset.tune;
       const output = slider.parentElement.querySelector('output');
       slider.value = settings[key];
-      output.value = slider.value + '%';
+      const show = () => { output.value = key === 'm4drift' ? (slider.valueAsNumber ? 'Drift' : 'Race') : slider.value + '%'; };
+      show();
       slider.oninput = () => {
         settings[key] = slider.valueAsNumber;
-        output.value = slider.value + '%';
+        show();
       };
     }
     sliders[0].focus();
