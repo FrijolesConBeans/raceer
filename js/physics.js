@@ -81,7 +81,7 @@ export function resetCar(car, track) {
   const c = track.centerline[track.nearest(car.pos.x, car.pos.z).i];
   car.pos = { x: c.x, y: c.y + 0.55, z: c.z }; car.quat = quatY(Math.atan2(c.dirX, c.dirZ));
   car.vel = { x: 0, y: 0, z: 0 }; car.angVel = { x: 0, y: 0, z: 0 };
-  car._catch = 0; car._counterTime = 0; car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
+  car._steerIntent = 0; car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
   for (const w of car.wheels) { w.omega = 0; w.steer = 0; w.load = 0; }
 }
 
@@ -109,19 +109,19 @@ export function stepCar(car, inp, track, dt) {
   const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
   let target = -st * lock;
   if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); target += clamp(T.csGain * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax, T.csMax); }
-  // A brief opposite lock should trim a powered slide. Blend back to full
-  // steering for a deliberate direction change or when the driver lifts.
-  const correcting = sp.id === 'gt' && inp.keyboard && !hb && vlong > 5 && thr > 0
-    && (st*beta < 0 || inp.bothDirections) && Math.abs(beta) > .055;
-  car._counterTime = correcting ? (car._counterTime || 0) + dt : 0;
-  // Fade out the correction when returning to neutral.
-  const trim = correcting ? clamp((Math.abs(beta)-.055)/.09,0,1)
-    * clamp((.49-car._counterTime)/.25,0,1) * clamp(thr*2,0,1)
-    : inp.keyboard && !st && thr > 0 && !hb ? Math.max(0,(car._catch || 0)-dt*2.5) : 0;
-  car._catch = trim;
-  if (trim && st*beta <= 0) {
-    const catchAngle = Math.sign(beta)*Math.min(Math.abs(target), Math.abs(beta)*0.44*Math.abs(st));
-    target += (catchAngle-target)*trim;
+  // Filter the keyboard command, not the car's heading. Positive beta
+  // means the nose is pointing right of the velocity vector.
+  const digital = sp.id === 'gt' && inp.keyboard && !hb && !car._rev;
+  const intent = car._steerIntent = digital
+    ? st + ((car._steerIntent || 0)-st)*Math.exp(-dt*5) : 0;
+  const angle = Math.abs(beta), side = Math.sign(beta);
+  const blend = digital ? clamp((angle-.035)/.085,0,1)
+    * clamp((vlong-5)/6,0,1) * clamp((.85-angle)/.25,0,1) * (1-brk) : 0;
+  const into = intent*side;
+  if (blend) {
+    // Keep front tyres at a useful slip angle while allowing opposite lock.
+    const wheel = beta - side*(.135 + .095*into);
+    target += (wheel-target)*blend;
   }
   target = clamp(target, -lock - T.csMax, lock + T.csMax);
   car.steerAngle += clamp(target - car.steerAngle, -T.steerRate * dt, T.steerRate * dt);
@@ -241,9 +241,23 @@ export function stepCar(car, inp, track, dt) {
         // and yaw damping take over before a power slide turns into a spin.
         const turn = clamp(car.steerAngle / lock * 2.8,-1,1);
         const grip = nGround/4;
-        const assist = (sp.drive==='awd'?1.48:1.18) * turn * load * (1-trim);
-        const catchSlide = release*(beta*3.2-wl[1]*1.12)*(1-trim);
+        const assist = (sp.drive==='awd'?1.48:1.18) * turn * load;
+        const catchSlide = release*(beta*3.2-wl[1]*1.12);
         tl[1] += P.Iyy * grip * (assist+catchSlide);
+        if (blend) {
+          // Course rate follows lateral acceleration. Yaw relative to this
+          // rate changes sideslip, even when the wheels point the other way.
+          const courseRate = (v.z*fx-v.x*fz)/(m*Math.max(25,v.x*v.x+v.z*v.z));
+          const desired = .345*power*(loose ? .8 : 1);
+          const counter = Math.max(0,-into);
+          const unwind = Math.min(.39,1.35*angle)*counter + 2.6*counter**8;
+          const restore = (!st && !inp.bothDirections) ? 3.1 - 1.25*thr : 1.25;
+          const slipRate = clamp(3.8*(desired-angle)*Math.max(0,into)
+            - restore*angle*(1-Math.abs(into)) - unwind,-1.25,.50);
+          const yaw = courseRate - side*slipRate;
+          const correction = clamp(10*(yaw-wl[1])-tl[1]/P.Iyy,-4,4);
+          tl[1] += P.Iyy * grip * blend * correction;
+        }
       }
       tl[2] -= T.rollK * P.Izz * (u[0] - clamp(u[0], -T.rollFree, T.rollFree));
     } else { wl[0] *= 1 - T.airDamp * h; wl[1] *= 1 - T.airDamp * h; wl[2] *= 1 - T.airDamp * h; }
