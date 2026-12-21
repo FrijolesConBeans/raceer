@@ -38,19 +38,6 @@ export async function loadCarModels() {
   await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, err=>{if(id==='c5'||id==='c5cabin'||id==='m4'){console.error('C5 unavailable',err);ok()}else fail(err)}))));
 }
 
-// The M4's interior lives in its body model: turn its own steering wheel, behind the right-hand seat.
-const M4_EYE = [-.365, 1.13, -.2];
-function m4Cabin(model) {
-  const group = new THREE.Group(), steeringWheel = new THREE.Group(), pivot = new THREE.Group(), parts = [];
-  group.visible = false; model.updateMatrixWorld(true);
-  model.traverse(o => { if (o.isMesh && /^(Steering wheel|Wheel pad)/.test(o.name)) parts.push(o); });
-  if (parts.length) {
-    const c = new THREE.Box3().setFromObject(parts[0]).getCenter(new THREE.Vector3());
-    parts[0].parent.add(pivot); pivot.position.copy(parts[0].parent.worldToLocal(c.clone()));
-    for (const p of parts) pivot.attach(p);
-  }
-  return { group, steeringWheel, update() { pivot.rotation.z = steeringWheel.rotation.z; } };
-}
 export function hasModel(id){return !!loaded[id] && (id!=='c5'||!!loaded.c5cabin)}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
@@ -74,8 +61,8 @@ export function buildCar(id = 'gt', opts = {}) {
     w.rotation.order = 'YXZ'; return w;
   });
   const cabin = opts.ghost || opts.display ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
-    id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : id==='m4' ? m4Cabin(model) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
-  const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:id==='m4'?M4_EYE:EYE)); group.add(cockpit); // driver's eye (left seat; M4 right)
+    id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
+  const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:EYE)); group.add(cockpit); // driver's eye (left seat; the M4 borrows the 350Z cabin for now)
   const saved = mats.map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, c: m.color.clone() }));
   function setGhost(on) {
     for (const s of saved) { s.m.transparent = on || s.t; s.m.opacity = on ? 0.35 : s.o; s.m.depthWrite = on ? false : s.dw; s.m.color.copy(on ? new THREE.Color('#9fd3ff') : s.c); s.m.needsUpdate = true; }
