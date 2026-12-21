@@ -1,4 +1,3 @@
-import { finishes } from './garage.js';
 import { instruments } from './instruments.js';
 // Menus:  showMenu({cars:[{id,name,blurb,stats:{speed,grip,control}}], name, carId, onStart(mode,carId,name), onLeaderboard(), onControls?(), onBack?})
 //           mode is 'trial' | 'online'. Controls screen is built in.  getName() / getCarId() read the current choices.
@@ -50,11 +49,7 @@ const CSS = `
 .garage .spec{position:absolute;left:38%;right:var(--edge);bottom:5vh;display:flex;justify-content:space-between;align-items:center;gap:2vw;pointer-events:none}
 .garage .spec strong{font-size:clamp(25px,3vw,50px);line-height:1;text-transform:uppercase}
 .garage .spec small,.garage .tip{display:block;font:700 11px/1.6 system-ui;letter-spacing:.15em;text-transform:uppercase;color:#ffdebc}
-.garage .bars{width:15vw}.garage .bar{color:#ffecd9}
-.garage .swatches{display:flex;gap:6px;pointer-events:auto}
-.garage .swatches button{width:clamp(29px,2.8vw,44px);padding:3px;min-height:36px;border:2px solid transparent;background:transparent;transform:skew(-10deg)}
-.garage .swatches button:before{content:'';display:block;background:var(--paint);height:26px}
-.garage .swatches button:is(:hover,[aria-pressed=true]){border-color:#fff2da}
+.garage .bars{width:min(26vw,380px)}.garage .bar{color:#ffecd9}
 .garage .tip{position:absolute;right:var(--edge);top:5vh;pointer-events:none;text-shadow:0 1px 4px #140b1c}
 @media(max-aspect-ratio:1059/1000){
 .dr-screen.garage{background:linear-gradient(0deg,#150e21 0%,#150e21f7 43%,transparent 60%,transparent 83%,#1b1028ad)}
@@ -63,7 +58,7 @@ const CSS = `
 .garage h1.num{font-size:clamp(33px,9vw,66px)}.garage h1 span{display:inline}
 .garage .eyebrow{margin-bottom:10px;font-size:10px}
 .garage .spec{bottom:49%;left:var(--edge);gap:6px}.garage .spec small{font-size:9px}.garage .spec strong{font-size:23px}
-.garage .bars,.garage .tip{display:none}.garage .swatches{gap:3px}
+.garage .bars{display:block;width:43%}.garage .tip{display:none}
 .garage .menu button{min-height:5.8vh}.garage input{height:38px}
 }
 @media(max-height:560px) and (min-aspect-ratio:106/100){
@@ -139,14 +134,8 @@ export function createHud(root, track, controls) {
       <div class="tip">↔ &nbsp; Drag to rotate</div>
       <div class="spec"><div><strong class="num">${esc(c.name)}</strong><small>AWD &nbsp; / &nbsp; Rally coupe</small></div>
       <div class="bars">${bar('Speed',c.stats.speed)}${bar('Grip',c.stats.grip)}${bar('Control',c.stats.control)}</div>
-      <div><small id="paintlabel">Paint · ${finishes[o.finish][0]}</small><div class="swatches" role="group" aria-label="Body paint">
-      ${finishes.map(([name,color],i)=>`<button style="--paint:${color}" aria-label="${name}" title="${name}" data-act="paint" data-id="${i}" aria-pressed="${o.finish===i}"></button>`).join('')}</div></div></div>`,
+      </div>`,
     {
-      paint: b => {
-        o.finish=Number(b.dataset.id);o.setFinish(o.finish);
-        screen.querySelector('#paintlabel').textContent='Paint · '+finishes[o.finish][0];
-        screen.querySelectorAll('.swatches button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-      },
       trial: go('trial'), online: go('online'), lb: () => o.onLeaderboard && o.onLeaderboard(),
       ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu)),
     });
