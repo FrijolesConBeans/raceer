@@ -79,7 +79,7 @@ export function createCar(spec, start) {
 }
 
 export function resetCar(car, track) {
-  const c = track.centerline[track.nearest(car.pos.x, car.pos.z).i];
+  const c = track.recovery ? track.recovery(car) : track.centerline[track.nearest(car.pos.x, car.pos.z).i];
   car.pos = { x: c.x, y: c.y + 0.55, z: c.z }; car.quat = quatY(Math.atan2(c.dirX, c.dirZ));
   car.vel = { x: 0, y: 0, z: 0 }; car.angVel = { x: 0, y: 0, z: 0 };
   car._brakePressure = car._reverseWait = 0; car._steerIntent = 0; car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;

@@ -30,13 +30,13 @@ function shadowBlob(len) {
 }
 
 const SHADOW_MIN = 0.3; // metres
-const MODELS = { c5:'models/c5.glb', gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
+const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
 export async function loadCarModels() {
   const L = new GLTFLoader();
-  await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, err=>{if(id==='c5'){console.error('C5 unavailable',err);ok()}else fail(err)}))));
+  await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, err=>{if(id==='c5'||id==='c5cabin'){console.error('C5 unavailable',err);ok()}else fail(err)}))));
 }
 
-export function hasModel(id){return !!loaded[id]}
+export function hasModel(id){return !!loaded[id] && (id!=='c5'||!!loaded.c5cabin)}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
   const group = new THREE.Group(), model = loaded[id].clone(true), mats = [], box = new THREE.Box3(), size = new THREE.Vector3();
@@ -59,7 +59,7 @@ export function buildCar(id = 'gt', opts = {}) {
     w.rotation.order = 'YXZ'; return w;
   });
   const cabin = opts.ghost || opts.display ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
-    id==='c5' ? buildC5Cabin() : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
+    id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
   const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:EYE)); group.add(cockpit); // driver's eye (left seat)
   const saved = mats.map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, c: m.color.clone() }));
   function setGhost(on) {

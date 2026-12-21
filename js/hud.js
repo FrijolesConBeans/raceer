@@ -106,7 +106,7 @@ const CSS = `
 @media(min-aspect-ratio:106/100) and (max-width:960px){.garage .bars{display:none}}
 
 .garage .dr-col{gap:clamp(10px,2vh,25px);padding-top:3vh;padding-bottom:3vh}
-.garage .tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.garage .tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .garage .tracks button{padding:6px 2px;min-height:57px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(14px,1.31vw,22px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
 .garage .tracks svg{width:55%;height:22px;flex-shrink:0}
 .garage .tracks small{display:block;margin-top:3px;white-space:nowrap;font:600 clamp(8px,.66vw,11px)/1 system-ui}
@@ -211,7 +211,10 @@ export function createHud(root, track, controls) {
         <strong class="num">${esc(c.name)}</strong><small>${esc(c.blurb)}</small>`;
       const measures=[['Speed',c.stats.speed],['Grip',c.stats.grip],['Control',c.stats.control]];
       screen.querySelectorAll('.bars i').forEach((n,j)=>n.style.width=Math.round(measures[j][1]*100)+'%');
-      screen.querySelector('.personal').textContent='BEST  '+formatTime(o.bestTime(c.id));
+      screen.querySelector('.personal').textContent=track.roam?'DOWNTOWN  /  NIGHT':'BEST  '+formatTime(o.bestTime(c.id));
+      screen.querySelector('[data-act="trial"]').textContent=track.roam?'Drive Houston':track.id==='akagi'?'Start lap':'Time trial';
+      for(const b of screen.querySelectorAll('[data-act="online"],[data-act="lb"]'))b.style.display=track.roam?'none':'';
+      screen.querySelector('.tracks').classList.toggle('city',!!track.roam);
     }
     function cycle(dir){
       if(cars.length<2)return;
@@ -224,9 +227,9 @@ export function createHud(root, track, controls) {
       const course=o.courses[key],pts=course.centerline.filter((p,i)=>i%6===0);
       const xs=pts.map(p=>-p.x),ys=pts.map(p=>-p.z),lo=Math.min(...xs),top=Math.min(...ys);
       const w=Math.max(...xs)-lo,h=Math.max(...ys)-top;
-      const line=pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id==='akagi'?'Z':'');
+      const line=course.roam?'M0 40H17V14H28V40H35V4H46V40H52V23H65V40H76M40 4V0':pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id==='akagi'?'Z':'');
       return `<button data-act="venue" data-course="${key}" aria-pressed="${course===track}">
-        <svg viewBox="-25 -25 ${w+50} ${h+50}" aria-hidden="true"><path d="${line}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="${w*.044}"/></svg>
+        <svg viewBox="${course.roam?'-3 -4 82 49':'-25 -25 '+(w+50)+' '+(h+50)}" aria-hidden="true"><path d="${line}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="${course.roam?4:w*.044}"/></svg>
         <span>${title}<small>${subtitle}</small></span></button>`;
     }
     open('garage', `<div class="turntable" aria-hidden="true"></div>
@@ -236,6 +239,7 @@ export function createHud(root, track, controls) {
         ${venue('rally','Desert','Rally · 3.01 km')}
         ${venue('momiji','Momiji Pass','Rally · 3.73 km')}
         ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
+        ${venue('houston','Houston','Free roam')}
       </div>
       <div class="menu"><button class="pri" data-act="trial">${track.id==='akagi'?'Start lap':'Time trial'}</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
@@ -278,7 +282,7 @@ export function createHud(root, track, controls) {
       <table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
       ${row('Throttle', 'W or Up', 'Right trigger')}${row('Brake, reverse', 'S or Down', 'Left trigger')}${row('Steer', 'A / D or arrows', 'Left stick')}${row('Handbrake', 'Space', 'A')}
       ${row('Camera + HUD', 'C', 'Y')}${row('Reset to road', 'R', 'Back')}${row('Pause', 'Esc', 'Start')}</table>
-      <p>Turn grades run from 1 (tight) to 6 (fast). Click the map to zoom or the speedometer to switch units.</p>
+      <p>${track.roam?"Houston is untimed. Orange barriers mark road ends. Press M for the city map.":"Turn grades run from 1 (tight) to 6 (fast)."} Click the map to zoom or the speedometer to switch units.</p>
       <button class="pri" data-act="b">Back</button></div>`, { b: onBack }, onBack);
     const sliders = screen.querySelectorAll('[data-tune]');
     for (const slider of sliders) {
@@ -309,7 +313,7 @@ export function createHud(root, track, controls) {
       ${sp ? `<table>${sp}</table>` : ''}<div class="menu"><button class="pri" data-act="r">Retry</button><button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu }, o.onMenu);
   };
   hud.showPause = function (o = {}) {
-    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Controls</button><button data-act="b">Restart</button><button data-act="c">Menu</button></div><p>C or Y switches the camera and HUD. In chase view, click the map to zoom or the speedometer to change units.</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.settings), b: o.onRestart, c: o.onMenu }, o.onResume);
+    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Controls</button><button data-act="b">Restart</button><button data-act="c">Menu</button></div><p>C or Y switches the camera and HUD. ${track.roam?'Press M for the downtown map. R returns you to the road. Map data © OpenStreetMap contributors, ODbL.':'In chase view, click the map to zoom or the speedometer to change units.'}</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.settings), b: o.onRestart, c: o.onMenu }, o.onResume);
   };
   return hud;
 }
