@@ -23,8 +23,11 @@ export function buildC5Cabin(source,envMap) {
     if(!mats.has(original)){
       const m=original.clone();
       m.envMap=envMap;
-      m.envMapIntensity=/acrylic|ABS|dial|key|fluorescent/i.test(m.name)?.085:.39;
-      m.side=T.DoubleSide;
+      m.envMapIntensity=(/acrylic|ABS|dial|key|fluorescent/i.test(m.name)?.085:.39)*1.4;
+      // Every face points at the driver, so back faces are never seen: FrontSide halves the fill cost.
+      m.side=T.FrontSide;
+      // Warm self-light stands in for cabin point lights, which would shade every material in the city.
+      if(m.emissive)m.emissive.add(m.color.clone().multiply(new T.Color(1,.93,.87)).multiplyScalar(/carpet|Red leather/i.test(m.name)?.1:.28));
       // Very fine scattering on the hides. No external texture or UV seam needed.
       if(/leather|Padded horn|Carbon dash|carpet/i.test(m.name)){
         m.onBeforeCompile=shader=>{
@@ -61,12 +64,6 @@ export function buildC5Cabin(source,envMap) {
   const gear=readout(-.074,.006,.0135,.049,.013,320);
   const mph=readout(.074,.006,.0135,.049,.013,320);
   const dic=readout(0,-.058,.0189,.2,.023,756);
-  function lamp(tint,energy,x,y,z){
-    const light=new T.PointLight(tint,energy,1.31,1.68);light.position.set(x,y,z);group.add(light);
-  }
-  lamp(0xffebdf,.59,.11,1.02,-.32);
-  lamp(0xbad9ff,.51,.64,1.16,-.11);
-  lamp(0xff2d16,.12,.33,.38,-.13);
   // Set absolute angles each frame to avoid cumulative drift on resuming.
   const point=(i,f)=>{dials[i].rotation.z=(.5-T.MathUtils.clamp(f,0,1))*(i<2?251:149)*RAD;};
   function update(dt,car,info={}){
