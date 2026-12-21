@@ -6,7 +6,7 @@ import { CARS, createCar, stepCar, resetCar, wheelLocal } from './physics.js';
 import { createInput } from './input.js';
 import { createRecorder, encodeGhost, decodeGhost, sampleGhost } from './ghost.js';
 import { buildWorld, createDust } from './world.js';
-import { buildCar, poseCar, WHEEL_HINTS, initCarEnv, loadCarModels } from './cars.js';
+import { buildCar, hasModel, poseCar, WHEEL_HINTS, initCarEnv, loadCarModels } from './cars.js';
 import { createCameraRig } from './camera.js';
 import { createHud } from './hud.js';
 import { createNet } from './net.js';
@@ -34,8 +34,9 @@ document.getElementById('boot')?.remove();
 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('dr.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('dr.' + k, JSON.stringify(v)); } catch {} } };
 const CAR_INFO = [
-  { id: 'gt', name: 'Dusk GT', blurb: 'All wheel drive rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
-];
+  { id: 'gt', name: 'Dusk GT', blurb: 'AWD  ·  350Z  /  V6', type:'Rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
+  { id:'c5', name:'Corvette C5', blurb:'RWD  ·  C5  /  V8', type:'Sport coupe', stats:{speed:.97,grip:.76,control:.64} },
+].filter(c=>hasModel(c.id));
 
 // ---- car views: model origin is the ground under the wheels; physics origin is the body centre
 function makeView(id, opts) {
@@ -53,17 +54,31 @@ function applyPose(v, pos, quat, st) {
   if (st) { poseCar(v, st); st.wheels.forEach((w, i) => { if (w.y != null) v.wheels[i].position.y = v.hintY[i] + (w.y - v.base); }); }
   else v.wheels.forEach((w, i) => { if (i < 2) w.rotation.y = 0; });
 }
-function dropView(v) { if (!v) return; scene.remove(v.holder); v.holder.traverse(o => { o.geometry?.dispose(); }); }
+function dropView(v) { if (!v) return; scene.remove(v.holder); v.holder.traverse(o => {
+    o.geometry?.dispose();
+    if(o.material?.map?.userData.c5Dial) o.material.map.dispose();
+    o.material?.dispose?.();
+  }); }
 
 // ---- game state
-const G = { mode: 'menu', online: false, carId: 'gt', name: store.get('name') || '', paused: false };
+const G = { mode: 'menu', online: false, carId: CAR_INFO.find(c=>c.id===store.get('car'))?.id || 'gt', name: store.get('name') || '', paused: false };
 let car = null, view = null, prev = null, acc = 0, raceT = 0, count = 0, progress = 0, nextCp = 0, splits = [], rec = null;
 let locationS = track.progressAt(track.start.pos.x,track.start.pos.z);
 let offT = 0, wrongT = 0, ghosts = [], best = null; // ghosts: [{view, g, label}]
 const remoteViews = new Map(), tags = new Map();
 
-const displayCar = buildCar('gt');
-const garage = createGarage(displayCar.group, document.querySelector('.dr-screen'));
+const displayCar = new THREE.Group();
+const showroom=CAR_INFO.map(c=>{
+  const body=buildCar(c.id,{display:true}).group;
+  displayCar.add(body);return {id:c.id,body};
+});
+function selectCar(id){
+  if(!CAR_INFO.some(c=>c.id===id))return;
+  G.carId=id;store.set('car',id);
+  for(const c of showroom)c.body.visible=c.id===id;
+}
+selectCar(G.carId);
+const garage = createGarage(displayCar, document.querySelector('.dr-screen'));
 function spawn(id) {
   dropView(view); view = makeView(id); view.setInterior?.(rig.mode === 'cockpit'); car = createCar(CARS[id], track.start); prev = snap(car);
   applyPose(view, car.pos, car.quat, car);
@@ -111,7 +126,7 @@ function toMenu() {
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
-  hud.showMenu({ cars: CAR_INFO, name: G.name, carId: G.carId,
+  hud.showMenu({ onSelect:selectCar, cars: CAR_INFO.map(c=>({...c,pb:store.get('pb.'+c.id)?.t})), name: G.name, carId: G.carId,
     onStart(mode, carId, name) { G.carId = carId; G.name = (name || '').trim().slice(0, 16) || 'Driver'; store.set('car', carId); store.set('name', G.name); if (mode === 'online') toLobby(); else { G.online = false; startStage(); } },
     onLeaderboard: showBoard });
 }
@@ -121,7 +136,8 @@ async function showBoard() {
   const rows = [];
   for (const c of CAR_INFO) (await net.leaderboard(c.id) || []).forEach(r => rows.push({ ...r, car: c.name, you: r.me }));
   rows.sort((a, b) => a.time - b.time);
-  if (!rows.length) { const pb = CAR_INFO.map(c => ({ c, pb: store.get('pb.' + c.id) })).filter(x => x.pb); pb.forEach(x => rows.push({ name: G.name || 'You', car: x.c.name, time: x.pb.t, you: true })); }
+  if (!rows.length) { for(const c of CAR_INFO){const pb=store.get('pb.'+c.id);if(pb)rows.push({name:G.name||'You',car:c.name,time:pb.t,you:true})}
+    rows.sort((a,b)=>a.time-b.time); }
   hud.showLeaderboard(rows.slice(0, 20), { title: net.canSave ? 'Leaderboard' : 'Your best times', onBack: toMenu });
 }
 
@@ -133,7 +149,7 @@ function lobbyRender() {
     note: net.online ? (players.length > 1 ? 'Anyone can start. Everyone in the lobby gets the countdown.' : 'Waiting for friends. Share this page and have them pick Race online.')
       : 'Online racing works when this page is opened from its claude.ai link by people it is shared with.' });
 }
-function toLobby() { G.mode = 'lobby'; G.online = true; hud.showRace(false); net.hello(G.name, G.carId); lobbyRender(); }
+function toLobby() { if(view?.id!==G.carId)spawn(G.carId); view?.setInterior(false); G.mode = 'lobby'; G.online = true; hud.showRace(false); net.hello(G.name, G.carId); lobbyRender(); }
 const begin = () => { if (G.mode === 'lobby' || G.mode === 'done') { G.online = true; startStage(); } };
 net.onGo(() => begin());
 net.onChange(() => lobbyRender());
@@ -165,7 +181,9 @@ const pad = { prev: {} };
 function padMenu() {
   const gp = [...(navigator.getGamepads?.() || [])].find(Boolean); if (!gp) return;
   const b = (i) => gp.buttons[i]?.pressed, ax = gp.axes[1] || 0;
-  const now = { up: b(12) || ax < -0.6, down: b(13) || ax > 0.6, a: b(0), back: b(1) };
+  const now = { left:b(14)||gp.axes[0]<-.65, right:b(15)||gp.axes[0]>.65, up: b(12) || ax < -0.6, down: b(13) || ax > 0.6, a: b(0), back: b(1) };
+  if(now.left&&!pad.prev.left)hud.cycleCar(-1);
+  if(now.right&&!pad.prev.right)hud.cycleCar(1);
   if (now.up && !pad.prev.up) hud.focusPrev(); if (now.down && !pad.prev.down) hud.focusNext();
   if (now.a && !pad.prev.a) hud.activate(); if (now.back && !pad.prev.back) hud.back();
   pad.prev = now;

@@ -66,7 +66,37 @@ const CSS = `
 .garage h1.num{font-size:5vw}.garage h1 span{display:inline}.garage .eyebrow,.garage .bars{display:none}
 .garage .menu button,.garage .menu button.pri{min-height:10vh;font-size:17px}
 .garage input{height:30px}.garage .spec{bottom:2vh}.garage .tip{font-size:9px}
-}`;
+}
+.garage .spec{bottom:3.5vh;left:35%;right:3.5vw;gap:2vw;align-items:center}
+.garage .chooser{display:flex;align-items:center;justify-content:space-between;flex:1;gap:1vw;pointer-events:auto;min-width:0}
+.garage .choice{flex:1;min-width:0}
+.garage .chooser button{padding:0;display:grid;place-items:center;width:clamp(39px,3.55vw,60px);min-height:clamp(46px,4.4vw,70px);background:#151020a6;border:1px solid #ffce9570;transform:skew(-7deg);color:#ffdfbc}
+.garage .chooser button:hover,.garage .chooser button:focus-visible{color:#211321;background:#ff794c}
+.garage .chooser button:disabled{visibility:hidden}
+.garage .chooser svg{width:18px;height:24px;transform:skew(7deg)}
+.garage .chooser strong{display:block;font-size:clamp(23px,2.6vw,44px);white-space:nowrap;line-height:1.12}
+.garage .chooser small{font-size:clamp(10px,.83vw,15px);letter-spacing:.13em}
+.garage .index{color:#ff9366;font:bold 11px system-ui;display:flex;align-items:center;gap:7px;letter-spacing:.12em}
+.garage .index i{display:block;transform:skew(-22deg);width:22px;height:4px;background:#fff4}
+.garage .index .on{background:#ff7748}
+.garage .bars{width:19vw}
+.garage .bar i{transition:width .24s ease}
+.garage .bar{font-size:13px;color:white}
+.garage .personal{margin-top:4px;color:#ffe1b9;letter-spacing:.13em;font-size:10px}
+.garage .tip{background:#1a1126a8;padding:6px 12px;border-radius:2px}
+@media(max-aspect-ratio:1059/1000){
+.garage .spec{left:5%;right:5%;bottom:48.4%}
+.garage .chooser{gap:12px}.garage .choice{text-align:center}.garage .index{justify-content:center}
+.garage .chooser strong{font-size:25px}.garage .chooser button{width:46px}
+.garage .bars{display:none}.garage .dr-col{top:54%}
+.garage .tip{display:none}
+}
+@media(max-height:560px) and (min-aspect-ratio:106/100){
+.garage .spec{bottom:2vh;left:36%}.garage .chooser strong{font-size:21px}.garage .chooser button{min-height:36px}
+.garage .bars{display:none}.garage .index{font-size:9px}.garage .chooser small{font-size:9px}
+}
+@media(min-aspect-ratio:106/100) and (max-width:960px){.garage .bars{display:none}}
+`;
 
 export const formatTime = t => {
   if (t == null || !Number.isFinite(t)) return '--:--.--';
@@ -112,9 +142,16 @@ export function createHud(root, track, controls) {
     screen.onclick = (e) => { const b = e.target.closest('[data-act]'); if (b && acts[b.dataset.act]) acts[b.dataset.act](b); };
     const f = hud.focusables(); (screen.querySelector('.pri') || f[0])?.focus();
   }
+  hud.cycleCar=dir=>{
+    if(!screen.classList.contains('garage')||screen.classList.contains('hide'))return;
+    if(dir<0)acts.prevCar?.();else acts.nextCar?.();
+  };
   window.addEventListener('keydown', (e) => {
     if (screen.classList.contains('hide')) return;
     const inInput = e.target.tagName === 'INPUT';
+    if(!inInput && screen.classList.contains('garage') && ['ArrowLeft','ArrowRight'].includes(e.key)){
+      e.preventDefault();if(!e.repeat)hud.cycleCar(e.key==='ArrowLeft'?-1:1);return;
+    }
     if (e.key === 'ArrowDown' || (!inInput && e.key === 'ArrowRight')) { e.preventDefault(); hud.focusNext(); }
     else if (e.key === 'ArrowUp' || (!inInput && e.key === 'ArrowLeft')) { e.preventDefault(); hud.focusPrev(); }
     else if (e.key === 'Enter' && inInput) { e.preventDefault(); hud.focusNext(); }
@@ -126,19 +163,42 @@ export function createHud(root, track, controls) {
     const bar = (l, v) => `<div class="bar">${l}<u><i style="width:${Math.round(v * 100)}%"></i></u></div>`;
     const go = (mode) => () => o.onStart && o.onStart(mode, S.carId, S.name.trim() || 'Driver');
     const menu = () => hud.showMenu(o);
-    const c=cars[0];
+    const arrow=(act,label,d)=>`<button data-act="${act}" aria-label="${label} car" title="${label} car" ${cars.length<2?'disabled':''}><svg viewBox="0 0 18 24" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="3" fill="none"/></svg></button>`;
+    function display(){
+      const i=cars.findIndex(c=>c.id===S.carId), c=cars[i];
+      const count=n=>String(n).padStart(2,'0');
+      screen.querySelector('.choice').innerHTML=`<div class="index">${count(i+1)} / ${count(cars.length)} ${cars.map((_,n)=>'<i class="'+(n===i?'on':'')+'"></i>').join('')}</div>
+        <strong class="num">${esc(c.name)}</strong><small>${esc(c.blurb)}</small>`;
+      const measures=[['Speed',c.stats.speed],['Grip',c.stats.grip],['Control',c.stats.control]];
+      screen.querySelectorAll('.bars i').forEach((n,j)=>n.style.width=Math.round(measures[j][1]*100)+'%');
+      screen.querySelector('.personal').textContent='BEST  '+formatTime(c.pb);
+    }
+    function cycle(dir){
+      if(cars.length<2)return;
+      const i=cars.findIndex(c=>c.id===S.carId);
+      S.carId=o.carId=cars[(i+dir+cars.length)%cars.length].id;
+      o.onSelect(S.carId);display();
+    }
+
     open('garage', `<div class="turntable" aria-hidden="true"></div>
       <div class="dr-col"><header><div class="eyebrow">Service garage</div><h1 class="num">Dusk <span>Rally</span></h1></header>
       <label>Driver name<input maxlength="16" value="${esc(S.name)}" placeholder="Driver" autocomplete="off"></label>
       <div class="menu"><button class="pri" data-act="trial">Time trial</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
-      <div class="spec"><div><strong class="num">${esc(c.name)}</strong><small>AWD &nbsp; / &nbsp; Rally coupe</small></div>
-      <div class="bars">${bar('Speed',c.stats.speed)}${bar('Grip',c.stats.grip)}${bar('Control',c.stats.control)}</div>
+      <div class="spec">
+        <div class="chooser" role="group" aria-label="Choose your car">
+          ${arrow('prevCar','Previous','M14 2L4 12L14 22')}
+          <div class="choice" aria-live="polite" aria-atomic="true"></div>
+          ${arrow('nextCar','Next','M4 2L14 12L4 22')}
+        </div>
+        <div class="bars">${bar('Speed',0)}${bar('Grip',0)}${bar('Control',0)}<small class="personal"></small></div>
       </div>`,
     {
+      prevCar:()=>cycle(-1),nextCar:()=>cycle(1),
       trial: go('trial'), online: go('online'), lb: () => o.onLeaderboard && o.onLeaderboard(),
       ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu)),
     });
+    display();
     screen.querySelector('input').oninput = (e) => { o.name = S.name = e.target.value; };
   };
   hud.showControls = function (onBack) {

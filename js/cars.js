@@ -1,3 +1,4 @@
+import {buildC5Cabin,C5_EYE} from './c5-cabin.js';
 // The car: Gus's Dusk Rally 350Z model (models/car.json, glTF). Origin y=0 = ground, +Z forward, +X LEFT.
 // buildCar(id,{ghost?}) -> {group, wheels[4] (FL,FR,RL,RR; spin rotation.x, steer rotation.y), steeringWheel, cockpit, setGhost(bool), id}
 import * as THREE from 'three';
@@ -6,6 +7,7 @@ import { buildCabin, EYE } from './cabin.js';
 
 // wheel centres in the model, same as physics wheelLocal for 'gt' (FL, FR, RL, RR)
 export const WHEEL_HINTS = {
+  c5: { r:.34, pos:[[.782,.331,1.35],[-.782,.331,1.35],[.786,.346,-1.3055],[-.786,.346,-1.3055]] },
   gt: { r: 0.377, pos: [[0.818, 0.377, 1.153], [-0.818, 0.377, 1.153], [0.853, 0.377, -1.333], [-0.853, 0.377, -1.333]] },
 };
 
@@ -27,27 +29,34 @@ function shadowBlob(len) {
   m.rotation.x = -Math.PI / 2; m.position.y = 0.03; m.renderOrder = 1; return m;
 }
 
-const MODELS = { gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
+const MODELS = { c5:'models/c5.glb', gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
 export async function loadCarModels() {
   const L = new GLTFLoader();
-  await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, fail))));
+  await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, err=>{if(id==='c5'){console.error('C5 unavailable',err);ok()}else fail(err)}))));
 }
 
+export function hasModel(id){return !!loaded[id]}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
   const group = new THREE.Group(), model = loaded[id].clone(true), mats = [];
   model.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = envMap; o.material.envMapIntensity = 0.9; o.castShadow = true; o.receiveShadow = true; mats.push(o.material); } });
   group.add(model);
-  const blob = shadowBlob(4.3); group.add(blob);
+  const blob = shadowBlob(id==='c5'?4.57:4.3); group.add(blob);
   // the model's own wheel parts, matched to FL/FR/RL/RR by position (+X is left)
-  const parts = []; model.traverse((o) => { if (/10 spoke/.test(o.name)) parts.push(o); });
+  const parts = []; model.traverse((o) => { if (/10[ _]spoke/i.test(o.name)) parts.push(o); });
   const wheels = WHEEL_HINTS[id].pos.map(([x, , z]) => {
     let w = parts.find((p) => Math.sign(p.position.x) === Math.sign(x) && Math.sign(p.position.z) === Math.sign(z));
     if (!w) { w = new THREE.Object3D(); w.position.set(x, WHEEL_HINTS[id].r, z); group.add(w); }
+    // Keep the original wheel orientation and scale below the steering pivot.
+    if (id==='c5' && w.parent) {
+      const pivot=new THREE.Group();pivot.position.copy(w.position);
+      w.parent.add(pivot);pivot.add(w);w.position.set(0,0,0);w=pivot;
+    }
     w.rotation.order = 'YXZ'; return w;
   });
-  const cabin = buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
-  const cockpit = new THREE.Object3D(); cockpit.position.set(...EYE); group.add(cockpit); // driver's eye (left seat)
+  const cabin = opts.ghost || opts.display ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
+    id==='c5' ? buildC5Cabin() : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
+  const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:EYE)); group.add(cockpit); // driver's eye (left seat)
   const saved = mats.map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, c: m.color.clone() }));
   function setGhost(on) {
     for (const s of saved) { s.m.transparent = on || s.t; s.m.opacity = on ? 0.35 : s.o; s.m.depthWrite = on ? false : s.dw; s.m.color.copy(on ? new THREE.Color('#9fd3ff') : s.c); s.m.needsUpdate = true; }
@@ -55,7 +64,8 @@ export function buildCar(id = 'gt', opts = {}) {
   }
   const sides = mats.map((m) => m.side);
   // first person: draw the shell one-sided so it is see-through from inside, and show the cabin
-  function setInterior(on) { interior.visible = on; mats.forEach((m, i) => { m.side = on ? THREE.FrontSide : sides[i]; m.needsUpdate = true; }); }
+  function setInterior(on) { interior.visible = on;
+    if(id==='c5') model.traverse(o=>{if(/Windshield|Side.glass|roof.seal/i.test(o.name))o.visible=!on;}); mats.forEach((m, i) => { m.side = on ? THREE.FrontSide : sides[i]; m.needsUpdate = true; }); }
   if (opts.ghost) setGhost(true);
   return { group, wheels, steeringWheel, cockpit, setGhost, setInterior, updateInterior: cabin.update, id };
 }

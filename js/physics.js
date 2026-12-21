@@ -37,6 +37,10 @@ export const CARS = {
   boxy: { id: 'boxy', name: 'Boxy', mass: 1230, drive: 'awd', split: 0.4, wheelbase: 2.55, track: 1.5, wf: 0.57, dims: [4.4, 1.77, 1.4],
     wheelRadius: 0.32, torque: 310, redline: 7600, gears: [3.5, 2.3, 1.7, 1.3, 1.05, 0.86], final: 5.4, reverse: 3.2,
     brakeF: 1700, brakeR: 1000, grip: 1.15, gripF: 1.0, gripR: 0.94, arbF: 18000, arbR: 12000, cdA: 0.78 },
+  // Short rally gearing and a rear-biased, naturally aspirated V8 tune.
+  c5: { id: 'c5', name: 'Corvette C5', mass: 1460, drive: 'rwd', split: 0, wheelbase: 2.6555, track: 1.568, wf: .51, dims: [4.57,1.87,1.21],
+    wheelRadius: .34, torque: 495, redline: 6500, gears: [2.97,2.07,1.55,1.17,.94,.77], final: 4.48, reverse: 3.28,
+    brakeF: 1950, brakeR: 1190, grip: 1.18, gripF: 1, gripR: .99, arbF: 20700, arbR: 13600, cdA: .58 },
   gt: { id: 'gt', name: 'Dusk GT', mass: 1300, drive: 'awd', split: 0.45, wheelbase: 2.486, track: 1.67, wf: 0.536, dims: [4.3, 2.1, 1.4],
     wheelRadius: 0.377, torque: 340, redline: 7600, gears: [3.4, 2.3, 1.7, 1.3, 1.05, 0.86], final: 6.3, reverse: 3.2,
     brakeF: 1800, brakeR: 1050, grip: 1.15, gripF: 1.0, gripR: 0.95, arbF: 18000, arbR: 11000, cdA: 0.7 },
@@ -108,7 +112,7 @@ export function stepCar(car, inp, track, dt) {
   let rs = wd * gs * (rev ? sp.reverse : sp.gears[car._g - 1]) * sp.final * 30 / PI; // engine rpm implied by wheel speed
   car._shiftT = Math.max(0, car._shiftT - dt);
   if (!rev) {
-    if (rs > 7000 && car._g < 6 && car._shiftT === 0) { car._g++; car._shiftT = T.shiftCut; }
+    if (rs > sp.redline - 600 && car._g < 6 && car._shiftT === 0) { car._g++; car._shiftT = T.shiftCut; }
     else if (rs < 2600 && car._g > 1) car._g--;
   } else car._g = 1;
   const ratio = (rev ? sp.reverse : sp.gears[car._g - 1]) * sp.final;

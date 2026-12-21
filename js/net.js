@@ -42,7 +42,7 @@ export function createNet() {
       const pr = p.presence || {}; seen.add(p.peer);
       let r = remotes.get(p.peer);
       if (!r) { r = { buf: [] }; remotes.set(p.peer, r); }
-      r.name = String(pr.n || 'Driver').slice(0, 16); r.car = 'gt';
+      r.name = String(pr.n || 'Driver').slice(0, 16); r.car = pr.c === 'c5' ? 'c5' : 'gt';
       r.state = pr.st || 'lobby'; r.progress = +pr.s || 0; r.finish = pr.f ? +pr.f : null; r.stamp = +pr.ts || 0;
       if (Array.isArray(pr.p) && pr.p.length === 9 && pr.ts !== r.lastTs) { r.lastTs = pr.ts; r.buf.push({ t: now, p: pr.p.map(Number) }); if (r.buf.length > 30) r.buf.shift(); }
       // a fresh start signal from anyone in the lobby
