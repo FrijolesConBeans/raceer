@@ -50,6 +50,14 @@ const input = createInput(window);
 document.getElementById('boot')?.remove();
 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('dr.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('dr.' + k, JSON.stringify(v)); } catch {} } };
+input.sensitivity = store.get('padSensitivity');
+const steering = {
+  get value() { return input.sensitivity; },
+  set value(percent) {
+    input.sensitivity = percent;
+    store.set('padSensitivity', input.sensitivity);
+  }
+};
 function selectCourse(key){
   const next=courses[key];
   if(!next||next===track&&scene)return;
@@ -156,7 +164,7 @@ function toMenu() {
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
-  hud.showMenu({ onSelect:selectCar, cars:CAR_INFO, onCourse:selectCourse,
+  hud.showMenu({ steering, onSelect:selectCar, cars:CAR_INFO, onCourse:selectCourse,
     bestTime:id=>store.get(personal(id))?.t, courses, name: G.name, carId: G.carId,
     onStart(mode, carId, name) { G.carId = carId; G.name = (name || '').trim().slice(0, 16) || 'Driver'; store.set('car', carId); store.set('name', G.name); if (mode === 'online') toLobby(); else { G.online = false; startStage(); } },
     onLeaderboard: showBoard });
@@ -216,11 +224,12 @@ function stepRace(inp) {
 // ---- menus with a gamepad
 const pad = { prev: {} };
 function padMenu() {
-  const gp = [...(navigator.getGamepads?.() || [])].find(Boolean); if (!gp) return;
+  const gp = [...(navigator.getGamepads?.() || [])].find(g=>g?.mapping==='standard');
+  if (!gp) { pad.prev = {}; return; }
   const b = (i) => gp.buttons[i]?.pressed, ax = gp.axes[1] || 0;
   const now = { left:b(14)||gp.axes[0]<-.65, right:b(15)||gp.axes[0]>.65, up: b(12) || ax < -0.6, down: b(13) || ax > 0.6, a: b(0), back: b(1) };
-  if(now.left&&!pad.prev.left)hud.cycleCar(-1);
-  if(now.right&&!pad.prev.right)hud.cycleCar(1);
+  if(now.left&&!pad.prev.left)hud.horizontal(-1);
+  if(now.right&&!pad.prev.right)hud.horizontal(1);
   if (now.up && !pad.prev.up) hud.focusPrev(); if (now.down && !pad.prev.down) hud.focusNext();
   if (now.a && !pad.prev.a) hud.activate(); if (now.back && !pad.prev.back) hud.back();
   pad.prev = now;
@@ -276,7 +285,7 @@ function frame(now) {
 
   if (G.mode === 'menu') { garage(renderer,dtR); return; }
   if (racing && !G.paused) {
-    if (inp.pause) { G.paused = true; hud.showPause({ onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu }); }
+    if (inp.pause) { G.paused = true; hud.showPause({ steering, onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu }); }
     if (inp.reset && G.mode === 'race') { resetCar(car, track); prev = snap(car); }
     if (G.mode === 'count') {
       count -= dtR; const c = Math.ceil(count);

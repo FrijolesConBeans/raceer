@@ -17,6 +17,14 @@ const CSS = `
 .dr h1{margin:0;font-size:clamp(56px,10vh,96px);line-height:.9;text-shadow:0 4px 30px rgba(255,106,77,.5)}.dr h2{margin:0;font-size:44px;line-height:1}
 .dr p{margin:0;color:var(--mut)}.dr label{color:var(--mut);font-size:14px;display:flex;flex-direction:column;gap:4px}
 .dr input{height:44px;padding:0 14px;background:rgba(255,241,224,.08);border:1px solid rgba(255,241,224,.3);border-radius:2px;font-size:18px;pointer-events:auto}
+.mid .dr-col.pad-settings{width:min(495px,95%);padding:22px 26px;gap:12px;background:rgba(25,13,43,.97)}
+.pad-settings>*{flex-shrink:0}.pad-settings p{font-size:14px}
+.pad-settings .tuning{padding:13px 15px;background:#fff1e00b;border-left:3px solid var(--cor);gap:2px}
+.tuning span{display:flex;justify-content:space-between;color:var(--ink);font-weight:600;font-size:16px}
+.tuning output{font-variant-numeric:tabular-nums;color:var(--org)}
+.dr .tuning input{width:100%;height:25px;margin:2px 0;padding:0;accent-color:var(--cor);cursor:pointer}
+.tuning small{font-size:13px}.pad-settings td{padding:4px 6px;font-size:15px}
+@media(max-height:650px){.mid .dr-col.pad-settings{gap:8px;padding:14px 20px}.pad-settings h2{font-size:32px}.pad-settings td{padding:3px 5px}}
 .dr button{min-height:44px;padding:0 18px;text-align:left;background:rgba(255,241,224,.08);border:1px solid rgba(255,241,224,.24);border-radius:2px;cursor:pointer;pointer-events:auto;font-weight:600}
 .dr button:hover{background:rgba(255,241,224,.16)}.dr button:focus-visible,.dr input:focus-visible{outline:3px solid var(--org);outline-offset:2px}
 .dr button.pri{background:var(--cor);border-color:var(--cor);color:#2a0d18;font-size:19px}.dr button.pri:hover{background:#ff8266}
@@ -167,6 +175,13 @@ export function createHud(root, track, controls) {
     screen.onclick = (e) => { const b = e.target.closest('[data-act]'); if (b && acts[b.dataset.act]) acts[b.dataset.act](b); };
     const f = hud.focusables(); (screen.querySelector('.pri') || f[0])?.focus();
   }
+  hud.horizontal = dir => {
+    const e = document.activeElement;
+    if (screen.contains(e) && e.type === 'range') {
+      e.stepUp(dir);
+      e.dispatchEvent(new Event('input'));
+    } else hud.cycleCar(dir);
+  };
   hud.cycleCar=dir=>{
     if(!screen.classList.contains('garage')||screen.classList.contains('hide'))return;
     if(dir<0)acts.prevCar?.();else acts.nextCar?.();
@@ -240,16 +255,34 @@ export function createHud(root, track, controls) {
       },
       prevCar:()=>cycle(-1),nextCar:()=>cycle(1),
       trial: go('trial'), online: go('online'), lb: () => o.onLeaderboard && o.onLeaderboard(),
-      ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu)),
+      ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu, o.steering)),
     });
     display();
     screen.querySelector('input').oninput = (e) => { o.name = S.name = e.target.value; };
   };
-  hud.showControls = function (onBack) {
+  hud.showControls = function (onBack, steering) {
     const row = (a, k, p) => `<tr><td>${a}</td><td>${k}</td><td>${p}</td></tr>`;
-    open('mid', `<div class="dr-col"><h2 class="num">Controls</h2><p>Turn in, then squeeze the throttle to rotate the car. Ease off to regain grip. Chase shows the route and turn grades. 1 is tightest, 6 is fastest. Click the map to zoom or the speedometer for mph. Cockpit keeps the timer and gear.</p><table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
+    open('mid', `<div class="dr-col pad-settings"><h2 class="num">Controls</h2>
+      <label class="tuning">
+        <span>Gamepad steering sensitivity <output id="pad-value"></output></span>
+        <input type="range" min="0" max="100" step="5" aria-label="Gamepad steering sensitivity">
+        <small>Use ← / → or the D-pad. Higher values turn faster near center.</small>
+      </label>
+      <p>Squeeze the right trigger to build a slide. Ease the stick the other way to hold the angle. Lift off to straighten up.</p>
+      <table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
       ${row('Throttle', 'W or Up', 'Right trigger')}${row('Brake, reverse', 'S or Down', 'Left trigger')}${row('Steer', 'A / D or arrows', 'Left stick')}${row('Handbrake', 'Space', 'A')}
-      ${row('Camera + HUD', 'C', 'Y')}${row('Reset to road', 'R', 'Back')}${row('Pause', 'Esc', 'Start')}</table><button class="pri" data-act="b">Back</button></div>`, { b: onBack }, onBack);
+      ${row('Camera + HUD', 'C', 'Y')}${row('Reset to road', 'R', 'Back')}${row('Pause', 'Esc', 'Start')}</table>
+      <p>Turn grades run from 1 (tight) to 6 (fast). Click the map to zoom or the speedometer to switch units.</p>
+      <button class="pri" data-act="b">Back</button></div>`, { b: onBack }, onBack);
+    const slider = screen.querySelector('input[type="range"]');
+    const output = screen.querySelector('#pad-value');
+    slider.value = steering.value;
+    output.value = slider.value + '%';
+    slider.oninput = () => {
+      steering.value = slider.valueAsNumber;
+      output.value = slider.value + '%';
+    };
+    slider.focus();
   };
   hud.showLeaderboard = function (rows, o = {}) {
     const body = rows.length ? `<table><tr><th>Rank</th><th>Driver</th><th>Car</th><th>Time</th></tr>${rows.map((r, i) => `<tr class="${r.you ? 'you' : ''}"><td>${r.rank ?? i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.car || '')}</td><td class="num">${formatTime(r.time)}</td></tr>`).join('')}</table>` : '<p>No times yet. Set one in time trial.</p>';
@@ -267,7 +300,7 @@ export function createHud(root, track, controls) {
       ${sp ? `<table>${sp}</table>` : ''}<div class="menu"><button class="pri" data-act="r">Retry</button><button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu }, o.onMenu);
   };
   hud.showPause = function (o = {}) {
-    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="b">Restart</button><button data-act="c">Menu</button></div><p>C or Y switches the camera and HUD. In chase view, click the map to zoom or the speedometer to change units.</p></div>`, { a: o.onResume, b: o.onRestart, c: o.onMenu }, o.onResume);
+    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Controls</button><button data-act="b">Restart</button><button data-act="c">Menu</button></div><p>C or Y switches the camera and HUD. In chase view, click the map to zoom or the speedometer to change units.</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.steering), b: o.onRestart, c: o.onMenu }, o.onResume);
   };
   return hud;
 }

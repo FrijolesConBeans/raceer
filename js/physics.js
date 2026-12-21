@@ -109,18 +109,24 @@ export function stepCar(car, inp, track, dt) {
   const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
   let target = -st * lock;
   if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); target += clamp(T.csGain * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax, T.csMax); }
-  // Filter the keyboard command, not the car's heading. Positive beta
-  // means the nose is pointing right of the velocity vector.
+  // Positive sideslip means the nose points right of the direction of travel.
+  // Keep the stick more responsive than a binary key during transitions.
   const digital = sp.id === 'gt' && inp.keyboard && !hb && !car._rev;
-  const intent = car._steerIntent = digital
-    ? st + ((car._steerIntent || 0)-st)*Math.exp(-dt*5) : 0;
+  const analog = inp.gamepad && !hb && !car._rev;
+  const response = analog ? 13 : 5;
+  const intent = car._steerIntent = (digital || analog)
+    ? st + ((car._steerIntent || 0)-st)*Math.exp(-dt*response) : 0;
   const angle = Math.abs(beta), side = Math.sign(beta);
-  const blend = digital ? clamp((angle-.035)/.085,0,1)
-    * clamp((vlong-5)/6,0,1) * clamp((.85-angle)/.25,0,1) * (1-brk) : 0;
+  const onset = analog ? clamp((angle-.018)/.085,0,1) : clamp((angle-.035)/.085,0,1);
+  const support = (digital || analog) ? clamp((vlong-5)/6,0,1)*(1-brk) : 0;
+  const blend = onset * support * clamp((.85-angle)/.25,0,1);
+  // Taper yaw as the stick centres to avoid a second fishtail on loose surfaces.
+  const centred = analog ? clamp(1-Math.abs(intent)*10,0,1)*clamp(1-angle/.15,0,1) : 0;
+  const yawBlend = Math.max(blend,centred*support);
   const into = intent*side;
   if (blend) {
     // Keep front tyres at a useful slip angle while allowing opposite lock.
-    const wheel = beta - side*(.135 + .095*into);
+    const wheel = beta - side*(analog ? Math.min(angle*.4,.14) + .17*into : .135 + .095*into);
     target += (wheel-target)*blend;
   }
   target = clamp(target, -lock - T.csMax, lock + T.csMax);
@@ -244,19 +250,29 @@ export function stepCar(car, inp, track, dt) {
         const assist = (sp.drive==='awd'?1.48:1.18) * turn * load;
         const catchSlide = release*(beta*3.2-wl[1]*1.12);
         tl[1] += P.Iyy * grip * (assist+catchSlide);
-        if (blend) {
+        if (yawBlend) {
           // Course rate follows lateral acceleration. Yaw relative to this
           // rate changes sideslip, even when the wheels point the other way.
           const courseRate = (v.z*fx-v.x*fz)/(m*Math.max(25,v.x*v.x+v.z*v.z));
-          const desired = .345*power*(loose ? .8 : 1);
-          const counter = Math.max(0,-into);
-          const unwind = Math.min(.39,1.35*angle)*counter + 2.6*counter**8;
-          const restore = (!st && !inp.bothDirections) ? 3.1 - 1.25*thr : 1.25;
-          const slipRate = clamp(3.8*(desired-angle)*Math.max(0,into)
-            - restore*angle*(1-Math.abs(into)) - unwind,-1.25,.50);
-          const yaw = courseRate - side*slipRate;
+          const maxSlip = analog ? (sp.drive === 'awd' ? .36 : .42) : .345;
+          const desired = maxSlip*power*(loose ? .8 : 1);
+          const counter = Math.max(0,-into), feed = Math.max(0,into);
+          let slipRate;
+          if (analog) {
+            // Partial opposite lock trims the angle. Deep stick travel can
+            // reverse it. Lifting the trigger lets the tyres regain grip.
+            const gripReturn = 1.45 + 1.12*(1-thr);
+            slipRate = clamp(3.7*(desired-angle)*feed - gripReturn*angle*(1-feed)
+              - counter*(.23 + 1.18*counter**3), -.50-.75*counter, .55);
+          } else {
+            const unwind = Math.min(.39,1.35*angle)*counter + 2.6*counter**8;
+            const restore = (!st && !inp.bothDirections) ? 3.1 - 1.25*thr : 1.25;
+            slipRate = clamp(3.8*(desired-angle)*feed
+              - restore*angle*(1-Math.abs(into)) - unwind,-1.25,.50);
+          }
+          const yaw = courseRate*(1-centred) - side*slipRate;
           const correction = clamp(10*(yaw-wl[1])-tl[1]/P.Iyy,-4,4);
-          tl[1] += P.Iyy * grip * blend * correction;
+          tl[1] += P.Iyy * grip * yawBlend * correction;
         }
       }
       tl[2] -= T.rollK * P.Izz * (u[0] - clamp(u[0], -T.rollFree, T.rollFree));
