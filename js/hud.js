@@ -96,6 +96,27 @@ const CSS = `
 .garage .bars{display:none}.garage .index{font-size:9px}.garage .chooser small{font-size:9px}
 }
 @media(min-aspect-ratio:106/100) and (max-width:960px){.garage .bars{display:none}}
+
+.garage .dr-col{gap:clamp(10px,2vh,25px);padding-top:3vh;padding-bottom:3vh}
+.garage .tracks{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.garage .tracks button{padding:7px;min-height:57px;display:flex;gap:7px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(16px,1.5vw,24px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
+.garage .tracks svg{width:27%;height:30px;flex-shrink:0}
+.garage .tracks small{display:block;margin-top:5px;white-space:nowrap;font:600 clamp(8px,.75vw,12px)/1 system-ui}
+.garage .tracks button[aria-pressed=true]{border-color:#ff8858;color:#fff3df;background:#fd79432e;box-shadow:inset 0 -3px #ff8858}
+.garage .tracks button[aria-pressed=true] svg{color:#ff9765}
+.garage .tracks button:hover{background:#ff986045}
+@media(max-aspect-ratio:1059/1000){
+.garage .dr-col{gap:6px;padding:0 4px 12px}
+.garage .tracks button{min-height:44px}
+.garage .menu button,.garage .menu button.pri{min-height:clamp(31px,5vh,52px)}
+.garage .menu{gap:2px}
+}
+@media(max-height:620px) and (min-aspect-ratio:106/100){
+.garage .dr-col{gap:1.4vh;justify-content:flex-start}
+.garage .tracks button{min-height:38px;padding:4px;font-size:15px}
+.garage .tracks svg{display:none}
+.garage .menu button,.garage .menu button.pri{min-height:9vh}
+}
 `;
 
 export const formatTime = t => {
@@ -117,7 +138,11 @@ export function createHud(root, track, controls) {
   const S = { name: '', carId: null };
   let backFn = null, acts = {};
   const hud = {
-    ...instruments(race,track,formatTime,controls),
+    setCourse(next){
+      track=next;
+      Object.assign(hud,instruments(race,track,formatTime,controls));
+      hud.showRace(false);
+    },
     countdown(n) {
       const el = $('.dr-count');
       el.classList.toggle('hide', n == null);
@@ -171,7 +196,7 @@ export function createHud(root, track, controls) {
         <strong class="num">${esc(c.name)}</strong><small>${esc(c.blurb)}</small>`;
       const measures=[['Speed',c.stats.speed],['Grip',c.stats.grip],['Control',c.stats.control]];
       screen.querySelectorAll('.bars i').forEach((n,j)=>n.style.width=Math.round(measures[j][1]*100)+'%');
-      screen.querySelector('.personal').textContent='BEST  '+formatTime(c.pb);
+      screen.querySelector('.personal').textContent='BEST  '+formatTime(o.bestTime(c.id));
     }
     function cycle(dir){
       if(cars.length<2)return;
@@ -180,10 +205,23 @@ export function createHud(root, track, controls) {
       o.onSelect(S.carId);display();
     }
 
+    function venue(key,title,subtitle){
+      const course=o.courses[key],pts=course.centerline.filter((p,i)=>i%6===0);
+      const xs=pts.map(p=>-p.x),ys=pts.map(p=>-p.z),lo=Math.min(...xs),top=Math.min(...ys);
+      const w=Math.max(...xs)-lo,h=Math.max(...ys)-top;
+      const line=pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id?'Z':'');
+      return `<button data-act="venue" data-course="${key}" aria-pressed="${course===track}">
+        <svg viewBox="-25 -25 ${w+50} ${h+50}" aria-hidden="true"><path d="${line}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="${w*.044}"/></svg>
+        <span>${title}<small>${subtitle}</small></span></button>`;
+    }
     open('garage', `<div class="turntable" aria-hidden="true"></div>
       <div class="dr-col"><header><div class="eyebrow">Service garage</div><h1 class="num">Dusk <span>Rally</span></h1></header>
       <label>Driver name<input maxlength="16" value="${esc(S.name)}" placeholder="Driver" autocomplete="off"></label>
-      <div class="menu"><button class="pri" data-act="trial">Time trial</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
+      <div class="tracks" role="group" aria-label="Select course">
+        ${venue('rally','Desert','Rally · 3.01 km')}
+        ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
+      </div>
+      <div class="menu"><button class="pri" data-act="trial">${track.id?'Start lap':'Time trial'}</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
       <div class="spec">
         <div class="chooser" role="group" aria-label="Choose your car">
@@ -194,6 +232,12 @@ export function createHud(root, track, controls) {
         <div class="bars">${bar('Speed',0)}${bar('Grip',0)}${bar('Control',0)}<small class="personal"></small></div>
       </div>`,
     {
+      venue:b=>{
+        o.onCourse(b.dataset.course);
+        screen.querySelectorAll('[data-course]').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
+        screen.querySelector('[data-act="trial"]').textContent=track.id?'Start lap':'Time trial';
+        display();
+      },
       prevCar:()=>cycle(-1),nextCar:()=>cycle(1),
       trial: go('trial'), online: go('online'), lb: () => o.onLeaderboard && o.onLeaderboard(),
       ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu)),
@@ -203,7 +247,7 @@ export function createHud(root, track, controls) {
   };
   hud.showControls = function (onBack) {
     const row = (a, k, p) => `<tr><td>${a}</td><td>${k}</td><td>${p}</td></tr>`;
-    open('mid', `<div class="dr-col"><h2 class="num">Controls</h2><p>Chase shows the route and turn grades. 1 is tightest, 6 is fastest. Click the map to zoom or the speedometer for mph. Cockpit keeps the timer and gear.</p><table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
+    open('mid', `<div class="dr-col"><h2 class="num">Controls</h2><p>Turn in, then squeeze the throttle to rotate the car. Ease off to regain grip. Chase shows the route and turn grades. 1 is tightest, 6 is fastest. Click the map to zoom or the speedometer for mph. Cockpit keeps the timer and gear.</p><table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
       ${row('Throttle', 'W or Up', 'Right trigger')}${row('Brake, reverse', 'S or Down', 'Left trigger')}${row('Steer', 'A / D or arrows', 'Left stick')}${row('Handbrake', 'Space', 'A')}
       ${row('Camera + HUD', 'C', 'Y')}${row('Reset to road', 'R', 'Back')}${row('Pause', 'Esc', 'Start')}</table><button class="pri" data-act="b">Back</button></div>`, { b: onBack }, onBack);
   };
@@ -218,7 +262,7 @@ export function createHud(root, track, controls) {
   };
   hud.showResults = function (r, o = {}) {
     const d = r.best != null ? r.time - r.best : null, sp = (r.splits || []).map((s, i) => { const t = typeof s === 'object' ? s.t : s, dl = typeof s === 'object' ? s.delta : null; return `<tr><td>Split ${i + 1}</td><td class="num">${formatTime(t)}</td><td class="dl ${dl == null ? '' : dl <= 0 ? 'up' : 'dn'}">${delta(dl)}</td></tr>`; }).join('');
-    open('mid', `<div class="dr-col"><h2 class="num">Stage complete</h2><div class="res num">${formatTime(r.time)}</div>
+    open('mid', `<div class="dr-col"><h2 class="num">${track.id==='akagi'?'Lap complete':'Stage complete'}</h2><div class="res num">${formatTime(r.time)}</div>
       <p>${r.best != null ? `Best ${formatTime(r.best)}${d != null && d !== 0 ? ` <span class="dl ${d < 0 ? 'up' : 'dn'}">${delta(d)}</span>` : ''}` : ''}${r.rank ? ` &nbsp; Rank ${r.rank}` : ''}</p>
       ${sp ? `<table>${sp}</table>` : ''}<div class="menu"><button class="pri" data-act="r">Retry</button><button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu }, o.onMenu);
   };

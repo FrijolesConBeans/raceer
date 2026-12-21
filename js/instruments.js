@@ -157,7 +157,7 @@ export function instruments(el, track, formatTime, controls) {
       el.classList.toggle('hide',!on);clearTimeout(splitTimer);split.classList.remove('on');setRivals([]);splitIndex=0;lastMap=-1;
     },
     begin(view,online,best){
-      setView(view);write($('.session span'),online?'Live race':'Time trial');
+      setView(view);write($('.session span'),online?'Live race':track.id==='akagi'?'Akagi · Lap 1/1':'Time trial');
       write($('.best'),best!=null?'PB  '+formatTime(best):'');
     },
     setTime(t){write(clock,formatTime(t));},
@@ -189,4 +189,3 @@ export function instruments(el, track, formatTime, controls) {
     }
   };
 }
-

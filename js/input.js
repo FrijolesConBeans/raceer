@@ -34,7 +34,7 @@ export function createInput(target = window) {
       if (!usePad) { // keyboard: steering ramps ~0.12 s to full, returns to centre faster; throttle/brake soft-ramp
         const t = (down.right ? 1 : 0) - (down.left ? 1 : 0);
         steer = t && (steer === 0 || Math.sign(t) === Math.sign(steer)) ? approach(steer, t, 1 / 0.12, dt) : approach(steer, t, 1 / 0.06, dt);
-        thr = approach(thr, down.up ? 1 : 0, down.up ? 7 : 14, dt); brk = approach(brk, down.down ? 1 : 0, down.down ? 9 : 14, dt);
+        thr = approach(thr, down.up ? 1 : 0, down.up ? 3.6 : 10, dt); brk = approach(brk, down.down ? 1 : 0, down.down ? 9 : 14, dt);
         out.steer = steer; out.throttle = thr; out.brake = brk; out.handbrake = !!down.hb;
       }
       return out;

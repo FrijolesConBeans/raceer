@@ -24,6 +24,7 @@ async function use(name) {
 }
 
 export function createNet() {
+  let course='rally';
   const dev = location.search.includes('devnet');
   let room = dev ? fakeRoom() : null, db = null, uid = null;
   const remotes = new Map(); // peer -> { name, car, state, buf: [{t, p}], progress, finish }
@@ -39,7 +40,9 @@ export function createNet() {
     const now = performance.now() / 1000, seen = new Set();
     for (const p of room.peers()) {
       if (p.isMe || p.kind === 'agent') continue;
-      const pr = p.presence || {}; seen.add(p.peer);
+      const pr=p.presence||{};
+      if((pr.course||'rally')!==course)continue;
+      seen.add(p.peer);
       let r = remotes.get(p.peer);
       if (!r) { r = { buf: [] }; remotes.set(p.peer, r); }
       r.name = String(pr.n || 'Driver').slice(0, 16); r.car = pr.c === 'c5' ? 'c5' : 'gt';
@@ -54,6 +57,7 @@ export function createNet() {
 
   return {
     ready,
+    setCourse(key){course=key; remotes.clear();room?.presence({course,go:null,p:null,st:'lobby'}).catch(()=>{});},
     get online() { return !!room; },
     get canSave() { return !!(db && uid); },
     remotes,
@@ -61,7 +65,7 @@ export function createNet() {
     onGo(f) { onGo = f; },
     // lobby state: 'lobby' | 'ready' | 'racing' | 'done'
     setState(st, extra = {}) { room?.presence({ st, ...extra }).catch(() => {}); },
-    hello(name, car) { room?.presence({ n: name, c: car, st: 'lobby' }).catch(() => {}); },
+    hello(name, car) { room?.presence({ course,n: name, c: car, st: 'lobby' }).catch(() => {}); },
     startRace() { const go = Math.random().toString(36).slice(2, 9); lastGo = go; room?.presence({ go, goAt: Date.now(), st: 'racing', f: null }).catch(() => {}); return go; },
     // call every frame while racing; throttled to SEND_HZ
     sendPose(dt, car, progress) {

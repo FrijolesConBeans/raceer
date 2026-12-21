@@ -1,3 +1,5 @@
+import {createCircuit} from './circuit.js';
+import {buildPark} from './park.js';
 import { createGarage } from './garage.js';
 // Game loop + wiring: menu -> countdown -> stage -> results. Fixed 60 Hz sim, interpolated render.
 import * as THREE from 'three';
@@ -16,13 +18,28 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'hi
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
-const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.1, 3000);
+let scene;
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 3000);
 const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
 
 initCarEnv(renderer);
 await loadCarModels();
-const track = createTrack(), world = buildWorld(scene, renderer, track), dust = createDust(scene);
+const courses = { rally:createTrack(), akagi:createCircuit() };
+let track=courses.rally, world, dust;
+const venues=new Map();
+function loadVenue(course){
+  if(!venues.has(course)){
+    const stage=new THREE.Scene();
+    const build=course.id==='akagi'?buildPark:buildWorld;
+    venues.set(course,{scene:stage,world:build(stage,renderer,course),dust:createDust(stage)});
+  }
+  ({scene,world,dust}=venues.get(course));
+}
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+function recordKey(id){return track.id==='akagi'?'akagi_'+id:id}
+function personal(id){return 'pb.'+recordKey(id)}
+
 let cameraRequest = false, pauseRequest = false;
 const rig = createCameraRig(camera), net = createNet();
 const hud = createHud(document.getElementById('hud'), track, {
@@ -33,6 +50,19 @@ const input = createInput(window);
 document.getElementById('boot')?.remove();
 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('dr.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('dr.' + k, JSON.stringify(v)); } catch {} } };
+function selectCourse(key){
+  const next=courses[key];
+  if(!next||next===track&&scene)return;
+  if(scene){
+    dropView(view);view=null;
+    for(const other of remoteViews.values())dropView(other);
+    remoteViews.clear();for(const label of tags.values())label.remove();tags.clear();
+  }
+  track=next;
+  loadVenue(track);hud.setCourse(track);net.setCourse(key);
+  store.set('course',key);
+  if(car)spawn(G.carId);
+}
 const CAR_INFO = [
   { id: 'gt', name: 'Dusk GT', blurb: 'AWD  ·  350Z  /  V6', type:'Rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
   { id:'c5', name:'Corvette C5', blurb:'RWD  ·  C5  /  V8', type:'Sport coupe', stats:{speed:.97,grip:.76,control:.64} },
@@ -87,11 +117,11 @@ const snap = (c) => ({ pos: { ...c.pos }, quat: { ...c.quat } });
 
 async function loadGhosts(id) {
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
-  const pb = store.get('pb.' + id); best = pb;
+  const pb = store.get(personal(id)); best = pb;
   const add = (str, label) => { try { const g = decodeGhost(str); if (g.car && g.car !== id) return; const v = makeView(id, { ghost: true }); ghosts.push({ view: v, g, label }); } catch {} };
   if (pb?.g) add(pb.g, 'Your best');
-  const top = await net.topGhost(id).catch(() => null);
-  if (top && G.mode === 'count' && (!pb || top.time < pb.t - 0.01)) add(top.g, top.name + ' (record)');
+  const top = await net.topGhost(recordKey(id)).catch(() => null);
+  if (top && id===G.carId && G.mode === 'count' && (!pb || top.time < pb.t - 0.01)) add(top.g, top.name + ' (record)');
 }
 
 function startStage() {
@@ -107,7 +137,7 @@ function startStage() {
 function finishStage() {
   G.mode = 'done'; hud.setTime(raceT); const t = raceT, g = rec.finish(t), gs = encodeGhost(g), id = G.carId;
   const prevBest = best?.t ?? null, isPB = prevBest == null || t < prevBest;
-  if (isPB) store.set('pb.' + id, { t, splits, g: gs });
+  if (isPB) store.set(personal(id), { t, splits, g: gs });
   if (G.online) net.finish(t);
   const show = (rank) => hud.showResults({ time: t, best: prevBest, rank,
     splits: splits.map((s, i) => ({ t: s, delta: best?.splits?.[i] != null ? s - best.splits[i] : null })) },
@@ -116,8 +146,8 @@ function finishStage() {
     const done = [...net.remotes.values()].filter(r => r.finish != null).map(r => r.finish).concat(t).sort((a, b) => a - b);
     show(done.indexOf(t) + 1);
   } else show(null);
-  net.submit(G.name || 'Driver', id, t, gs).then(async ok => {
-    if (G.online) return; const rows = await net.leaderboard(id); const me = rows?.findIndex(r => r.me);
+  net.submit(G.name || 'Driver', recordKey(id), t, gs).then(async ok => {
+    if (G.online) return; const rows = await net.leaderboard(recordKey(id)); const me = rows?.findIndex(r => r.me);
     if (G.mode === 'done' && me >= 0) show(me + 1);
   });
 }
@@ -126,7 +156,8 @@ function toMenu() {
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
-  hud.showMenu({ onSelect:selectCar, cars: CAR_INFO.map(c=>({...c,pb:store.get('pb.'+c.id)?.t})), name: G.name, carId: G.carId,
+  hud.showMenu({ onSelect:selectCar, cars:CAR_INFO, onCourse:selectCourse,
+    bestTime:id=>store.get(personal(id))?.t, courses, name: G.name, carId: G.carId,
     onStart(mode, carId, name) { G.carId = carId; G.name = (name || '').trim().slice(0, 16) || 'Driver'; store.set('car', carId); store.set('name', G.name); if (mode === 'online') toLobby(); else { G.online = false; startStage(); } },
     onLeaderboard: showBoard });
 }
@@ -134,11 +165,11 @@ function toMenu() {
 async function showBoard() {
   hud.showLeaderboard([], { title: 'Loading times…', onBack: toMenu });
   const rows = [];
-  for (const c of CAR_INFO) (await net.leaderboard(c.id) || []).forEach(r => rows.push({ ...r, car: c.name, you: r.me }));
+  for (const c of CAR_INFO) (await net.leaderboard(recordKey(c.id)) || []).forEach(r => rows.push({ ...r, car: c.name, you: r.me }));
   rows.sort((a, b) => a.time - b.time);
-  if (!rows.length) { for(const c of CAR_INFO){const pb=store.get('pb.'+c.id);if(pb)rows.push({name:G.name||'You',car:c.name,time:pb.t,you:true})}
+  if (!rows.length) { for(const c of CAR_INFO){const pb=store.get(personal(c.id));if(pb)rows.push({name:G.name||'You',car:c.name,time:pb.t,you:true})}
     rows.sort((a,b)=>a.time-b.time); }
-  hud.showLeaderboard(rows.slice(0, 20), { title: net.canSave ? 'Leaderboard' : 'Your best times', onBack: toMenu });
+  hud.showLeaderboard(rows.slice(0, 20), { title: (track.name || 'Desert Rally')+' times', onBack: toMenu });
 }
 
 function lobbyRender() {
@@ -163,8 +194,14 @@ function stepRace(inp) {
   if (frozen) return;
   raceT += DT; rec.push(raceT, car);
   const n = track.nearest(car.pos.x, car.pos.z);
-  locationS = n.s;
-  if (Math.abs(n.s - progress) < 60) progress = Math.max(progress, n.s);
+  if(track.advance){
+    track.contain(car);
+    locationS=track.advance(locationS,n);
+    progress=Math.max(progress,locationS);
+  }else{
+    locationS=n.s;
+    if (Math.abs(n.s - progress) < 60) progress = Math.max(progress,n.s);
+  }
   offT = n.dist > track.halfWidth + 22 ? offT + DT : 0;
   if (n.dist > 110) { resetCar(car, track); prev = snap(car); offT = 0; } // edge of the world
   const fwd = (2 * (car.quat.x * car.quat.z + car.quat.w * car.quat.y)) * track.centerline[n.i].dirX + (1 - 2 * (car.quat.x ** 2 + car.quat.y ** 2)) * track.centerline[n.i].dirZ;
@@ -285,7 +322,8 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
+selectCourse(store.get('course')==='akagi'?'akagi':'rally');
 spawn(G.carId);
 toMenu();
 requestAnimationFrame(frame);
-window.__game = { G, get car() { return car; }, get view() { return view; }, track, get fps() { return 1000 / frameEMA; }, start: () => startStage() };
+window.__game = { G, get car() { return car; }, get view() { return view; }, get track(){return track}, get fps() { return 1000 / frameEMA; }, start: () => startStage() };

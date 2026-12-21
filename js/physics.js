@@ -81,7 +81,7 @@ export function resetCar(car, track) {
   const c = track.centerline[track.nearest(car.pos.x, car.pos.z).i];
   car.pos = { x: c.x, y: c.y + 0.55, z: c.z }; car.quat = quatY(Math.atan2(c.dirX, c.dirZ));
   car.vel = { x: 0, y: 0, z: 0 }; car.angVel = { x: 0, y: 0, z: 0 };
-  car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
+  car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
   for (const w of car.wheels) { w.omega = 0; w.steer = 0; w.load = 0; }
 }
 
@@ -92,6 +92,18 @@ export function stepCar(car, inp, track, dt) {
   const fwd = rot(q, 0, 0, 1), left = rot(q, 1, 0, 0);
   const vlong = car.vel.x * fwd[0] + car.vel.y * fwd[1] + car.vel.z * fwd[2], vlatB = car.vel.x * left[0] + car.vel.y * left[1] + car.vel.z * left[2];
   const speed = Math.hypot(car.vel.x, car.vel.y, car.vel.z);
+
+  // Smooth throttle application and tire breakaway. The rear can step out
+  // only when cornering forwards. Lifting restores the full lateral reserve.
+  const beta = Math.atan2(vlatB, Math.max(3,vlong));
+  const fade = clamp((vlong-5)/7,0,1) * clamp((51-speed)/23,.12,1);
+  const power = hb || car._rev ? 0 : thr * (1-brk) * fade;
+  const demand = power * Math.min(1,Math.abs(st)*2.8);
+  car._rotation = (car._rotation || 0) + (demand-(car._rotation || 0))*(1-Math.exp(-dt*7));
+  const loose = W[2].surface !== 'tarmac';
+  const limit = (sp.drive==='awd'? .215 : .26)*(loose ? .88 : 1);
+  const release = clamp((Math.abs(beta)-limit*(.34+.48*car._rotation))/.112,0,1);
+  const load = car._rotation * (1-release) * (loose ? .54 : 1);
 
   // steering (rotation about +Y, + = left): speed-sensitive lock, countersteer help, rate limit
   const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
@@ -121,7 +133,7 @@ export function stepCar(car, inp, track, dt) {
   let te = car._shiftT > 0 || rs > sp.redline ? 0 : drive * curve(rpm) * sp.torque;
   if (car._shiftT === 0) te -= (1 - drive) * (15 + 0.009 * Math.max(rs, 0)) * clamp(rs / 300, -1, 1);
   const tw = gs * ratio * 0.9 * te; // total wheel torque
-  const share = sp.drive === 'awd' ? [sp.split, 1 - sp.split] : [0, 1];
+  const share = sp.drive === 'awd' ? [sp.split-.15*load, 1-sp.split+.15*load] : [0, 1];
   car.rpm = rpm; car.gear = rev ? -1 : car._g;
 
   // brakes (per wheel N*m), ABS on foot brake
@@ -189,6 +201,7 @@ export function stepCar(car, inp, track, dt) {
       const sx = kap / S.kp, sy = alp / S.ap, sg = Math.hypot(sx, sy) || 1e-9;
       const Fm = mu * Fn, F = Fm * Math.sin(S.C * Math.atan(S.B * sg));
       let Fx = F * sx / sg, Fy = -F * sy / sg;
+      if (!front) Fy *= 1 - load*(sp.drive==='awd' ? .13 : .055);
       const cap = 0.5 * (m / 4) / h; // never reverse the relative velocity in one substep (stability at low speed)
       Fx = clamp(Fx, -cap * Math.max(Math.abs(vl), Math.abs(w.omega * R - vl)), cap * Math.max(Math.abs(vl), Math.abs(w.omega * R - vl)));
       Fy = clamp(Fy, -cap * Math.abs(vt), cap * Math.abs(vt));
@@ -209,6 +222,15 @@ export function stepCar(car, inp, track, dt) {
     if (nGround > 0) {
       tl[1] -= T.yawDamp * (hb ? 0.3 : 1) * P.Iyy * wl[1];
       if (!hb && vlong > 3) tl[1] += T.stab * P.Iyy * clamp(Math.atan2(vlatB, vlong), -0.5, 0.5) * speed / (speed + 8);
+      if (!hb && vlong>4) {
+        // Bounded yaw assist complements the combined tire forces. Countersteer
+        // and yaw damping take over before a power slide turns into a spin.
+        const turn = clamp(car.steerAngle / lock * 2.8,-1,1);
+        const grip = nGround/4;
+        const assist = (sp.drive==='awd'?1.48:1.18) * turn * load;
+        const catchSlide = release*(beta*3.2-wl[1]*1.12);
+        tl[1] += P.Iyy * grip * (assist+catchSlide);
+      }
       tl[2] -= T.rollK * P.Izz * (u[0] - clamp(u[0], -T.rollFree, T.rollFree));
     } else { wl[0] *= 1 - T.airDamp * h; wl[1] *= 1 - T.airDamp * h; wl[2] *= 1 - T.airDamp * h; }
     wl[0] += (tl[0] + (P.Iyy - P.Izz) * wl[1] * wl[2]) / P.Ixx * h;
