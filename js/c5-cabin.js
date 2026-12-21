@@ -55,7 +55,7 @@ export function buildC5Cabin(){
   }
   const needleMat=new T.MeshBasicMaterial({color:0xff492e});
   function dial(x,y,r,label,max,steps,minor=4){
-    const big=r>.06,z=.226;
+    const big=r>.06,z=.212;
     ring(x,y,z,r+.003,.005,trim);
     const face=add(new T.CircleGeometry(r,72),dialFace(label,max,steps,minor,big),x,y,z);
     face.rotation.y=Math.PI;
@@ -65,10 +65,10 @@ export function buildC5Cabin(){
     return v=>pivot.rotation.z=(Math.min(1,Math.max(0,v/max))-.5)*Math.PI*(big?1.48:.72);
   }
   // Wraparound dash, instrument binnacle and windshield posts
-  box(0,.55,.51,1.81,.45,.58,leather,.085);
-  box(.36,.692,.35,.636,.346,.244,leather,.071);
-  box(.36,.703,.259,.598,.281,.064,rubber,.032);
-  box(.36,.857,.32,.555,.029,.21,leather,.021);
+  box(0,.54,.535,1.81,.445,.54,leather,.085);
+  box(.36,.709,.36,.683,.345,.252,leather,.071);
+  box(.36,.731,.251,.659,.277,.069,rubber,.032);
+  box(.36,.882,.325,.594,.024,.21,leather,.021);
   box(-.45,.733,.24,.68,.024,.046,trim);
   box(-.46,.62,.234,.56,.158,.023,rubber,.01);
   box(-.46,.615,.223,.548,.142,.022,leather);
@@ -79,15 +79,15 @@ export function buildC5Cabin(){
     box(s*.77,.738,-.125,.064,.042,1.19,rubber);
   }
   box(0,1.229,-.43,1.64,.072,.46,rubber,.032);
-  const tach=dial(.46,.725,.095,'RPM × 1000',7,7,5);
-  const mph=dial(.26,.725,.095,'MPH',200,10);
-  const oil=dial(.604,.767,.042,'PSI',80,2);
-  const temp=dial(.604,.671,.042,'°F',260,2);
-  const volt=dial(.116,.767,.042,'VOLTS',18,2);
-  const fuel=dial(.116,.671,.042,'FUEL',1,2);
+  const tach=dial(.46,.762,.091,'RPM × 1000',7,7,5);
+  const mph=dial(.26,.762,.091,'MPH',200,10);
+  const oil=dial(.634,.791,.044,'PSI',80,2);
+  const temp=dial(.634,.686,.044,'°F',260,2);
+  const volt=dial(.086,.791,.044,'VOLTS',18,2);
+  const fuel=dial(.086,.686,.044,'FUEL',1,2);
   const dic=surface(512,72,()=>{});
   dic.map.generateMipmaps=false;dic.map.minFilter=T.LinearFilter;
-  panel(dic,.36,.596,.218,.255,.036);
+  panel(dic,.36,.643,.208,.238,.034);
   const display=dic.map.image.getContext('2d');
   // Center stack angled toward the driver
   const stack=new T.Group();stack.position.set(-.084,.605,.193);stack.rotation.y=-.24;group.add(stack);
@@ -106,23 +106,23 @@ export function buildC5Cabin(){
   });
   panel(stereo,0,.034,-.08,.12,.035,stack);
   for(let i=0;i<6;i++)box((i-2.5)*.034,-.025,-.08,.029,.018,.014,trim,.003,stack);
-  for(let i=0;i<4;i++)box(0,.078-i*.031,-.082,.116,.005,.008,i===0?leather:rubber,0,stack);
+  for(let i=0;i<4;i++)box(0,.078-i*.031,-.082,.086,.005,.008,i===0?leather:rubber,0,stack);
   // Four-spoke leather wheel with a recessed hub
-  const column=new T.Group();column.position.set(.36,.693,.094);column.rotation.x=.21;group.add(column);column.add(steeringWheel);
-  ring(0,0,0,.181,.0185,rubber,steeringWheel);
+  const column=new T.Group();column.position.set(.36,.714,.052);column.rotation.x=.21;group.add(column);column.add(steeringWheel);
+  ring(0,0,0,.211,.0165,rubber,steeringWheel);
   for(const side of [-1,1]){
     for(const low of [false,true]){
-      const spoke=box(side*(low?.087:.122),low?-.099:-.012,0,.127,.037,.027,leather,.012,steeringWheel);
+      const spoke=box(side*(low?.104:.14),low?-.112:-.018,0,.149,.039,.027,leather,.012,steeringWheel);
       spoke.rotation.z=side*(low?-.86:.13);
     }
-    box(side*.152,.003,-.01,.034,.068,.023,leather,.011,steeringWheel);
+    box(side*.181,.003,-.01,.034,.068,.023,leather,.011,steeringWheel);
     box(.36+side*.169,.684,.155,.128,.014,.017,rubber);
   }
-  box(0,-.018,-.015,.224,.145,.061,leather,.03,steeringWheel);
+  box(0,-.028,-.015,.224,.115,.061,leather,.03,steeringWheel);
   const logo=surface(512,90,(p,w,h)=>{
     p.fillStyle='#26232d';p.fillRect(0,0,w,h);p.fillStyle='#c3bfc3';p.font='italic bold 54px Arial';p.textAlign='center';p.fillText('C O R V E T T E',256,64);
   });
-  panel(logo,0,-.007,-.047,.134,.024,steeringWheel);
+  panel(logo,0,-.01,-.047,.134,.024,steeringWheel);
   const fill=new T.PointLight(0xffdecf,.51,1.7);fill.position.set(.28,1,-.18);group.add(fill);
   let previous='';
   function update(dt,car,info={}){
