@@ -14,7 +14,7 @@ Map data © OpenStreetMap contributors, available under the Open Database Licens
 https://www.openstreetmap.org/copyright
 https://opendatacommons.org/licenses/odbl/1-0/
 
-The derived database is included in machine-readable form in js/houston-data.js under ODbL 1.0. It uses local X east and Z south. Source export bounds in degrees are west -95.369, south 29.749, east -95.346, north 29.767. Roads have start, end, name, width, lane count and one-way flag. Building entries have outline, height, style and name. Curves are simplified and disconnected fragments removed. Where a street or building lacked attributes, dimensions were estimated.
+The derived database is included in machine-readable form in js/houston-data.js under ODbL 1.0. It uses local X east and Z south. Source export bounds in degrees are west -95.369, south 29.749, east -95.346, north 29.767. Roads have start, end, name, width, lane count and one-way flag. Building entries have outline, height, style and name. Curves are simplified and disconnected fragments removed. Where a street or building lacked attributes, dimensions were estimated. tools/fix-houston-data.mjs then cuts footprints off through streets, resolves overlapping footprints, joins false dead ends, splits unnoded crossings and places signals at junctions; run it again after a fresh export.
 
 Reference checks used the 2026 Downtown Houston field guide and the Houston Astros ballpark facts page.
 https://ctycms.com/tx-houston/docs/fieldguide-2026-spring-042826-nocrops-1.pdf
