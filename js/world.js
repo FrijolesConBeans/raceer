@@ -2,27 +2,31 @@
 // buildWorld(scene, renderer, track) -> { sun, sunDir, horizon, update(dt, focusPos) }   (no camera.far dependency: sky is drawn at far plane)
 // createDust(scene) -> { emit(pos, vel, surface, amount), update(dt, camera?) }
 import * as THREE from 'three';
-import { duneY } from './track.js';
+import { addForest } from './forest.js';
+import { duneY, ridgeY } from './track.js';
 
 const C = (h) => new THREE.Color(h), lerp = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const rng = (seed) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
-const PAL = { zenith: '#2c1c58', violet: '#6a3a86', pink: '#e0608a', coral: '#ff8666', horizon: '#ffb98a', sun: '#ffd9a0' };
+const DESERT = { zenith: '#2c1c58', violet: '#6a3a86', pink: '#e0608a', coral: '#ff8666', horizon: '#ffb98a', sun: '#ffd9a0' };
 
 export function buildWorld(scene, renderer, track) {
+  const forest = track.id === 'momiji';
+  const PAL = forest ? {zenith:'#264872',violet:'#6d89ad',pink:'#ffb5a2',coral:'#ffcc9a',horizon:'#f6daca',sun:'#fff3cf'} : DESERT;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const cl = track.centerline, hw = track.halfWidth, aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const horizon = C(PAL.horizon); scene.fog = new THREE.Fog(horizon, 60, 650); scene.background = horizon;
+  const horizon = C(PAL.horizon); scene.fog = new THREE.Fog(horizon, forest?24:60, forest?330:650); scene.background = horizon;
   const U = { uTime: { value: 0 } };
 
   // ---- sun direction: stage average heading rotated 25deg, low elevation
-  const a = cl[cl.length - 1], b = cl[0], avg = Math.atan2(a.x - b.x, a.z - b.z) + 0.44, el = 0.17;
+  const a = cl[cl.length - 1], b = cl[0], avg = forest ? -.33 : Math.atan2(a.x - b.x, a.z - b.z) + 0.44, el = forest ? .52 : .17;
   const sunDir = new THREE.Vector3(Math.sin(avg) * Math.cos(el), Math.sin(el), Math.cos(avg) * Math.cos(el)).normalize();
 
   // ---- sky dome (depth pinned to far plane, not tone mapped so it matches fog exactly)
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
+    defines:forest ? {MOUNTAIN:1} : {},
     uniforms: { top: { value: C(PAL.zenith) }, vio: { value: C(PAL.violet) }, pink: { value: C(PAL.pink) }, cor: { value: C(PAL.coral) }, hor: { value: horizon }, sunC: { value: C(PAL.sun) }, sd: { value: sunDir } },
     vertexShader: 'varying vec3 vD; void main(){ vD=position; gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww; }',
     fragmentShader: `uniform vec3 top,vio,pink,cor,hor,sunC,sd; varying vec3 vD;
@@ -31,25 +35,36 @@ export function buildWorld(scene, renderer, track) {
         float s=max(dot(d,sd),0.);
         c+=sunC*(pow(s,5.)*.28*(1.-smoothstep(0.,.45,h))+pow(s,48.)*.45);
         c=mix(c,vec3(1.,.95,.8),smoothstep(.9991,.9996,s));
+        #ifdef MOUNTAIN
+        // Layer blue ridgelines and a snow-capped summit behind the forest.
+        float a=atan(d.x,d.z);
+        float rim=.19+.05*sin(5.*a)+.021*cos(13.*a)+.01*sin(33.*a);
+        float peak=.38-.63*abs(a+.07)+.006*sin(43.*a);
+        vec3 rock=mix(vec3(.26,.25,.36),vec3(.45,.41,.52),step(-.07,a));
+        vec3 snow=vec3(1.,.85,.77);
+        if(h<peak)c=mix(hor,mix(rock,snow,smoothstep(.31,.315,h+.011*cos(100.*a))),smoothstep(.1,.36,h));
+        if(h<rim)c=mix(hor,vec3(.26,.29,.40),smoothstep(.04,.3,h));
+        #endif
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }` }));
   sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
 
   // ---- lights
-  const sun = new THREE.DirectionalLight('#ffb27a', 3.0), SH = 60;
+  const sun = new THREE.DirectionalLight(forest?'#ffdda6':'#ffb27a', 3.0), SH = 60;
   sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -SH, right: SH, top: SH, bottom: -SH, near: 1, far: 480 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.06; scene.add(sun, sun.target);
-  const fill = new THREE.DirectionalLight('#b88ad8', 1.1); fill.position.set(-sunDir.x, 0.55, -sunDir.z); scene.add(fill);
-  scene.add(new THREE.HemisphereLight('#e29bb8', '#f2b47e', 1.9));
+  const fill = new THREE.DirectionalLight(forest?'#b6c9ff':'#b88ad8', 1.1); fill.position.set(-sunDir.x, 0.55, -sunDir.z); scene.add(fill);
+  scene.add(new THREE.HemisphereLight(forest?'#d4e7ff':'#e29bb8', forest?'#bc8c71':'#f2b47e', 1.9));
 
   // ---- terrain
   const coarse = cl.filter((_, i) => i % 8 === 0);
   let found = true;
   const dist = (x, z) => { const n = track.nearest(x, z); found = n.dist < 1e5; if (found) return n.dist; let d = 1e12; for (const p of coarse) d = Math.min(d, (p.x - x) ** 2 + (p.z - z) ** 2); return Math.sqrt(d); };
-  const hAt = (x, z, d) => (found && d <= 200 ? track.heightAt(x, z) : duneY(x, z) + Math.min(0.08 * (d - 120), 48)) - 0.35 * (1 - smooth(5.6, 9, d));
+  const hAt = (x, z, d) => (forest ? (d<40 ? track.heightAt(x,z) : ridgeY(x,z)) : found && d <= 200 ? track.heightAt(x, z) : duneY(x, z) + Math.min(0.08 * (d - 120), 48)) - 0.35 * (1 - smooth(5.6, 9, d));
   const cHol = C('#d48a7c'), cMid = C('#eebb92'), cCrest = C('#fadcb4'), cRoad = C('#cf9f70'), tmpC = new THREE.Color();
+  if(forest){cHol.set('#34432f');cMid.set('#75723d');cCrest.set('#90854c');cRoad.set('#9d744d')}
   function groundColor(x, z, d, out, o) {
     const t = Math.min(1, Math.max(0, (duneY(x, z) + 8) / 16));
     tmpC.copy(cHol).lerp(cMid, smooth(0, 0.5, t)).lerp(cCrest, smooth(0.5, 1, t));
@@ -75,7 +90,7 @@ export function buildWorld(scene, renderer, track) {
   const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const CH = 256, N = 64;
   const built = new Set();
-  for (let cx = -2; cx <= 7; cx++) for (let cz = -2; cz <= 3; cz++) {
+  for (let cx = forest?-3:-2; cx <= (forest?4:7); cx++) for (let cz = -2; cz <= (forest?5:3); cz++) {
     if (dist(cx * CH + CH / 2, cz * CH + CH / 2) > 220 + 182) continue;
     built.add(cx + ',' + cz);
     const m = new THREE.Mesh(gridMesh(cx * CH, cz * CH, N, CH / N, 0), groundMat);
@@ -86,6 +101,7 @@ export function buildWorld(scene, renderer, track) {
   scene.add(new THREE.Mesh(gridMesh(-1536, -1536, 72, 64, (x, z) => (covered(x, z) ? 40 : 2.2)), groundMat));
 
   // ---- mesas / buttes (unlit, gradient into the haze, drawn without fog)
+  if(!forest){
   const mr = rng(5), parts = [], cxm = 770, czm = 360;
   for (let k = 0; k < 34; k++) {
     const ang = (k / 34) * Math.PI * 2 + mr() * 0.15, R = 1250 + mr() * 600, w = 90 + mr() * 190, h = 45 + mr() * 130;
@@ -102,6 +118,7 @@ export function buildWorld(scene, renderer, track) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('color', new THREE.BufferAttribute(K, 3));
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })); m.frustumCulled = false; scene.add(m); }
 
+  }
   // ---- road textures
   const r0 = rng(3);
   function tex(draw) {
@@ -110,9 +127,9 @@ export function buildWorld(scene, renderer, track) {
   }
   const speckle = (g, n, cols, s0, s1) => { for (let i = 0; i < n; i++) { const x = r0() * 512, y = r0() * 512, s = s0 + r0() * (s1 - s0); g.fillStyle = cols[i % cols.length]; for (const dy of [0, 512, -512]) g.fillRect(x, y + dy, s, s); } };
   const band = (g, u, w, rgba) => { const gr = g.createLinearGradient((u - w) * 512, 0, (u + w) * 512, 0); gr.addColorStop(0, rgba + '0)'); gr.addColorStop(0.5, rgba + '.3)'); gr.addColorStop(1, rgba + '0)'); g.fillStyle = gr; g.fillRect((u - w) * 512, 0, 2 * w * 512, 512); };
-  const gravelTex = tex(g => { g.fillStyle = '#d9b48a'; g.fillRect(0, 0, 512, 512); band(g, 0.3, 0.1, 'rgba(110,70,55,'); band(g, 0.7, 0.1, 'rgba(110,70,55,'); band(g, 0.5, 0.06, 'rgba(255,235,200,');
-    speckle(g, 9000, ['rgba(255,226,180,.5)', 'rgba(120,80,60,.45)', 'rgba(200,160,120,.5)'], 1, 3); });
-  const tarTex = tex(g => { g.fillStyle = '#5a5e76'; g.fillRect(0, 0, 512, 512); band(g, 0.3, 0.1, 'rgba(20,20,30,'); band(g, 0.7, 0.1, 'rgba(20,20,30,');
+  const gravelTex = tex(g => { g.fillStyle = forest?'#a5907c':'#d9b48a'; g.fillRect(0, 0, 512, 512); band(g, 0.3, 0.1, 'rgba(110,70,55,'); band(g, 0.7, 0.1, 'rgba(110,70,55,'); band(g, 0.5, 0.06, 'rgba(255,235,200,');
+    speckle(g, forest?9000:6200, ['rgba(255,226,180,.5)', 'rgba(120,80,60,.45)', 'rgba(200,160,120,.5)'], 1, 3); });
+  const tarTex = forest ? null : tex(g => { g.fillStyle = '#5a5e76'; g.fillRect(0, 0, 512, 512); band(g, 0.3, 0.1, 'rgba(20,20,30,'); band(g, 0.7, 0.1, 'rgba(20,20,30,');
     speckle(g, 7000, ['rgba(150,152,175,.35)', 'rgba(30,30,45,.35)'], 1, 2.5);
     g.fillStyle = 'rgba(240,230,220,.7)'; g.fillRect(14, 0, 8, 512); g.fillRect(490, 0, 8, 512); speckle(g, 900, ['rgba(90,94,118,.85)'], 1, 4); });
 
@@ -129,16 +146,19 @@ export function buildWorld(scene, renderer, track) {
   }
   const roadY = (c) => c.y + 0.03, offs = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
   const gMat = new THREE.MeshLambertMaterial({ map: gravelTex, ...offs }), tMat = new THREE.MeshLambertMaterial({ map: tarTex, ...offs });
-  const ti0 = Math.floor(track.tarmac[0] / 2), ti1 = Math.min(cl.length - 1, Math.ceil(track.tarmac[1] / 2));
-  for (const [i0, i1, m] of [[0, ti0, gMat], [ti0, ti1, tMat], [ti1, cl.length - 1, gMat]]) { const r = new THREE.Mesh(ribbon(i0, i1, [-hw, hw], m, roadY), m); r.receiveShadow = true; scene.add(r); }
+  const [ti0,ti1] = forest ? [] : [Math.floor(track.tarmac[0]/2), Math.ceil(track.tarmac[1]/2)];
+  for (const [i0, i1, m] of forest ? [[0,cl.length-1,gMat]] : [[0, ti0, gMat], [ti0, ti1, tMat], [ti1, cl.length - 1, gMat]]) { const r = new THREE.Mesh(ribbon(i0, i1, [-hw, hw], m, roadY), m); r.receiveShadow = true; scene.add(r); }
   const vMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, ...offs }); vMat.skip = (k) => k === 1;
-  const vc = C('#cf9d6e'), vg = ribbon(0, cl.length - 1, [-hw - 4.5, -hw, hw, hw + 4.5], vMat,
+  const vc = C(forest?'#986e4c':'#cf9d6e'), vg = ribbon(0, cl.length - 1, [-hw - 4.5, -hw, hw, hw + 4.5], vMat,
     (c, o, x, z) => (Math.abs(o) <= hw ? c.y + 0.03 : track.heightAt(x, z) + 0.04), (o) => [vc.r, vc.g, vc.b, Math.abs(o) <= hw ? 0.85 : 0]);
   const verge = new THREE.Mesh(vg, vMat); verge.receiveShadow = true; verge.renderOrder = 1; scene.add(verge);
 
   // ---- instanced scatter helper
   const dummy = new THREE.Object3D(), ra = rng(11);
   const side = (c, off, s) => [c.x + c.dirZ * off * s, c.z - c.dirX * off * s];
+  let updateForest;
+  if(forest) updateForest=addForest(scene,track);
+  else {
   // tall grass tufts
   const gg = new THREE.BufferGeometry(), gp = [], gn = [], gc = [], dark = C('#8f7240'), pale = C('#f4e3a6');
   for (let i = 0; i < 4; i++) { const an = i * Math.PI / 4, cx = Math.cos(an), sz = Math.sin(an), lean = 0.14 * (i % 2 ? 1 : -1), w = 0.1;
@@ -170,6 +190,7 @@ export function buildWorld(scene, renderer, track) {
   obs.forEach((o, i) => { dummy.position.set(o.x, track.heightAt(o.x, o.z) + o.r * 0.1, o.z); dummy.rotation.set(ra() * 3, ra() * 6, ra() * 3); dummy.scale.set(o.r * 1.05, o.r * 0.85, o.r * 1.05); dummy.updateMatrix(); rock.setMatrixAt(i, dummy.matrix); rock.setColorAt(i, tint.set(rc[i % 3])); });
   rock.castShadow = rock.receiveShadow = true; scene.add(rock);
 
+  }
   // ---- gantries + checkpoint posts
   function banner(txt, bg, checker) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 160; const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, 1024, 160);
@@ -185,7 +206,7 @@ export function buildWorld(scene, renderer, track) {
     for (const f of [1, -1]) { const pl = new THREE.Mesh(new THREE.PlaneGeometry(2 * half, 1.5), bm); pl.position.set(0, 6.5, f * 0.21); pl.rotation.y = f > 0 ? 0 : Math.PI; gr.add(pl); }
     gr.position.set(c.x, c.y, c.z); gr.rotation.y = Math.atan2(c.dirX, c.dirZ); scene.add(gr);
   }
-  gantry(cl[6], 'START', '#d6453a', false);
+  if(!forest)gantry(cl[6], 'START', '#d6453a', false);
   const cps = track.checkpoints, fin = cps.find(c => c.finish); if (fin) gantry(fin, 'FINISH', '#f6ecdd', true);
   const mid = cps.filter(c => !c.finish), post = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 3.4, 0.2), new THREE.MeshLambertMaterial({ color: '#f1e6d4' }), mid.length * 2 + 1),
     flag = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 0.55, 0.05), new THREE.MeshLambertMaterial({ color: '#ff7a3d', emissive: '#7a2a10' }), mid.length * 2 + 1);
@@ -198,7 +219,7 @@ export function buildWorld(scene, renderer, track) {
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sunDir).normalize(), up = new THREE.Vector3().crossVectors(sunDir, right).normalize(), texel = (2 * SH) / 2048, f = new THREE.Vector3();
   let t = 0;
   function update(dt, focus) {
-    t += dt; U.uTime.value = t; if (!focus) return; f.set(focus.x, focus.y, focus.z);
+    t += dt; U.uTime.value = t; if (!focus) return; f.set(focus.x, focus.y, focus.z); updateForest?.(f);
     const p = Math.round(f.dot(right) / texel) * texel, q = Math.round(f.dot(up) / texel) * texel, r = f.dot(sunDir);
     sun.target.position.copy(right).multiplyScalar(p).addScaledVector(up, q).addScaledVector(sunDir, r);
     sun.position.copy(sun.target.position).addScaledVector(sunDir, 220); sun.target.updateMatrixWorld();

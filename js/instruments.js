@@ -89,7 +89,7 @@ export function instruments(el, track, formatTime, controls) {
   const north = Math.max(...points.map(p=>p.z)), south = Math.min(...points.map(p=>p.z));
   const scale = Math.min(211/(hi-lo),99/(north-south));
   let mode, zoom = false, mph = false, steps = -1, speedKmh = 0, splitTimer, lastMap = -1, lastBend, splitIndex = 0;
-  const surfaceLabels = {tarmac:'Tarmac',gravel:'Gravel',sand:'Sand',verge:'Verge'};
+  const surfaceLabels = {tarmac:'Tarmac',gravel:'Gravel',packed:'Sand',sand:'Deep sand',verge:'Verge'};
   function setView(view) {
     mode = view; el.dataset.view = mode; lastMap = -1;
     const chase = view === 'chase';
@@ -157,7 +157,7 @@ export function instruments(el, track, formatTime, controls) {
       el.classList.toggle('hide',!on);clearTimeout(splitTimer);split.classList.remove('on');setRivals([]);splitIndex=0;lastMap=-1;
     },
     begin(view,online,best){
-      setView(view);write($('.session span'),online?'Live race':track.id==='akagi'?'Akagi · Lap 1/1':'Time trial');
+      setView(view);write($('.session span'),online?'Live race':track.id==='akagi'?'Akagi · Lap 1/1':track.id==='momiji'?'Momiji Pass':'Time trial');
       write($('.best'),best!=null?'PB  '+formatTime(best):'');
     },
     setTime(t){write(clock,formatTime(t));},
@@ -176,7 +176,7 @@ export function instruments(el, track, formatTime, controls) {
       write(sector,'Sector '+pad(Math.min(track.checkpoints.length,splitIndex+1))+' / '+pad(track.checkpoints.length));
       write(percent,Math.floor(p*100)+'%');write(left,distance(track.finishS-Math.max(start,progress))+' left');
       const surface=car.wheels.find(w=>w.grounded)?.surface || 'air';
-      write(road,surfaceLabels[surface]||surface);road.classList.toggle('loose',surface==='sand'||surface==='verge');
+      write(road,surfaceLabels[surface]||surface);road.classList.toggle('loose',surface==='packed'||surface==='sand'||surface==='verge');
       drawMap(car,location);notes(location);
     },
     split(i,t,d){

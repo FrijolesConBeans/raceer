@@ -25,7 +25,8 @@ const SURF = {
   tarmac: { mu: 1.0, ap: 0.13, kp: 0.10, C: 1.4, rr: 0.012 },
   gravel: { mu: 0.70, ap: 0.19, kp: 0.14, C: 1.3, rr: 0.03 },
   verge: { mu: 0.6, ap: 0.18, kp: 0.14, C: 1.3, rr: 0.045 },
-  sand: { mu: 0.5, ap: 0.22, kp: 0.18, C: 1.25, rr: 0.2 },
+  packed: { mu: .62, ap: .23, kp: .17, C: 1.28, rr: .046, sand: .72 },
+  sand: { mu: .49, ap: .27, kp: .21, C: 1.24, rr: .115, sand: 1 },
 };
 for (const s of Object.values(SURF)) s.B = Math.tan(PI / (2 * s.C));
 const RPM = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 7600], TQ = [0.45, 0.68, 0.85, 0.97, 1, 0.96, 0.85, 0.7];
@@ -100,10 +101,13 @@ export function stepCar(car, inp, track, dt) {
   const power = hb || car._rev ? 0 : thr * (1-brk) * fade;
   const demand = power * Math.min(1,Math.abs(st)*2.8);
   car._rotation = (car._rotation || 0) + (demand-(car._rotation || 0))*(1-Math.exp(-dt*7));
+  // Average both rear contact patches so crossing a shoulder in a drift
+  // changes the balance progressively. The dunes resist forward roll.
+  const sand = ((SURF[W[2].surface].sand || 0)+(SURF[W[3].surface].sand || 0))*.5;
   const loose = W[2].surface !== 'tarmac';
-  const limit = (sp.drive==='awd'? .215 : .26)*(loose ? .88 : 1);
+  const limit = (sp.drive==='awd'? .215 : .26)*(loose ? .88+.64*sand : 1);
   const release = clamp((Math.abs(beta)-limit*(.34+.48*car._rotation))/.112,0,1);
-  const load = car._rotation * (1-release) * (loose ? .54 : 1);
+  const load = car._rotation * (1-release) * (loose ? .54+.36*sand : 1);
 
   // steering (rotation about +Y, + = left): speed-sensitive lock, countersteer help, rate limit
   const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
@@ -111,7 +115,7 @@ export function stepCar(car, inp, track, dt) {
   if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); target += clamp(T.csGain * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax, T.csMax); }
   // Positive sideslip means the nose points right of the direction of travel.
   // Keep the stick more responsive than a binary key during transitions.
-  const digital = sp.id === 'gt' && inp.keyboard && !hb && !car._rev;
+  const digital = (sp.id === 'gt' || sand>0) && inp.keyboard && !hb && !car._rev;
   const analog = inp.gamepad && !hb && !car._rev;
   const response = analog ? 13 : 5;
   const intent = car._steerIntent = (digital || analog)
@@ -221,7 +225,7 @@ export function stepCar(car, inp, track, dt) {
       const sx = kap / S.kp, sy = alp / S.ap, sg = Math.hypot(sx, sy) || 1e-9;
       const Fm = mu * Fn, F = Fm * Math.sin(S.C * Math.atan(S.B * sg));
       let Fx = F * sx / sg, Fy = -F * sy / sg;
-      if (!front) Fy *= 1 - load*(sp.drive==='awd' ? .13 : .055);
+      if (!front) Fy *= 1 - load*((sp.drive==='awd' ? .13 : .055) + .1*(S.sand || 0));
       const cap = 0.5 * (m / 4) / h; // never reverse the relative velocity in one substep (stability at low speed)
       Fx = clamp(Fx, -cap * Math.max(Math.abs(vl), Math.abs(w.omega * R - vl)), cap * Math.max(Math.abs(vl), Math.abs(w.omega * R - vl)));
       Fy = clamp(Fy, -cap * Math.abs(vt), cap * Math.abs(vt));
@@ -255,18 +259,18 @@ export function stepCar(car, inp, track, dt) {
           // rate changes sideslip, even when the wheels point the other way.
           const courseRate = (v.z*fx-v.x*fz)/(m*Math.max(25,v.x*v.x+v.z*v.z));
           const maxSlip = analog ? (sp.drive === 'awd' ? .36 : .42) : .345;
-          const desired = maxSlip*power*(loose ? .8 : 1);
+          const desired = maxSlip*power*(loose ? .8+.55*sand : 1);
           const counter = Math.max(0,-into), feed = Math.max(0,into);
           let slipRate;
           if (analog) {
             // Partial opposite lock trims the angle. Deep stick travel can
             // reverse it. Lifting the trigger lets the tyres regain grip.
-            const gripReturn = 1.45 + 1.12*(1-thr);
+            const gripReturn = 1.45 - .44*sand + 1.12*(1-thr);
             slipRate = clamp(3.7*(desired-angle)*feed - gripReturn*angle*(1-feed)
               - counter*(.23 + 1.18*counter**3), -.50-.75*counter, .55);
           } else {
             const unwind = Math.min(.39,1.35*angle)*counter + 2.6*counter**8;
-            const restore = (!st && !inp.bothDirections) ? 3.1 - 1.25*thr : 1.25;
+            const restore = ((!st && !inp.bothDirections) ? 3.1 - 1.25*thr : 1.25)*(1-.25*sand);
             slipRate = clamp(3.8*(desired-angle)*feed
               - restore*angle*(1-Math.abs(into)) - unwind,-1.25,.50);
           }

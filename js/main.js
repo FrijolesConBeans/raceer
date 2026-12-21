@@ -25,7 +25,7 @@ addEventListener('resize', resize); resize();
 
 initCarEnv(renderer);
 await loadCarModels();
-const courses = { rally:createTrack(), akagi:createCircuit() };
+const courses = { rally:createTrack(), momiji:createTrack('momiji'), akagi:createCircuit() };
 let track=courses.rally, world, dust;
 const venues=new Map();
 function loadVenue(course){
@@ -37,7 +37,7 @@ function loadVenue(course){
   ({scene,world,dust}=venues.get(course));
 }
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-function recordKey(id){return track.id==='akagi'?'akagi_'+id:id}
+function recordKey(id){return track.id ? track.id+'_'+id : id}
 function personal(id){return 'pb.'+recordKey(id)}
 
 let cameraRequest = false, pauseRequest = false;
@@ -209,6 +209,12 @@ function stepRace(inp) {
   }else{
     locationS=n.s;
     if (Math.abs(n.s - progress) < 60) progress = Math.max(progress,n.s);
+    // A shortcut between switchbacks must not skip sectors or strand the timer.
+    if (track.id==='momiji' && n.s > progress+60) {
+      const p=track.centerline[Math.floor(progress/2)];
+      car.pos.x=p.x;car.pos.z=p.z;resetCar(car,track);prev=snap(car);
+      return;
+    }
   }
   offT = n.dist > track.halfWidth + 22 ? offT + DT : 0;
   if (n.dist > 110) { resetCar(car, track); prev = snap(car); offT = 0; } // edge of the world
@@ -248,7 +254,7 @@ function emitDust(dtR) {
     const loose = w.surface !== 'tarmac', amt = (loose ? 0.04 + slip * 0.6 : slip > 0.5 ? (slip - 0.4) * 0.6 : 0) * Math.min(1, sp / 12) * dtR * 60; // per second, not per frame
     if (amt < 0.05) continue;
     view.wheels[i].getWorldPosition(wp); wp.y -= 0.25;
-    wv.set(car.vel.x * 0.3, 1.2, car.vel.z * 0.3); dust.emit(wp, wv, w.surface, amt);
+    wv.set(car.vel.x * 0.3, 1.2, car.vel.z * 0.3); dust.emit(wp, wv, w.surface, amt * (w.surface==='sand' ? 1.65 : w.surface==='packed' ? 1.3 : 1));
   }
 }
 function updateTags() {
@@ -331,7 +337,8 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
-selectCourse(store.get('course')==='akagi'?'akagi':'rally');
+const savedCourse=store.get('course');
+selectCourse(Object.hasOwn(courses,savedCourse)?savedCourse:'rally');
 spawn(G.carId);
 toMenu();
 requestAnimationFrame(frame);

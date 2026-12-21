@@ -106,10 +106,10 @@ const CSS = `
 @media(min-aspect-ratio:106/100) and (max-width:960px){.garage .bars{display:none}}
 
 .garage .dr-col{gap:clamp(10px,2vh,25px);padding-top:3vh;padding-bottom:3vh}
-.garage .tracks{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.garage .tracks button{padding:7px;min-height:57px;display:flex;gap:7px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(16px,1.5vw,24px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
-.garage .tracks svg{width:27%;height:30px;flex-shrink:0}
-.garage .tracks small{display:block;margin-top:5px;white-space:nowrap;font:600 clamp(8px,.75vw,12px)/1 system-ui}
+.garage .tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.garage .tracks button{padding:6px 2px;min-height:57px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(14px,1.31vw,22px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
+.garage .tracks svg{width:55%;height:22px;flex-shrink:0}
+.garage .tracks small{display:block;margin-top:3px;white-space:nowrap;font:600 clamp(8px,.66vw,11px)/1 system-ui}
 .garage .tracks button[aria-pressed=true]{border-color:#ff8858;color:#fff3df;background:#fd79432e;box-shadow:inset 0 -3px #ff8858}
 .garage .tracks button[aria-pressed=true] svg{color:#ff9765}
 .garage .tracks button:hover{background:#ff986045}
@@ -224,7 +224,7 @@ export function createHud(root, track, controls) {
       const course=o.courses[key],pts=course.centerline.filter((p,i)=>i%6===0);
       const xs=pts.map(p=>-p.x),ys=pts.map(p=>-p.z),lo=Math.min(...xs),top=Math.min(...ys);
       const w=Math.max(...xs)-lo,h=Math.max(...ys)-top;
-      const line=pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id?'Z':'');
+      const line=pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id==='akagi'?'Z':'');
       return `<button data-act="venue" data-course="${key}" aria-pressed="${course===track}">
         <svg viewBox="-25 -25 ${w+50} ${h+50}" aria-hidden="true"><path d="${line}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="${w*.044}"/></svg>
         <span>${title}<small>${subtitle}</small></span></button>`;
@@ -234,9 +234,10 @@ export function createHud(root, track, controls) {
       <label>Driver name<input maxlength="16" value="${esc(S.name)}" placeholder="Driver" autocomplete="off"></label>
       <div class="tracks" role="group" aria-label="Select course">
         ${venue('rally','Desert','Rally · 3.01 km')}
+        ${venue('momiji','Momiji Pass','Rally · 3.73 km')}
         ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
       </div>
-      <div class="menu"><button class="pri" data-act="trial">${track.id?'Start lap':'Time trial'}</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
+      <div class="menu"><button class="pri" data-act="trial">${track.id==='akagi'?'Start lap':'Time trial'}</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
       <div class="spec">
         <div class="chooser" role="group" aria-label="Choose your car">
@@ -250,7 +251,7 @@ export function createHud(root, track, controls) {
       venue:b=>{
         o.onCourse(b.dataset.course);
         screen.querySelectorAll('[data-course]').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
-        screen.querySelector('[data-act="trial"]').textContent=track.id?'Start lap':'Time trial';
+        screen.querySelector('[data-act="trial"]').textContent=track.id==='akagi'?'Start lap':'Time trial';
         display();
       },
       prevCar:()=>cycle(-1),nextCar:()=>cycle(1),

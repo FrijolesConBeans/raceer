@@ -1,4 +1,4 @@
-// Dusk desert stage: point-to-point. Pure JS, no three.js. Y up, metres.
+// Dusk rally stages: point-to-point. Pure JS, no three.js. Y up, metres.
 // Shared contract — see plan.md. Deterministic.
 
 const CTRL = [ // x,z control points, start -> finish
@@ -10,7 +10,7 @@ const CTRL = [ // x,z control points, start -> finish
   [1380, 720], [1480, 700], [1540, 640],
 ];
 const STEP = 2;          // centerline sample spacing (m)
-const HALF_W = 4.5;      // road half width (m)
+
 const TARMAC = [1350, 1900]; // stage distance range that is tarmac
 
 function catmull(p0, p1, p2, p3, t) {
@@ -31,16 +31,34 @@ function smooth(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - 
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
-export function createTrack() {
+// A gravel climb through the autumn forest. Wide traverses link the
+// switchbacks, with shorter bends through the middle of the stage.
+const PASS = [
+  [0,0],[0,90],[-32,165],[-25,230],[42,277],[158,270],[235,235],
+  [315,251],[415,300],[510,287],[562,316],[567,368],[514,412],[410,408],
+  [308,372],[221,391],[159,452],[66,460],[-28,418],[-112,420],[-166,465],
+  [-153,526],[-72,563],[38,552],[124,584],[222,568],[312,526],[396,546],
+  [445,610],[521,629],[582,600],[642,623],[658,684],[593,730],[478,722],
+  [381,686],[296,698],[230,765],[142,791],[38,756],[-22,781],[-64,846],
+  [-148,869],[-229,850]
+];
+export function ridgeY(x,z) {
+  return .21*z + 9*Math.sin(x*.021+z*.012) + 6*Math.sin(z*.022-x*.014)
+    + 2*Math.cos(.046*x+.04*z);
+}
+
+export function createTrack(stage='rally') {
+  const forest = stage === 'momiji', HALF_W = forest ? 5 : 4.5;
+  const route = forest ? PASS : CTRL;
   // 1. dense spline, 2. resample at STEP spacing by arc length
   const dense = [];
-  const P = [CTRL[0], ...CTRL, CTRL[CTRL.length - 1]];
+  const P = [route[0], ...route, route.at(-1)];
   for (let i = 1; i < P.length - 2; i++)
     for (let k = 0; k < 40; k++) {
       const t = k / 40;
       dense.push([catmull(P[i - 1][0], P[i][0], P[i + 1][0], P[i + 2][0], t), catmull(P[i - 1][1], P[i][1], P[i + 1][1], P[i + 2][1], t)]);
     }
-  dense.push(CTRL[CTRL.length - 1]);
+  dense.push(route.at(-1));
   const pts = [];
   let carry = 0; // distance travelled since the last emitted point
   pts.push({ x: dense[0][0], z: dense[0][1], s: 0 });
@@ -54,8 +72,9 @@ export function createTrack() {
   const centerline = pts.map((p, i) => {
     const n = pts[Math.min(i + 1, pts.length - 1)], b = pts[Math.max(i - 1, 0)];
     const dx = n.x - b.x, dz = n.z - b.z, L = Math.hypot(dx, dz) || 1;
-    const surface = p.s >= TARMAC[0] && p.s <= TARMAC[1] ? 'tarmac' : 'gravel';
-    return { x: p.x, y: roadY(p.s), z: p.z, s: p.s, dirX: dx / L, dirZ: dz / L, halfWidth: HALF_W, surface };
+    const surface = forest ? 'gravel' : p.s >= TARMAC[0] && p.s <= TARMAC[1] ? 'tarmac' : 'packed';
+    const elevation = forest ? p.s*.046 + 5*Math.sin(p.s/173) + 1.5*Math.sin(p.s/67) : roadY(p.s);
+    return { x: p.x, y: elevation, z: p.z, s: p.s, dirX: dx / L, dirZ: dz / L, halfWidth: HALF_W, surface };
   });
   const length = centerline[centerline.length - 1].s;
 
@@ -94,6 +113,10 @@ export function createTrack() {
 
   function heightAt(x, z) {
     const n = nearest(x, z);
+    if (forest) {
+      const w = smooth(7,38,n.dist);
+      return n.y*(1-w) + ridgeY(x,z)*w;
+    }
     const dune = duneY(x, z) + (n.dist > 120 ? Math.min(n.dist - 120, 400) * 0.08 : 0); // rise away from road
     if (n.dist > 200) return dune;
     const w = smooth(HALF_W + 1, HALF_W + 16, n.dist);
@@ -104,7 +127,7 @@ export function createTrack() {
   function surfaceAt(x, z) {
     const n = nearest(x, z);
     if (n.dist <= HALF_W) return centerline[n.i].surface;
-    if (n.dist <= HALF_W + 2.5) return 'verge';
+    if (forest) return 'verge';
     return 'sand';
   }
 
@@ -123,17 +146,40 @@ export function createTrack() {
     .map(c => { const p = at(c.s); return { ...c, x: p.x, y: p.y, z: p.z, dirX: p.dirX, dirZ: p.dirZ, halfWidth: HALF_W + 3 }; });
 
   // rocks off the road (collision cylinders)
-  const r = rng(7), obstacles = [];
-  for (let k = 0; obstacles.length < 260 && k < 4000; k++) {
-    const c = centerline[Math.floor(r() * centerline.length)];
-    const side = r() < 0.5 ? -1 : 1, off = HALF_W + 5 + r() * 40;
-    const x = c.x + c.dirZ * off * side, z = c.z - c.dirX * off * side;
-    if (nearest(x, z).dist < HALF_W + 4) continue;
-    obstacles.push({ x, z, r: 0.6 + r() * 1.6 });
+  const r = rng(7), obstacles = [], trees = [], rails = [];
+  if (forest) {
+    // Share tree trunks and the outside barriers with the collision model.
+    for(let i=0;i<centerline.length;i+=2){
+      const c=centerline[i];
+      for(const side of [-1,1]){
+        if(r()<.16 || (c.s>1100 && c.s<1360 && side>0)) continue;
+        const off=side*(9+r()*8);
+        const x=c.x+c.dirZ*off,z=c.z-c.dirX*off;
+        if(nearest(x,z).dist<8.8)continue;
+        const tree={x,z,r:.32,h:10+r()*12,maple:r()<.32};
+        trees.push(tree);obstacles.push(tree);
+      }
+    }
+    for(let i=10;i<centerline.length-10;i++){
+      const a=centerline[i-9],b=centerline[i+9],c=centerline[i];
+      const turn=a.dirZ*b.dirX-a.dirX*b.dirZ;
+      if(Math.abs(turn)<.44)continue;
+      const side=-Math.sign(turn),off=side*6.65;
+      const x=c.x+c.dirZ*off,z=c.z-c.dirX*off;
+      rails.push({i,x,z,side,y:c.y});
+      obstacles.push({x,z,r:.31});
+    }
+  } else {
+    for (let k = 0; obstacles.length < 260 && k < 4000; k++) {
+      const c = centerline[Math.floor(r() * centerline.length)];
+      const side = r() < 0.5 ? -1 : 1, off = HALF_W + 5 + r() * 40;
+      const x = c.x + c.dirZ * off * side, z = c.z - c.dirX * off * side;
+      if (nearest(x, z).dist < HALF_W + 4) continue;
+      obstacles.push({ x, z, r: 0.6 + r() * 1.6 });
+    }
   }
-
   return {
-    length, centerline, halfWidth: HALF_W, tarmac: TARMAC,
+    id:forest ? stage : undefined, trees, rails, length, centerline, halfWidth: HALF_W, tarmac: forest ? null : TARMAC,
     start: pose(START_S), finishS: FINISH_S, checkpoints, obstacles,
     heightAt, surfaceAt, normalAt, nearest,
     progressAt: (x, z) => nearest(x, z).s,
