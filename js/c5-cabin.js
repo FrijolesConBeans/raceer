@@ -66,8 +66,8 @@ export function buildC5Cabin(){
   }
   // Wraparound dash, instrument binnacle and windshield posts
   box(0,.54,.535,1.81,.445,.54,leather,.085);
-  box(.36,.709,.36,.683,.345,.252,leather,.071);
-  box(.36,.731,.251,.659,.277,.069,rubber,.032);
+  box(.36,.709,.36,.717,.345,.252,leather,.071);
+  box(.36,.731,.251,.697,.277,.069,rubber,.032);
   box(.36,.882,.325,.594,.024,.21,leather,.021);
   box(-.45,.733,.24,.68,.024,.046,trim);
   box(-.46,.62,.234,.56,.158,.023,rubber,.01);
@@ -82,12 +82,12 @@ export function buildC5Cabin(){
   const tach=dial(.46,.762,.091,'RPM × 1000',7,7,5);
   const mph=dial(.26,.762,.091,'MPH',200,10);
   const oil=dial(.634,.791,.044,'PSI',80,2);
-  const temp=dial(.634,.686,.044,'°F',260,2);
+  const temp=dial(.656,.697,.038,'°F',260,2);
   const volt=dial(.086,.791,.044,'VOLTS',18,2);
-  const fuel=dial(.086,.686,.044,'FUEL',1,2);
+  const fuel=dial(.064,.697,.038,'FUEL',1,2);
   const dic=surface(512,72,()=>{});
   dic.map.generateMipmaps=false;dic.map.minFilter=T.LinearFilter;
-  panel(dic,.36,.643,.208,.238,.034);
+  panel(dic,.36,.651,.208,.238,.034);
   const display=dic.map.image.getContext('2d');
   // Center stack angled toward the driver
   const stack=new T.Group();stack.position.set(-.084,.605,.193);stack.rotation.y=-.24;group.add(stack);
@@ -112,17 +112,17 @@ export function buildC5Cabin(){
   ring(0,0,0,.211,.0165,rubber,steeringWheel);
   for(const side of [-1,1]){
     for(const low of [false,true]){
-      const spoke=box(side*(low?.104:.14),low?-.112:-.018,0,.149,.039,.027,leather,.012,steeringWheel);
+      const spoke=box(side*(low?.104:.14),low?-.119:-.032,0,.149,.039,.027,leather,.012,steeringWheel);
       spoke.rotation.z=side*(low?-.86:.13);
     }
     box(side*.181,.003,-.01,.034,.068,.023,leather,.011,steeringWheel);
     box(.36+side*.169,.684,.155,.128,.014,.017,rubber);
   }
-  box(0,-.028,-.015,.224,.115,.061,leather,.03,steeringWheel);
+  box(0,-.045,-.015,.224,.102,.061,leather,.03,steeringWheel);
   const logo=surface(512,90,(p,w,h)=>{
     p.fillStyle='#26232d';p.fillRect(0,0,w,h);p.fillStyle='#c3bfc3';p.font='italic bold 54px Arial';p.textAlign='center';p.fillText('C O R V E T T E',256,64);
   });
-  panel(logo,0,-.01,-.047,.134,.024,steeringWheel);
+  panel(logo,0,-.017,-.047,.134,.024,steeringWheel);
   const fill=new T.PointLight(0xffdecf,.51,1.7);fill.position.set(.28,1,-.18);group.add(fill);
   let previous='';
   function update(dt,car,info={}){
