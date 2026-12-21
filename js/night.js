@@ -7,15 +7,17 @@ export function buildHouston(scene,renderer,track){
   const {data,roads,crossings,ends,nearest}=track;
   let seed=279;
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  scene.fog=new T.FogExp2(0x202d50,.00184);
+  // Sodium-lit city haze: the sky's horizon and the road shader use the same colour and density.
+  const HAZE=0x46302a,DENSITY=.0052;
+  scene.fog=new T.FogExp2(HAZE,DENSITY);
   scene.background=new T.Color(0x101b36);
-  scene.add(new T.HemisphereLight(0xc7dcff,0x7a6e8a,1.05));
+  scene.add(new T.HemisphereLight(0xe6c9b5,0x7a5a4a,1.05));
   const moon=new T.DirectionalLight(0xc7e1ff,1.45);moon.position.set(30,60,-35);scene.add(moon);
   const sky=new T.Mesh(new T.SphereGeometry(2050,48,24),new T.ShaderMaterial({
     side:T.BackSide,depthWrite:false,vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 d; void main(){
       vec3 p=normalize(d);float y=max(0.,p.y);
-      vec3 c=mix(vec3(.18,.22,.355),vec3(.012,.025,.075),pow(min(1.,y*1.55),.54));
+      vec3 c=mix(vec3(.275,.188,.165),vec3(.016,.022,.058),pow(min(1.,y*2.2),.62));
       c+=vec3(.12,.037,.013)*pow(max(0.,-p.x),3.)*exp(-y*8.);
       float m=length(p-normalize(vec3(-.69,.32,-.63)));
       c+=vec3(.62,.8,1.)*(1.-smoothstep(.018,.019,m)+.21*exp(-13.*m));
@@ -54,10 +56,10 @@ export function buildHouston(scene,renderer,track){
     }
     return texture(g);
   }
-  const field=canvas(2048,2048),head=new T.Vector4(),positions=[],colors=[],sizes=[];
+  const field=canvas(2048,2048),head=new T.Vector4(),positions=[],colors=[],sizes=[],cones=[];
   function pool(x,z,r=24,warm=true,strength=.68){
     const u=x+1024,v=z+1024,grad=field.createRadialGradient(u,v,0,u,v,r);
-    const col=warm?'255,185,107':'148,198,255';
+    const col=warm?'255,146,58':'148,198,255';
     grad.addColorStop(0,'rgba('+col+','+strength+')');grad.addColorStop(.38,'rgba('+col+','+strength*.57+')');grad.addColorStop(1,'rgba('+col+',0)');
     field.fillStyle=grad;field.fillRect(u-r,v-r,r*2,r*2);
   }
@@ -74,9 +76,9 @@ export function buildHouston(scene,renderer,track){
       float hi=smoothstep(1.6,3.7,f)*(1.-smoothstep(7.,46.,f))*(1.-smoothstep(.55,1.,side/(1.3+max(f,0.)*.42)));
       vec3 l=texture2D(lamps,vec2(.5)+p.xz*vec2(1.,-1.)/2048.).rgb;
       float noise=(hash(floor(p.xz*18.))-.5)*.27*(1.-smoothstep(10.,68.,dist))+(hash(floor(p.xz*1.8))-.5)*.085;
-      vec3 c=v*(vec3(.38,.46,.65)+1.45*l+hi*vec3(2.7,3.1,3.6))*(1.+noise);
+      vec3 c=v*(vec3(.42,.38,.40)+1.45*l+hi*vec3(2.7,3.1,3.6))*(1.+noise);
       c+=l*l*.046;
-      gl_FragColor=vec4(mix(c,vec3(.014,.026,.079),1.-exp(-dist*dist*.0000034)),1.);
+      gl_FragColor=vec4(mix(c,vec3(.062,.029,.023),1.-exp(-dist*dist*.000027)),1.);
       #include <colorspace_fragment>
     }`});
   const batches=new Map(),basic=map=>new T.MeshBasicMaterial({map,vertexColors:true,toneMapped:false,side:T.DoubleSide});
@@ -160,7 +162,7 @@ export function buildHouston(scene,renderer,track){
       box(...loc,0,.14,.14,8.1,0x667084);
       box(...P(s,side*(w/2-.1)),7.96,.16,2.25,.14,0x8490a1,ang);
       box(...lit,7.83,1.18,.48,.19,0xfff0cf,ang);
-      pool(...lit,24,r.i%4!==1,.85);glow(...lit,7.8,r.i%4===1?0xbce3ff:0xffdb9d,6.4);
+      pool(...lit,24,true,.85);glow(...lit,7.8,0xffa246,9);cones.push(lit);
     }
   }
   // Painted stalls along mapped surface lots. Skip shapes too small for a row.
@@ -298,6 +300,14 @@ export function buildHouston(scene,renderer,track){
     vertexShader:`attribute vec3 tint;attribute float size;varying vec3 c;void main(){vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_Position.z-=.0005;gl_PointSize=clamp(size*700./max(1.,-p.z),1.,170.);c=tint*(1.-smoothstep(185.,560.,-p.z));}`,
     fragmentShader:`varying vec3 c;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(c,(.43*exp(-4.*r)+.74*exp(-22.*r))*(1.-smoothstep(.78,1.,r)));}`});
   scene.add(new T.Points(geo,halos));
+  const beams=new T.InstancedMesh(new T.ConeGeometry(3.4,7.6,18,1,true).translate(0,3.97,0),new T.ShaderMaterial({
+    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`varying float h,face,fade;void main(){vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);float d=distance(w.xyz,cameraPosition);
+      h=uv.y;fade=smoothstep(3.,9.,d)*(1.-smoothstep(70.,140.,d));vec3 n=normalize(mat3(modelMatrix*instanceMatrix)*normal);
+      face=abs(dot(n,normalize(cameraPosition-w.xyz)));gl_Position=fade>0.?projectionMatrix*viewMatrix*w:vec4(2.,2.,2.,1.);}`,
+    fragmentShader:`varying float h,face,fade;void main(){gl_FragColor=vec4(vec3(1.,.5,.17)*.85*fade*face*face*pow(h,1.6),1.);}`}),cones.length);
+  cones.forEach(([x,z],i)=>{obj.position.set(x,0,z);obj.scale.set(1,1,1);obj.rotation.set(0,0,0);obj.updateMatrix();beams.setMatrixAt(i,obj.matrix);});
+  beams.frustumCulled=false;scene.add(beams);
   const key=new T.PointLight(0xffe3bc,41,11,2);scene.add(key);
   return {update(dt,p,q){
     sky.position.copy(p);key.position.set(p.x-2,p.y+4.7,p.z+1.2);
