@@ -1,3 +1,4 @@
+import {cityMap} from './houston-map.js';
 // Points and headings are in the game's frame (+X is left, +Z is forward).
 const clamp = n => Math.max(0, Math.min(1, n));
 const pad = n => String(n).padStart(2, '0');
@@ -50,7 +51,8 @@ export function instruments(el, track, formatTime, controls) {
   const start = track.progressAt(track.start.pos.x, track.start.pos.z);
   const length = track.finishS - start;
   const fraction = s => clamp((s-start)/length);
-  const bends = readRoad(track);
+  const bends = track.roam?[]:readRoad(track);
+  el.classList.toggle("free",!!track.roam);
   const $ = q => el.querySelector(q);
   el.dataset.view = 'chase';
   el.innerHTML = `
@@ -61,6 +63,7 @@ export function instruments(el, track, formatTime, controls) {
     </div>
     <div class="pace chase-only"><svg viewBox="0 0 58 58" aria-hidden="true"><path/></svg><div><b class="direction"></b><strong class="to-bend num"></strong></div></div>
     <div class="tools">
+      <button class="inspect" style="display:none" aria-keyshortcuts="V" title="C5 interior view (V)"><span>Cabin</span><kbd>V</kbd></button>
       <button class="perspective" aria-keyshortcuts="C">${icon('camera')}<span></span><kbd>C</kbd></button>
       <button class="pause" aria-label="Pause race" title="Pause (Esc)">${icon('pause')}</button>
     </div>
@@ -97,10 +100,14 @@ export function instruments(el, track, formatTime, controls) {
     camera.title = 'Switch to '+(chase?'cockpit':'chase')+' (C / Y)';
     camera.setAttribute('aria-label',camera.title);
   }
+  const inspect=$('.inspect');
+  inspect.onclick=()=>{controls.detail();inspect.blur()};
   camera.onclick = () => controls.camera();
   $('.pause').onclick = () => controls.pause();
   tach.onclick = () => {mph=!mph; write(units,mph?'MPH':'KM/H'); displaySpeed();};
   route.onclick = () => {zoom=!zoom; route.setAttribute('aria-pressed',String(zoom));lastMap=-1;};
+  const city=track.roam?cityMap(track,map,route):null;
+  if(city){mph=true;write(units,'MPH');}
   function displaySpeed() {write(speed,Math.round(speedKmh * (mph ? 0.621371 : 1)));}
   function drawMap(car,s) {
     const now = performance.now();
@@ -153,24 +160,37 @@ export function instruments(el, track, formatTime, controls) {
   }
   return {
     setView, setRivals,
+    carType(id,viewing=false){
+      inspect.style.display=id==='c5'?'flex':'none';
+      inspect.setAttribute('aria-pressed',String(viewing));
+      inspect.title=viewing?'Driver view (V)':'C5 interior view (V)';
+      write(inspect.querySelector('span'),viewing?'Driver':'Cabin');
+    },
     showRace(on=true){
+      if(!on&&city&&route.classList.contains('full'))route.click();
       el.classList.toggle('hide',!on);clearTimeout(splitTimer);split.classList.remove('on');setRivals([]);splitIndex=0;lastMap=-1;
     },
     begin(view,online,best){
-      setView(view);write($('.session span'),online?'Live race':track.id==='akagi'?'Akagi · Lap 1/1':track.id==='momiji'?'Momiji Pass':'Time trial');
+      setView(view);write($('.session span'),track.roam?'Houston  /  Free roam':online?'Live race':track.id==='akagi'?'Akagi · Lap 1/1':track.id==='momiji'?'Momiji Pass':'Time trial');
       write($('.best'),best!=null?'PB  '+formatTime(best):'');
     },
-    setTime(t){write(clock,formatTime(t));},
+    setTime(t){if(!track.roam)write(clock,formatTime(t));},
     telemetry(car,progress,location){
       const g=car.gear<0?'R':car.gear===0?'N':car.gear;
       write(mini,g);
       const rev=clamp(car.rpm/car.spec.redline);
       el.classList.toggle('shift',rev>.925);
+      if(city){
+        const {r}=track.nearest(car.pos.x,car.pos.z);
+        write(clock,r.name);write(left,(progress/1609.344).toFixed(2)+' MI');
+        write(road,route.classList.contains('full')?'M  Close':'M  Map');city(car);
+      }
       if(mode==='cockpit')return;
       speedKmh=Math.abs(car.speedKmh);displaySpeed();write(gear,g);
       const n=Math.round(rev*40);
       if(n!==steps){steps=n;ticks.forEach((tick,i)=>tick.classList.toggle('lit',i<n));}
       write(rpm,Math.round(car.rpm/50)*50+' RPM');
+      if(city)return;
       const p=fraction(progress), pct=(p*100).toFixed(2)+'%';
       driver.style.left=pct;bar.style.width=pct;
       write(sector,'Sector '+pad(Math.min(track.checkpoints.length,splitIndex+1))+' / '+pad(track.checkpoints.length));

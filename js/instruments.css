@@ -120,3 +120,16 @@
  [data-view=chase] .chase-only{animation:appear .23s ease-out}
  @keyframes appear{from{opacity:0;translate:0 4px}}
 }
+.dr-race.free .pace,.dr-race.free .stage-line,.dr-race.free .clock svg,.dr-race.free .checks{display:none!important}
+.dr .dr-race.free .clock .dr-timer{font-size:clamp(14px,2.4vmin,25px);letter-spacing:0}
+.dr .dr-race.free .clock{padding:.65em 1.5em .67em .8em}
+.dr .dr-race.free .route.full{display:block!important;position:fixed;z-index:8;top:50%;left:50%;bottom:auto;transform:translate(-50%,-50%);width:min(90vw,82vh);box-shadow:0 0 0 100vmax #020815a8;pointer-events:auto}
+.dr .dr-race.free .route-footer{background:#10192b}
+.dr .dr-race.free .route .surface{color:#70ffdd}
+.dr .garage .tracks button{font-size:clamp(12px,1.15vw,19px);min-width:0}
+.dr .garage .tracks small{font-size:clamp(7px,.59vw,10px)}
+.dr .garage .tracks [data-course=houston] svg{color:#76edd6}
+.dr .garage .tracks [data-course=houston][aria-pressed=true]{border-color:#72f6d3;box-shadow:inset 0 -3px #72f6d3;background:#00aaa023}
+
+.dr .dr-race .tools .inspect kbd{display:inline-block}
+.dr .dr-race .tools .inspect[aria-pressed=true]{color:var(--ice)}
