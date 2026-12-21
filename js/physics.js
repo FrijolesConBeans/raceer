@@ -81,7 +81,7 @@ export function resetCar(car, track) {
   const c = track.centerline[track.nearest(car.pos.x, car.pos.z).i];
   car.pos = { x: c.x, y: c.y + 0.55, z: c.z }; car.quat = quatY(Math.atan2(c.dirX, c.dirZ));
   car.vel = { x: 0, y: 0, z: 0 }; car.angVel = { x: 0, y: 0, z: 0 };
-  car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
+  car._catch = 0; car._counterTime = 0; car._rotation = 0; car.steerAngle = 0; car._g = 1; car._rev = false; car._flipT = 0; car.gear = 1;
   for (const w of car.wheels) { w.omega = 0; w.steer = 0; w.load = 0; }
 }
 
@@ -109,6 +109,20 @@ export function stepCar(car, inp, track, dt) {
   const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
   let target = -st * lock;
   if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); target += clamp(T.csGain * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax, T.csMax); }
+  // A brief opposite lock should trim a powered slide. Blend back to full
+  // steering for a deliberate direction change or when the driver lifts.
+  const correcting = sp.id === 'gt' && inp.keyboard && !hb && vlong > 5 && thr > 0
+    && (st*beta < 0 || inp.bothDirections) && Math.abs(beta) > .055;
+  car._counterTime = correcting ? (car._counterTime || 0) + dt : 0;
+  // Fade out the correction when returning to neutral.
+  const trim = correcting ? clamp((Math.abs(beta)-.055)/.09,0,1)
+    * clamp((.49-car._counterTime)/.25,0,1) * clamp(thr*2,0,1)
+    : inp.keyboard && !st && thr > 0 && !hb ? Math.max(0,(car._catch || 0)-dt*2.5) : 0;
+  car._catch = trim;
+  if (trim && st*beta <= 0) {
+    const catchAngle = Math.sign(beta)*Math.min(Math.abs(target), Math.abs(beta)*0.44*Math.abs(st));
+    target += (catchAngle-target)*trim;
+  }
   target = clamp(target, -lock - T.csMax, lock + T.csMax);
   car.steerAngle += clamp(target - car.steerAngle, -T.steerRate * dt, T.steerRate * dt);
   W[0].steer = W[1].steer = car.steerAngle;
@@ -227,8 +241,8 @@ export function stepCar(car, inp, track, dt) {
         // and yaw damping take over before a power slide turns into a spin.
         const turn = clamp(car.steerAngle / lock * 2.8,-1,1);
         const grip = nGround/4;
-        const assist = (sp.drive==='awd'?1.48:1.18) * turn * load;
-        const catchSlide = release*(beta*3.2-wl[1]*1.12);
+        const assist = (sp.drive==='awd'?1.48:1.18) * turn * load * (1-trim);
+        const catchSlide = release*(beta*3.2-wl[1]*1.12)*(1-trim);
         tl[1] += P.Iyy * grip * (assist+catchSlide);
       }
       tl[2] -= T.rollK * P.Izz * (u[0] - clamp(u[0], -T.rollFree, T.rollFree));
