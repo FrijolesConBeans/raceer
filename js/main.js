@@ -1,4 +1,4 @@
-import { createGarage, paint } from './garage.js';
+import { createGarage } from './garage.js';
 // Game loop + wiring: menu -> countdown -> stage -> results. Fixed 60 Hz sim, interpolated render.
 import * as THREE from 'three';
 import { createTrack } from './track.js';
@@ -63,14 +63,9 @@ let offT = 0, wrongT = 0, ghosts = [], best = null; // ghosts: [{view, g, label}
 const remoteViews = new Map(), tags = new Map();
 
 const displayCar = buildCar('gt');
-let finish = store.get('finish') || 0;
-function setFinish(n) {
-  finish = n; paint(displayCar.group, n); store.set('finish', n);
-}
-paint(displayCar.group, finish);
 const garage = createGarage(displayCar.group, document.querySelector('.dr-screen'));
 function spawn(id) {
-  dropView(view); view = makeView(id); paint(view.group, finish); view.setInterior?.(rig.mode === 'cockpit'); car = createCar(CARS[id], track.start); prev = snap(car);
+  dropView(view); view = makeView(id); view.setInterior?.(rig.mode === 'cockpit'); car = createCar(CARS[id], track.start); prev = snap(car);
   applyPose(view, car.pos, car.quat, car);
 }
 const snap = (c) => ({ pos: { ...c.pos }, quat: { ...c.quat } });
@@ -116,7 +111,7 @@ function toMenu() {
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
-  hud.showMenu({ setFinish, finish, cars: CAR_INFO, name: G.name, carId: G.carId,
+  hud.showMenu({ cars: CAR_INFO, name: G.name, carId: G.carId,
     onStart(mode, carId, name) { G.carId = carId; G.name = (name || '').trim().slice(0, 16) || 'Driver'; store.set('car', carId); store.set('name', G.name); if (mode === 'online') toLobby(); else { G.online = false; startStage(); } },
     onLeaderboard: showBoard });
 }
