@@ -97,6 +97,8 @@ export function stepCar(car, inp, track, dt) {
   const speed = Math.hypot(car.vel.x, car.vel.y, car.vel.z);
 
   const c5 = sp.id === 'c5';
+  // 350Z on a controller: rear-drive rally car. Tyres and weight transfer make the slide, only light countersteer help.
+  const sim = sp.id === 'gt' && !!inp.gamepad;
   let brk = pedal;
   if (c5) {
     // Brake through the stop before a sustained press selects reverse.
@@ -125,8 +127,8 @@ export function stepCar(car, inp, track, dt) {
   const sand = ((SURF[W[2].surface].sand || 0)+(SURF[W[3].surface].sand || 0))*.5;
   const loose = W[2].surface !== 'tarmac';
   const limit = (sp.drive==='awd'? .215 : .26)*(loose ? .88+.64*sand : 1);
-  const release = clamp((Math.abs(beta)-limit*(.34+.48*car._rotation))/.112,0,1);
-  const load = car._rotation * (1-release) * (loose ? .54+.36*sand : 1);
+  const release = sim ? 0 : clamp((Math.abs(beta)-limit*(.34+.48*car._rotation))/.112,0,1);
+  const load = sim ? 0 : car._rotation * (1-release) * (loose ? .54+.36*sand : 1);
 
   // steering (rotation about +Y, + = left): speed-sensitive lock, countersteer help, rate limit
   const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
@@ -134,9 +136,11 @@ export function stepCar(car, inp, track, dt) {
   // turns and the opposite steering used to catch a slide.
   const widening = hb || car._rev ? 0 : clamp((vlong-7)/9,0,1)
     * clamp(1 + st*beta*12,0,1);
-  const cornerScale = 1 - .05*widening*Math.min(1,Math.abs(st)*4);
-  let target = -st * lock * (1-.045*widening);
-  if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); target += clamp(T.csGain * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax, T.csMax); }
+  const cornerScale = sim ? 1 : 1 - .05*widening*Math.min(1,Math.abs(st)*4);
+  // 350Z pad: opposite lock grows with the slide (up to full rack lock) so a stick can catch it without overcorrecting.
+  const lockUse = sim && -st*vlatB > 0 ? Math.min(T.lockLow, lock + Math.abs(beta)) : lock;
+  let target = -st * lockUse * (1-.045*widening);
+  if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); const cs = sim ? .6 : 1; target += clamp(T.csGain * cs * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax * cs, T.csMax * cs); }
   // Positive sideslip means the nose points right of the direction of travel.
   // Keep the stick more responsive than a binary key during transitions.
   const digital = (sp.id === 'gt' || sand>0) && inp.keyboard && !hb && !car._rev;
@@ -147,17 +151,17 @@ export function stepCar(car, inp, track, dt) {
   const angle = Math.abs(beta), side = Math.sign(beta);
   const onset = analog ? clamp((angle-.018)/.085,0,1) : clamp((angle-.035)/.085,0,1);
   const support = (digital || analog) ? clamp((vlong-5)/6,0,1)*(1-brk) : 0;
-  const blend = onset * support * clamp((.85-angle)/.25,0,1);
+  const blend = sim ? 0 : onset * support * clamp((.85-angle)/.25,0,1);
   // Taper yaw as the stick centres to avoid a second fishtail on loose surfaces.
   const centred = analog ? clamp(1-Math.abs(intent)*10,0,1)*clamp(1-angle/.15,0,1) : 0;
-  const yawBlend = Math.max(blend,centred*support);
+  const yawBlend = sim ? 0 : Math.max(blend,centred*support);
   const into = intent*side;
   if (blend) {
     // Keep front tyres at a useful slip angle while allowing opposite lock.
     const wheel = beta - side*(analog ? Math.min(angle*.4,.14) + .17*into : .135 + .095*into);
     target += (wheel-target)*blend;
   }
-  target = clamp(target, -lock - T.csMax, lock + T.csMax);
+  target = clamp(target, -lockUse - T.csMax, lockUse + T.csMax);
   car.steerAngle += clamp(target - car.steerAngle, -T.steerRate * dt, T.steerRate * dt);
   W[0].steer = W[1].steer = car.steerAngle;
 
@@ -169,7 +173,8 @@ export function stepCar(car, inp, track, dt) {
   const rev = car._rev, gs = rev ? -1 : 1, drive = rev ? brk : thr, foot = rev ? thr : brk;
 
   // drivetrain
-  const drv = sp.drive === 'awd' ? [0, 1, 2, 3] : [2, 3];
+  const awd = sp.drive === 'awd' && !sim;
+  const drv = awd ? [0, 1, 2, 3] : [2, 3];
   const wd = drv.reduce((s, i) => s + W[i].omega, 0) / drv.length;
   let rs = wd * gs * (rev ? sp.reverse : sp.gears[car._g - 1]) * sp.final * 30 / PI; // engine rpm implied by wheel speed
   car._shiftT = Math.max(0, car._shiftT - dt);
@@ -183,7 +188,7 @@ export function stepCar(car, inp, track, dt) {
   let te = car._shiftT > 0 || rs > sp.redline ? 0 : drive * curve(rpm) * sp.torque;
   if (car._shiftT === 0) te -= (1 - drive) * (15 + 0.009 * Math.max(rs, 0)) * clamp(rs / 300, -1, 1);
   const tw = gs * ratio * 0.9 * te; // total wheel torque
-  const share = sp.drive === 'awd' ? [sp.split-.15*load, 1-sp.split+.15*load] : [0, 1];
+  const share = awd ? [sp.split-.15*load, 1-sp.split+.15*load] : [0, 1];
   car.rpm = rpm; car.gear = rev ? -1 : car._g;
 
   // brakes (per wheel N*m), ABS on foot brake
@@ -226,7 +231,7 @@ export function stepCar(car, inp, track, dt) {
     for (const [ax, a, b] of [[0, 0, 1], [1, 2, 3]]) {
       const t = tw * share[ax], gA = comp[a] > 0, gB = comp[b] > 0;
       const x = clamp(T.lsdK * (W[a].omega - W[b].omega), -T.lsdMax, T.lsdMax);
-      const f = (i) => (t > 0 ? clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1) : 1);
+      const f = (i) => (t > 0 && !sim ? clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1) : 1);
       td[a] = gA ? (t / 2 - x) * f(a) : 0; td[b] = gB ? (t / 2 + x) * f(b) : 0;
     }
     const wv = car.angVel;

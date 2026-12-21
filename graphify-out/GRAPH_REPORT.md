@@ -1,14 +1,19 @@
 # Graph Report - raceer  (2026-12-21)
 
 ## Corpus Check
-- 26 files · ~22,394 words
+- 30 files · ~45,807 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 1 file(s) not represented in the graph (top: (none) 1)
+- Unclassified: 2 file(s) not represented in the graph (top: (none) 1, .glb 1)
 
 ## Summary
-- 258 nodes · 530 edges · 11 communities (10 shown, 1 thin omitted)
-- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 35 edges (avg confidence: 0.86)
+- 264 nodes · 538 edges · 12 communities (10 shown, 2 thin omitted)
+- Extraction: 93% EXTRACTED · 7% INFERRED · 0% AMBIGUOUS · INFERRED: 36 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
+
+## Graph Freshness
+- Built from commit: `e91e11c7`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - main.js
@@ -19,15 +24,16 @@
 - instruments
 - buildC5Cabin
 - ghost.js
-- createCircuit
+- camera.js
 - createGarage
-- buildPark
+- net.js
+- vercel.json
 
 ## God Nodes (most connected - your core abstractions)
 1. `frame()` - 19 edges
-2. `stepCar()` - 18 edges
-3. `buildWorld()` - 15 edges
-4. `createCar()` - 14 edges
+2. `stepCar()` - 19 edges
+3. `createCar()` - 15 edges
+4. `buildWorld()` - 15 edges
 5. `instruments()` - 13 edges
 6. `buildC5Cabin()` - 12 edges
 7. `spawn()` - 12 edges
@@ -50,23 +56,23 @@
 ## Import Cycles
 - None detected.
 
-## Communities (11 total, 1 thin omitted)
+## Communities (12 total, 2 thin omitted)
 
 ### Community 0 - "main.js"
 Cohesion: 0.07
 Nodes (57): hasModel(), poseCar(), applyPose(), begin(), camera, car(), CAR_INFO, courses (+49 more)
 
 ### Community 1 - "physics.js"
-Cohesion: 0.08
-Nodes (35): createInput(), EDGE, KEYS, fps(), C5_BRAKE_DEFAULT, CARS, clamp(), collide() (+27 more)
+Cohesion: 0.06
+Nodes (41): createCircuit(), contain(), nearest(), layout(), route, createInput(), EDGE, KEYS (+33 more)
 
 ### Community 2 - "world.js"
-Cohesion: 0.08
-Nodes (29): createCameraRig(), rig, addForest(), add(), tree(), catmull(), createTrack(), heightAt() (+21 more)
+Cohesion: 0.10
+Nodes (28): addForest(), add(), tree(), loadVenue(), catmull(), createTrack(), heightAt(), nearest() (+20 more)
 
 ### Community 3 - "cars.js"
 Cohesion: 0.09
-Nodes (23): C5_EYE, buildCabin(), canvasTex(), DIALS, EYE, leatherTex(), notesTex(), polaroidTex() (+15 more)
+Nodes (21): C5_EYE, buildCabin(), canvasTex(), DIALS, EYE, leatherTex(), notesTex(), polaroidTex() (+13 more)
 
 ### Community 4 - "hud"
 Cohesion: 0.19
@@ -84,31 +90,31 @@ Nodes (9): buildC5Cabin(), add(), box(), dial(), dialFace(), mat(), panel(), rin
 Cohesion: 0.33
 Nodes (9): createRecorder(), decodeGhost(), encodeGhost(), fromEuler(), lerp(), nlerp(), pose(), sampleGhost() (+1 more)
 
-### Community 8 - "createCircuit"
-Cohesion: 0.28
-Nodes (5): createCircuit(), contain(), nearest(), layout(), route
-
 ### Community 9 - "createGarage"
-Cohesion: 0.38
+Cohesion: 0.47
 Nodes (4): createGarage(), add(), box(), chest()
 
+### Community 10 - "net.js"
+Cohesion: 0.60
+Nodes (3): createNet(), fakeRoom(), use()
+
 ## Knowledge Gaps
-- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **2 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `createHud()` connect `hud` to `main.js`, `instruments`?**
-  _High betweenness centrality (0.106) - this node is a cross-community bridge._
+  _High betweenness centrality (0.103) - this node is a cross-community bridge._
 - **Are the 6 inferred relationships involving `frame()` (e.g. with `main.js` and `car()`) actually correct?**
   _`frame()` has 6 INFERRED edges - model-reasoned connections that need verification._
 - **Should `main.js` be split into smaller, more focused modules?**
   _Cohesion score 0.06896551724137931 - nodes in this community are weakly interconnected._
 - **Why does `buildWorld()` connect `world.js` to `main.js`?**
-  _High betweenness centrality (0.071) - this node is a cross-community bridge._
+  _High betweenness centrality (0.069) - this node is a cross-community bridge._
 - **Are the 2 inferred relationships involving `instruments()` (e.g. with `setRivals()` and `setView()`) actually correct?**
   _`instruments()` has 2 INFERRED edges - model-reasoned connections that need verification._
 - **Should `physics.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.0815686274509804 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06246799795186892 - nodes in this community are weakly interconnected._
 - **Why does `instruments()` connect `instruments` to `hud`?**
-  _High betweenness centrality (0.070) - this node is a cross-community bridge._
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._

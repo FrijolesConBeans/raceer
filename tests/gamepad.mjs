@@ -54,7 +54,8 @@ function drive(id,pattern,v=20,road='tarmac',fps=60) {
 
 // Hold an entry, make four partial corrections, lift, then try a full transition.
 let runs=0;
-for(const id of ['gt','c5']) for(const v of [15,20,25,30]) {
+// The 350Z pad has no scripted slide hold any more: see tests/rally-pad.mjs.
+for(const id of ['c5']) for(const v of [15,20,25,30]) {
   const slips=[.25,.5,.75,1].map(gas=>drive(id,[[100,.75,gas]],v).at(-1)[0]);
   assert(slips.every((s,i)=>i===0 || s>slips[i-1]),JSON.stringify({id,v,slips}));
   for(const road of ['tarmac','gravel']) for(const fps of [30,60,120]) {
