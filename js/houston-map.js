@@ -40,8 +40,14 @@ export function cityMap(track,map,button){
     }
     if(full){
       ctx.fillStyle='#e2efff';ctx.textAlign='left';ctx.font='bold 15px Arial';ctx.fillText('DOWNTOWN HOUSTON    /    TX',14,22);
-      ctx.font='12px Arial';ctx.fillText('© OpenStreetMap contributors    •    Orange squares mark road closures',14,h-9);
+      ctx.font='12px Arial';ctx.fillText('© OpenStreetMap contributors    •    Orange squares mark road closures    •    Flags start races',14,h-9);
       ctx.fillText('↑  N',w-66,21);
+    }
+    // Race start markers: a chequered flag in an orange disc, with the race name.
+    for(const r of track.raceSpots||[]){
+      const [x,y]=pt([r.x,r.z]),k=full?9:7;ctx.fillStyle='#ff6a1a';ctx.beginPath();ctx.arc(x,y,k,0,7);ctx.fill();ctx.strokeStyle='#fff3e0';ctx.lineWidth=2;ctx.stroke();
+      for(let i=0;i<3;i++)for(let j=0;j<2;j++){ctx.fillStyle=(i+j)%2?'#111':'#fff';ctx.fillRect(x-4.5+i*3,y-3+j*3,3,3)}
+      ctx.font='bold '+(full?14:11)+'px Arial';ctx.lineWidth=4;ctx.strokeStyle='#0b1221';ctx.strokeText(r.name,x,y-k-5);ctx.fillStyle='#ffb27a';ctx.fillText(r.name,x,y-k-5);
     }
     ctx.save();ctx.translate(...pt([car.pos.x,car.pos.z]));ctx.rotate(full?angle:0);
     ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(8,8);ctx.lineTo(0,5);ctx.lineTo(-8,8);ctx.closePath();

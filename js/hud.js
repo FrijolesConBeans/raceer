@@ -106,7 +106,7 @@ const CSS = `
 @media(min-aspect-ratio:106/100) and (max-width:960px){.garage .bars{display:none}}
 
 .garage .dr-col{gap:clamp(10px,2vh,25px);padding-top:3vh;padding-bottom:3vh}
-.garage .tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.garage .tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
 .garage .tracks button{padding:6px 2px;min-height:57px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(14px,1.31vw,22px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
 .garage .tracks svg{width:55%;height:22px;flex-shrink:0}
 .garage .tracks small{display:block;margin-top:3px;white-space:nowrap;font:600 clamp(8px,.66vw,11px)/1 system-ui}
@@ -240,8 +240,6 @@ export function createHud(root, track, controls) {
         ${venue('momiji','Momiji Pass','Rally · 3.73 km')}
         ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
         ${venue('houston','Houston','Free roam')}
-        ${venue('hsprint','City sprint','Race · 2.40 km')}
-        ${venue('hcircuit','Downtown GP','3 laps · 5.94 km')}
       </div>
       <div class="menu"><button class="pri" data-act="trial">${track.roam?'Drive Houston':track.race?'Start race':track.id==='akagi'?'Start lap':'Time trial'}</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
@@ -318,7 +316,7 @@ export function createHud(root, track, controls) {
     const d = r.best != null ? r.time - r.best : null, sp = (r.splits || []).map((s, i) => { const t = typeof s === 'object' ? s.t : s, dl = typeof s === 'object' ? s.delta : null; return `<tr><td>Split ${i + 1}</td><td class="num">${formatTime(t)}</td><td class="dl ${dl == null ? '' : dl <= 0 ? 'up' : 'dn'}">${delta(dl)}</td></tr>`; }).join('');
     open('mid', `<div class="dr-col"><h2 class="num">${track.race?'Race complete':track.id==='akagi'?'Lap complete':'Stage complete'}</h2><div class="res num">${formatTime(r.time)}</div>
       <p>${r.best != null ? `Best ${formatTime(r.best)}${d != null && d !== 0 ? ` <span class="dl ${d < 0 ? 'up' : 'dn'}">${delta(d)}</span>` : ''}` : ''}${r.rank ? (track.race ? ` &nbsp; Finished P${r.rank} of 6` : ` &nbsp; Rank ${r.rank}`) : ''}</p>
-      ${sp ? `<table>${sp}</table>` : ''}<div class="menu"><button class="pri" data-act="r">Retry</button><button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu }, o.onMenu);
+      ${sp ? `<table>${sp}</table>` : ''}<div class="menu">${o.onContinue ? '<button class="pri" data-act="k">Keep driving</button><button data-act="r">Race again</button>' : '<button class="pri" data-act="r">Retry</button>'}<button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu, k: o.onContinue }, o.onContinue || o.onMenu);
   };
   hud.showPause = function (o = {}) {
     open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Controls</button><button data-act="b">Restart</button><button data-act="c">Menu</button></div><p>C or Y switches the camera and HUD. ${track.roam?'Press M for the downtown map. R returns you to the road. Map data © OpenStreetMap contributors, ODbL.':'In chase view, click the map to zoom or the speedometer to change units.'}</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.settings), b: o.onRestart, c: o.onMenu }, o.onResume);

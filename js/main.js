@@ -32,8 +32,9 @@ initCarEnv(renderer);
 const firstCar = (() => { try { return JSON.parse(localStorage.getItem('dr.car')) || 'c5'; } catch { return 'c5'; } })();
 const allModels = (await loadCarModels(firstCar)).all; // resolves when the other cars have streamed in
 const courses = { rally:createTrack(), momiji:createTrack('momiji'), akagi:createCircuit(), houston:createHouston() };
-// The two races reuse the Houston city (built once) with their own route, barriers and AI.
+// The two races live in Houston free roam: drive into a marker and press Enter / X. They reuse the city (built once).
 courses.hsprint = createCityRace(courses.houston, 'sprint'); courses.hcircuit = createCityRace(courses.houston, 'circuit');
+courses.houston.raceSpots = ['hsprint', 'hcircuit'].map(key => ({ key, name: courses[key].name, x: courses[key].start.pos.x, z: courses[key].start.pos.z, heading: courses[key].start.heading }));
 let track=courses.rally, world, dust;
 const venues=new Map();
 function loadVenue(course){
@@ -44,6 +45,8 @@ function loadVenue(course){
     venues.set(place,{scene:stage,world:build(stage,renderer,place),dust:createDust(stage)});
   }
   ({scene,world,dust}=venues.get(place));
+  if(place.raceSpots&&!place.markers){place.markers=buildRaceMarkers(place.raceSpots);scene.add(place.markers);}
+  if(place.markers)place.markers.visible=!!course.roam;
   for(const c of Object.values(courses))if(c.base){
     if(c.base===place&&!c.decor){c.decor=buildRaceDecor(THREE,c).group;scene.add(c.decor);}
     if(c.decor)c.decor.visible=c===course;
@@ -180,6 +183,34 @@ function startAI() {
 function dropAI() { ai?.ais.forEach(a => dropView(a.view)); ai = null; if (racePos) racePos.hidden = true; }
 function raceRank() { return ai ? ai.standings(progress, G.mode === 'done' ? raceT : null, G.name || 'You').findIndex(r => r.me) + 1 : null; }
 
+// Race markers: a ring on the road, a pillar of orange light and the race name, pulsing.
+function buildRaceMarkers(spots) {
+  const g = new THREE.Group(), add = THREE.AdditiveBlending;
+  const beam = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: add, uniforms: { t: { value: 0 } }, // outside faces only: no orange wash when the camera is inside
+    vertexShader: 'varying float h;void main(){h=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform float t;varying float h;void main(){gl_FragColor=vec4(vec3(1.,.42,.1)*(.36+.12*sin(t*3.))*pow(1.-h,1.4),1.);}' });
+  for (const s of spots) {
+    const m = new THREE.Group(); m.position.set(s.x, 0, s.z);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(5, .22, 8, 48), new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, blending: add, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = .12;
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(5, 48), new THREE.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity: .16, blending: add, depthWrite: false })); disc.rotation.x = -Math.PI / 2; disc.position.y = .1;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 46, 32, 1, true), beam); pillar.position.y = 23;
+    const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128; const c = cv.getContext('2d');
+    c.font = '800 italic 70px "Barlow Condensed",system-ui'; c.textAlign = 'center'; c.lineWidth = 10; c.strokeStyle = '#1a0c06'; c.strokeText(s.name.toUpperCase(), 256, 88); c.fillStyle = '#ffe2c8'; c.fillText(s.name.toUpperCase(), 256, 88);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, fog: false })); label.scale.set(12, 3, 1); label.position.y = 7.5;
+    m.add(ring, disc, pillar, label); m.userData = { ring, label }; g.add(m);
+  }
+  g.userData.beam = beam; return g;
+}
+let nearSpot = null;
+// Switch the live track between free roam and a race without rebuilding the city or respawning the car.
+function useTrack(next) { track = next; loadVenue(track); hud.setCourse(track); }
+function startCityRace(key) { nearSpot = null; useTrack(courses[key]); startStage(); }
+function backToRoam() {
+  dropAI(); useTrack(courses.houston); hud.hideScreen();
+  G.mode = 'race'; progress = 0; raceT = 0; rec = null; best = null; offT = wrongT = 0; hud.showRace(true); hud.begin(rig.mode, false, null);
+}
+
 function startStage() {
   // A car picked before its model streamed in, or a race that needs every AI car: wait for them, then start.
   if (!hasModel(G.carId) || (track.race && !['m4','c5','gt'].every(hasModel))) { (track.race ? allModels : loadCar(G.carId)).then(startStage); return; }
@@ -204,19 +235,19 @@ function finishStage() {
   if (G.online) net.finish(t);
   const show = (rank) => hud.showResults({ time: t, best: prevBest, rank,
     splits: splits.map((s, i) => ({ t: s, delta: best?.splits?.[i] != null ? s - best.splits[i] : null })) },
-  { onRetry: () => (G.online ? toLobby() : startStage()), onMenu: toMenu });
+  { onRetry: () => (G.online ? toLobby() : startStage()), onMenu: toMenu, onContinue: track.race ? backToRoam : null });
   if (G.online) {
     const done = [...net.remotes.values()].filter(r => r.finish != null).map(r => r.finish).concat(t).sort((a, b) => a - b);
     show(done.indexOf(t) + 1);
   } else show(raceRank());
   net.submit(G.name || 'Driver', recordKey(id), t, gs).then(async ok => {
-    if (G.online) return; const rows = await net.leaderboard(recordKey(id)); const me = rows?.findIndex(r => r.me);
+    if (G.online || track.race) return; const rows = await net.leaderboard(recordKey(id)); const me = rows?.findIndex(r => r.me); // races keep their finishing position
     if (G.mode === 'done' && me >= 0) show(me + 1);
   });
 }
 
 function toMenu() {
-  dropAI();
+  dropAI(); if (track.race) useTrack(courses.houston);
   G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
   if (!view) spawn(G.carId);
@@ -257,6 +288,9 @@ function stepRace(inp) {
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { resetCar(car, track); prev = snap(car); } // never lose the car
   if (frozen) { ai?.step(DT, 'count', { lat: 0, v: 0 }, locationS, 0); return; }
   if(track.roam){
+    // Inside a race marker: offer the race; Enter / X starts it on the spot.
+    nearSpot = (track.raceSpots || []).find(s => Math.hypot(car.pos.x - s.x, car.pos.z - s.z) < 6.5) || null;
+    if (nearSpot && inp.action) { startCityRace(nearSpot.key); return; }
     track.contain(car);
     const d=Math.hypot(car.pos.x-prev.pos.x,car.pos.z-prev.pos.z);
     if(d<4)progress+=d;
@@ -405,7 +439,8 @@ function frame(now) {
     if (racing) {
       hud.telemetry(car, progress, locationS);
       if (G.mode === 'race') emitDust(dtR);
-      hud.hint(G.mode !== 'race' ? null : offT > 2.5 ? 'Lost? Press R to reset to the road' : wrongT > 1.5 ? 'Wrong way' : null);
+      hud.hint(G.mode !== 'race' ? null : nearSpot && track.roam ? nearSpot.name + '  ·  press Enter / X to race' : offT > 2.5 ? 'Lost? Press R to reset to the road' : wrongT > 1.5 ? 'Wrong way' : null);
+      if (track.markers?.visible) { const b = track.markers.userData.beam; b.uniforms.t.value += dtR; for (const m of track.markers.children) { m.userData.ring.scale.setScalar(1 + .06 * Math.sin(b.uniforms.t.value * 3)); m.userData.label.position.y = 7.5 + .3 * Math.sin(b.uniforms.t.value * 1.7); } }
       if (G.online) {
         net.sendPose(dtR, car, progress);
         hud.setRivals([...net.remotes.values()].filter(r => r.state !== 'lobby').map(r => ({ name: r.name, progress01: r.finish != null ? 1 : r.progress / track.finishS })));
@@ -430,7 +465,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
-const savedCourse=new URLSearchParams(location.search).get('course')||store.get('course')||'houston';
+const savedCourse=(k=>courses[k]?.race?'houston':k)(new URLSearchParams(location.search).get('course')||store.get('course')||'houston'); // races start from free roam
 selectCourse(Object.hasOwn(courses,savedCourse)?savedCourse:'rally');
 spawn(G.carId);
 toMenu();
