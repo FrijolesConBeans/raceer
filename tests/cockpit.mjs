@@ -7,7 +7,7 @@ assert.equal(buf.toString('ascii',0,4),'glTF');
 assert.equal(buf.readUInt32LE(8),buf.length);
 const glb=JSON.parse(buf.toString('utf8',20,20+buf.readUInt32LE(12)));
 const count=g=>g.meshes.reduce((n,m)=>n+m.primitives.reduce((sum,p)=>sum+g.accessors[p.indices].count/3,0),0);
-const z=JSON.parse(read('models/cabin.json'));
+const cab=read('models/cabin.glb'),z=JSON.parse(cab.toString('utf8',20,20+cab.readUInt32LE(12)));
 console.log('C5',count(glb),'triangles / 350Z',count(z));
 const pivots=new Map(glb.nodes.map(n=>[n.name,{...n,rotation:{z:0},add(){}}]));
 for(const n of ['Steering','Tach','Temp','Fuel','Volt','Speed','Oil']){

@@ -1,8 +1,9 @@
 import {buildC5Cabin,C5_EYE} from './c5-cabin.js';
-// The car: Gus's Dusk Rally 350Z model (models/car.json, glTF). Origin y=0 = ground, +Z forward, +X LEFT.
+// The car: Gus's Dusk Rally 350Z model (models/car.glb, glTF, meshopt-compressed). Origin y=0 = ground, +Z forward, +X LEFT.
 // buildCar(id,{ghost?}) -> {group, wheels[4] (FL,FR,RL,RR; spin rotation.x, steer rotation.y), steeringWheel, cockpit, setGhost(bool), id}
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { buildCabin, EYE } from './cabin.js';
 
 // wheel centres in the model, same as physics wheelLocal for 'gt' (FL, FR, RL, RR)
@@ -32,13 +33,21 @@ function shadowBlob(len) {
 }
 
 const SHADOW_MIN = 0.3; // metres
-const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', m4:'models/m4.glb', gt: 'models/car.json', cabin: 'models/cabin.json' }, loaded = {};
-export async function loadCarModels() {
-  const L = new GLTFLoader();
-  await Promise.all(Object.entries(MODELS).map(([id, url]) => new Promise((ok, fail) => L.load(url, (g) => { loaded[id] = g.scene; ok(); }, undefined, err=>{if(id==='c5'||id==='c5cabin'||id==='m4'){console.error('C5 unavailable',err);ok()}else fail(err)}))));
+const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', m4:'models/m4.glb', gt: 'models/car.glb', cabin: 'models/cabin.glb' }, loaded = {};
+// Models load on demand: the menu waits only for the player's car and its cockpit, the rest stream in behind it.
+const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pending = {};
+export const CABIN_OF = { gt: 'cabin', m4: 'cabin', c5: 'c5cabin' };
+export function loadModel(id) {
+  return pending[id] ||= new Promise((ok, fail) => L.load(MODELS[id], (g) => { loaded[id] = g.scene; ok(); }, undefined,
+    err => { if (id !== 'gt' && id !== 'cabin') { console.error(id + ' unavailable', err); ok(); } else fail(err); }));
+}
+export const loadCar = id => Promise.all([loadModel(id), loadModel(CABIN_OF[id] || 'cabin')]);
+export async function loadCarModels(first = 'gt') {
+  await Promise.all([loadCar(first), loadModel('gt')]); // gt is the fallback body for anything missing
+  return { all: Promise.all(Object.keys(MODELS).map(loadModel)) }; // wrapped, or await would wait for every model
 }
 
-export function hasModel(id){return !!loaded[id] && (id!=='c5'||!!loaded.c5cabin)}
+export function hasModel(id){return !!loaded[id] && !!loaded[CABIN_OF[id] || 'cabin']}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
   const group = new THREE.Group(), model = loaded[id].clone(true), mats = [], box = new THREE.Box3(), size = new THREE.Vector3(), lite = !!opts.lite;

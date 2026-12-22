@@ -1,4 +1,4 @@
-// First-person cabin: Gus's own cockpit model (models/cabin.json, from Dusk_350Z_Cockpit_1.glb) plus a few lived-in extras.
+// First-person cabin: Gus's own cockpit model (models/cabin.glb, from Dusk_350Z_Cockpit_1.glb) plus a few lived-in extras.
 // Fits the 350Z model: roof 1.40 m, windshield z 0.25..0.95, driver on the left (+X), eye about (0.36, 1.18, -0.38).
 // buildCabin(modelScene, envMap) -> { group, steeringWheel, update(dt, car, info) }
 // The model's needles ("14 | Needle 0n") turn about their local Y; the wheel ("16 | ...wheel") about its local Y too.

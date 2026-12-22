@@ -12,7 +12,7 @@ import { C5_BRAKE_DEFAULT, CARS, createCar, stepCar, resetCar, wheelLocal } from
 import { createInput } from './input.js';
 import { createRecorder, encodeGhost, decodeGhost, sampleGhost } from './ghost.js';
 import { buildWorld, createDust } from './world.js';
-import { buildCar, hasModel, poseCar, WHEEL_HINTS, initCarEnv, loadCarModels } from './cars.js';
+import { buildCar, hasModel, poseCar, WHEEL_HINTS, initCarEnv, loadCarModels, loadCar } from './cars.js';
 import { createCameraRig } from './camera.js';
 import { createHud } from './hud.js';
 import { createNet } from './net.js';
@@ -29,7 +29,8 @@ const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect 
 addEventListener('resize', resize); resize();
 
 initCarEnv(renderer);
-await loadCarModels();
+const firstCar = (() => { try { return JSON.parse(localStorage.getItem('dr.car')) || 'c5'; } catch { return 'c5'; } })();
+const allModels = (await loadCarModels(firstCar)).all; // resolves when the other cars have streamed in
 const courses = { rally:createTrack(), momiji:createTrack('momiji'), akagi:createCircuit(), houston:createHouston() };
 // The two races reuse the Houston city (built once) with their own route, barriers and AI.
 courses.hsprint = createCityRace(courses.houston, 'sprint'); courses.hcircuit = createCityRace(courses.houston, 'circuit');
@@ -101,7 +102,7 @@ const CAR_INFO = [
   { id: 'gt', name: 'Dusk GT', blurb: 'AWD  ·  350Z  /  V6', type:'Rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
   { id:'c5', name:'Corvette C5', blurb:'RWD  ·  C5  /  V8', type:'Sport coupe', stats:{speed:.97,grip:.76,control:.64} },
   { id:'m4', name:'M4 GTS', blurb:'RWD  ·  M4 GTS  /  I6 turbo', type:'Track coupe', stats:{speed:.95,grip:.9,control:.82} },
-].filter(c=>hasModel(c.id));
+];
 
 // ---- car views: model origin is the ground under the wheels; physics origin is the body centre
 function makeView(id, opts) {
@@ -128,16 +129,19 @@ function dropView(v) { if (!v) return; scene.remove(v.holder); v.holder.traverse
   }); }
 
 // ---- game state
-const G = { mode: 'menu', online: false, carId: CAR_INFO.find(c=>c.id===store.get('car'))?.id || (hasModel('c5')?'c5':'gt'), name: store.get('name') || '', paused: false };
+const G = { mode: 'menu', online: false, carId: CAR_INFO.find(c=>c.id===store.get('car'))?.id || 'c5', name: store.get('name') || '', paused: false };
 let car = null, view = null, prev = null, acc = 0, raceT = 0, count = 0, progress = 0, nextCp = 0, splits = [], rec = null;
 let locationS = track.progressAt(track.start.pos.x,track.start.pos.z);
 let offT = 0, wrongT = 0, ghosts = [], best = null; // ghosts: [{view, g, label}]
 const remoteViews = new Map(), tags = new Map();
 
 const displayCar = new THREE.Group();
-const showroom=CAR_INFO.map(c=>{
-  const body=buildCar(c.id,{display:true}).group;
-  displayCar.add(body);return {id:c.id,body};
+// Showroom cars appear as their models arrive; only the selected one is needed before the menu opens.
+const showroom=[];
+for(const c of CAR_INFO)loadCar(c.id).then(()=>{
+  if(!hasModel(c.id))return;
+  const body=buildCar(c.id,{display:true}).group;body.visible=c.id===G.carId;
+  displayCar.add(body);showroom.push({id:c.id,body});
 });
 function selectCar(id){
   if(!CAR_INFO.some(c=>c.id===id))return;
@@ -177,6 +181,8 @@ function dropAI() { ai?.ais.forEach(a => dropView(a.view)); ai = null; if (raceP
 function raceRank() { return ai ? ai.standings(progress, G.mode === 'done' ? raceT : null, G.name || 'You').findIndex(r => r.me) + 1 : null; }
 
 function startStage() {
+  // A car picked before its model streamed in, or a race that needs every AI car: wait for them, then start.
+  if (!hasModel(G.carId) || (track.race && !['m4','c5','gt'].every(hasModel))) { (track.race ? allModels : loadCar(G.carId)).then(startStage); return; }
   hud.hideScreen(); spawn(G.carId); progress = 0; nextCp = 0; splits = []; raceT = 0; offT = wrongT = 0;
   rec = createRecorder(20); shown = null; hud.countdown(null); G.mode = 'count'; count = G.online ? 5 : 3.2; G.paused = false;
   hud.showRace(true); hud.setTime(0); hud.hint(null);
