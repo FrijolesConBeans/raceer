@@ -46,6 +46,10 @@ export const CARS = {
   m4: { id: 'm4', name: 'M4 GTS', mass: 1510, drive: 'rwd', split: 0, wheelbase: 2.812, track: 1.635, wf: .52, dims: [4.73, 1.87, 1.38],
     wheelRadius: .35, torque: 600, redline: 7600, gears: [4.81, 2.59, 1.7, 1.28, 1, .84], final: 3.46, reverse: 4.24,
     brakeF: 2200, brakeR: 1350, grip: 1.24, gripF: 1, gripR: 1, arbF: 23000, arbR: 15000, cdA: .62 },
+  // Lamborghini Aventador SVJ Roadster: 1575 kg, 720 Nm V12, rear-biased AWD, 2.70 m wheelbase, first six ISR ratios.
+  svj: { id: 'svj', name: 'SVJ Roadster', mass: 1575, drive: 'awd', split: .3, wheelbase: 2.7, track: 1.695, wf: .43, dims: [4.88, 2.1, 1.14],
+    wheelRadius: .353, torque: 720, redline: 8500, gears: [3.91, 2.44, 1.81, 1.46, 1.19, .97], final: 2.87, reverse: 2.92,
+    brakeF: 2600, brakeR: 1500, grip: 1.28, gripF: 1, gripR: 1.03, arbF: 26000, arbR: 18000, cdA: .7 },
   gt: { id: 'gt', name: 'Dusk GT', mass: 1300, drive: 'awd', split: 0.45, wheelbase: 2.486, track: 1.67, wf: 0.536, dims: [4.3, 2.1, 1.4],
     wheelRadius: 0.377, torque: 340, redline: 7600, gears: [3.4, 2.3, 1.7, 1.3, 1.05, 0.86], final: 6.3, reverse: 3.2,
     brakeF: 1800, brakeR: 1050, grip: 1.15, gripF: 1.0, gripR: 0.95, arbF: 18000, arbR: 11000, cdA: 0.7 },
@@ -102,9 +106,9 @@ export function stepCar(car, inp, track, dt) {
 
   const c5 = sp.id === 'c5';
   // 350Z and C5 on a controller: rear-drive rally cars. Tyres and weight transfer make the slide, only light countersteer help.
-  const sim = (sp.id === 'gt' || c5 || sp.id === 'm4') && !!inp.gamepad;
+  const sim = (sp.id === 'gt' || c5 || sp.id === 'm4' || sp.id === 'svj') && !!inp.gamepad;
   // M4 'race' handling on a controller (default): traction control, more yaw damping and countersteer help, so it grips instead of drifting.
-  const race = sim && sp.id === 'm4' && inp.handling !== 'drift';
+  const race = sim && (sp.id === 'm4' && inp.handling !== 'drift' || sp.id === 'svj'); // the SVJ always grips on a controller
   let brk = pedal;
   if (c5) {
     // Brake through the stop before a sustained press selects reverse.
@@ -179,7 +183,7 @@ export function stepCar(car, inp, track, dt) {
   const rev = car._rev, gs = rev ? -1 : 1, drive = rev ? brk : thr, foot = rev ? thr : brk;
 
   // drivetrain
-  const awd = sp.drive === 'awd' && !sim;
+  const awd = sp.drive === 'awd' && !(sim && sp.id === 'gt'); // only the 350Z turns rear-drive on a controller
   const drv = awd ? [0, 1, 2, 3] : [2, 3];
   const wd = drv.reduce((s, i) => s + W[i].omega, 0) / drv.length;
   let rs = wd * gs * (rev ? sp.reverse : sp.gears[car._g - 1]) * sp.final * 30 / PI; // engine rpm implied by wheel speed

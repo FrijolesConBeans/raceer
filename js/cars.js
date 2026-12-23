@@ -10,6 +10,8 @@ import { buildCabin, EYE } from './cabin.js';
 export const WHEEL_HINTS = {
   c5: { r:.34, pos:[[.782,.331,1.35],[-.782,.331,1.35],[.786,.346,-1.3055],[-.786,.346,-1.3055]] },
   // M4 GTS from Gus's Blender file: front -Y in Blender, wheels at y -1.41 / +1.402, right-hand drive.
+  // SVJ Roadster from Gus's model: front +Z, smaller front wheels (r .343) than rear (.363).
+  svj: { r:.353, pos:[[.849,.343,1.35],[-.849,.343,1.35],[.846,.363,-1.35],[-.846,.363,-1.35]] },
   m4: { r:.35, pos:[[.813,.345,1.41],[-.813,.345,1.41],[.822,.354,-1.402],[-.822,.354,-1.402]] },
   gt: { r: 0.377, pos: [[0.818, 0.377, 1.153], [-0.818, 0.377, 1.153], [0.853, 0.377, -1.333], [-0.853, 0.377, -1.333]] },
 };
@@ -33,10 +35,10 @@ function shadowBlob(len) {
 }
 
 const SHADOW_MIN = 0.3; // metres
-const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', m4:'models/m4.glb', gt: 'models/car.glb', cabin: 'models/cabin.glb' }, loaded = {};
+const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', m4:'models/m4.glb', svj:'models/svj.glb', gt: 'models/car.glb', cabin: 'models/cabin.glb' }, loaded = {};
 // Models load on demand: the menu waits only for the player's car and its cockpit, the rest stream in behind it.
 const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pending = {};
-export const CABIN_OF = { gt: 'cabin', m4: 'cabin', c5: 'c5cabin' };
+export const CABIN_OF = { gt: 'cabin', m4: 'cabin', c5: 'c5cabin', svj: 'svj' }; // the SVJ's cockpit is its own model's cabin
 export function loadModel(id) {
   return pending[id] ||= new Promise((ok, fail) => L.load(MODELS[id], (g) => { loaded[id] = g.scene; ok(); }, undefined,
     err => { if (id !== 'gt' && id !== 'cabin') { console.error(id + ' unavailable', err); ok(); } else fail(err); }));
@@ -47,6 +49,7 @@ export async function loadCarModels(first = 'gt') {
   return { all: Promise.all(Object.keys(MODELS).map(loadModel)) }; // wrapped, or await would wait for every model
 }
 
+const SVJ_EYE = [-.36, .95, -.22]; // driver seat in the SVJ's own cabin (wheel at x -.36)
 export function hasModel(id){return !!loaded[id] && !!loaded[CABIN_OF[id] || 'cabin']}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
@@ -57,7 +60,7 @@ export function buildCar(id = 'gt', opts = {}) {
     box.setFromObject(o).getSize(size); o.userData.shadow = o.castShadow = Math.max(size.x, size.y, size.z) >= SHADOW_MIN; o.receiveShadow = true; mats.push(o.material);
     if (lite) { o.visible = o.userData.shadow; o.castShadow = false; } } }); // AI opponents: no small parts, blob shadow only
   group.add(model);
-  const blob = shadowBlob(id==='c5'?4.57:id==='m4'?4.73:4.3); group.add(blob);
+  const blob = shadowBlob(id==='c5'?4.57:id==='m4'?4.73:id==='svj'?4.88:4.3); group.add(blob);
   // the model's own wheel parts, matched to FL/FR/RL/RR by position (+X is left)
   const parts = []; model.traverse((o) => { if (/10[ _]spoke/i.test(o.name)) parts.push(o); });
   const wheels = WHEEL_HINTS[id].pos.map(([x, , z]) => {
@@ -70,9 +73,9 @@ export function buildCar(id = 'gt', opts = {}) {
     }
     w.rotation.order = 'YXZ'; return w;
   });
-  const cabin = opts.ghost || opts.display ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
+  const cabin = opts.ghost || opts.display || id==='svj' ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
     id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
-  const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:EYE)); group.add(cockpit); // driver's eye (left seat; the M4 borrows the 350Z cabin for now)
+  const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:id==='svj'?SVJ_EYE:EYE)); group.add(cockpit); // driver's eye (left seat; the M4 borrows the 350Z cabin for now)
   const saved = mats.map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, c: m.color.clone() }));
   function setGhost(on) {
     for (const s of saved) { s.m.transparent = on || s.t; s.m.opacity = on ? 0.35 : s.o; s.m.depthWrite = on ? false : s.dw; s.m.color.copy(on ? new THREE.Color('#9fd3ff') : s.c); s.m.needsUpdate = true; }

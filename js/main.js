@@ -104,6 +104,7 @@ function selectCourse(key){
 const CAR_INFO = [
   { id: 'gt', name: 'Dusk GT', blurb: 'AWD  ·  350Z  /  V6', type:'Rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
   { id:'c5', name:'Corvette C5', blurb:'RWD  ·  C5  /  V8', type:'Sport coupe', stats:{speed:.97,grip:.76,control:.64} },
+  { id:'svj', name:'SVJ Roadster', blurb:'AWD  ·  SVJ  /  V12', type:'Supercar', stats:{speed:1,grip:.94,control:.72} },
   { id:'m4', name:'M4 GTS', blurb:'RWD  ·  M4 GTS  /  I6 turbo', type:'Track coupe', stats:{speed:.95,grip:.9,control:.82} },
 ];
 
