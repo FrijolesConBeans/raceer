@@ -161,7 +161,7 @@ export function buildHouston(scene,renderer,track){
       const s=L*(j+.5)/n,side=(j+r.i)%2?1:-1;
       const loc=P(s,side*(w/2+.87)),lit=P(s,side*(w/2-1.2));
       if(nearest(...loc).dist<w*.41)continue;
-      box(...loc,0,.14,.14,8.1,0x667084);
+      box(...loc,0,.14,.14,8.1,0x667084);track.props?.push([loc[0],loc[1],.2]);
       box(...P(s,side*(w/2-.1)),7.96,.16,2.25,.14,0x8490a1,ang);
       box(...lit,7.83,1.18,.48,.19,0xfff0cf,ang);
       pool(...lit,24,true,.85);glow(...lit,7.8,0xffa246,9);cones.push(lit);
@@ -227,7 +227,7 @@ export function buildHouston(scene,renderer,track){
     if(!light)continue;
     for(const t of [-1,1]){
       const pole=P(t*9,t*s);
-      box(...pole,0,.21,.21,6.75,0x454658);
+      box(...pole,0,.21,.21,6.75,0x454658);track.props?.push([pole[0],pole[1],.25]);
       box(...P(t*9,t*(s-5)),6.42,.17,10,.18,0x616478,ang);
       for(const d of [-2.4,2.4]){
         const m=P(t*9,d);
@@ -250,18 +250,13 @@ export function buildHouston(scene,renderer,track){
       }
     }
   }
-  for(const {p,dx,dz,r} of ends){
-    const ang=Math.atan2(dz,dx),w=r.w+3.2,n=Math.ceil(w/2.05);
-    const P=(u,v)=>[p[0]+dx*u-dz*v,p[1]+dz*u+dx*v];
-    for(let i=0;i<n;i++){
-      const v=w*((i+.5)/n-.5);
-      box(...P(0,v),0,.86,w/n-.04,.38,0xff6005,ang);
-      box(...P(0,v),.38,.55,w/n-.04,.72,0xff5800,ang);
-      for(const h of [.51,.90])box(...P(0,v),h,.57,w/n-.06,.12,0xfff1d3,ang);
-      if(i%2===0){box(...P(0,v),1.1,.24,.24,.24,0xffb520);glow(...P(0,v),1.24,0xff8709,3.6)}
+  // Map edge: an orange and white barrier all the way round (streets themselves stay open).
+  {const [x0,z0,x1,z1]=data.box,S=20;
+    for(const [ax,az,bx,bz] of [[x0,z0,x1,z0],[x1,z0,x1,z1],[x1,z1,x0,z1],[x0,z1,x0,z0]]){
+      const L=Math.hypot(bx-ax,bz-az),ang=Math.atan2(bz-az,bx-ax),n=Math.ceil(L/S),ux=(bx-ax)/L,uz=(bz-az)/L,ix=-uz,iz=ux;
+      for(let i=0;i<n;i++){const c=[ax+ux*(i+.5)*L/n+ix*1.2,az+uz*(i+.5)*L/n+iz*1.2],w=L/n-.3;
+        box(...c,0,w,.6,.9,i%2?0xff5a0a:0xff6a14,ang);box(...c,.6,w,.62,.12,0xfff1d3,ang);}
     }
-    sign(P(-.24,-1.6),P(-.24,1.6),1.1,.64,'ROAD CLOSED','#ff640b','#241a24');
-    pool(...p,18,true,.88);
   }
   for(const [pts,w,y] of data.freeways)for(let i=1;i<pts.length;i++){
     const a=pts[i-1],b=pts[i],L=len(a,b);
@@ -313,7 +308,7 @@ export function buildHouston(scene,renderer,track){
     if(nearest(x,z,true).edge<1.25||Math.abs(x)>950||Math.abs(z)>940)return;
     if(x>-229&&x<-199&&z>424&&z<437)return; // keep the Discovery Green gate sign visible from McKinney St
     const s=2.1+rnd()*2.35;
-    treeLoc.push([x,z,s]);box(x,z,-.15,.41,.41,s+1,0x433636);
+    treeLoc.push([x,z,s]);box(x,z,-.15,.41,.41,s+1,0x433636);track.props?.push([x,z,.4]);
   }
   for(const p of data.trees)tree(...p);
   for(const p of data.parks)for(let i=1;i<p.length;i++){

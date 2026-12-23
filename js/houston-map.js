@@ -32,7 +32,6 @@ export function cityMap(track,map,button){
     ctx.beginPath();
     for(const r of roads){ctx.moveTo(...pt(r.a));ctx.lineTo(...pt(r.b))}
     ctx.strokeStyle='#a8bac9';ctx.lineWidth=full?2.2:4;ctx.stroke();
-    ctx.fillStyle='#ff762f';for(const e of ends){const [x,y]=pt(e.p);ctx.fillRect(x-3,y-3,6,6)}
     ctx.textAlign='center';ctx.font='bold '+(full?13:10)+'px Arial';
     for(const [a,b,name] of marks){
       const [x,y]=pt([a,b]);ctx.fillStyle='#ffd187';ctx.beginPath();ctx.arc(x,y,4,0,7);ctx.fill();
@@ -40,7 +39,7 @@ export function cityMap(track,map,button){
     }
     if(full){
       ctx.fillStyle='#e2efff';ctx.textAlign='left';ctx.font='bold 15px Arial';ctx.fillText('DOWNTOWN HOUSTON    /    TX',14,22);
-      ctx.font='12px Arial';ctx.fillText('© OpenStreetMap contributors    •    Orange squares mark road closures    •    Flags start races',14,h-9);
+      ctx.font='12px Arial';ctx.fillText('© OpenStreetMap contributors    •    Flags start races',14,h-9);
       ctx.fillText('↑  N',w-66,21);
     }
     // Race start markers: a chequered flag in an orange disc, with the race name.

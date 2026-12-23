@@ -237,7 +237,13 @@ export function stepCar(car, inp, track, dt) {
     for (const [ax, a, b] of [[0, 0, 1], [1, 2, 3]]) {
       const t = tw * share[ax], gA = comp[a] > 0, gB = comp[b] > 0;
       const x = clamp(T.lsdK * (W[a].omega - W[b].omega), -T.lsdMax, T.lsdMax);
-      const f = (i) => (t > 0 && (!sim || race) ? clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1) : 1);
+      // Traction control. Controller rally setup: loose surfaces spin freely, pavement allows ~18% slip then cuts
+      // (pavement must not feel like dirt). On tarmac it may cut deeper, so big torque cannot light up the tyres.
+      // Pavement holds slip near the tyre's grip peak (~10%); once the car is sideways the limit relaxes for throttle drifts.
+      const f = (i) => { if (!(t > 0)) return 1; const paved = W[i].surface === 'tarmac'; if (sim && !race && !paved) return 1;
+        if (!paved) return clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1);
+        const lim = (sim && !race ? .11 : T.tcs) + (sim && !race ? 1.6 * Math.abs(W[i].slipAngle) : 0);
+        return clamp(1 - (W[i].slipRatio - lim) / 0.05, 0.05, 1); };
       td[a] = gA ? (t / 2 - x) * f(a) : 0; td[b] = gB ? (t / 2 + x) * f(b) : 0;
     }
     const wv = car.angVel;
