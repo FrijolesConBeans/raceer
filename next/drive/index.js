@@ -29,7 +29,7 @@ export function createCar(spec, start) {
 export function resetCar(car, place) {
   const c = place.recovery ? place.recovery(car) : place.centerline[place.nearest(car.pos.x, car.pos.z).i];
   car.pos = { x: c.x, y: (c.y || 0) + .55, z: c.z }; car.quat = quatY(Math.atan2(c.dirX, c.dirZ)); car.vel = { x: 0, y: 0, z: 0 }; car.angVel = { x: 0, y: 0, z: 0 };
-  Object.assign(car, { _brakePressure: 0, _reverseWait: 0, _kick: 0, _gas: 0, _lean: 0, _short: 0, _course: 0, _rearSide: 0, steerAngle: 0, _g: 1, _rev: false, _flipT: 0, _shiftT: 0, _hold: 0, gear: 1 });
+  Object.assign(car, { _brakePressure: 0, _reverseWait: 0, _kick: 0, _gas: 0, _hurt: 0, _ask: 0, _line: 0, _last: null, _short: 0, _course: 0, _rearSide: 0, steerAngle: 0, _g: 1, _rev: false, _flipT: 0, _shiftT: 0, _hold: 0, gear: 1 });
   for (const w of car.wheels) Object.assign(w, { omega: 0, steer: 0, load: 0, _a: 0 });
 }
 
@@ -38,14 +38,16 @@ export const FEELS = {
   rally: {},
   street: { grip: [1.06, 1.08], push: 1.08, help: { from: .08, damp: 2.6, calm: 2, far: .45, back: 9 }, esc: .1 },
   arcade: { grip: [1.3, 1.36], push: 1.14, power: 1.2, slick: .3, hands: 6.5, help: { from: .1, damp: 2.4, calm: 2.2, far: .6, back: 9 }, esc: .16 },
-  // drift2, on trial: once the car is sliding the stick asks for an ANGLE and the trigger for a LINE. The front wheels do the work, as a good driver's
-  // hands would: from what the rear tyres push right now, step() finds the front tyre force that swings the car to that angle, and the
-  // steering angle that makes that force. On top there is only light damping, and a push back far past the biggest angle.
-  // reach = angle at full stick, keep = angle the trigger holds with the stick let go, most = the biggest it asks for (rad); quick = how fast it
-  // goes there (1/s); spin = share of the rear grip the trigger may use for wheelspin once sideways; kick = extra push from stabbing the trigger.
-  // boost = extra engine, loose = rear grip given up, bite = front grip gained while sideways: how a drift car is built.
+  // drift2, on trial. Rebuilt from Gus's recording of Dec 24, 2026: he keeps the trigger down, throws the stick all the way over and lets go again.
+  // So: stick held over = slide, as far as the stick (reach, rad); let go, or steer against it = straight again with the gas still down, never
+  // thrown to the other side. A quick tap (under wait s) only changes lanes. The front wheels do the work, as a good driver's hands would:
+  // step() finds the front tyre force that swings the car to the angle, and the steering angle that makes that force.
+  // line = extra pull to the inside (m/s2) and scrub = speed shed above ~40 km/h, so a slide fits a 12 m street instead of running wide;
+  // smoke = how far the rear wheels may spin; spin / easy = share of the rear grip the trigger uses in a wanted slide / while it straightens;
+  // kick = extra push from stabbing the trigger; boost, loose, bite = engine, rear grip given up, front grip gained while sideways.
+  // After a wall the car stops turning and takes a breath (_hurt). Measure with tools/gus-lab.mjs.
   drift2: { grip: [1.07, 1.04], tail: .06, power: 1.15, push: 1.3, front: .15, castor: .8, castorKeys: .9, hands: 16, help: { from: .05, damp: 1, calm: 1.6, far: 1.05, back: 10 }, esc: .6,
-    slide: { reach: .66, keep: .34, most: .92, quick: 3.4, stiff: 10, spin: .93, kick: .55, lock: .98, boost: .7, loose: .12, bite: .26 } },
+    slide: { reach: .8, most: .92, quick: 3.6, stiff: 10, spin: .9, kick: .55, lock: .98, boost: .5, loose: .1, bite: .3, line: 9, scrub: 5, easy: .6, smoke: 1, wait: .25 } },
   // The drifting Gus knows. He tried drift2 on Dec 24, 2026 and did not like it.
   drift: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6 },
 };
@@ -90,11 +92,15 @@ export function step(car, inp, place, dt) {
   const want = rev ? -st * C.lock * .86 : clamp(settled + side * C.ap[0] * soft0 * slipFor(share) + castor * (travel - settled), -C.lock, C.lock);
   // Drift: D says how much of the steering belongs to the slide, 0 to 1.
   const D = T.slide, side0 = Math.atan2(vy, Math.max(.5, vx)), sliding = D && !rev ? clamp((Math.abs(side0) - .07) / .13, 0, 1) * clamp((speed - 1.2) / 2, 0, 1) : 0, lockNow = D ? C.lock + (D.lock - C.lock) * sliding : C.lock; let aim = want;
-  let flick = 0; car._short = 0; if (D) car._lean = (car._lean || 0) + (clamp(side0 / .3, -1, 1) - (car._lean || 0)) * Math.min(1, dt * 3); // which way it has been sliding: a swing past straight does not count as changing sides
+  let flick = 0, into = 0; car._short = 0;
+  if (D) { // a wall stops the car between two steps: for a moment after that it only settles
+    const was = car._last; if (was && Math.hypot(v.x - was[0], v.z - was[1]) > 1.2) { car._hurt = .7; car.angVel.y *= .3; } car._hurt = Math.max(0, (car._hurt || 0) - dt);
+    into = sliding ? clamp(st * Math.sign(side0) * 2, 0, 1) : 0; car._line = into > (car._line || 0) ? into : Math.max(0, (car._line || 0) - dt * 2.5); // how much the driver wants this slide: 0 with the stick let go or against it
+  }
   if (sliding) {
-    flick = clamp(-st * Math.sign(side0) * 2.2 - .3, 0, 1); // the stick is thrown across to the other side
-    const slow = clamp(1 - speed / 9, 0, 1), goal = clamp(st * D.reach * (1 + slow * .5) + D.keep * thr * (car._lean || 0), -D.most - slow * .4, D.most + slow * .4); // + = nose right, like the stick
-    const turn = (car._course || 0) - clamp(D.quick * (1 + .5 * flick) * (goal - side0), -4.2, 4.2), alpha = clamp(D.stiff * (turn - car.angVel.y), -22, 22), load = Math.max(500, W[0].load + W[1].load), able = C.mu[0] * T.grip[0] * (1 + D.bite * sliding) * hold0 * load;
+    flick = clamp(-st * Math.sign(side0) * 2.2 - .3, 0, 1); // the stick is steering against the slide
+    const slow = clamp(1 - speed / 9, 0, 1), goal = st * side0 > 0 ? clamp(Math.sign(st) * Math.abs(st) ** .75 * D.reach * (1 + slow * .4), -D.most - slow * .4, D.most + slow * .4) : 0; // + = nose right, like the stick. Let go or steer against it: straight again, never thrown to the other side
+    const turn = (car._course || 0) - clamp(D.quick * (1 + .5 * flick + .3 * (1 - into)) * (goal - side0), -4.2, 4.2), alpha = clamp(D.stiff * (turn - car.angVel.y), -22, 22), load = Math.max(500, W[0].load + W[1].load), able = C.mu[0] * T.grip[0] * (1 + D.bite * sliding) * hold0 * load;
     const force = (C.Iyy * alpha + b * (car._rearSide || 0)) / (a * Math.max(.5, Math.cos(car.steerAngle))), part = clamp(force / able, -.985, .985);
     car._short = thr > .1 && side0 * (goal - side0) > 0 ? clamp(Math.abs(force) / able - .8, 0, 1) : 0; // the front has nothing left and the driver wants more angle: let the rear go a little
     aim = want + (clamp(travel + Math.sign(part) * Math.atan(C.ap[0] * soft0 * slipFor(Math.abs(part))), -lockNow, lockNow) - want) * sliding;
@@ -116,10 +122,13 @@ export function step(car, inp, place, dt) {
   const rpm = Math.max(900, geared, car._g === 1 && gas > .02 ? 1100 + 3300 * revs * gas : 0); // clutch slips in first
   if (D) { car._kick = thr > .7 && (car._gas || 0) < .35 && Math.abs(st) > .3 && speed > 6 && speed < 45 ? .35 : Math.max(0, (car._kick || 0) - dt); car._gas = (car._gas || 0) + (thr - (car._gas || 0)) * Math.min(1, dt * 9); } // a stab at the trigger lets the flywheel kick the tail out
   // Trigger = push: 100% is what the engine has, or a little more than the rear tyres hold if that is less.
-  const full = torqueAt(C, car._g === 1 ? Math.max(geared, 4400 * revs) : rpm) * ratio * C.eff * T.power * (D ? 1 + D.boost * Math.max(sliding, car._kick > 0 ? 2 : 0) : 1), rearHold = C.mu[1] * T.grip[1] * on(W[2]).mu * (W[2].load + W[3].load || m * G * .5) * R;
-  const pushNow = D ? (T.push * C.push + (D.spin - T.push * C.push) * sliding) * (1 + D.kick * (car._kick > 0 ? 1 : 0)) : T.push * C.push;
+  const full = torqueAt(C, car._g === 1 ? Math.max(geared, 4400 * revs) : rpm) * ratio * C.eff * T.power * (D ? 1 + D.boost * Math.max(into, car._kick > 0 ? 2 : 0) : 1), rearHold = C.mu[1] * T.grip[1] * on(W[2]).mu * (W[2].load + W[3].load || m * G * .5) * R;
+  if (D) car._ask = Math.abs(st) > .55 || into > .4 ? Math.min(1, (car._ask || 0) + dt / D.wait) : Math.max(0, (car._ask || 0) - dt * 5); // a tap on the stick is a lane change, holding it over starts a slide
+  const lazy = D ? (1 - car._ask ** 2) * clamp(speed / 6 - .5, 0, 1) : 0, free = D ? T.push * C.push + (.94 - T.push * C.push) * lazy : 0; // stick let go: no more push than the tyres hold, so full gas pulls it straight
+  const pushNow = D ? car._hurt ? .7 : (free + (D.easy + (D.spin - D.easy) * into - free) * sliding) * (1 + D.kick * (car._kick > 0 ? 1 : 0)) : T.push * C.push;
   const hold = (help.tcs ? .96 : pushNow) * (AWD ? Math.min(rearHold / (1 - AWD), C.mu[0] * T.grip[0] * hold0 * (W[0].load + W[1].load || m * G * .5) * R / AWD) : rearHold);
   let drive = car._shiftT || hb || geared > C.redline + 300 ? 0 : (D ? gas ** (1 - .4 * sliding) : gas) * Math.min(full, hold); // sideways, the first half of the trigger already keeps the wheels turning
+  if (sliding && drive > 0) drive *= 1 - sliding * (1 - clamp(1.6 - (W[2].slipRatio + W[3].slipRatio) / 2 / (D.smoke * (1 + 2 * clamp(1.5 - speed / 9, 0, 1))), .25, 1)); // wheels that only spin give no line: enough for smoke, no more
   if (!car._shiftT && !hb) drive -= (1 - gas) * (22 + .009 * geared) * ratio * clamp(geared / 700, 0, 1) * (wr * dir < 0 ? -1 : 1); // engine braking always works against the wheels, also when a car in gear is rolling backwards
   // Traction control eases off as the driven wheels spin up or the car steps out; stability control backs off with the slide.
   if (help.tcs && drive > 0) drive *= clamp(1.5 - Math.max(...W.map((w, i) => i > 1 || AWD ? w.slipRatio * dir : 0)) / (C.kp * soft0), .1, 1) * clamp(1.6 - Math.abs(beta) / (T.esc * 1.6), .3, 1);
@@ -128,7 +137,7 @@ export function step(car, inp, place, dt) {
   const Ie = hb || car._shiftT ? 0 : C.Ie * ratio * ratio / 2, Ir = C.Iw + Ie * (1 - AWD), If = C.Iw + Ie * AWD;
 
   const parked = gas < .04 && foot < .04 ? .25 * (1 - clamp(Math.abs(vx) / 2, 0, 1)) : 0, stop = Math.max(foot, parked) * C.brake * m * G * R / 2;
-  const slick = D ? 1 - (D.loose + .4 * car._short) * Math.max(sliding, .5 * (car._kick > 0)) : 1 - T.slick * thr * clamp((Math.abs(beta) - .1) / .12, 0, 1), bite = D ? 1 + D.bite * sliding : 1, h = dt / SUB; let slide = 0, ground = 0, rearSide = 0, course0 = 0;
+  const slick = D ? 1 - (D.loose + .4 * car._short) * Math.max(into, .5 * (car._kick > 0)) : 1 - T.slick * thr * clamp((Math.abs(beta) - .1) / .12, 0, 1), bite = D ? 1 + D.bite * sliding : 1, h = dt / SUB; let slide = 0, ground = 0, rearSide = 0, course0 = 0;
   // The ground under each wheel, as a flat plate that is exact for the whole step: height and slope at the wheel.
   const plate = (x, z) => { const n = place.normalAt?.(x, z, car.pos.y) || UP; return { x, y: place.heightAt?.(x, z, car.pos.y) || 0, z, n }; }; // the car's height says which level it is on, where one road runs under another
   const under = W.map((w, i) => { const r = rot(car.quat, hp[i].x, hp[i].y - L0, hp[i].z), x = car.pos.x + r[0], z = car.pos.z + r[2]; w.surface = place.surfaceAt(x, z); return plate(x, z); }), mid = plate(car.pos.x, car.pos.z), N = mid.n;
@@ -164,12 +173,19 @@ export function step(car, inp, place, dt) {
       if (back) rearSide += Fy;
       fx += X; fy += Y; fz += Zf; tx += cy * Zf - cz * Y; ty += cz * X - cx * Zf; tz += cx * Y - cy * X;
     }
+    if (D && car._line && ground) { // the line: a drift that fits a street. Extra pull to the inside, and it sheds speed when it is too fast for the corner
+      const S = Math.max(1, Math.hypot(v.x, v.z)), pull = m * D.line * hold0 * car._line * Math.min(1, Math.abs(side0) * 4) * clamp(speed / 7 - .8, 0, 1) * -Math.sign(side0) / S, shed = m * D.scrub * into * clamp((speed - 11) / 9, 0, 1) / S;
+      fx += pull * v.z - shed * v.x; fz += -pull * v.x - shed * v.z;
+    }
     course0 += (fx * v.z - fz * v.x) / m / Math.max(9, speed * speed);
     v.x += fx / m * h; v.y += fy / m * h; v.z += fz / m * h;
     const t = rot(q, tx, ty, tz, -1), o = rot(q, wv.x, wv.y, wv.z, -1), H = T.help;
     if (ground && vx > 4 && !hb) { // light help, only once it is sliding
       const over = clamp((Math.abs(beta) - H.from * (1 - calm)) / .15, 0, 1) * (1 + H.calm * calm), course = (fx * v.z - fz * v.x) / m / Math.max(9, speed * speed);
       t[1] += C.Iyy * (over * H.damp * (1 - flick) * (course - o[1]) + H.back * (beta - clamp(beta, -H.far, H.far)) + swerve * 6 * (course - o[1] + (beta - Math.sign(beta) * T.esc) * 1.5));
+    }
+    if (D && ground && !rev && !hb) { // past any angle worth having, or just off a wall: stop turning, then point where it is going
+      const far = Math.atan2(vy, vx), lost = clamp((Math.abs(far) - 1.15) / .3, 0, 1), calmer = Math.max(lost, car._hurt > 0 ? 1 : 0); t[1] += C.Iyy * calmer * (-7 * o[1] + (Math.abs(far) < 2.6 && speed > 3 ? 9 * clamp(far, -1, 1) : 0));
     }
     if (!ground) { t[0] -= C.Ixx * 1.6 * o[0]; t[1] -= C.Iyy * .5 * o[1]; t[2] -= C.Izz * 1.6 * o[2]; } // in the air it settles instead of tumbling
     if (up[0] * N.x + up[1] * N.y + up[2] * N.z < .97) { const lean = rot(q, N.x, N.y, N.z, -1); t[2] -= 60 * C.Izz * (lean[0] - clamp(lean[0], -.16, .16)); } // never rolls over
@@ -181,7 +197,7 @@ export function step(car, inp, place, dt) {
     const k = h / 2, x = q.x + k * (ox * q.w + oy * q.z - oz * q.y), y = q.y + k * (oy * q.w + oz * q.x - ox * q.z), z = q.z + k * (oz * q.w + ox * q.y - oy * q.x), wq = q.w - k * (ox * q.x + oy * q.y + oz * q.z), l = Math.hypot(x, y, z, wq);
     car.quat = { x: x / l, y: y / l, z: z / l, w: wq / l };
   }
-  if (D) { car._rearSide = rearSide / SUB; car._course = (car._course || 0) + (course0 / SUB - (car._course || 0)) * .5; }
+  if (D) { car._last = [v.x, v.z]; car._rearSide = rearSide / SUB; car._course = (car._course || 0) + (course0 / SUB - (car._course || 0)) * .5; }
   car.airborne = !ground; car.speedKmh = Math.hypot(v.x, v.y, v.z) * 3.6; car.sliding = ground ? clamp((slide / ground - 1) / 1.5, 0, 1) : 0;
   car._flipT = rot(car.quat, 0, 1, 0).reduce((s, x, i) => s + x * [N.x, N.y, N.z][i], 0) < .3 ? car._flipT + dt : 0; if (car._flipT > 2) resetCar(car, place);
 }
