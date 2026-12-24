@@ -1,3 +1,4 @@
+import { CARS, createCar, stepCar, resetCar, steerLock } from './physics.js';
 // City races on the Houston streets: a route through real corners, lap-aware progress, a road corridor with
 // side-street barriers, and AI opponents ported from Apex GT's stepAI (rail cars: target speed from corner radius,
 // skill and rubber band, slipstream, lane changes to pass and hold a car's width alongside, push-apart contact).
@@ -187,76 +188,82 @@ export function buildRaceDecor(THREE, track) { // three.js passed in so the rout
 const NAMES = ['Rosa', 'Theo', 'Kaito', 'Marisol', 'Dmitri', 'Nadia', 'Luca', 'Imani'];
 // Pace of a quick human, not of the physics limit: ~0.85 g in corners, gentler acceleration and top speed.
 const PERF = { gt: { vmax: 48, acc: 4.6, lat: 8.2 }, c5: { vmax: 53, acc: 5, lat: 8 }, m4: { vmax: 55, acc: 5.3, lat: 8.8 } };
+// Race AI: real cars on the same physics as the player, steered by a computer driver (pure pursuit on the racing line,
+// a speed plan from the corner radius, gentle lane changes to pass). Contact is car against car, so pushing a rival
+// shoves its body, it doesn't teleport. The same driver can later chase the player (cops).
+const AI_LAT = .68, AI_BRAKE = 6.5; // AI plans corners at 68% of its grip and brakes at 6.5 m/s2, so it arrives slow enough to hold the line
+const AI_INPUT = { mode: 'houston', style: 'realistic', handling: 'grip', gamepad: true, assists: { tcs: true, stability: true, abs: true } };
 export function createAI(track, cars, makeView) {
-  const N = track.centerline.length, L = track.lapLength, open = track.open;
+  const N = track.centerline.length, open = track.open, R = 1.05; // two circles of radius R per car, 1.15 m ahead and behind the centre
+  const wrap = i => open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N;
   const ais = cars.map((id, k) => {
-    const p = PERF[id] || PERF.gt, sl = track.slot(k), skill = .88 + .06 * ((k * 37) % 10) / 10;
-    // Speed profile: corner limit, then braking (back) and acceleration (forward) passes; loops run them twice to wrap.
-    const v = track.curv.map(c => Math.min(p.vmax, Math.sqrt(p.lat / Math.max(Math.abs(c), 1e-4))));
-    const back = () => { for (let i = open ? N - 2 : N - 1; i >= 0; i--) { const b = open ? i + 1 : (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[b] ** 2 + 2 * 9 * DS)); } };
+    const p = PERF[id] || PERF.gt, sl = track.slot(k), skill = .9 + .05 * ((k * 37) % 10) / 10;
+    // Corner speed: grip limit, and no faster than the steering lock (which shrinks with speed) can turn that radius.
+    const lockV = c => { let u = p.vmax; while (u > 4 && Math.tan(steerLock(u)) / 2.7 < Math.abs(c) * 1.15) u -= .5; return u; };
+    const v = track.curv.map(c => Math.min(p.vmax, lockV(c), Math.sqrt(AI_LAT * p.lat / Math.max(Math.abs(c), 1e-4))));
+    const back = () => { for (let i = open ? N - 2 : N - 1; i >= 0; i--) { const b = open ? i + 1 : (i + 1) % N; v[i] = Math.min(v[i], Math.sqrt(v[b] ** 2 + 2 * AI_BRAKE * DS)); } };
     back(); if (!open) back();
-    return { id, name: NAMES[k % NAMES.length], view: makeView(id), s: sl.s, lat: sl.lat, lane: sl.lat, v: 0, prof: v, p, skill, fin: null, spin: 0, steer: 0 };
+    const car = createCar(CARS[id], { pos: { x: sl.x, y: .63, z: sl.z }, heading: sl.heading });
+    return { id, name: NAMES[k % NAMES.length], view: makeView(id), car, s: sl.s, lat: sl.lat, lane: sl.lat, v: 0, prof: v, p, skill, fin: null, stuck: 0, laneT: 0 };
   });
-  const posAt = (s, lat) => {
-    const u = (open ? Math.max(0, Math.min(N - 1.001, s / 2)) : (((s / 2) % N) + N) % N), i = Math.floor(u), f = u - i, a = track.centerline[i], b = track.centerline[open ? Math.min(N - 1, i + 1) : (i + 1) % N];
-    const la = track.lineAt(i), lb = track.lineAt(i + 1), x = la.x + (lb.x - la.x) * f, z = la.z + (lb.z - la.z) * f;
-    return { x: x + a.dirZ * lat, z: z - a.dirX * lat, h: Math.atan2(a.dirX + (b.dirX - a.dirX) * f, a.dirZ + (b.dirZ - a.dirZ) * f), i, w: a.w };
-  };
-  function step(dt, mode, player, playerS, raceT) {
-    const cars = [{ s: playerS, lat: player.lat, v: player.v, me: 1 }].concat(ais);
-    for (const a of ais) {
-      const u = posAt(a.s, 0), i = u.i, ii = (i + 5) % N, hw = u.w / 2, dp = playerS - a.s, c = track.curv[ii];
-      let tg = a.prof[i] * a.skill * Math.max(.9, Math.min(1.08, 1 + dp / 350 * .08));                      // rubber band toward the player
-      if (dp > 4 && dp < 45 && Math.abs(player.lat - a.lat) < 2.6) tg *= 1.02;                                // tows in the player's slipstream
-      if (a.fin != null) tg = open ? 0 : tg * .6;
-      const k = Math.min(1, Math.abs(c) * 45); let tl = a.lane * (1 - k) + Math.sign(c) * Math.min(3.6, hw - 1.6) * k, rate = 3, push = 0;
-      for (const o of cars) {
-        if (o === a) continue; const d = o.s - a.s, dl = o.lat - a.lat, ad = Math.abs(dl);
-        if (d >= 4.6 && d < 16 && ad < 2.9) { tl = o.lat + (o.lat > 0 ? -3.4 : 3.4); rate = 3.4; if (d < 10 && ad < 2.2) tg = Math.min(tg, Math.max(o.v - (o.me ? 1 : .4), 6)); } // pull out to pass, or tuck in
-        else if (Math.abs(d) < 4.6 && ad < 2.6) { const sd = -(Math.sign(dl) || (ais.indexOf(a) > ais.indexOf(o) ? 1 : -1)); tl = a.lat + sd * 2; rate = 3.4; if (ad < 2.1 && !o.me) push += sd * (2.1 - ad) * .5; if (d > 0 && ad < 1.9) tg = Math.min(tg, o.v - .5); } // hold a car's width
-      }
-      const j = (i + 1) % N, lo = Math.max(track.latLo[i], track.latLo[j]), hi = Math.min(track.latHi[i], track.latHi[j]);
-      tl = Math.max(lo + .2, Math.min(hi - .2, tl));
-      a.lat = Math.max(lo, Math.min(hi, a.lat + Math.max(-rate * dt, Math.min(rate * dt, tl - a.lat)) + push));
-      if (mode === 'count') a.v = 0;
-      else { const dv = tg - a.v; a.v += Math.max(-11 * dt, Math.min(a.p.acc * dt * (1 - (a.v / a.p.vmax) ** 2 * .6), dv)); a.s += a.v * dt;
-        if (a.fin == null && a.s >= track.finishS) a.fin = raceT; }
-      if (open) a.s = Math.min(a.s, (N - 3) * 2);
-      a.spin += a.v / .35 * dt; a.steer = Math.atan(2.6 * track.curv[i]);
+  const fwd = c => { const q = c.quat; return [2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)]; };
+  const lineP = (i, lat) => { const c = track.centerline[wrap(i)], l = track.lineAt(wrap(i)); return [l.x + c.dirZ * lat, l.z - c.dirX * lat]; };
+  function drive(a, dt, mode, others, playerS) {
+    const c = a.car, n = track.nearest(c.pos.x, c.pos.z), sp = Math.hypot(c.vel.x, c.vel.z), [fx, fz] = fwd(c);
+    a.s = track.advance(a.s, n); a.v = sp; a.lat = (c.pos.x - n.sx) * track.centerline[n.i].dirZ - (c.pos.z - n.sz) * track.centerline[n.i].dirX;
+    if (mode === 'count' || (a.fin != null && open)) return { ...AI_INPUT, throttle: 0, brake: 0, handbrake: true, steer: 0 }; // brake at rest would reverse
+    // Lane: stay on the line; pull out to pass a slower car just ahead, back in when clear. Only re-decide every 0.4 s.
+    a.laneT -= dt;
+    if (a.laneT <= 0) {
+      a.laneT = .4; let lane = 0;
+      for (const o of others) { if (o === a) continue; const d = o.s - a.s; if (d > 2 && d < 22 && Math.abs(o.lat - a.lat) < 2.4 && o.v < sp + 1.5) lane = o.lat > 0 ? -3.2 : 3.2; }
+      a.lane = Math.max(track.latLo[n.i] + 1, Math.min(track.latHi[n.i] - 1, lane));
     }
-    // No driving through each other: a car squeezed onto the same line waits behind the one in front.
-    const order = ais.slice().sort((p, q) => q.s - p.s);
-    for (let k = 1; k < order.length; k++) for (let m = 0; m < k; m++) {
-      const a = order[k], b = order[m];
-      if (b.s - a.s < 4.4 && Math.abs(a.lat - b.lat) < 1.9) { a.s = b.s - 4.4; a.v = Math.min(a.v, b.v); }
-    }
+    const look = 5 + .42 * sp, i = n.i + Math.round(look / DS), [tx, tz] = lineP(i, a.lane), dx = tx - c.pos.x, dz = tz - c.pos.z;
+    const alpha = Math.atan2(dx * fz - dz * fx, dx * fx + dz * fz); // target bearing, + = to the left
+    const wheel = Math.atan(2 * 2.7 * Math.sin(alpha) / Math.max(look, 1)); // pure pursuit steer angle
+    const steer = Math.max(-1, Math.min(1, -wheel / Math.max(.12, steerLock(sp)) + .08 * c.angVel.y)); // yaw damping: + angVel.y is a left turn, left steer is negative
+    // Speed: the plan a little way ahead, rubber-banded gently toward the player, slowed if a car is right in front.
+    let plan = Infinity; for (let k = 1, end = Math.round((sp * .5 + 6) / DS); k <= end; k++) plan = Math.min(plan, a.prof[wrap(n.i + k)]);
+    let tg = plan * a.skill * Math.max(.92, Math.min(1.06, 1 + (playerS - a.s) / 400 * .06));
+    if (a.fin != null) tg *= .6;
+    for (const o of others) { if (o === a) continue; const d = o.s - a.s; if (d > 0 && d < 9 && Math.abs(o.lat - a.lat) < 2) tg = Math.min(tg, o.v - .5); }
+    const err = tg - sp;
+    return { ...AI_INPUT, throttle: err > 0 ? Math.min(1, .35 + err * .35) : 0, brake: err < -.8 ? Math.min(1, -err * .3) : 0, steer };
   }
-  const q = h => ({ x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) });
-  function render(applyPose) {
-    for (const a of ais) {
-      const u = posAt(a.s, a.lat); applyPose(a.view, { x: u.x, y: a.view.restY, z: u.z }, q(u.h), null);
-      a.view.wheels.forEach((w, i) => { w.rotation.x = a.spin; if (i < 2) w.rotation.y = a.steer; });
+  // Car against car: push the two circles apart and trade the closing speed (a soft, mostly inelastic bump).
+  function bump(A, B, mA, mB) {
+    const [ax, az] = fwd(A), [bx, bz] = fwd(B);
+    for (const ka of [-1.15, 1.15]) for (const kb of [-1.15, 1.15]) {
+      const px = A.pos.x + ax * ka, pz = A.pos.z + az * ka, qx = B.pos.x + bx * kb, qz = B.pos.z + bz * kb, dx = qx - px, dz = qz - pz, d = Math.hypot(dx, dz);
+      if (d >= 2 * R || d < 1e-6) continue;
+      const nx = dx / d, nz = dz / d, over = 2 * R - d, wa = mB / (mA + mB), wb = mA / (mA + mB);
+      A.pos.x -= nx * over * wa; A.pos.z -= nz * over * wa; B.pos.x += nx * over * wb; B.pos.z += nz * over * wb;
+      const vn = (B.vel.x - A.vel.x) * nx + (B.vel.z - A.vel.z) * nz;
+      if (vn < 0) { const j = -1.2 * vn; A.vel.x -= nx * j * wa; A.vel.z -= nz * j * wa; B.vel.x += nx * j * wb; B.vel.z += nz * j * wb; A.angVel.y *= .85; B.angVel.y *= .85; }
+      return 1;
     }
+    return 0;
   }
-  // Contact: the AI is on rails, so the player's physics car is pushed clear and trades speed (Apex GT interact()).
-  function collide(car) {
-    let hit = 0;
+  let player = null;
+  function step(dt, mode, pl, playerS, raceT) {
     for (const a of ais) {
-      const u = posAt(a.s, a.lat), dx = car.pos.x - u.x, dz = car.pos.z - u.z, fx = Math.sin(u.h), fz = Math.cos(u.h);
-      const f = dx * fx + dz * fz, s = dx * fz - dz * fx, pf = 4.5 - Math.abs(f), ps = 2.05 - Math.abs(s);
-      if (pf <= 0 || ps <= 0) continue; hit = 1;
-      if (ps < pf * .6) { const k = Math.sign(s) || 1; car.pos.x += k * fz * ps; car.pos.z -= k * fx * ps; a.lat += -k * ps * .5;
-        const vn = car.vel.x * fz - car.vel.z * fx; if (vn * k < 0) { car.vel.x -= vn * fz; car.vel.z += vn * fx; } }
-      else { const k = Math.sign(f) || 1; car.pos.x += k * fx * pf; car.pos.z += k * fz * pf; const pv = car.vel.x * fx + car.vel.z * fz;
-        if (k < 0 && pv > a.v) { const nv = a.v * .96 - pv; car.vel.x += nv * fx; car.vel.z += nv * fz; a.v += 1.5; }
-        else if (k > 0 && a.v > pv) { a.v = pv * .96; car.vel.x += fx; car.vel.z += fz; } }
+      const inp = drive(a, dt, mode, ais, playerS);
+      stepCar(a.car, inp, track, dt); track.contain(a.car);
+      if (!Number.isFinite(a.car.pos.x + a.car.vel.x)) resetCar(a.car, track);
+      // Stuck (wall, spun round): after 3 s, put it back on the line facing the right way.
+      const [fx, fz] = fwd(a.car), c = track.centerline[track.nearest(a.car.pos.x, a.car.pos.z).i];
+      a.stuck = mode === 'race' && (a.v < 1.5 || fx * c.dirX + fz * c.dirZ < -.2) ? a.stuck + dt : 0;
+      if (a.stuck > 3) { resetCar(a.car, track); a.stuck = 0; }
+      if (a.fin == null && a.s >= track.finishS) a.fin = raceT;
     }
-    return hit;
+    for (let x = 0; x < ais.length; x++) for (let y = x + 1; y < ais.length; y++) bump(ais[x].car, ais[y].car, CARS[ais[x].id].mass || 1500, CARS[ais[y].id].mass || 1500);
   }
-  // Order by finish time, then distance covered.
+  function render(applyPose) { for (const a of ais) applyPose(a.view, a.car.pos, a.car.quat, a.car); }
+  function collide(car) { let hit = 0; for (const a of ais) hit |= bump(car, a.car, car.spec.mass || 1500, CARS[a.id].mass || 1500); return hit; }
   function standings(playerS, playerFin, name) {
     return [{ name, me: true, fin: playerFin, s: playerS }].concat(ais.map(a => ({ name: a.name, fin: a.fin, s: a.s, id: a.id })))
       .sort((a, b) => (a.fin != null && b.fin != null) ? a.fin - b.fin : a.fin != null ? -1 : b.fin != null ? 1 : b.s - a.s);
   }
-  return { ais, step, render, collide, standings, lateral(x, z, s) { const u = posAt(s, 0); return (x - u.x) * Math.cos(u.h) - (z - u.z) * Math.sin(u.h); } };
+  return { ais, step, render, collide, standings, lateral(x, z) { const n = track.nearest(x, z), c = track.centerline[n.i]; return (x - n.sx) * c.dirZ - (z - n.sz) * c.dirX; } };
 }
