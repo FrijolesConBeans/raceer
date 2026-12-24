@@ -1,5 +1,6 @@
 // Rally car physics: rigid body + 4 ray-cast wheels + friction-ellipse tyres + auto gearbox.
 // Car local frame: +X LEFT, +Y up, +Z forward. Pure JS (no three.js), deterministic. See plan.md.
+import { stepStreet } from './street-physics.js';
 const G = 9.81, PI = Math.PI, DEG = PI / 180;
 
 // ---- arcade assists / tunables ----
@@ -97,6 +98,8 @@ export function resetCar(car, track) {
 export const BRAKE_DEFAULT = 35, C5_BRAKE_DEFAULT = BRAKE_DEFAULT;
 
 export function stepCar(car, inp, track, dt) {
+  // Houston: style 'realistic' (default) / 'arcade' run street-physics.js; 'drift' (or the old handling 'drift') is the Houston drift below, unchanged.
+  if (inp.mode === 'houston') { if ((inp.style || (inp.handling === 'drift' ? 'drift' : '')) !== 'drift') return stepStreet(car, inp, track, dt); if (inp.handling !== 'drift') inp = { ...inp, handling: 'drift' }; }
   const sp = car.spec, P = car._p, m = sp.mass, R = sp.wheelRadius, W = car.wheels, T = TUNE;
   const thr = clamp(inp.throttle || 0, 0, 1), pedal = clamp(inp.brake || 0, 0, 1), st = clamp(inp.steer || 0, -1, 1), hb = !!inp.handbrake;
   let q = car.quat;
@@ -405,3 +408,4 @@ function collide(car, obs) {
   }
 }
 
+export { SURF, rot, curve, collide, clamp, L0, BUMP }; // shared with street-physics.js
