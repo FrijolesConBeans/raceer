@@ -10,8 +10,8 @@ const body = [
   [-1.72, [.79, .20], [.88, .32], [.885, .56], [.885, .945], [.72, 1.01], 1.02], [-1.88, [.74, .25], [.85, .36], [.86, .56], [.86, .91], [.70, .99], 1.0], [-1.95, [.68, .30], [.80, .40], [.815, .56], [.815, .86], [.66, .95], .965]];
 const cabin = [[1.02, .62, .46, .965, .99], [.70, .74, .56, 1.10, 1.155], [.30, .775, .60, 1.28, 1.345], [-.05, .785, .615, 1.37, 1.435], [-.55, .785, .615, 1.39, 1.46], [-1.05, .775, .60, 1.372, 1.442], [-1.45, .75, .575, 1.325, 1.39], [-1.70, .70, .53, 1.20, 1.255], [-1.86, .62, .45, 1.04, 1.075]];
 
-export const buildSuzume = () => buildLoft({ name: 'Suzume', wheels: [[.80, 1.05], [-.80, 1.05], [.80, -1.45], [-.80, -1.45]], r: .325, arch: .385, body, cabin, from: 1.86, to: -1.95, nose: .13, tail: .07, flare: [.075, .080], open: [.90, -1.75, .86], beltline: .90, mirror: [.92, 1.03, .62], paint: 0xe6e0cf, metal: 0xd9d5c8, accent: 0xe8571c, details,
-  wheel({ T, M, put, W }) { for (let k = 0; k < 6; k++) { const g = new T.BoxGeometry(.040, .20, .062, 1, 4, 1), p = g.attributes.position; for (let n = 0; n < p.count; n++) { const t = p.getY(n) / .20 + .5; p.setXYZ(n, p.getX(n) + W * (.60 + .20 * t), .055 + .20 * t, p.getZ(n) * (1.15 - .35 * t)); } g.rotateX(k / 6 * Math.PI * 2); g.computeVertexNormals(); put(g, M.copper); } } });
+export const buildSuzume = lite => buildLoft({ name: 'Suzume', wheels: [[.80, 1.05], [-.80, 1.05], [.80, -1.45], [-.80, -1.45]], r: .325, arch: .385, body, cabin, from: 1.86, to: -1.95, nose: .13, tail: .07, flare: [.075, .080], open: [.90, -1.75, .86], beltline: .90, mirror: [.92, 1.03, .62], paint: 0xe6e0cf, metal: 0xd9d5c8, accent: 0xe8571c, details,
+  wheel({ T, M, put, W }) { for (let k = 0; k < 6; k++) { const g = new T.BoxGeometry(.040, .20, .062, 1, 4, 1), p = g.attributes.position; for (let n = 0; n < p.count; n++) { const t = p.getY(n) / .20 + .5; p.setXYZ(n, p.getX(n) + W * (.60 + .20 * t), .055 + .20 * t, p.getZ(n) * (1.15 - .35 * t)); } g.rotateX(k / 6 * Math.PI * 2); g.computeVertexNormals(); put(g, M.copper); } } }, lite);
 
 function details({ T, M, add, both, area, stroke, curve, maps, mat, skin }) {
   // roof, pillars, scoop

@@ -18,9 +18,9 @@ function spline(P, n) { // centripetal Catmull-Rom through 2D points
   return out;
 }
 
-export function buildLoft(def) {
+export function buildLoft(def, lite = false) { // lite: a coarser skin for everybody else's car
   const { wheels: WHEELS, r: R, body: BODY, cabin: CABIN } = def, ARCH = def.arch, WY = R, envMap = null;
-  const NV = 46, [front, rear] = [WHEELS[0][1], WHEELS[2][1]], bend = (z, x) => z - def.nose * ease(def.from - .75, def.from, z) * (x / .85) ** 2 + def.tail * ease(def.to + .64, def.to, z) * (x / .85) ** 2; // plan view: nose and tail wrap round
+  const NV = lite ? 26 : 46, NZ = lite ? 96 : 190, NC = lite ? 34 : 74, FINE = lite ? .10 : .055, ROUND = lite ? 24 : 44, [front, rear] = [WHEELS[0][1], WHEELS[2][1]], bend = (z, x) => z - def.nose * ease(def.from - .75, def.from, z) * (x / .85) ** 2 + def.tail * ease(def.to + .64, def.to, z) * (x / .85) ** 2; // plan view: nose and tail wrap round
     function section(z) {
     const g = along(BODY, z), [ax, ay, bx, by, cx, cy, dx, dy, ex, ey, fy] = g, crease = .026;
     const pts = [[ax - .2, ay - .01], [ax, ay], [bx, by], [cx, cy], [dx, dy - crease], [dx - .022, dy + crease * .7], [ex, ey], [ex * .5, ey * .35 + fy * .65], [0, fy], [-ex * .5, ey * .35 + fy * .65]];
@@ -52,7 +52,7 @@ export function buildLoft(def) {
   function both(g, m) { g = g.index ? g.toNonIndexed() : g; add(g, m); const f = g.clone(), p = f.attributes.position.array, n = f.attributes.normal.array; for (let i = 0; i < p.length; i += 9) for (let k = 0; k < 3; k++) { p[i + k * 3] *= -1; n[i + k * 3] *= -1; } for (const a of [p, n]) for (let i = 0; i < a.length; i += 9) for (let k = 0; k < 3; k++) { const t = a[i + 3 + k]; a[i + 3 + k] = a[i + 6 + k]; a[i + 6 + k] = t; } add(f, m); }
 
   // ---- body skin with rounded nose and tail
-  const zs = Array.from({ length: 190 }, (_, i) => def.from - (def.from - def.to) * i / 189), hull = zs.map(section), cap = (row, z0, out) => Array.from({ length: 13 }, (_, k) => { const t = k / 12, u = 1 - (1 - t) ** 2; return row.map(([x, y]) => { const X = x * (1 - t), mid = .42 + (y - .42) * (1 - .05 * u); return [X, y + (mid - y) * u, bend(z0, X) + out * u]; }); });
+  const zs = Array.from({ length: NZ }, (_, i) => def.from - (def.from - def.to) * i / (NZ - 1)), hull = zs.map(section), cap = (row, z0, out) => Array.from({ length: 13 }, (_, k) => { const t = k / 12, u = 1 - (1 - t) ** 2; return row.map(([x, y]) => { const X = x * (1 - t), mid = .42 + (y - .42) * (1 - .05 * u); return [X, y + (mid - y) * u, bend(z0, X) + out * u]; }); });
   const shell = [...cap(hull[0], def.from, .055).reverse(), ...hull.slice(1), ...cap(hull.at(-1), def.to, -.05).slice(1)];
 
   // Depth maps of the skin seen from the side, top, front and back, so flat drawings can be laid onto it.
@@ -61,11 +61,11 @@ export function buildLoft(def) {
     const [a, b, c] = t, den = (b[V] - c[V]) * (a[U] - c[U]) + (c[U] - b[U]) * (a[V] - c[V]); if (Math.abs(den) < 1e-9) continue; const lo = k => Math.floor(Math.min(a[k], b[k], c[k]) / CELL), hi = k => Math.ceil(Math.max(a[k], b[k], c[k]) / CELL);
     for (let p = lo(U); p <= hi(U); p++) for (let q = lo(V); q <= hi(V); q++) { const u = p * CELL, v = q * CELL, s = ((b[V] - c[V]) * (u - c[U]) + (c[U] - b[U]) * (v - c[V])) / den, r = ((c[V] - a[V]) * (u - c[U]) + (a[U] - c[U]) * (v - c[V])) / den; if (s < -.02 || r < -.02 || s + r > 1.02) continue; const d = (s * a[D] + r * b[D] + (1 - s - r) * c[D]) * sign, k = key(p, q), old = map.get(k); if (old === undefined || d > old) map.set(k, d); } }
     maps[name] = (u, v) => { u /= CELL; v /= CELL; const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j; let sum = 0, w = 0; for (const [a, b, k] of [[0, 0, (1 - f) * (1 - g)], [1, 0, f * (1 - g)], [0, 1, (1 - f) * g], [1, 1, f * g]]) { const d = map.get(key(i + a, j + b)); if (d !== undefined) { sum += d * (k + 1e-6); w += k + 1e-6; } } return w ? sum / w * sign : null; }; }
-  const cabinRows = Array.from({ length: 74 }, (_, i) => { const z = CABIN[0][0] - (CABIN[0][0] - CABIN.at(-1)[0]) * i / 73, [xb, xt, yt, yr] = along(CABIN, z), base = def.beltline, curve = .17 * ease(CABIN[0][0] - .82, CABIN[0][0] - .02, z) - .10 * ease(CABIN.at(-1)[0] + .72, CABIN.at(-1)[0] + .02, z); return spline([[xb + .05, base - .14], [xb, base], [xb * .45 + xt * .55 + .022, base * .42 + yt * .58], [xt, yt], [xt * .52, yr - (yr - yt) * .24], [0, yr], [-xt * .52, yr - (yr - yt) * .24]], 26).map(([x, y]) => [Math.max(0, x), y, z + curve * (1 - (x / .72) ** 2)]); });
+  const cabinRows = Array.from({ length: NC }, (_, i) => { const z = CABIN[0][0] - (CABIN[0][0] - CABIN.at(-1)[0]) * i / (NC - 1), [xb, xt, yt, yr] = along(CABIN, z), base = def.beltline, curve = .17 * ease(CABIN[0][0] - .82, CABIN[0][0] - .02, z) - .10 * ease(CABIN.at(-1)[0] + .72, CABIN.at(-1)[0] + .02, z); return spline([[xb + .05, base - .14], [xb, base], [xb * .45 + xt * .55 + .022, base * .42 + yt * .58], [xt, yt], [xt * .52, yr - (yr - yt) * .24], [0, yr], [-xt * .52, yr - (yr - yt) * .24]], lite ? 16 : 26).map(([x, y]) => [Math.max(0, x), y, z + curve * (1 - (x / .72) ** 2)]); });
   trace('side', [shell], 2, 1, 0, 1); trace('top', [shell], 0, 2, 1, 1); trace('front', [shell], 0, 1, 2, 1); trace('back', [shell], 0, 1, 2, -1); trace('roof', [cabinRows], 0, 2, 1, 1); trace('pane', [cabinRows], 2, 1, 0, 1);
   const place = { side: (u, v, d) => [d, v, u], pane: (u, v, d) => [d, v, u], top: (u, v, d) => [u, d, v], roof: (u, v, d) => [u, d, v], front: (u, v, d) => [u, v, d], back: (u, v, d) => [u, v, d] }, outward = { side: 1, pane: 1, top: 1, roof: 1, front: 1, back: -1 }, flip = { side: true, pane: true, top: true, roof: true, front: false, back: true };
   function lay(view, tris, m, lift, mirror = true) { // tris: flat list of 2D points; split fine enough to follow the skin
-    for (let pass = 0; pass < 7; pass++) { const next = []; let split = false; for (let i = 0; i < tris.length; i += 3) { const t = [tris[i], tris[i + 1], tris[i + 2]], L = [0, 1, 2].map(k => Math.hypot(t[k][0] - t[(k + 1) % 3][0], t[k][1] - t[(k + 1) % 3][1])), k = L.indexOf(Math.max(...L)); if (L[k] < .055) { next.push(...t); continue; } split = true; const a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; next.push(a, mid, c, mid, b, c); } tris = next; if (!split) break; }
+    for (let pass = 0; pass < 7; pass++) { const next = []; let split = false; for (let i = 0; i < tris.length; i += 3) { const t = [tris[i], tris[i + 1], tris[i + 2]], L = [0, 1, 2].map(k => Math.hypot(t[k][0] - t[(k + 1) % 3][0], t[k][1] - t[(k + 1) % 3][1])), k = L.indexOf(Math.max(...L)); if (L[k] < FINE) { next.push(...t); continue; } split = true; const a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3], mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; next.push(a, mid, c, mid, b, c); } tris = next; if (!split) break; }
     const pos = []; for (let i = 0; i < tris.length; i += 3) { const P = [tris[i], tris[i + 1], tris[i + 2]].map(([u, v]) => { const d = maps[view](u, v); return d === null ? null : place[view](u, v, d + lift * outward[view]); }); if (P.includes(null)) continue; const [a, b, c] = P, ccw = (tris[i + 1][0] - tris[i][0]) * (tris[i + 2][1] - tris[i][1]) - (tris[i + 2][0] - tris[i][0]) * (tris[i + 1][1] - tris[i][1]) > 0; pos.push(...(ccw !== flip[view] ? [a, b, c] : [a, c, b]).flat()); }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); mirror ? both(g, m) : add(g, m);
   }
@@ -87,7 +87,7 @@ export function buildLoft(def) {
   flush(bins, root, def.name);
 
   // ---- wheels: seven swept twin spokes in copper. The name is the slot cars.js looks for.
-  const lathe = pts => new T.LatheGeometry(pts.map(([r, x]) => new T.Vector2(r, x)), 44).rotateZ(-Math.PI / 2);
+  const lathe = pts => new T.LatheGeometry(pts.map(([r, x]) => new T.Vector2(r, x)), ROUND).rotateZ(-Math.PI / 2);
   WHEELS.forEach(([x, z], i) => { const w = new T.Group(), s = Math.sign(x), bin = new Map(), W = i > 1 ? .128 : .118; w.name = ['Front L', 'Front R', 'Rear L', 'Rear R'][i] + ' | 10 spoke'; w.position.set(x, R, z);
     const k0 = R / .377, put = (g, m) => { g.scale(1, k0, k0); if (s < 0) g.rotateY(Math.PI); add(g, m, bin); };
     put(lathe([[.262, -W], [.34, -W * 1.0], [.369, -W * .82], [.377, -W * .55], [.377, W * .55], [.369, W * .82], [.34, W], [.268, W * .97], [.262, W * .86]]), M.rubber); for (const g of [-.045, 0, .045]) put(lathe([[.3776, g - .006], [.3776, g + .006]]), M.black);

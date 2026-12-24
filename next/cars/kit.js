@@ -15,6 +15,22 @@ export function underShadow(length) {
   m.rotation.x = -Math.PI / 2; m.position.y = .03; m.renderOrder = 1; return m;
 }
 
+// Parts that differ only in colour and shine become one draw: colour, roughness and metalness travel with the corners instead of the
+// material. Glass, lamps, pictures and clear-coated paint stay as they are. `same` keeps parts apart that must stay apart.
+// Returns [new mesh, first part it was made from] for each. `skins` is shared by the whole car.
+export function gather(into, skins, same = () => '') {
+  const sets = new Map(), made = []; for (const o of into.children) { const m = o.material; if (!o.isMesh || !m.isMeshStandardMaterial || m.isMeshPhysicalMaterial || m.transparent || m.map || m.roughnessMap || m.metalnessMap || m.emissive.r + m.emissive.g + m.emissive.b > 0) continue;
+    const own = m.onBeforeCompile !== T.Material.prototype.onBeforeCompile ? m.onBeforeCompile : null, look = m.side + (own ? own.toString() : ''), k = [look, o.castShadow, o.receiveShadow, same(o)].join(); (sets.get(k) || sets.set(k, { own, look, side: m.side, list: [] }).get(k)).list.push(o); }
+  for (const { own, look, side, list } of sets.values()) {
+    if (!skins.has(look)) { const s = new T.MeshStandardMaterial({ vertexColors: true, side }), f = (sh, r) => { own?.call(s, sh, r); sh.vertexShader = 'attribute vec2 aSkin; varying vec2 vSkin;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin=aSkin;'); sh.fragmentShader = 'varying vec2 vSkin;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', 'float roughness=vSkin.x,metalness=vSkin.y;\n#include <roughnessmap_fragment>'); }; f.toString = () => 'skin' + (own ? own.toString() : ''); s.onBeforeCompile = f; skins.set(look, s); }
+    const n = list.reduce((s, o) => s + o.geometry.attributes.position.count, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3), skin = new Float32Array(n * 2), idx = []; let at = 0;
+    for (const o of list) { o.updateMatrix(); const g = o.geometry.applyMatrix4(o.matrix), c = g.attributes.position.count, m = o.material; pos.set(g.attributes.position.array, at * 3); nor.set(g.attributes.normal.array, at * 3); for (let i = 0; i < c; i++) { m.color.toArray(col, (at + i) * 3); skin[(at + i) * 2] = m.roughness; skin[(at + i) * 2 + 1] = m.metalness; } const I = g.index?.array; for (let i = 0; i < (I ? I.length : c); i++) idx.push((I ? I[i] : i) + at); at += c; into.remove(o); g.dispose(); }
+    const g = new T.BufferGeometry(); for (const [k, a, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['aSkin', skin, 2]]) g.setAttribute(k, new T.BufferAttribute(a, s)); g.setIndex(n > 65535 ? new T.BufferAttribute(new Uint32Array(idx), 1) : new T.BufferAttribute(new Uint16Array(idx), 1));
+    const mesh = new T.Mesh(g, skins.get(look)); mesh.castShadow = list[0].castShadow; mesh.receiveShadow = list[0].receiveShadow; mesh.name = 'skin'; into.add(mesh); made.push([mesh, list[0]]);
+  }
+  return made;
+}
+
 // Put a look { group, wheels, steeringWheel, eye, gauges, setInside } on a car spec. The look's origin is the ground under
 // the wheels, the physics' origin is the middle of the body.
 export function mount(look, spec) {

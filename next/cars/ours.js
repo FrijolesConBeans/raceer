@@ -1,18 +1,19 @@
 // Our own cars: the Kaze, the Suzume and the Tsubame. Bodies made in code (loft.js), with Gus's 350Z cockpit inside, moved to fit.
 import * as T from 'three';
-import { model, underShadow } from './kit.js';
+import { gather, model, underShadow } from './kit.js';
 
 const CARS = { // shift = where the borrowed cockpit sits in this body, compared with the 350Z
-  kaze: { body: () => import('./kaze-body.js').then(m => m.buildZCoupe()), length: 4.3, tail: [.62, .745, -2.17], head: [.56, .565, 2.06], shift: [0, 0, 0] },
-  suzume: { body: () => import('./suzume-body.js').then(m => m.buildSuzume()), length: 3.9, tail: [.71, .75, -1.97], head: [.53, .583, 1.86], shift: [0, .07, .02] },
-  tsubame: { body: () => import('./tsubame-body.js').then(m => m.buildTsubame()), length: 4.3, tail: [.62, .70, -2.10], head: [.62, .47, 2.08], shift: [0, -.215, .30] },
+  kaze: { body: lite => import('./kaze-body.js').then(m => m.buildZCoupe(lite)), length: 4.3, tail: [.62, .745, -2.17], head: [.56, .565, 2.06], shift: [0, 0, 0] },
+  suzume: { body: lite => import('./suzume-body.js').then(m => m.buildSuzume(lite)), length: 3.9, tail: [.71, .75, -1.97], head: [.53, .583, 1.86], shift: [0, .07, .02] },
+  tsubame: { body: lite => import('./tsubame-body.js').then(m => m.buildTsubame(lite)), length: 4.3, tail: [.62, .70, -2.10], head: [.62, .47, 2.08], shift: [0, -.215, .30] },
 };
 
-export async function build(id) {
+export async function build(id, { lite = false } = {}) {
   const C = CARS[id], shift = new T.Vector3(...C.shift);
-  const group = new T.Group(), body = await C.body(), size = new T.Box3(), v = new T.Vector3(), mats = new Set(), steeringWheel = new T.Group();
+  const group = new T.Group(), body = await C.body(lite), size = new T.Box3(), v = new T.Vector3(), mats = new Set(), steeringWheel = new T.Group();
   body.updateMatrixWorld(true);
-  body.traverse(o => { if (!o.isMesh) return; mats.add(o.material); o.receiveShadow = true; o.castShadow = Math.max(...size.setFromObject(o).getSize(v).toArray()) >= .3; });
+  body.traverse(o => { if (!o.isMesh) return; o.receiveShadow = !lite; o.castShadow = !lite && Math.max(...size.setFromObject(o).getSize(v).toArray()) >= .3; });
+  { const skins = new Map(); for (const into of [body, ...body.children.filter(o => o.isGroup)]) gather(into, skins); } body.traverse(o => { if (o.isMesh) mats.add(o.material); });
   group.add(body, underShadow(C.length));
   const wheels = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, z]) => { const w = body.children.find(o => /spoke/.test(o.name) && Math.sign(o.position.x) === x && Math.sign(o.position.z) === z); w.rotation.order = 'YXZ'; return w; });
   const pick = k => { const out = []; body.traverse(o => { if (o.isMesh && k.test(o.name.split('|')[1] || '') && !out.includes(o.material)) out.push(o.material); }); return out; };

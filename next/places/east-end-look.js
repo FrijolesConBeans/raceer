@@ -125,7 +125,7 @@ export async function eastEnd(kit, say) {
 
   const leafGeo = K.cards(13, .30, .72, .42), thinGeo = K.cards(8, .30, .72, .42), // fewer leaves to paint on Low
      leafMat = K.scene.children.findLast(o => o.isInstancedMesh && o.material.alphaTest > .4)?.material || K.M.leaf, wireMat = new T.LineBasicMaterial({ color: 0x0a0809, transparent: true, opacity: .75 });
-  const group = new T.Group(); K.scene.add(group); let working = null;
+  const group = new T.Group(); K.scene.add(group); let working = null, sent = null; const unsent = []; // new parts that the graphics card has not got yet
   function* build(t) {
     const o = fresh(), g = t.group = new T.Group(), wires = [], parts = t.parts = []; g.visible = false; group.add(g); t.o = o; yield;
     for (const [list, make] of [[t.roads, road], [t.corners, corner], [t.houses, building], [t.trucks, truck], [t.palms, palm], [t.poles, p => pole(p, wires, o.cones)]]) { let n = 0; for (const x of list) { make(x, n++); yield; } }
@@ -135,7 +135,7 @@ export async function eastEnd(kit, say) {
     for (const [key, b] of o.into) if (b.idx.length) { const g2 = new T.BufferGeometry(); for (const [name, from, size] of [['position', b.p, 3], ['color', b.c, 3], ['uv', b.uv, 2]]) { g2.setAttribute(name, new T.Float32BufferAttribute(from, size)); yield; } g2.setIndex(b.idx); yield; g2.computeBoundingSphere(); const m = new T.Mesh(g2, mats.get(key)); m.renderOrder = key === 'street' ? 2 : key === 'links' ? 3 : 0; keep(m, key); o.into.set(key, null); yield; }
     if (wires.length) { const w = new T.BufferGeometry(); w.setAttribute('position', new T.Float32BufferAttribute(wires, 3)); const m = new T.LineSegments(w, wireMat); m.renderOrder = 3; keep(m, 'wires'); yield; }
     if (t.oaks.length) { K.scatter(leafGeo, leafMat, t.oaks.map(([x, z, size, wide = 1]) => { const s = size ? size * (.88 + .24 * hash(x, z)) : 5 + hash(x, z) * 4; return [x, -.1, z, s * wide, s, s * wide, hash(z, x) * 6, [0x4c6a3c, 0x43603a, 0x55703f][Math.floor(hash(x, 3) * 3)]]; }), false, g); for (const m of g.children) if (m.isInstancedMesh) { m.userData.tree = true; parts.push([m, REACH.oaks]); } yield; }
-    if (o.glows.length) { parts.push([pointsOf(o.glows, g), REACH.glows]); yield; } if (o.cones.length) { parts.push([conesOf(o.cones, g), REACH.cones]); yield; } t.o = null; g.visible = true; t.state = 2;
+    if (o.glows.length) { parts.push([pointsOf(o.glows, g), REACH.glows]); yield; } if (o.cones.length) { parts.push([conesOf(o.cones, g), REACH.cones]); yield; } t.o = null; g.visible = true; t.state = 2; for (const [m] of parts) unsent.push(m);
   }
 
   // ---- the underpass: ramp, walls, deck, parapets, height signs
@@ -198,12 +198,14 @@ export async function eastEnd(kit, say) {
   // Build what is near a point now, while the loading screen is up. The first few tiles also warm the code up, so later ones come smoothly.
   async function ready(p, reach = 330, most = 99) { for (let n = 0; n < most && p.x > 100; n++) { if (!working) { const t = next(p); if (!t || far(t, p) > reach) return; begin(t); } while (working) slice(40); await say('Opening the East End', .8); } }
   await ready({ x: 780, z: 40 }, 400, 4);
-  return { ready,
+  return { ready, sentAll() { unsent.length = 0; },
     waiting: p => p.x >= 100 && !!(working || next(p)), get tiles() { return order; },
     update(dt, p) {
       trains(dt, p); crossings(dt, p); if (p.x < 100 && !working) { for (const t of order) if (t.state === 2) t.group.visible = false; return; }
       if (!working) { const t = next(p); if (t) begin(t); } if (working) slice(SLICE);
       for (const t of order) if (t.state === 2) { const d = Math.hypot(t.x - p.x, t.z - p.z) - TILE * .71; t.group.visible = d < SEEN; if (t.group.visible) for (const [m, r] of t.parts) { m.visible = d < r; if (m.userData.tree) m.geometry = K.low ? thinGeo : leafGeo; } }
+      // One new part a frame goes to the graphics card, seen or not, so a whole block never arrives in one go.
+      if (sent) sent.frustumCulled = true; sent = unsent.shift() || null; for (const m of unsent) m.visible = false; if (sent) { sent.visible = sent.parent.visible = true; sent.frustumCulled = false; }
     },
   };
 }

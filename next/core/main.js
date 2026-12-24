@@ -47,10 +47,16 @@ async function start(session) {
     if (game && game.placeId !== session.place) close();
     if (!game) await open(session, say);
     game.paused = true; await prepare(session, say); begin(session); await game.world.ready?.(game.car.pos);
-    await say('Warming up', .98); await game.renderer.compileAsync(game.scene, game.camera);
+    await say('Warming up', .98); const { renderer, scene, camera, world, car3d } = game;
+    if (!game.cabin) await car3d.cabin().then(c => { world.dressCar(c); game.cabin = true; car3d.setInside(true); return renderer.compileAsync(scene, camera); }).catch(e => console.warn('cabin unavailable', e)); // its lamps change every shader, so those are made ready too
+    car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view);
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
-    game.car3d.cabin().then(g => { if (!game) return; game.world.dressCar(g); game.cabin = true; setView(S.view); }).catch(e => console.warn('cabin unavailable', e)); // behind the first drive
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
+}
+// Draw everything once in a corner of the hidden canvas, so the graphics card has all of it before the first corner and not at it.
+function preload({ scene, renderer, camera, world, fit }) {
+  const was = []; scene.traverse(o => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); renderer.setViewport(0, 0, 32, 32);
+  renderer.render(scene, camera); for (const [o, v, c] of was) { o.visible = v; o.frustumCulled = c; } world.sentAll?.(); fit();
 }
 const plotting = () => Promise.all([import('./course.js'), import('../ui/bigmap.js')]);
 async function open({ place: id }, say) {
@@ -145,7 +151,7 @@ function frame(now) {
   if (!tools.draw) return;
   const k = g.paused ? 1 : g.acc / DT, mix = (f, a, b) => { f.pos.lerpVectors(a.pos, b.pos, k); f.quat.slerpQuaternions(a.quat, b.quat, k); }, move = g.paused ? 0 : dt, night = !!g.place.night; mix(g.pose, g.a, g.b);
   g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
-  for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); r.view.dirt.update(move, v.car, g.base.wet, r.view.ground); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }
+  if (g.race) for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); r.view.dirt.update(move, v.car, g.base.wet, r.view.ground); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }
   if (g.ghostCar) { const f = g.best && g.count <= 0 && g.run && !g.run.finished ? g.ghost.sample(g.best, g.run.t) : null, h = g.ghostCar.holder; h.visible = !!f && !f.done && g.pose.pos.distanceToSquared(f.pos) > 9; if (f) { h.position.copy(f.pos); h.quaternion.copy(f.quat); } }
   g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));

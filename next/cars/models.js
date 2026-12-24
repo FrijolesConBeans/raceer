@@ -1,7 +1,7 @@
 // Gus's own cars, from the lighter copies next/tools/lite-models.mjs makes of models/*.glb. Each file has hundreds of small parts; here they are merged by material, so a car takes a few dozen
 // draws, and the materials get names the game understands: paint, glass, and lamps that work.
 import * as T from 'three';
-import { model, underShadow } from './kit.js';
+import { gather, model, underShadow } from './kit.js';
 
 const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
   gt: { length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
@@ -52,6 +52,7 @@ export async function build(id, { lite = false } = {}) {
     put(['body', o.material.name, r, inner, big].join(), () => [material(o.material, r), body, big, inner], bake(o, I, !!o.material.map));
   });
   for (const { make, list } of bins.values()) { const [m, into, big, inner] = make(), mesh = new T.Mesh(merge(list), m); mesh.castShadow = big && !lite; mesh.receiveShadow = !lite; mesh.name = m.name; if (inner) hidden.push(mesh); into.add(mesh); }
+  { const skins = new Map(); for (const into of [body, ...wheels, ...hubs]) for (const [mesh, from] of gather(into, skins, o => hidden.includes(o))) { sides.set(mesh.material, mesh.material.side); if (hidden.includes(from)) hidden.push(mesh); } }
 
   // Where the lamps are, for their glow: the left and right middle of everything that shines at each end.
   const ends = { tail: [], head: [] }; body.traverse(o => { if (o.isMesh) for (const k of ['tail', 'head']) if (lamps[k].includes(o.material)) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) ends[k].push([Math.abs(p.getX(i)), p.getY(i), p.getZ(i)]); } });

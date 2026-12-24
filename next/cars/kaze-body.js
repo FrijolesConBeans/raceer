@@ -13,7 +13,7 @@ const body = [
 const cabin = [[.92, .60, .44, .885, .905], [.62, .715, .535, .985, 1.03], [.28, .765, .575, 1.115, 1.172], [-.06, .775, .580, 1.198, 1.262], [-.42, .770, .572, 1.222, 1.286], [-.80, .745, .545, 1.186, 1.254], [-1.18, .69, .49, 1.098, 1.164], [-1.52, .61, .415, 1.004, 1.055], [-1.82, .50, .33, .948, .975]];
 
 
-export const buildZCoupe = () => buildLoft({ name: 'Kaze', wheels: [[.818, 1.153], [-.818, 1.153], [.853, -1.333], [-.853, -1.333]], r: .377, arch: .425, body, cabin, from: 2.10, to: -2.14, nose: .20, tail: .13, flare: [.046, .052], open: [.80, -1.62, .8], beltline: .84, mirror: [.925, .975, .50], paint: 0x0d6470, metal: 0x8a4f27, details });
+export const buildZCoupe = lite => buildLoft({ name: 'Kaze', wheels: [[.818, 1.153], [-.818, 1.153], [.853, -1.333], [-.853, -1.333]], r: .377, arch: .425, body, cabin, from: 2.10, to: -2.14, nose: .20, tail: .13, flare: [.046, .052], open: [.80, -1.62, .8], beltline: .84, mirror: [.925, .975, .50], paint: 0x0d6470, metal: 0x8a4f27, details }, lite);
 
 function details({ T, M, add, area, stroke, curve, maps, mat, skin }) {
   // ---- roof: a painted twin-bubble skin floating on the black glasshouse, with slim pillars
