@@ -17,6 +17,11 @@ let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647,
     for (let i = wire.length; i--;) if (wire[i].at <= now) { const s = readState(wire.splice(i, 1)[0].s); p.take(s, s.t, now); } p.move(1 / 60, now); if (f > 60) { const e = Math.hypot(p.car.pos.x - q.x, p.car.pos.z - q.z); worst = Math.max(worst, e); if (old) jump = Math.max(jump, Math.abs(Math.hypot(p.car.pos.x - old.x, p.car.pos.z - old.z) - V / 60)); } old = { ...p.car.pos }; }
   assert.ok(worst < .5, `off by ${worst.toFixed(2)} m`); assert.ok(jump < .15, `jumps ${jump.toFixed(2)} m`); p.move(1 / 60, 1e6); assert.equal(p.car.speedKmh, 0); // no news: it stops
 }
+{ // the screens and the physics run at different paces: stamped with the moment the car was really there, it doesn't shake (it did, by 5 cm every frame). And lost news is counted, although some of it comes twice
+  const p = createPuppet(createCar(CARS.c5, start)), V = 45; let acc = 0, phys = 0, sent = 0, old = null, shake = 0; for (let f = 0; f < 900; f++) { const now = f * 1000 / 72; acc += 1000 / 72; while (acc >= 1000 / 60) { acc -= 1000 / 60; phys += 1000 / 60; } const c = createCar(CARS.c5, start); c.pos = { x: 0, y: 1, z: V * phys / 1000 }; c.vel = { x: 0, y: 0, z: V }; const b = packState(now + 1000 / 72 - acc, c, { number: sent++ });
+    if (f % 5) for (const _ of [1, 2]) { const s = readState(b); p.take(s, s.t, now + 1000 / 72 + 30); } p.move(1 / 72, now + 30); const e = p.car.pos.z - V * (now + 30) / 1000; if (f > 60) shake = Math.max(shake, Math.abs(e - old)); old = e; }
+  assert.ok(shake < .02, `shakes ${shake.toFixed(3)} m`); assert.ok(Math.abs(p.lost - .2) < .03, `lost ${p.lost}`);
+}
 assert.match(newCode(), /^[A-Z2-9]{5}$/); assert.equal(cleanCode(' ab-c d2 '), 'ABCD2');
 
 // ---- two games on one pretend wire. Their clocks are 5 minutes apart.

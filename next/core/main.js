@@ -37,7 +37,7 @@ function openMap() { const g = game; if (!g?.chart || g.route) return; menu.clos
 function closeMap() { game.chart.hide(); resume(); }
 function guide(g, dt) { // the plotted course, while driving
   const got = g.course.update(dt, g.pose.pos.x, g.pose.pos.z); if (got) { g.hud.call(got === 'done' ? 'You made it' : 'Stop reached', 'up', 2200); sound.click('go'); }
-  const t = g.course.turn(); g.hud.turn(!g.course.stops.length ? '' : t && t.dist < 260 ? `${t.side === 'left' ? 'Left' : 'Right'}${t.name && t.name !== 'Link' ? ' on ' + t.name : ''}, ${g.far(t.dist, S.units)}` : `${g.far(g.course.next(), S.units)} to stop`);
+  g.line.follow(g.course, g.base, g.spec, g.feel); const t = g.course.turn(); g.hud.turn(!g.course.stops.length ? '' : t && t.dist < 260 ? `${t.side === 'left' ? 'Left' : 'Right'}${t.name && t.name !== 'Link' ? ' on ' + t.name : ''}, ${g.far(t.dist, S.units)}` : `${g.far(g.course.next(), S.units)} to stop`);
 }
 function resume() { menu.close(); game.paused = false; game.quality.settle(); game.perf.clear(); }
 
@@ -66,8 +66,8 @@ function beside() { const s = heard?.s, b = game?.base; if (!s || !b?.recovery |
 const onRoad = (base, car) => { const c = base.recovery(car); return { pos: { x: c.x, y: (c.y || 0) + .63, z: c.z }, heading: Math.atan2(c.dirX, c.dirZ) }; };
 // Two bodies, two computers: each one works out its own knock from where it sees the other, and sends the other half along in case the friend's game saw nothing.
 function knock(g) {
-  const f = g.friend, s = f?.puppet.state; if (!s || g.route || s.racing || f.puppet.silent(pals.now) > 1000) return 0; const away = Math.hypot(f.car.pos.x - g.car.pos.x, f.car.pos.z - g.car.pos.z); if (!g.apart) { g.apart = away > 5.5; return 0; } if (away > 6) return 0;
-  const body = { spec: f.car.spec, pos: { ...f.car.pos }, quat: f.car.quat, vel: { ...f.car.vel }, angVel: { ...f.car.angVel } }, hit = g.hitCars(g.car, body); if (hit > .3 && pals.now - g.bumped > 250) { g.bumped = pals.now; pals.bump({ x: body.vel.x - f.car.vel.x, z: body.vel.z - f.car.vel.z, a: body.angVel.y - f.car.angVel.y }); } return hit;
+  const f = g.friend, s = f?.puppet.state; if (!s || g.route || s.racing || f.puppet.silent(pals.now) > 400) return 0; const away = Math.hypot(f.car.pos.x - g.car.pos.x, f.car.pos.z - g.car.pos.z); if (!g.apart) { g.apart = away > 5.5; return 0; } if (away > 6) return 0;
+  const body = { spec: f.car.spec, pos: { x: f.car.pos.x + f.car.vel.x * DT, y: f.car.pos.y, z: f.car.pos.z + f.car.vel.z * DT }, quat: f.car.quat, vel: { ...f.car.vel }, angVel: { ...f.car.angVel } }, hit = g.hitCars(g.car, body); if (hit > .3 && pals.now - g.bumped > 250) { g.bumped = pals.now; pals.bump({ x: body.vel.x - f.car.vel.x, z: body.vel.z - f.car.vel.z, a: body.angVel.y - f.car.angVel.y }); } return hit;
 }
 
 // ---- loading. The same place with another route or car reuses the world. One at a time: a second wish waits for the first.
@@ -94,15 +94,15 @@ function preload({ scene, renderer, camera, world, fit }) {
 const plotting = () => Promise.all([import('./course.js'), import('../ui/bigmap.js')]);
 async function open({ place: id }, say) {
   await say('Fetching the place', .03);
-  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js'), plotting(), import('../drive/contact.js')]);
+  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact, liner] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js'), plotting(), import('../drive/contact.js'), import('../light/line.js')]);
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   const world = await base.build({ scene, renderer, say }), effects = fx.createEffects(scene, { wet: base.wet, light: base.daylight }), hud3 = hud.createHud($('hud'), events);
   const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); effects.setQuality(q.level); fit(); }, devicePixelRatio);
   addEventListener('resize', fit); quality.choose(S.quality);
-  const course = base.roam ? plot[0].createCourse(base.streets) : null, chart = course && plot[1].createBigMap($('chart'), base, course, { units: () => S.units, sound: k => sound.click(k), close: closeMap });
-  game = { T, dirt, course, chart, far: plot[1].far, renderer, scene, camera, base, place: base, placeId: id, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light), hud: hud3, map: map.createMap($('map')),
+  const line = liner.createLine(scene); line.mode(S.line); const course = base.roam ? plot[0].createCourse(base.streets) : null, chart = course && plot[1].createBigMap($('chart'), base, course, { units: () => S.units, sound: k => sound.click(k), close: closeMap });
+  game = { T, dirt, line, plan: liner.plan, course, chart, far: plot[1].far, renderer, scene, camera, base, place: base, placeId: id, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light + (pals?.here && game.friend ? `\nfriend: ${Math.round((pals.trip ?? 0) / 2)} ms away, ${Math.round(game.friend.puppet.lost * 100)}% lost, ${pals.lanes} lanes` : '')), hud: hud3, map: map.createMap($('map')),
     rivals: [], friend: null, duel: null, bumped: -1e9, apart: false, hitCars: contact.hitCars, frame3, contacts: [0, 1, 2, 3].map(() => new T.Vector3()), pose: frame3(), a: frame3(), b: frame3(), acc: 0, paused: true, cabin: false };
 }
 async function look(g, id, o) { const v = g.kit.mount(await (await LOOKS[id]()).build(o), g.specs[id]); v.dirt = g.dirt.createDirt(v.holder, g.specs[id]); v.ground = -v.group.position.y; g.scene.add(v.holder); g.world.dressCar(v.group); return v; }
@@ -119,6 +119,7 @@ async function prepare(session, say) {
   else if (session.race) { await say('Calling the rivals', .95); g.createRace = (await import('../race/ai.js')).createRace; for (const id of session.race.cars) g.rivals.push({ id, view: await look(g, id, { lite: true }), a: g.frame3(), b: g.frame3() }); }
   drop(g.ghostCar); g.ghostCar = null; g.best = g.route && !session.race ? g.ghosts.get(g.key) : null;
   if (g.best && S.ghost) { const v = g.ghostCar = await look(g, session.car, { lite: true }); v.holder.traverse(o => { if (o.isSprite) o.visible = false; if (!o.isMesh) return; o.castShadow = false; o.material = new T.MeshBasicMaterial({ color: 0x9fc4e0, transparent: true, opacity: .16, depthWrite: false }); o.renderOrder = 4; }); }
+  g.line.clear(); if (g.route) { await say('Finding the racing line', .97); const L = (await import('../race/line.js')).racingLine(g.place, !!g.route.laps); g.line.set(L, g.plan(L, g.spec, g.feel)); }
   g.world.setRoute?.(session.route || null); g.map.set(g.place, g.route); setView(S.view);
 }
 function close() {
@@ -165,10 +166,10 @@ events.on('finish', e => { if (game) game.outcomeOld = e.old; });
 function recover() { const g = game; tape.mark('reset'); g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
 
 // The friend's car, this frame: where it is, its lamps, its smoke, its engine and the name over it.
-function meetOnRoad(g, dt, night) {
-  const { view, puppet, car } = g.friend, s = puppet.state, h = view.holder; h.visible = !!s && puppet.silent(pals.now) < 8000; if (!h.visible) { g.hud.tag(''); return; } puppet.move(dt, pals.now); view.pose(car.pos, car.quat, car, dt, { brakes: s.brake, night }); view.dirt.update(dt, car, g.base.wet, view.ground);
+function meetOnRoad(g, dt, night, when) { // when: the moment our own car is drawn at, one step back
+  const { view, puppet, car } = g.friend, s = puppet.state, h = view.holder; h.visible = !!s && puppet.silent(pals.now) < 8000; if (!h.visible) { g.hud.tag(''); return; } puppet.move(dt, when); view.pose(car.pos, car.quat, car, dt, { brakes: s.brake, night }); view.dirt.update(dt, car, g.base.wet, view.ground);
   const away = Math.hypot(car.pos.x - g.pose.pos.x, car.pos.z - g.pose.pos.z); if (!g.paused && away < 60 && !s.still) { g.contactPoints(car, g.contacts); g.effects.emit(dt, car, g.contacts); }
-  const p = (g.friend.at ??= new g.T.Vector3()).set(car.pos.x, car.pos.y + 1.35, car.pos.z).project(g.camera), seen = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1; g.hud.tag(seen ? pals.friend.name + (away > 70 ? '  ' + g.far(away, S.units) : '') : '', p.x, p.y); g.friend.away = away;
+  const p = (g.friend.at ??= new g.T.Vector3()).set(car.pos.x, car.pos.y + 1.35, car.pos.z).project(g.camera), seen = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1; g.hud.tag(seen ? pals.friend.name + (away > 70 ? '  ' + g.far(away, S.units) : '') + (puppet.silent(pals.now) > 700 || puppet.lost > .35 ? '  weak connection' : '') : '', p.x, p.y); g.friend.away = away;
 }
 
 let last = null;
@@ -192,13 +193,13 @@ function frame(now) {
   }
   const g = game; if (!g) return;
   if (!g.paused) { g.acc += dt; while (g.acc >= DT && !g.paused) { g.acc -= DT; step(); } }
-  if (pals?.here && g.base.roam) pals.beat(g.car, { throttle: g.input?.throttle, brake: g.input?.brake, still: g.paused, racing: !!g.route, progress: g.run?.progress || 0 });
+  if (pals?.here && g.base.roam) pals.beat(g.car, { throttle: g.input?.throttle, brake: g.input?.brake, still: g.paused, racing: !!g.route, progress: g.run?.progress || 0 }, now - g.acc * 1000);
   if (!tools.draw) return;
   const k = g.paused ? 1 : g.acc / DT, mix = (f, a, b) => { f.pos.lerpVectors(a.pos, b.pos, k); f.quat.slerpQuaternions(a.quat, b.quat, k); }, move = g.paused ? 0 : dt, night = !!g.place.night; mix(g.pose, g.a, g.b);
   g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
   if (g.race) for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); r.view.dirt.update(move, v.car, g.base.wet, r.view.ground); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }
-  if (g.friend) meetOnRoad(g, dt, night); if (g.ghostCar) { const f = g.best && g.count <= 0 && g.run && !g.run.finished ? g.ghost.sample(g.best, g.run.t) : null, h = g.ghostCar.holder; h.visible = !!f && !f.done && g.pose.pos.distanceToSquared(f.pos) > 9; if (f) { h.position.copy(f.pos); h.quaternion.copy(f.quat); } }
-  g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
+  if (g.friend) meetOnRoad(g, dt, night, now - DT * 1000); if (g.ghostCar) { const f = g.best && g.count <= 0 && g.run && !g.run.finished ? g.ghost.sample(g.best, g.run.t) : null, h = g.ghostCar.holder; h.visible = !!f && !f.done && g.pose.pos.distanceToSquared(f.pos) > 9; if (f) { h.position.copy(f.pos); h.quaternion.copy(f.quat); } }
+  g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   if (g.friend) { const s = g.friend.puppet.state, d = g.friend.at, side = d ? Math.max(-1, Math.min(1, d.z < 1 ? d.x : -d.x)) : 0; sound.friend(dt, s && !s.still ? g.friend.car : null, { throttle: s?.throttle, away: g.friend.away, side }); } else sound.friend(dt, null);
   sound.update(dt, g.car, { inside: g.rig.view === 'cockpit', paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });

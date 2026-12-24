@@ -19,7 +19,7 @@ export function createCourse(roads) {
   }
   let here = null, wait = 0, legs = [];
   const C = {
-    stops: [], line: [], length: 0, snap, // line: from the car to the last stop, { x, z, name }
+    stops: [], line: [], length: 0, version: 0, snap, // line: from the car to the last stop, { x, z, name }
     add(x, z) { const s = snap(x, z); C.stops.push(s); plan(); return s; }, undo() { C.stops.pop(); plan(); }, clear() { C.stops.length = 0; plan(); },
     from(x, z) { here = { x, z }; plan(); }, // where the car is now
     // Call while driving. Returns 'stop' when a stop is reached, 'done' at the last one.
@@ -41,6 +41,13 @@ export function createCourse(roads) {
   };
   function measure() { C.length = 0; for (let i = 1; i < C.line.length; i++) C.length += Math.hypot(C.line[i].x - C.line[i - 1].x, C.line[i].z - C.line[i - 1].z); }
   function join() { const start = here && snap(here.x, here.z); C.line = C.stops.length && start ? [{ x: start.x, z: start.z, name: start.r.name }, ...legs.flat()] : []; measure(); }
-  function plan() { let at = here && snap(here.x, here.z); legs = at ? C.stops.map(s => { const w = way(at, s); at = s; return w; }) : []; join(); }
+  function plan() { C.version++; let at = here && snap(here.x, here.z); legs = at ? C.stops.map(s => { const w = way(at, s); at = s; return w; }) : []; join(); }
   return C;
+}
+
+// The first part of a plotted course as a road race/line.js understands: a point every 2 m with the width of the street there.
+export function coursePlace(points, city, reach = 1400) {
+  const P = []; let left = 0, run = 0, all = true;
+  for (let i = 1; i < points.length; i++) { const a = points[i - 1], b = points[i], len = Math.hypot(b.x - a.x, b.z - a.z); if (len < .01) continue; if (run > reach) { all = false; break; } const w = city.nearest((a.x + b.x) / 2, (a.z + b.z) / 2).r.w / 2; let d = left; for (; d < len; d += 2) P.push({ x: a.x + (b.x - a.x) * d / len, z: a.z + (b.z - a.z) * d / len, halfWidth: w }); left = d - len; run += len; }
+  return { all, place: P.length < 12 ? null : { centerline: P, halfWidth: 5, flat: true, heightAt: city.heightAt, surfaceAt: city.surfaceAt, onRoad: (x, z, room) => city.nearest(x, z).edge < -room, nearest: (x, z) => { const n = city.nearest(x, z); return { y: city.roadHeight?.(n.r, x, z) || 0 }; } } };
 }

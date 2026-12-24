@@ -14,6 +14,7 @@ else {
   const browser = await chromium.launch({ executablePath: chrome }), page = await browser.newPage(), problems = []; page.on('console', m => m.type() !== 'log' && problems.push(m.text())); page.on('pageerror', e => problems.push(String(e)));
   await page.route('**/*', r => { const p = new URL(r.request().url()).pathname; r.fulfill(p === '/' ? { contentType: 'text/html', body: '<title>x</title>' } : { contentType: 'text/javascript', body: readFileSync(new URL('../..' + p, import.meta.url)) }); }); await page.goto('http://127.0.0.1/');
   const results = await page.evaluate(async CARS => {
+    { let seed = 20261224; Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647; } // the same noise every time, so the levels are too
     const { createSound } = await import('/next/sound/index.js'), { createEvents } = await import('/next/core/events.js'), RATE = 44100;
     const wheel = (surface, slipAngle, slipRatio) => ({ grounded: true, surface, slipAngle, slipRatio });
     // play(t) returns what the car is doing at time t; from..to is the part measured.
