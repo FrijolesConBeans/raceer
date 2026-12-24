@@ -4,6 +4,9 @@ import downtown from '../../data/houston-data.js';
 import east, { DROPPED, OLD } from './east-end-data.js';
 import { createCity, createRoute } from './houston-city.js';
 import { createTrains } from './trains.js';
+import { createNavigation } from './navigation.js';
+import * as WEST from './navigation-west.js';
+import * as EAST from './navigation-east.js';
 import { corners, push, touch } from '../drive/contact.js';
 const UP = { x: 0, y: 1, z: 0 }, smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -18,9 +21,11 @@ export function dive(x, z) { // { s, l (+ = left), deep, dx, dz } inside the cut
 }
 const onDeck = (d, y) => d.s > DECK[0] - 2 && d.s < DECK[1] + 2 && y !== undefined && y > .55 - d.deep / 2; // without a height you get the lower road
 
-export function createEastEnd() {
+export function createEastEnd(things = [...WEST.THINGS, ...EAST.THINGS], stretches = [...WEST.STRETCHES, ...EAST.STRETCHES]) {
   const gone = new Set(DROPPED), id = r => r[0].join() + ';' + r[1].join(), trains = createTrains(east.rail);
-  const city = createCity({ box: [downtown.box[0], downtown.box[1], 2560, 1000], roads: [...downtown.roads.filter(r => !gone.has(id(r))), ...east.roads], buildings: [...downtown.buildings.filter((b, i) => !OLD.includes(i)), ...east.buildings], signals: [...downtown.signals, ...east.signals], trees: [...downtown.trees, ...east.trees], parks: [...downtown.parks, ...east.parks], water: [...downtown.water, ...east.water], rails: east.rail });
+  const roads = [...downtown.roads.filter(r => !gone.has(id(r))), ...east.roads], standing = downtown.buildings.filter((b, i) => !OLD.includes(i)), own = createNavigation(roads, [...standing, ...east.buildings], things, stretches); // own: what is built by hand
+  const city = createCity({ box: [downtown.box[0], downtown.box[1], 2560, 1000], roads, buildings: [...standing, ...east.buildings, ...own.mine], signals: [...downtown.signals, ...east.signals], trees: [...downtown.trees, ...east.trees], parks: [...downtown.parks, ...east.parks], water: [...downtown.water, ...east.water], rails: east.rail });
+  city.props.push(...own.solid);
   const heightAt = (x, z, y) => { const d = dive(x, z); return !d || onDeck(d, y) ? 0 : -d.deep * (1 - smooth(HALF + .3, HALF + 1.2, d.d)); };
   const normalAt = (x, z, y) => { const d = dive(x, z); if (!d || d.d > HALF + .3 || onDeck(d, y)) return UP; const g = (depth(d.s + .5) - depth(d.s - .5)), l = Math.hypot(g, 1); return { x: d.dx * g / l, y: 1 / l, z: d.dz * g / l }; };
   // The cutting's walls hold a car in below and out above; a parapet stops it driving off the deck into the ramp.
@@ -35,7 +40,7 @@ export function createEastEnd() {
   for (const [x, z] of east.idle) { const { r } = city.nearest(x, z); crossings.push({ x, z, mid: [x, z], span: 0, dx: r.dx, dz: r.dz, w: r.w, street: 'Canal Street', idle: true, down: () => false }); } // tracks in the road, no train any more
 
   const edges = city.ends.filter(e => e.p[0] > 822);
-  const here = { ...city, id: 'houston', name: 'Houston and the East End', heightAt, normalAt, underpass, trains, railCrossings: crossings, eastRoads: east.roads.length, eastBuildings: east.buildings.length, trainsNow: () => trains.wagonsAt(here.time), crossingBells: () => crossings.filter(c => c.down(here.time)), time: 0,
+  const here = { ...city, id: 'houston', name: 'Houston and the East End', heightAt, normalAt, underpass, trains, railCrossings: crossings, eastRoads: east.roads.length, eastBuildings: east.buildings.length + own.mine.length, own, trainsNow: () => trains.wagonsAt(here.time), crossingBells: () => crossings.filter(c => c.down(here.time)), time: 0,
     update(dt) { here.time += dt; }, // the one clock the trains run on
     roadHeight: (r, x, z) => /^Navigation/.test(r.name) ? heightAt(x, z) : 0,
     contain(car) {
