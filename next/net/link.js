@@ -7,11 +7,20 @@
 // loss, the news is then never more than 0.11 s old.
 const EXTRA = 3, COPIES = 2, GRACE = 6000, CARS = { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }, ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
 
+// The meeting itself outlives a visit: leave the map and come back within a minute, and the two computers are still connected. So who is in the room is said in
+// words ('~here', '~bye'), and only the rest depends on the connection.
+const WARM = 60000, meetings = new Map();
+async function meeting(code) {
+  const old = meetings.get(code); if (old) { clearTimeout(old.end); return old; } const { joinRoom } = await import('../vendor/trystero.js'); if (meetings.has(code)) return meetings.get(code);
+  const room = joinRoom({ appId: 'dusk-rally-together-2', password: code, identity: 'none' }, code), words = room.makeAction('words'), m = { room, words, peers: new Set(), visit: null, end: 0 }; meetings.set(code, m);
+  words.onMessage((data, { peerId }) => { if (data && typeof data === 'object') m.visit?.hear(data, peerId); }); room.onPeerJoin(({ peerId }) => { m.peers.add(peerId); m.visit?.came(peerId); }); room.onPeerLeave(({ peerId }) => { m.peers.delete(peerId); m.visit?.went(peerId); }); room.onError(e => m.visit?.wrong(e)); return m;
+}
+
 export async function connect(code, on) {
-  const { joinRoom } = await import('../vendor/trystero.js'), room = joinRoom({ appId: 'dusk-rally-together-1', password: code, identity: 'none' }, code), words = room.makeAction('words');
+  const M = await meeting(code), { room, words } = M;
   let peer = null, away = 0, closed = false, dice = 0, extra = [], main = null, turn = 0, unsent = []; // away: a timer while the first connection is being repaired
-  const post = m => { if (!peer) return; if (away) { if (unsent.length < 50) unsent.push(m); return; } words.send(m, { target: peer }).catch(() => {}); };
-  const lane = pc => { try { const c = pc.createDataChannel('cars', CARS), from = peer; c.binaryType = 'arraybuffer'; c.onmessage = e => { if (peer === from && e.data instanceof ArrayBuffer) on.packet(e.data); }; return c; } catch (e) { console.warn('no lane', e); return null; } };
+  const to = (id, m) => words.send(m, { target: id })?.catch(() => {}), post = m => { if (!peer) return; if (away) { if (unsent.length < 50) unsent.push(m); return; } to(peer, m); };
+  const lane = pc => { try { const old = pc.dusk, c = old?.readyState === 'open' ? old : pc.dusk = pc.createDataChannel('cars', CARS); c.binaryType = 'arraybuffer'; const from = peer; c.onmessage = e => { if (!closed && peer === from && e.data instanceof ArrayBuffer) on.packet(e.data); }; return c; } catch (e) { console.warn('no lane', e); return null; } }; // on a warm connection the lane is still there
 
   // The extra connections. Whoever threw the higher number makes the offers; the two talk about it over the first connection.
   function open(i, n) { // n: which try. An answer to an older one is ignored
@@ -26,19 +35,22 @@ export async function connect(code, on) {
     else if (m.k === '~ice') { const x = extra[i]; if (x?.n !== m.n) return; if (x.pc.remoteDescription) await x.pc.addIceCandidate(m.c); else x.early.push(m.c); }
   }
   const drop = () => { clearTimeout(away); away = 0; peer = main = null; unsent = []; for (const x of extra) x?.pc.close(); extra = []; };
-
-  words.onMessage((data, { peerId }) => { if (peerId !== peer || !data || typeof data !== 'object') return; if (data.k === '~bye') { drop(); if (!closed) on.down(); return; } if (String(data.k)[0] === '~') { repair(data).catch(e => console.warn('extra lane', e)); return; } on.message(data); });
-  room.onPeerJoin(({ peerId }) => {
-    if (closed) return; if (peer && peerId !== peer && !away) { words.send({ k: 'full' }, { target: peerId }).catch(() => {}); return; }
-    const back = away && peerId === peer; if (away && !back) { drop(); on.down(); } clearTimeout(away); away = 0; peer = peerId; main = lane(room.getPeers()[peerId]?.connection); if (back) { for (const m of unsent.splice(0)) post(m); return; }
+  // '~here' goes to whoever turns up, and is answered. again: they already know us
+  function pair(id, again) {
+    if (peer && peer !== id && !away) { to(id, { k: 'full' }); return; } if (peer === id && !away) return; if (peer) { drop(); on.down(); } peer = id; main = lane(room.getPeers()[id]?.connection); if (!again) to(id, { k: '~here', again: true });
     dice = Math.random(); post({ k: '~dice', n: dice }); on.up();
-  });
-  room.onPeerLeave(({ peerId }) => { if (peerId !== peer || away) return; main = null; away = setTimeout(() => { drop(); if (!closed) on.down(); }, GRACE); }); // often back within a few seconds, and the other lanes go on meanwhile
-  room.onError(e => { if (closed || peer) return; if (e.code === 'peer-connect-failed') on.trouble('Your friend is there, but the two networks would not connect. Phone hotspots and school or work Wi-Fi often block this. Try home Wi-Fi.'); else if (e.code === 'relay-failed') on.trouble('Could not reach the meeting point. Check the connection.'); else if (e.code === 'decrypt-failed') on.trouble('That code does not match.'); });
+  }
+  const visit = M.visit = {
+    hear(data, id) { if (data.k === '~here') { if (data.again || peer !== id) return pair(id, data.again); return to(id, { k: '~here', again: true }); } if (id !== peer) { if (data.k === 'full') on.message(data); return; } if (data.k === '~bye') { drop(); on.down(); return; } if (String(data.k)[0] === '~') { repair(data).catch(e => console.warn('extra lane', e)); return; } on.message(data); },
+    came(id) { if (away && id === peer) { clearTimeout(away); away = 0; main = lane(room.getPeers()[id]?.connection); for (const m of unsent.splice(0)) post(m); return; } if (!peer || away) to(id, { k: '~here' }); },
+    went(id) { if (id !== peer || away) return; main = null; away = setTimeout(() => { drop(); on.down(); }, GRACE); }, // often back within a few seconds, and the other lanes go on meanwhile
+    wrong(e) { if (peer) return; if (e.code === 'peer-connect-failed') on.trouble('Your friend is there, but the two networks would not connect. Phone hotspots and school or work Wi-Fi often block this. Try home Wi-Fi.'); else if (e.code === 'relay-failed') on.trouble('Could not reach the meeting point. Check the connection.'); else if (e.code === 'decrypt-failed') on.trouble('That code does not match.'); },
+  };
+  const knock = () => { if (!peer) for (const id of M.peers) to(id, { k: '~here' }); }, knocking = setInterval(knock, 3000); setTimeout(() => { if (!closed) knock(); }); // still connected from last time; or the place was taken, and is free now
   const ready = () => [main, ...extra.map(x => x?.lane)].filter(c => c?.readyState === 'open');
   return { say: post, get lanes() { return ready().length; },
     fast(b) { const all = ready(); for (let k = Math.min(COPIES, all.length); k--;) { const c = all[turn++ % all.length]; if (c.bufferedAmount < 1) c.send(b); } }, // old news is not worth queueing for
-    close() { const m = peer && !away && words.send({ k: '~bye' }, { target: peer }).catch(() => {}); closed = true; Promise.race([m, new Promise(r => setTimeout(r, 200))]).then(() => { drop(); room.leave().catch(() => {}); }); } };
+    close() { if (closed) return; if (peer) to(peer, { k: '~bye' }); closed = true; clearInterval(knocking); drop(); if (M.visit === visit) M.visit = null; M.end = setTimeout(() => { if (M.visit) return; meetings.delete(code); room.leave().catch(() => {}); }, WARM); } };
 }
 
 // The lobby where open rooms are listed (lobby.js): the same way of meeting, with everybody in it.

@@ -15,7 +15,7 @@ export function createScreens(app) {
 
   // Two games, one engine. Each has its own title; the launcher is another page.
   const launcher = { label: 'Change game', go: () => { location.href = '/'; } }, options = { label: 'Settings', go: () => settings(title) };
-  const title = () => app.which === 'roam' ? show('Free Roam', [{ label: 'Drive', tag: 'Alone or together', go: () => servers() }, { label: 'Street race', go: () => street() }, options, launcher]) : show('Dusk Rally', [{ label: 'Career', tag: money(career.money), go: home }, { label: 'Quick drive', go: () => quick() }, options, launcher]);
+  const title = () => app.which === 'roam' ? (app.scan(), show('Free Roam', [{ label: 'Drive', tag: 'Alone or together', go: () => servers() }, { label: 'Street race', go: () => street() }, options, launcher])) : show('Dusk Rally', [{ label: 'Career', tag: money(career.money), go: home }, { label: 'Quick drive', go: () => quick() }, options, launcher]);
   // ---- free roam: the city, and its races
   let ways = null; // the screen this drive was started from, to come back to
   const setup = (self, name, rows, session, at = 0) => { ways = self; const car = CARS.some(c => c[0] === S.car) ? S.car : 'kaze';

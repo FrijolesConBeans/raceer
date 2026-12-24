@@ -3,7 +3,7 @@
 import { gridSlot } from '../race/ai.js';
 import { createClock, packState, readState } from './wire.js';
 
-export const VERSION = 2, WAIT = 30000, LEAD = 4000; // an invite lasts this long; the lights go out this long after both are ready (ms)
+export const VERSION = 3, WAIT = 30000, LEAD = 4000; // an invite lasts this long; the lights go out this long after both are ready (ms)
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', tidyName = s => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 14);
 export const tidy = tidyName;
 export const cleanCode = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
@@ -11,12 +11,12 @@ export const newCode = (random = n => crypto.getRandomValues(new Uint8Array(n)))
 
 export function createTogether({ connect, now = () => performance.now(), me, on = () => {}, cars = [], routes = [] }) {
   let link = null, code = '', turn = 0, note = '', friend = null, asked = null, asking = null, duel = null, nextPing = 0, pings = 0, lastSent = -99, number = 0; const clock = createClock(now, b => link?.fast(b));
-  const say = m => link?.say(m), tell = (what, data) => on(what, data), hello = () => say({ k: 'hello', v: VERSION, ...me() }), id = () => Math.random().toString(36).slice(2, 10);
+  const say = m => link?.say(m), tell = (what, data) => on(what, data), hello = re => say({ k: 'hello', v: VERSION, re: !!re, ...me() }), id = () => Math.random().toString(36).slice(2, 10);
   const begin = (d, first) => { asked = asking = null; duel = { id: d.id, route: d.route, first, ready: false, theirs: false, at: null, time: null, their: null, gone: false }; tell('race', duel); }; // first: the one who asked. They stand on the second place of the grid and call the start
   const lights = () => { if (!duel || duel.at !== null || !duel.ready || !(duel.theirs || duel.gone)) return; if (duel.first || duel.gone) { duel.at = now() + LEAD; if (!duel.gone) say({ k: 'go', id: duel.id, at: duel.at }); } };
   const lost = () => { if (duel && duel.their === null) { duel.gone = true; lights(); } };
   const hear = {
-    hello(m) { if (m.v !== VERSION) { note = 'One of you has an older game open. Reload both pages.'; return tell('change'); } const fresh = !friend; friend = { ...friend, name: tidy(m.name) || 'Friend', car: cars.includes(m.car) ? m.car : cars[0] }; note = ''; if (fresh) hello(); tell(fresh ? 'here' : 'friend', friend); },
+    hello(m) { if (m.v !== VERSION) { note = 'One of you has an older game open. Reload both pages.'; return tell('change'); } const fresh = !friend; friend = { ...friend, name: tidy(m.name) || 'Friend', car: cars.includes(m.car) ? m.car : cars[0] }; note = ''; if (!m.re) hello(true); tell(fresh ? 'here' : 'friend', friend); },
     full() { note = 'That room already has two players.'; tell('change'); },
     invite(m) { if (!friend || !routes.includes(m.route) || typeof m.id !== 'string') return; if (asked && asked.route === m.route && now() < asked.until) { if (m.id < asked.id) return; say({ k: 'accept', id: m.id }); return begin(m, false); } asking = { id: m.id, route: m.route, until: now() + WAIT }; tell('asking', asking); }, // both asked for the same race at once: the higher number stands
     accept(m) { if (asked?.id === m.id) begin(asked, true); }, no(m) { if (asked?.id === m.id) { asked = null; tell('declined'); } }, cancel(m) { if (asking?.id === m.id) { asking = null; tell('change'); } },
@@ -29,11 +29,11 @@ export function createTogether({ connect, now = () => performance.now(), me, on 
     async join(c) {
       self.leave(); const mine = ++turn; code = cleanCode(c); if (code.length < 4) { code = ''; note = 'That code is too short.'; tell('change'); return; } note = ''; tell('change');
       const guard = f => (...a) => { if (mine === turn) f(...a); };
-      try { const l = await connect(code, { up: guard(() => { pings = 0; nextPing = 0; clock.clear(); hello(); }), down: guard(() => { const was = friend; friend = asked = asking = null; clock.clear(); lost(); tell('left', was); }), message: guard(m => { if (Object.hasOwn(hear, m.k)) hear[m.k](m); }), packet: guard(b => { if (clock.take(b)) return; const s = readState(b); if (s && friend && clock.known) tell('state', { s, at: clock.toMine(s.t) }); }), trouble: guard(t => { note = t; tell('change'); }) }); if (mine === turn) link = l; else l.close(); }
+      try { const l = await connect(code, { up: guard(() => { pings = 0; nextPing = 0; clock.clear(); hello(false); }), down: guard(() => { const was = friend; friend = asked = asking = null; clock.clear(); lost(); tell('left', was); }), message: guard(m => { if (Object.hasOwn(hear, m.k)) hear[m.k](m); }), packet: guard(b => { if (clock.take(b)) return; const s = readState(b); if (s && friend && clock.known) tell('state', { s, at: clock.toMine(s.t) }); }), trouble: guard(t => { note = t; tell('change'); }) }); if (mine === turn) link = l; else l.close(); }
       catch (e) { console.warn('no connection', e); if (mine === turn) { code = ''; note = 'Could not start the connection. Check the internet and try again.'; tell('change'); } }
     },
     leave() { turn++; const l = link, was = friend; if (duel) say({ k: 'quit', id: duel.id }); link = null; code = ''; note = ''; friend = asked = asking = duel = null; clock.clear(); l?.close(); if (was) tell('left', was); tell('change'); },
-    hello() { if (friend) hello(); }, // the name or the car changed
+    hello() { if (friend) hello(true); }, // the name or the car changed
     invite(route) { if (!friend || !routes.includes(route)) return false; const a = self.asking; if (a?.route === route) { self.accept(); return true; } asked = { id: id(), route, until: now() + WAIT }; say({ k: 'invite', ...asked }); tell('asked', asked); return true; },
     accept() { const a = self.asking; if (!a) return; say({ k: 'accept', id: a.id }); begin(a, false); }, decline() { if (asking) say({ k: 'no', id: asking.id }); asking = null; tell('change'); }, cancel() { if (asked) say({ k: 'cancel', id: asked.id }); asked = null; tell('change'); },
     ready() { if (!duel || duel.ready) return; duel.ready = true; say({ k: 'ready', id: duel.id }); if (!friend) duel.gone = true; lights(); }, // loaded and on the grid
