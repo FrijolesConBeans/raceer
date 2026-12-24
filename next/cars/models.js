@@ -26,7 +26,7 @@ function merge(list) {
 }
 
 export async function build(id, { lite = false } = {}) {
-  const C = CARS[id], source = await model(C.file), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
+  const C = CARS[id], source = await model(lite ? `lite/${id}.glb` : C.file), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
   const mats = new Map(), sides = new Map(), lamps = { tail: [], head: [], reverse: [] }, hidden = [], hood = { value: false };
   function material(src, role) {
     const key = src.name + role; if (mats.has(key)) return mats.get(key); const name = src.name.replace(/\.\d+$/, ''), paint = PAINT.test(name) && !lite;
