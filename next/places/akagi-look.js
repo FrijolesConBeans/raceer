@@ -45,7 +45,8 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   { const g = new T.PlaneGeometry((NX - 1) * STEP, (NZ - 1) * STEP, NX - 1, NZ - 1); g.rotateX(-Math.PI / 2); g.translate(X0 + (NX - 1) * STEP / 2, 0, Z0 + (NZ - 1) * STEP / 2);
     const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i))); g.computeVertexNormals();
     const m = new T.Mesh(g, dress('land', new T.MeshLambertMaterial({ color: 0xffffff }), { c: `{ vec4 A=texture2D(uN,vW.xz*.011),B=texture2D(uN,vW.xz*.094+.3); float a=A.r*.6+A.g*.3+.05,b=B.r*.55+B.b*.45,q=texture2D(uN,vW.xz*.31).r; vec3 g=mix(vec3(.045,.068,.026),vec3(.135,.125,.040),smoothstep(.38,.66,a+b*.3-.12)); g*=.62+.6*q+.25*b;
-        g=mix(g,vec3(.040,.034,.026),smoothstep(.1,-.55,vW.y+b*.5)); diffuseColor.rgb=g; }` })); m.name = 'terrain'; m.renderOrder = 2; scene.add(m); }
+        g=mix(g,vec3(.040,.034,.026),smoothstep(.1,-.55,vW.y+b*.5)); diffuseColor.rgb=g; }` })), at = g.index.array, W = NX - 1, C = 26; g.computeBoundingSphere(); // in blocks, so the half behind you is not drawn
+    for (let bj = 0; bj < NZ - 1; bj += C) for (let bi = 0; bi < W; bi += C) { const idx = []; for (let j = bj; j < Math.min(NZ - 1, bj + C); j++) for (let i = bi; i < Math.min(W, bi + C); i++) for (let k = 0; k < 6; k++) idx.push(at[(j * W + i) * 6 + k]); const o = new T.BufferGeometry(), pos = g.attributes.position, box = new T.Box3(), v = new T.Vector3(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(idx); for (const k of idx) box.expandByPoint(v.fromBufferAttribute(pos, k)); o.boundingSphere = box.getBoundingSphere(new T.Sphere()); const q = new T.Mesh(o, m.material); q.name = 'terrain'; q.renderOrder = 2; scene.add(q); } }
 
   await say('Drying the racing line', 0.3);
   // ---- the racing line: the tightest smooth path through the lap. It has dried first, so it shows as a paler groove.
@@ -87,8 +88,8 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
     if (birchy) { const H = h * .62, yaw = rnd() * 6; bark.push([x, y, z, H, H, H, yaw, 0xe9e4d8]); birch.push([x, y, z, H, H, H, yaw, [0xe2a02a, 0xd98a1e, 0xe9b740, 0xc9731c][i & 3]]); }
     else (d < 62 ? near : distant).push([x, y, z, h * span(.85, 1.2), h, h * span(.85, 1.2), rnd() * 6, greens[i & 3]]); }
   function fbm(x, z) { return .5 + .3 * Math.sin(x * .021 + Math.sin(z * .016) * 2) * Math.cos(z * .019) + .2 * Math.sin(x * .053 + z * .047); }
-  scatter(cedar(6, 10), M.cedar, near); scatter(cedar(3, 5), M.cedar, distant);
-  scatter(tint(new T.CylinderGeometry(.011, .021, .78, 6, 1, true).translate(0, .39, 0), () => [1, 1, 1]), M.trunk, bark); scatter(cards(17, .27, .68, .33), M.leaf, birch);
+  const tall = cedar(6, 10); scatter(tall, M.cedar, near); const small = cedar(3, 5); scatter(small, M.cedar, distant, true, K.scene, 340); K.far(small, { swap: cedar(3, 3), at: 170 });
+  scatter(tint(new T.CylinderGeometry(.011, .021, .78, 6, 1, true).translate(0, .39, 0), () => [1, 1, 1]), M.trunk, bark); const crown = cards(17, .27, .68, .33); scatter(crown, M.leaf, birch); K.far(tall, { swap: cedar(4, 6), at: 45 }); K.far(crown, { swap: cards(9, .27, .68, .45), at: 80 }); K.far(M.trunk, { hide: 300 });
   for (let i = 0; i < N; i++) for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const o = 16.7 + rnd() ** 2 * 17, [x, z] = at(pts[i], s * (o + rnd())); if (away(x, z) < 13 || track.nearest(x, z).dist < 16.6 || (x < -15 && z > -100 && z < 112)) continue; const tall = fbm(x * 3, z * 3) > .62 && o > 18, h = tall ? span(1.1, 1.8) : span(.45, .95);
     (tall ? plume : grass).push([x, Math.max(ground(x, z), -.02 + (o - 16.3) * -.04) - .06, z, h * (tall ? 1.15 : 2.1), h, h * (tall ? 1.15 : 2.1), rnd() * 6, tall ? 0xcfb482 : [0xd8cf86, 0xb4c06c, 0xead08a][k % 3]]); }
   for (let i = 0; i < 900; i++) { const a = rnd() * 6.3, x = LAKE[0] + Math.cos(a) * span(84, 118), z = LAKE[1] + Math.sin(a) * span(80, 112), s = shore(x, z); if (s < 0 || s > 13) continue; const h = span(1.4, 2.5); plume.push([x, ground(x, z) - .1, z, h, h, h, rnd() * 6, 0xcfb482]); }
@@ -118,7 +119,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   for (let j = 0; j < 4; j++) { const s = 7.4 - j * .7; box(-27, 11.2 + j * 3.4, 98, s, 2.5, s, 0x4a2d1d); lamp(-27, 11.3 + j * 3.4, 98, s + .05, 1.25, s + .05, 0xffb866); box(-27, 12.75 + j * 3.4, 98, s + 3.4, .28, s + 3.4, 0x20252c); } box(-27, 5, 98, 8, 10, 8, 0x3b3a38); box(-27, 26, 98, .16, 5, .16, INK);
   const crowd = [], heads = [], brolly = [], shades2 = [0xc8402b, 0xf0e4cc, 0x2d5b78, 0xe2a53a, 0x31383f, 0x7c9a86, 0xd77f86];
   for (let r = 0; r < 3; r++) { box(19.6 + r * 2, .12 + r * .32, -8, 2, .5 + r * .64, 118, 0x59503c); for (let i = 0; i < 46; i++) { if (rnd() < .3) continue; const x = 19.6 + r * 2 + span(-.4, .4), z = -64 + i * 2.45 + span(-.6, .6), y = .4 + r * .64, h = span(1.5, 1.82); crowd.push([x, y + h * .42, z, .46, h * .82, .32, span(-.4, .4), [0x7d8fb0, 0xa5705c, 0xa9b0bb, 0x5f8f8a, 0xc79a54, 0x8a4a4a][Math.floor(rnd() * 6)]]); heads.push([x, y + h * .93, z, .25, .29, .25, 0, [0xc99a78, 0x9a6b4c, 0xe0b594][i % 3]]); if (rnd() < .72) brolly.push([x - .1, y + h + .28, z, 1.15, .42, 1.15, rnd() * 6, shades2[Math.floor(rnd() * 7)], span(-.16, .16)]); } }
-  const people = dress('people', lambert(), { e: glow('.5') });
+  const people = dress('people', lambert(), { e: glow('.5') }); K.far(people, { hide: 260 });
   scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y < -.05 ? [.35, .37, .42] : [1, 1, 1]), people, crowd); scatter(tint(new T.SphereGeometry(.5, 8, 6), (x, y) => y > .12 ? [.22, .18, .16] : [1, 1, 1]), people, heads);
   scatter(tint(new T.ConeGeometry(.5, 1, 8, 1, true), (x, y) => y > 0 ? [1.1, 1.1, 1.1] : [.82, .82, .82]), dress('brolly', lambert({ side: T.DoubleSide, flatShading: true }), { e: glow('1.6') }), brolly);
   // Banners ripple in the wind; a white mountain on each.
@@ -139,7 +140,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   for (let i = 0; i < N; i += 2) for (const s of [-1, 1]) { const [x, z] = at(pts[i], s * 16.14); box(x, .42, z, .1, .86, .1, 0x4a4f55, Math.atan2(pts[i].dirX, pts[i].dirZ)); }
   const lanterns = [], halo = [];
   for (let i = 8; i < N; i += 17) { const s = (i / 17 | 0) % 2 ? 1 : -1, p = pts[i], yaw = Math.atan2(p.dirX, p.dirZ), [x, z] = at(p, s * 17.1), [u, v] = at(p, s * 16.35); if (x < -14 && z > -90 && z < 105) continue; box(x, 1.75, z, .12, 3.7, .12, 0x2b1c14); box((x + u) / 2, 3.5, (z + v) / 2, 1.1, .08, .08, 0x2b1c14, yaw); halo.push(new T.Vector3(u, 3.02, v)); lanterns.push([u, 3.02, v, .46, .62, .46, 0, 0xffb060]); }
-  scatter(tint(new T.SphereGeometry(.5, 10, 7), (x, y) => Math.abs(y) > .42 ? [.05, .04, .03] : [2.3 - Math.abs(y) * 1.6, 1.5 - Math.abs(y) * 1.5, .9 - Math.abs(y)]), M.lit, lanterns, false);
+  const paper = (a, b) => tint(new T.SphereGeometry(.5, a, b), (x, y) => Math.abs(y) > .42 ? [.05, .04, .03] : [2.3 - Math.abs(y) * 1.6, 1.5 - Math.abs(y) * 1.5, .9 - Math.abs(y)]), round = paper(10, 7); scatter(round, M.lit, lanterns, false); K.far(round, { swap: paper(6, 4), at: 40 });
   scatter(cube, flat, boxes); scatter(cube, M.room, lights, false);
   // Soft light around each lantern, and sheets of mist over the lake and at the forest edge.
   lampsAt(halo, 0xff9a45);
