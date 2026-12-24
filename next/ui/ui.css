@@ -1,7 +1,7 @@
 /* After the storm: slate cloud, a strip of low gold light, paper-white lettering, vermilion from the torii. */
 @font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Barlow;font-weight:700;font-style:italic;src:url(fonts/barlow-condensed-latin-700-italic.woff2) format("woff2");font-display:swap}
-:root{--ink:#10151b;--slate:#26313c;--paper:#f6ecd8;--gold:#ffb35c;--red:#d8381e;--green:#8fe3b0;--u:clamp(13px,2.1vmin,22px)}
+:root{--ink:#10151b;--slate:#26313c;--paper:#f6ecd8;--gold:#ffb35c;--red:#d8381e;--green:#8fe3b0;--u:clamp(15px,2.5vmin,24px)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);font:600 var(--u)/1.35 Barlow,"Arial Narrow",system-ui,sans-serif}
@@ -23,7 +23,7 @@ p{margin:0 0 1.2em;max-width:34ch;font-size:1.1em;color:#f6ecd8d9}
 
 #hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 5px #000b}
 #hud b,#hud strong{font:italic 700 1em/1 Barlow,"Arial Narrow",sans-serif}
-.time{position:absolute;left:3vmin;top:3vmin;display:grid;gap:.15em}.time b{font-size:2.8em!important}.time em{font-style:normal;color:var(--gold)}
+.time{position:absolute;left:3vmin;top:3vmin;display:grid;gap:.15em}.time b{font-size:2.8em!important}.time em{font-style:normal}
 .call{position:absolute;left:0;right:0;top:17vh;text-align:center;font:italic 700 3.4em/1 Barlow,"Arial Narrow",sans-serif;white-space:pre}.call.up{color:var(--green)}.call.down{color:var(--gold)}.call.count{font-size:8em}
 .speed{position:absolute;right:3vmin;bottom:3vmin;display:grid;grid-template-columns:auto auto;align-items:baseline;justify-content:end;column-gap:.35em;min-width:11em}
 .speed b{font-size:5.4em!important;text-align:right}.speed strong{grid-column:1/-1;justify-self:end;font-size:2em!important;color:var(--gold)}

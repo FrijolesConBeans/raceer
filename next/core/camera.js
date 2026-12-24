@@ -7,7 +7,7 @@ export function createCamera(camera) {
   const rig = {
     view: 'chase', snap() { fresh = true; },
     update(dt, pose, eye, kmh, heightAt) {
-      t += dt; q.copy(pose.quat); const k = Math.min(1, kmh / 180), fov = rig.view === 'chase' ? 62 + 13 * k : 80;
+      t += dt; q.copy(pose.quat); const k = Math.min(1, kmh / 180), fov = rig.view === 'chase' ? 62 + 13 * k : 66;
       if (Math.abs(camera.fov - fov) > .05) { camera.fov = fresh ? fov : camera.fov + (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
       fwd.set(0, 0, 1).applyQuaternion(q);
       if (rig.view === 'cockpit') {

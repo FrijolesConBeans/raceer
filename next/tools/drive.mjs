@@ -50,7 +50,7 @@ const report = {};
     for (let k = 0; k < 2; k++) for (let i = N - 1; i >= 0; i--) plan[i] = Math.min(plan[i], Math.sqrt(plan[(i + 1) % N] ** 2 + 24)); let wide = 0, top = 0, n = 0;
     D.draw = false; const set = (i, v) => pad.buttons[i] = { pressed: v > .5, value: v };
     while (seen.length < laps && n++ < 60 * 200 * laps) { const c = g.car, q = c.quat, v = Math.hypot(c.vel.x, c.vel.z), at = g.place.nearest(c.pos.x, c.pos.z), look = 6 + v * .45, p = P[(at.i + Math.round(look / 2)) % N], h = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x ** 2 + q.y ** 2)), d = wrap(Math.atan2(p.x - c.pos.x, p.z - c.pos.z) - h), st = clamp(-2 * Math.sin(d) / look * Math.max(v * v, 60) / 9.5, -1, 1), e = plan[(at.i + 3) % N] - v;
-      pad.axes[0] = Math.sign(st) * (.07 + .93 * Math.abs(st) ** (1 / 1.475)) * (Math.abs(st) > .001); set(7, clamp(e * .5, 0, 1)); set(6, clamp(-e * .25, 0, 1)); window.__tick(); wide = Math.max(wide, at.dist); top = Math.max(top, c.speedKmh); }
+      pad.axes[0] = Math.sign(st) * (.07 + .93 * Math.abs(st) ** (1 / 1.475)) * (Math.abs(st) > .001); set(7, clamp(e * .5, 0, 1 - .75 * Math.abs(st))); set(6, clamp(-e * .25, 0, 1)); window.__tick(); wide = Math.max(wide, at.dist); top = Math.max(top, c.speedKmh); }
     pad.axes[0] = 0; set(6, 0); set(7, 0); D.draw = true; return { times: seen, widest: +wide.toFixed(1), topKmh: Math.round(top), ...log, saved: D.save.best(g.key)?.t };
   }, +(process.argv[2] || 1));
   if (!report.laps.times.length) issues.push('no lap finished');
@@ -65,6 +65,6 @@ const report = {};
 }
 if (process.env.OLD) {
   const { page } = await open('/?course=akagi2'); await page.waitForFunction(() => window.__game?.G.mode === 'menu', null, { timeout: 240000 }); await page.evaluate(() => { __game.G.carId = 'kaze'; __game.start(); }); await page.waitForFunction(() => __game.G.mode === 'race', null, { timeout: 240000 }); await page.evaluate(() => { __auto = false; }); report.oldMs = {};
-  for (const s of SPOTS) { await page.evaluate(`(${putter})(__game.car, __game.track, ${s}, 22, .377); for (let i = 0; i < 6; i++) __tick();`); report.oldMs[s] = await cost(page); await shot(page, `9-old-${s}`); } report.oldPixelRatio = await page.evaluate(() => __game.pixelRatio);
+  for (const s of SPOTS) { await page.evaluate(`(${putter})(__game.car, __game.track, ${s} - 11, 22, .377); for (let i = 0; i < 32; i++) __tick();`); report.oldMs[s] = await cost(page); await shot(page, `9-old-${s}`); } report.oldPixelRatio = await page.evaluate(() => __game.pixelRatio);
 }
 await browser.close(); console.log(JSON.stringify({ ...report, issues }, null, 1)); if (issues.length) process.exitCode = 1;
