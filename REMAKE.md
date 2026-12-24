@@ -58,7 +58,8 @@ How he works:
 | Rally layouts | Keep today's layouts |
 | Original Akagi | Not in the remake. Still in the old game |
 | Traffic in Houston | None |
-| Online racing and leaderboards | Leave out. Keep ghosts and local records |
+| Online racing | In, since Dec 24, 2026: Free Roam for two, each on their own computer, races with no computer drivers. Bump in free roam, pass through in races (Gus's choice). `next/net` |
+| Online leaderboards | Leave out. Keep ghosts and local records |
 | Old personal bests | Start fresh |
 | No photos of the East End | Build from the map data, with plain buildings that fit the area |
 
@@ -145,7 +146,7 @@ The Navigation Boulevard and Canal Street corridor from downtown to about North 
 ### Stage 6. Career, garage, menus
 **B: career rules.** Money from races, medals and clean driving. Buy cars and upgrades (engine, tyres, brakes, weight) that change the car spec for real. Events with entry rules. A test plays the whole career with a simulated average player so prices are fair and nothing gets stuck. Play money only: nothing to buy with real money.
 **A: everything on screen.** Launcher, garage, upgrade shop, event map, settings, HUD, results, one design language that works on controller, keyboard and small laptop screens (check 1363 x 617).
-- **Online:** racing and leaderboards do nothing on the live site today, because `js/net.js` needs a backend that is only there inside a Claude artifact. Leave them out unless Gus picks a real backend.
+- **Online:** Free Roam for two (`next/net`). `link.js` joins two browsers directly (Trystero in `next/vendor`, found through public relays by the room code, no backend of ours); `wire.js` packs a car and predicts where it is now; `together.js` is the room, the invites, the shared green light and the result. Both players run only their own car. Change what is sent, and `VERSION` in `together.js` goes up. There is no relay server for car data (TURN), so two strict networks (phone hotspots, some school or work Wi-Fi) may not connect. Tests: `next/tests/together.mjs`. Leaderboards stay out: they need a real backend.
 - **Gus checks:** start a new career and play until he buys his second car.
 
 ### Stage 7. Tune and switch over

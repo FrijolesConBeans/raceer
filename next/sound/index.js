@@ -40,8 +40,8 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     loops = { roll, rollF, rumble, wind, windF, sing, a, b, scrub };
   }
 
-  function createEngine(id) {
-    const E = ENGINES[id] || ENGINES.gt, mix = gain(0, bus.engine), tone1 = filter('lowpass', 1200, .5, mix), parts = [mix, tone1]; let last = tone1;
+  function createEngine(id, to = bus.engine) {
+    const E = ENGINES[id] || ENGINES.gt, mix = gain(0, to), tone1 = filter('lowpass', 1200, .5, mix), parts = [mix, tone1]; let last = tone1;
     const box = (type, f, q, db) => { const p = filter(type, f, q); p.gain.value = db; p.connect(last); parts.push(p); return last = p; }; for (const [f, q, db] of E.body) box('peaking', f, q, db); // the exhaust and body ring at fixed pitches while the note climbs through them
     const pre = gain(1, last), soft = gain(0, pre), loud = gain(0, pre), [low, high] = [[1.05, soft], [0, loud]].map(([dull, to]) => { const o = ctx.createOscillator(); o.setPeriodicWave(wave(ctx, E, dull)); o.connect(to); return o; });
     const drift = gain(14); low.detune && [low, high].forEach(o => drift.connect(o.detune)); const wander = noise('pink', filter('lowpass', 9, .5, drift), .5); // no engine holds a perfectly steady note
@@ -80,6 +80,12 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     if (stones && v > 3 && (stoneT -= dt * stones * pace * 40) < 0) { stoneT = .5 + Math.random(); burst(body, { f: 1400 + Math.random() * 2600, q: 5, level: .05 + .1 * Math.random() * Math.min(1, stones * 2), attack: .001, length: .02 + Math.random() * .03 }); }
   }
 
+  // The friend's engine: quieter with distance, from the side they are on.
+  let other = null; function friend(dt, car, { throttle = 0, away = 1e9, side = 0 } = {}) {
+    if (!ctx || dead) return; if (!car || away > 160) { if (other) { other.motor.stop(); const o = other; other = null; setTimeout(() => { o.near.disconnect(); o.pan.disconnect(); }, 600); } return; }
+    if (other?.motor.id !== car.spec.id) { other?.motor.stop(); const pan = ctx.createStereoPanner(), near = gain(0, pan); pan.connect(bus.engine); other = { pan, near, motor: createEngine(car.spec.id, near) }; }
+    set(other.near.gain, .8 / (1 + (away / 9) ** 1.6), .08); set(other.pan.pan, side * Math.min(1, away / 12) * .8, .08); const held = gasHeld; other.motor.update(car, throttle, false, dt); gasHeld = held;
+  }
   // A level crossing nearby: a quiet bell, three strokes a second, and the weight of the train itself.
   let bellT = 0; function railway(dt, p, place) {
     const down = place?.crossingBells?.(), near = down?.length ? Math.min(...down.map(c => Math.hypot(c.x - p.x, c.z - p.z))) : 1e9, k = clamp(1 - near / 150, 0, 1); bellT -= dt; if (k > .02 && bellT < 0) { bellT = .33; for (const [f, v] of [[1310, 1], [1962, .5], [3240, .22]]) tone(bus.ambience, { from: f * .998, to: f * .99, level: .09 * k ** 1.5 * v, attack: .002, length: .26 }); }
@@ -98,7 +104,7 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
   const safe = fn => (...a) => { if (!dead) try { return fn(...a); } catch (e) { console.warn('sound', e); } };
   return {
     start: safe(() => { if (!ctx) { try { ctx = makeContext(); build(); } catch { ctx = null; dead = true; return; } } if (ctx.state === 'suspended') ctx.resume?.()?.catch?.(() => {}); }),
-    update: safe(update),
+    update: safe(update), friend: safe(friend),
     click: safe((kind = 'move') => { if (!ctx) return; const f = { move: 620, go: 880, back: 440, deny: 200, count: 520 }[kind] || 620; tone(clicks, { from: f, to: f * .92, level: kind === 'move' ? .06 : .12, length: kind === 'count' ? .16 : .06, type: 'triangle' }); if (kind === 'go') tone(clicks, { from: f * 1.5, level: .07, length: .1, when: .05, type: 'triangle' }); }),
     setVolumes: safe(v => { Object.assign(volumes, v); if (!ctx) return; set(out.gain, volumes.master); set(clicks.gain, volumes.effects); for (const k in bus) set(bus[k].gain, volumes[k]); }),
     dispose: safe(() => { dead = true; off.forEach(f => f()); doc?.removeEventListener?.('visibilitychange', hidden); ctx?.close?.()?.catch?.(() => {}); }),
