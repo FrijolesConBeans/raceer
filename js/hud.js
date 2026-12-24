@@ -242,7 +242,7 @@ export function createHud(root, track, controls) {
       const measures=[['Speed',c.stats.speed],['Grip',c.stats.grip],['Control',c.stats.control]];
       screen.querySelectorAll('.bars i').forEach((n,j)=>n.style.width=Math.round(measures[j][1]*100)+'%');
       screen.querySelector('.personal').textContent=track.roam?'DOWNTOWN  /  NIGHT':'BEST  '+formatTime(o.bestTime(c.id));
-      screen.querySelector('[data-act="trial"]').textContent=track.roam?'Drive Houston':track.id==='akagi'?'Start lap':'Time trial';
+      screen.querySelector('[data-act="trial"]').textContent=track.roam?'Drive Houston':/^akagi/.test(track.id)?'Start lap':'Time trial';
     }
     function cycle(dir){
       if(cars.length<2)return;
@@ -255,7 +255,7 @@ export function createHud(root, track, controls) {
       const course=o.courses[key],pts=course.centerline.filter((p,i)=>i%6===0);
       const xs=pts.map(p=>-p.x),ys=pts.map(p=>-p.z),lo=Math.min(...xs),top=Math.min(...ys);
       const w=Math.max(...xs)-lo,h=Math.max(...ys)-top;
-      const line=pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id==='akagi'?'Z':'');
+      const line=pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(/^akagi/.test(course.id)?'Z':'');
       return `<button data-act="venue" data-course="${key}" aria-pressed="${course===track}">
         <svg viewBox="${'-25 -25 '+(w+50)+' '+(h+50)}" aria-hidden="true"><path d="${line}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="${w*.044}"/></svg>
         <span>${title}<small>${subtitle}</small></span></button>`;
@@ -267,6 +267,7 @@ export function createHud(root, track, controls) {
         ${venue('rally','Desert','Rally · 3.01 km')}
         ${venue('momiji','Momiji Pass','Rally · 3.73 km')}
         ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
+        ${venue('akagi2','Akagi After Rain','Circuit · 2.88 km · new 350Z feel')}
       </div>`}
       <div class="menu"><button class="pri" data-act="trial"></button>${track.roam?'':'<button data-act="online">Race online</button><button data-act="lb">Leaderboard</button>'}<button data-act="ctl">Settings</button><button data-act="back">Change mode</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
@@ -295,7 +296,7 @@ export function createHud(root, track, controls) {
     const icon = (box, d) => `<svg viewBox="${box}" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>`;
     open('garage', `<div class="dr-col"><header><div class="eyebrow">Service garage</div><h1 class="num">Dusk <span>Rally</span></h1></header>
       <div class="menu modes" role="group" aria-label="Choose a mode">
-        <button data-act="rally">${icon('-3 -3 82 49', 'M2 40C14 40 12 8 28 8S36 34 50 34S60 4 74 4')}<span>Rally<small>Timed stages: Desert, Momiji Pass, Akagi Park</small></span></button>
+        <button data-act="rally">${icon('-3 -3 82 49', 'M2 40C14 40 12 8 28 8S36 34 50 34S60 4 74 4')}<span>Rally<small>Timed stages: Desert, Momiji Pass, two Akagi circuits</small></span></button>
         <button data-act="houston">${icon('-3 -4 82 49', 'M0 40H17V14H28V40H35V4H46V40H52V23H65V40H76M40 4V0')}<span>Houston free roam<small>Downtown at night, with street races</small></span></button>
       </div></div>`, { rally: o.onRally, houston: o.onHouston });
   };
@@ -356,7 +357,7 @@ export function createHud(root, track, controls) {
   };
   hud.showResults = function (r, o = {}) {
     const d = r.best != null ? r.time - r.best : null, sp = (r.splits || []).map((s, i) => { const t = typeof s === 'object' ? s.t : s, dl = typeof s === 'object' ? s.delta : null; return `<tr><td>Split ${i + 1}</td><td class="num">${formatTime(t)}</td><td class="dl ${dl == null ? '' : dl <= 0 ? 'up' : 'dn'}">${delta(dl)}</td></tr>`; }).join('');
-    open('mid', `<div class="dr-col"><h2 class="num">${track.race?'Race complete':track.id==='akagi'?'Lap complete':'Stage complete'}</h2><div class="res num">${formatTime(r.time)}</div>
+    open('mid', `<div class="dr-col"><h2 class="num">${track.race?'Race complete':/^akagi/.test(track.id)?'Lap complete':'Stage complete'}</h2><div class="res num">${formatTime(r.time)}</div>
       <p>${r.best != null ? `Best ${formatTime(r.best)}${d != null && d !== 0 ? ` <span class="dl ${d < 0 ? 'up' : 'dn'}">${delta(d)}</span>` : ''}` : ''}${r.rank ? (track.race ? ` &nbsp; Finished P${r.rank} of 6` : ` &nbsp; Rank ${r.rank}`) : ''}</p>
       ${sp ? `<table>${sp}</table>` : ''}<div class="menu">${o.onContinue ? '<button class="pri" data-act="k">Keep driving</button><button data-act="r">Race again</button>' : '<button class="pri" data-act="r">Retry</button>'}<button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu, k: o.onContinue }, o.onContinue || o.onMenu);
   };

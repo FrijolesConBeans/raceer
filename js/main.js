@@ -27,10 +27,15 @@ addEventListener('resize', resize); resize();
 
 initCarEnv(renderer);
 // Two modes, each loads only its own courses, code and cars. Houston's modules are fetched on its first visit.
-const MODE_CARS = { rally: ['gt', 'c5'], houston: ['gt', 'c5', 'svj', 'm4'] }, RALLY_COURSES = ['rally', 'momiji', 'akagi'];
+const MODE_CARS = { rally: ['gt', 'c5'], houston: ['gt', 'c5', 'svj', 'm4'] }, RALLY_COURSES = ['rally', 'momiji', 'akagi', 'akagi2'];
 const courses = {};
-let allModels = null, city = null; // allModels resolves when the mode's cars have streamed in; city = Houston modules
-function loadRally() { courses.rally ??= createTrack(); courses.momiji ??= createTrack('momiji'); courses.akagi ??= createCircuit(); }
+let allModels = null, city = null, rain = null; // allModels resolves when the mode's cars have streamed in; city = Houston modules; rain = Akagi After Rain (scenery + its own 350Z physics)
+async function loadRally() {
+  courses.rally ??= createTrack(); courses.momiji ??= createTrack('momiji'); courses.akagi ??= createCircuit();
+  if (rain) return;
+  const [look, z] = await Promise.all([import('./akagi-rain.js'), import('./z350.js')]); rain = { ...look, ...z };
+  courses.akagi2 = { ...courses.akagi, id: 'akagi2', name: 'Akagi After Rain', wet: true };
+}
 async function loadHouston() {
   if (city) return;
   const [h, race, night, map, shop] = await Promise.all([import('./houston.js'), import('./race.js'), import('./night.js'), import('./houston-map.js'), import('./commerce.js')]);
@@ -47,7 +52,7 @@ function loadVenue(course){
   const place=course.base||course;
   if(!venues.has(place)){
     const stage=new THREE.Scene();
-    const build=place.roam?city.buildHouston:place.id==='akagi'?buildPark:buildWorld;
+    const build=place.roam?city.buildHouston:place.id==='akagi2'?rain.buildAkagiRain:place.id==='akagi'?buildPark:buildWorld;
     venues.set(place,{scene:stage,world:build(stage,renderer,place),dust:createDust(stage)});
   }
   ({scene,world,dust}=venues.get(place));
@@ -122,7 +127,7 @@ function makeView(id, opts) {
   const pw = [0, 1, 2, 3].map(i => wheelLocal(spec, i));
   const dz = (pw[0].z + pw[2].z) / 2 - (hint.pos[0][2] + hint.pos[2][2]) / 2;
   v.group.position.set(0, pw[0].y - hint.pos[0][1], dz);
-  holder.add(v.group); scene.add(holder);
+  holder.add(v.group); scene.add(holder); world?.dressCar?.(v.group);
   v.holder = holder; v.base = pw[0].y; v.hintY = hint.pos.map(p => p[1]);
   v.eye = { cockpit: { position: v.cockpit.position.clone().add(v.group.position) } };
   if(id==='c5')v.eye.side=new V3(...C5_SIDE).add(v.group.position);
@@ -166,7 +171,7 @@ const garage = createGarage(displayCar, document.querySelector('.dr-screen'));
 async function enterMode(mode, key) {
   G.gameMode = mode; hud.hideScreen();
   loadingCard(mode === 'houston' ? 'Houston' : 'the stage');
-  if (mode === 'houston') await loadHouston(); else loadRally();
+  if (mode === 'houston') await loadHouston(); else await loadRally();
   cars = CAR_INFO.filter(c => MODE_CARS[mode].includes(c.id));
   if (!cars.some(c => c.id === G.carId)) G.carId = 'c5';
   allModels = (await loadCarModels(G.carId, MODE_CARS[mode])).all;
@@ -341,7 +346,7 @@ net.onChange(() => lobbyRender());
 function stepRace(inp) {
   prev = snap(car);
   const frozen = G.mode === 'count';
-  stepCar(car, frozen ? { throttle: 0, brake: 0, steer: inp.steer, handbrake: true, mode: inp.mode, handling: inp.handling } : inp, track, DT);
+  (track.id === 'akagi2' && G.carId === 'gt' ? rain.stepZ : stepCar)(car, frozen ? { throttle: 0, brake: 0, steer: inp.steer, handbrake: true, mode: inp.mode, handling: inp.handling } : inp, track, DT);
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { resetCar(car, track); prev = snap(car); } // never lose the car
   if (frozen) { ai?.step(DT, 'count', { lat: 0, v: 0 }, locationS, 0); return; }
   if(track.roam){
@@ -406,7 +411,8 @@ function emitDust(dtR) {
   for (let i = 0; i < 4; i++) {
     const w = car.wheels[i]; if (!w.grounded) continue;
     const slip = Math.min(1, Math.abs(w.slipAngle || 0) * 3 + Math.abs(w.slipRatio || 0) * 2), sp = car.speedKmh / 3.6;
-    const loose = w.surface !== 'tarmac', amt = (loose ? 0.04 + slip * 0.6 : slip > 0.5 ? (slip - 0.4) * 0.6 : 0) * Math.min(1, sp / 12) * dtR * 60; // per second, not per frame
+    const loose = w.surface !== 'tarmac', amt = (loose ? 0.04 + slip * 0.6 : slip > 0.5 ? (slip - 0.4) * 0.6 : 0) * Math.min(1, sp / 12) * dtR * 60 // per second, not per frame
+      + (track.wet && !loose && i > 1 ? Math.max(0, sp - 9) * .016 * dtR * 60 : 0); // spray off a wet road
     if (amt < 0.05) continue;
     view.wheels[i].getWorldPosition(wp); wp.y -= 0.25;
     wv.set(car.vel.x * 0.3, 1.2, car.vel.z * 0.3); dust.emit(wp, wv, w.surface, amt * (w.surface==='sand' ? 1.65 : w.surface==='packed' ? 1.3 : 1));

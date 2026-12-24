@@ -13,14 +13,14 @@ registerHooks({resolve(id,ctx,next){
   return id==='three'?{url:threeURL,shortCircuit:true}:next(id,ctx);
 }});
 const T=await import('three');
-const {buildWorld}=await import('../../js/world.js'),{buildPark}=await import('../../js/park.js');
+const {buildWorld}=await import('../../js/world.js'),{buildPark}=await import('../../js/park.js'),{buildAkagiRain}=await import('../../js/akagi-rain.js');
 const paint=new Proxy({},{get:()=>()=>paint});
 globalThis.document={createElement:()=>({getContext:()=>paint})};
 const renderer={shadowMap:{},capabilities:{getMaxAnisotropy:()=>1}};
 const base=createHouston();
 // Barrier sites per race, so losing a barrier can't make the scan pass with fewer checks.
 const EXPECTED={hsprint:43,hmarket:43,hcircuit:52,hdallas:31,heado:34};
-for(const course of [...Object.keys(RACES).map(k=>'h'+k),'momiji','rally','akagi']){
+for(const course of [...Object.keys(RACES).map(k=>'h'+k),'momiji','rally','akagi','akagi2']){
   let result;
   if(course.startsWith('h')){
     const t=createCityRace(base,course.slice(1));
@@ -30,8 +30,8 @@ for(const course of [...Object.keys(RACES).map(k=>'h'+k),'momiji','rally','akagi
     if(expected!=null&&(result.sites!==expected||result.boards!==expected*3))
       result.issues.push({reason:'Unexpected barrier count',expected});
   }else{
-    const park=course==='akagi',t=park?createCircuit():createTrack(course),scene=new T.Scene();
-    (park?buildPark:buildWorld)(scene,renderer,t);
+    const park=course.startsWith('akagi'),t=park?createCircuit():createTrack(course),scene=new T.Scene();
+    (course==='akagi2'?buildAkagiRain:park?buildPark:buildWorld)(scene,renderer,t);
     result=checkGround(t,scene);
   }
   console.log(JSON.stringify({course,...result}));

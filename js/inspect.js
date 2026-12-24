@@ -1,3 +1,4 @@
+import { buildAkagiRain } from './akagi-rain.js';
 import * as T from 'three';
 import { createTrack } from './track.js';
 import { createCircuit } from './circuit.js';
@@ -17,7 +18,7 @@ const course=select('course','hsprint');
 select('camera','driver');
 $('lines').checked=params.get('lines')==='1';
 $('course').onchange=()=>location.search=new URLSearchParams({course:$('course').value});
-const city=course.startsWith('h'),park=course==='akagi',roam=course==='houston';
+const city=course.startsWith('h'),rain=course==='akagi2',park=rain||course==='akagi',roam=course==='houston';
 const venue=city?createHouston():park?createCircuit():createTrack(course);
 const track=city&&!roam?createCityRace(venue,course.slice(1)):venue;
 const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true});
@@ -26,7 +27,7 @@ renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=T.PCFSoftShadowMap;
 renderer.toneMapping=T.ACESFilmicToneMapping;
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(62,1,.1,3000);
-const world=(city?buildHouston:park?buildPark:buildWorld)(scene,renderer,venue);
+const world=(city?buildHouston:rain?buildAkagiRain:park?buildPark:buildWorld)(scene,renderer,venue);
 const jump=$('jump'),seek=$('seek'),camMode=$('camera');
 const targets=[];
 function option(name,s,yaw=0){
