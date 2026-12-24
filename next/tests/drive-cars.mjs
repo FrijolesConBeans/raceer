@@ -31,6 +31,9 @@ for (const feel of Object.keys(FEELS)) for (const id of IDS) for (const p of [fl
   want(half > .4 && half < .65, who + ' half stick ' + half.toFixed(2)); want(trig > .4 && trig < .65, who + ' half trigger ' + trig.toFixed(2));
 }
 
+// Off the line (Gus, Dec 24, 2026: too slow in Street, Arcade and Drift): quick and without spinning the tyres. But steering for a slide still gets one, and Drift (old) keeps its wheelspin.
+for (const id of IDS) { const at = {}; for (const feel of ['street', 'arcade', 'drift']) { at[feel] = launch(id, { feel }, flat()); const c = car(id, 0, flat()); let spin = 0; go(c, 90, { throttle: 1, feel }, flat(), x => spin = Math.max(spin, x.wheels[2].slipRatio)); want(spin < .4, `${feel} ${id} spins its wheels off the line ${spin.toFixed(2)}`); want(at[feel] < REAL[id][1] * .92, `${feel} ${id} is slow off the line ${at[feel].toFixed(2)}`); }
+  want(at.arcade < at.street, id + ' arcade is the quickest'); const c = car(id, 3, flat()); let wide = 0; go(c, 150, { throttle: 1, steer: .8, feel: 'drift' }, flat(), x => wide = Math.max(wide, Math.abs(slip(x)))); want(wide > 25, `drift ${id} no slide from slow with gas and steering ${wide.toFixed(0)}`); }
 // Hold a drift 4 s with 0.12 s reactions, then let go: no spin. Drift feel for all; the approved rally feel on its own car is in drive.mjs.
 for (const feel of ['drift', 'rally', 'arcade']) for (const id of IDS) { const p = flat(), c = car(id, 17, p), seen = [], angle = feel === 'drift' ? 30 : 22; let lo = 99, hi = 0, after = 0; const set = { feel };
   go(c, 30, { steer: .9, throttle: .4, ...set }, p); go(c, 14, { steer: 1, handbrake: true, ...set }, p);

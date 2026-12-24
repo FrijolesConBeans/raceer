@@ -33,20 +33,21 @@ export function resetCar(car, place) {
   for (const w of car.wheels) Object.assign(w, { omega: 0, steer: 0, load: 0, _a: 0 });
 }
 
+// launch = extra grip of the driven tyres when pulling away straight, shove = extra pull from the engine there (Gus, Dec 24, 2026: too slow off the line in Street, Arcade and Drift). Rally and Drift (old) have none: they stay as approved.
 // Feels change the settings above, never the model. grip = tyres, front and rear; slick = rear grip given up while sliding under power, so a slide keeps going; front = share of an all-wheel-drive car's front drive kept; esc = slide angle (rad) where stability control steps in.
 export const FEELS = {
   rally: {},
-  street: { grip: [1.06, 1.08], push: 1.08, help: { from: .08, damp: 2.6, calm: 2, far: .45, back: 9 }, esc: .1 },
-  arcade: { grip: [1.3, 1.36], push: 1.14, power: 1.2, slick: .3, hands: 6.5, help: { from: .1, damp: 2.4, calm: 2.2, far: .6, back: 9 }, esc: .16 },
+  street: { grip: [1.06, 1.08], push: 1.08, launch: .4, shove: .25, help: { from: .08, damp: 2.6, calm: 2, far: .45, back: 9 }, esc: .1 },
+  arcade: { grip: [1.3, 1.36], push: 1.14, launch: .55, shove: .4, power: 1.2, slick: .3, hands: 6.5, help: { from: .1, damp: 2.4, calm: 2.2, far: .6, back: 9 }, esc: .16 },
   // The drift Gus chose on Dec 24, 2026 ("this is it great!"). lock, catch, land and settle came from his own drive: steering all the way against a big slide
   // he sat on the steering stop for 1.3 to 2.4 s and lost half his speed. Now, only while he steers hard against it, the wheel turns further (lock, rad) and
   // follows the slide fully (catch), and the last part is calmer so it doesn't swing past (land). A wall no longer leaves it spinning (settle, s).
   // The same day, after another recording: a bit more rear grip (.97 -> 1.03) and smaller slides (far .75 -> .65), and a slower swing from side to side below 75 km/h (flow.slow).
-  drift: { grip: [1.08, 1.03], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .65, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, flow: { rate: 1.6, slow: .5, arm: .2, keep: .9, from: 1, full: .3, past: .1, out: .5, quick: 6 }, settle: .6 },
+  drift: { grip: [1.08, 1.03], push: 1.42, launch: .38, shove: .25, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .65, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, flow: { rate: 1.6, slow: .5, arm: .2, keep: .9, from: 1, full: .3, past: .1, out: .5, quick: 6 }, settle: .6 },
   // The drift from before Dec 24, 2026, back in the menu because Gus asked for it. Leave every number alone.
   driftold: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6 },
 };
-for (const k in FEELS) FEELS[k] = { grip: [1, 1], power: 1, slick: 0, front: 1, esc: .2, lock: 0, catch: 1, land: 0, flow: { rate: 0, slow: 1 }, settle: 0, ...T, ...FEELS[k] };
+for (const k in FEELS) FEELS[k] = { grip: [1, 1], power: 1, slick: 0, front: 1, esc: .2, lock: 0, catch: 1, land: 0, flow: { rate: 0, slow: 1 }, settle: 0, launch: 0, shove: 0, ...T, ...FEELS[k] };
 // mu = grip against damp tarmac, rr = rolling drag, soft = how much more slip the tyre needs, tail = how sharply it lets go past the peak.
 export const SURFACES = {
   tarmac: { mu: 1, rr: .013, soft: 1, tail: 1 }, dry: { mu: 1.08, rr: .013, soft: 1, tail: 1 }, wet: { mu: .82, rr: .016, soft: 1.05, tail: 1.2 },
@@ -102,9 +103,11 @@ export function step(car, inp, place, dt) {
   }
   const ratio = (rev ? C.reverse : C.gears[car._g - 1]) * C.final, geared = Math.abs(wr) * ratio * 30 / PI;
   const rpm = Math.max(900, geared, car._g === 1 && gas > .02 ? 1100 + 3300 * revs * gas : 0); // clutch slips in first
+  // Pulling away straight: the trigger asks for what the tyres hold instead of spinning them, and they hold more. Gone as soon as he steers for it, slides or pulls the handbrake, and faded out by 90 km/h.
+  const bite = !T.launch || rev || hb ? 0 : clamp((25 - speed) / 10, 0, 1) * clamp((.5 - Math.abs(st)) / .25, 0, 1) * clamp((.13 - Math.abs(beta)) / .07, 0, 1), dig = 1 + T.launch * bite;
   // Trigger = push: 100% is what the engine has, or a little more than the rear tyres hold if that is less.
-  const full = torqueAt(C, car._g === 1 ? Math.max(geared, 4400 * revs) : rpm) * ratio * C.eff * T.power, rearHold = C.mu[1] * T.grip[1] * on(W[2]).mu * (W[2].load + W[3].load || m * G * .5) * R;
-  const hold = (help.tcs ? .96 : T.push * C.push) * (AWD ? Math.min(rearHold / (1 - AWD), C.mu[0] * T.grip[0] * hold0 * (W[0].load + W[1].load || m * G * .5) * R / AWD) : rearHold);
+  const full = torqueAt(C, car._g === 1 ? Math.max(geared, 4400 * revs) : rpm) * ratio * C.eff * T.power * (1 + T.shove * bite), rearHold = C.mu[1] * T.grip[1] * on(W[2]).mu * (W[2].load + W[3].load || m * G * .5) * R;
+  const hold = dig * (help.tcs ? .96 : T.push * C.push * (1 - bite) + bite) * (AWD ? Math.min(rearHold / (1 - AWD), C.mu[0] * T.grip[0] * hold0 * (W[0].load + W[1].load || m * G * .5) * R / AWD) : rearHold);
   let drive = car._shiftT || hb || geared > C.redline + 300 ? 0 : gas * Math.min(full, hold);
   if (!car._shiftT && !hb) drive -= (1 - gas) * (22 + .009 * geared) * ratio * clamp(geared / 700, 0, 1) * (wr * dir < 0 ? -1 : 1); // engine braking always works against the wheels, also when a car in gear is rolling backwards
   // Traction control eases off as the driven wheels spin up or the car steps out; stability control backs off with the slide.
@@ -142,7 +145,7 @@ export function step(car, inp, place, dt) {
       // The tread needs about a third of a metre of rolling to build side force: this is what makes turn-in feel like rubber.
       w._a += (across / V - w._a) * Math.min(1, h * Math.max(V, 4) / T.relax);
       const kap = (w.omega * R - along) / V, kp = C.kp * S.soft, ap = C.ap[back] * S.soft, sx = kap / kp, sy = w._a / ap, s = Math.hypot(sx, sy) || 1e-9;
-      const most = C.mu[back] * T.grip[back] * (back ? slick : 1) * S.mu * load * clamp(1 - C.sens * (load - 3600), .78, 1.08), g = grip(s, T.tail * S.tail), F = most * g;
+      const most = C.mu[back] * T.grip[back] * (back ? slick * dig : AWD ? dig : 1) * S.mu * load * clamp(1 - C.sens * (load - 3600), .78, 1.08), g = grip(s, T.tail * S.tail), F = most * g;
       let Fx = F * sx / s, Fy = -F * sy / s;
       // Wheel speed is solved with the tyre's reaction inside (stiff at low speed), then the brake holds or slows it.
       const react = 1 + h * R * R * most * Math.max(slope(s) * (sx / s) ** 2, g / s * .5) / (kp * V * I);
