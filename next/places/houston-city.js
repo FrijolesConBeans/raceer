@@ -71,7 +71,7 @@ export function plan(city, { via, open }) {
   return out;
 }
 
-// One race as a Place: the same streets and walls, plus a closed corridor of road and pavement.
+// One race as a Place: the same streets and walls, with a route through them.
 export function createRoute(city, id, R = RACES[id]) {
   const open = R.open, path = plan(city, R), raw = []; let left = 0;
   for (let i = 1; i < path.length; i++) { const [ax, az] = path[i - 1].p, { p: [bx, bz], r } = path[i], len = Math.hypot(bx - ax, bz - az); let d = left; for (; d < len; d += STEP) raw.push({ x: ax + (bx - ax) * d / len, z: az + (bz - az) * d / len, halfWidth: r.w / 2, street: r.name, y: city.roadHeight?.(r, ax + (bx - ax) * d / len, az + (bz - az) * d / len) || 0 }); left = d - len; }
@@ -81,13 +81,9 @@ export function createRoute(city, id, R = RACES[id]) {
   const P = raw, M = P.length - 1, L = P[M].s, finishS = open ? L - 20 : L, grid = new Map(), segs = [...Array(M).keys()]; for (const i of segs) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) put(grid, cell(P[i].x + a * 24, P[i].z + b * 24, 24), i);
   function nearest(x, z) { let best = Infinity, i = 0, t = 0; for (const j of grid.get(cell(x, z, 24)) || segs) { const a = P[j], b = P[j + 1], dx = b.x - a.x, dz = b.z - a.z, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = (x - a.x - dx * u) ** 2 + (z - a.z - dz * u) ** 2; if (d < best) { best = d; i = j; t = u; } }
     const a = P[i], b = P[i + 1], sx = a.x + (b.x - a.x) * t, sz = a.z + (b.z - a.z) * t; return { i, t, s: a.s + (b.s - a.s) * t, dist: Math.sqrt(best), lateral: (x - sx) * a.dirZ - (z - sz) * a.dirX, sx, sz, y: a.y, halfWidth: a.halfWidth }; }
-  const advance = (before, n) => { const s = open ? n.s : n.s + Math.round((before - n.s) / L) * L; return Math.abs(s - before) < 40 ? s : before; }, wall = n => n.halfWidth + 2.6; // the barriers stand on the pavement
-  function contain(car) {
-    let hit = city.contain(car); const c = nearest(car.pos.x, car.pos.z); if (c.dist < c.halfWidth) return hit;
-    const t = touch(); for (const [x, z] of corners(car)) { const n = nearest(x, z), d = n.dist - wall(n); if (d > 0) t.add(x, z, d, (n.sx - x) / n.dist, (n.sz - z) / n.dist); } return Math.max(hit, t.push(car));
-  }
+  const advance = (before, n) => { const s = open ? n.s : n.s + Math.round((before - n.s) / L) * L; return Math.abs(s - before) < 40 ? s : before; }, wall = n => n.halfWidth + 2.6; // how far the race's own road reaches. Nothing stands there: Gus had the barriers taken out (Dec 24, 2026), so the whole city is open during a race, and timing.js only counts the route
   const onRoad = (x, z, room) => city.nearest(x, z).edge < -room; // junctions are wider than one street: the racing line may use all of it
   const at = s => P[Math.max(0, Math.min(M, Math.round((open ? s : (s % L + L) % L) / STEP)))], first = at(open ? 10 : -10), route = { ...city.routes.find(r => r.id === id) || { id, name: R.name, laps: open ? false : R.laps }, length: L };
-  return { ...city, name: R.name, roam: false, centerline: P, finishS, halfWidth: 7, nearest, advance, contain, wall, onRoad, routes: [route], recovery: car => at(car.s ?? nearest(car.pos.x, car.pos.z).s), progressAt: (x, z) => nearest(x, z).s,
+  return { ...city, name: R.name, roam: false, centerline: P, finishS, halfWidth: 7, nearest, advance, wall, onRoad, routes: [route], recovery: car => at(car.s ?? nearest(car.pos.x, car.pos.z).s), progressAt: (x, z) => nearest(x, z).s,
     start: { pos: { x: first.x, y: first.y + .63, z: first.z }, heading: Math.atan2(first.dirX, first.dirZ) }, checkpoints: [1 / 3, 2 / 3, 1].map(f => ({ ...at(f < 1 ? L * f : open ? finishS : 0), s: finishS * f, finish: f === 1 })) };
 }
