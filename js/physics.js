@@ -47,7 +47,7 @@ export const CARS = {
     wheelRadius: .35, torque: 600, redline: 7600, gears: [4.81, 2.59, 1.7, 1.28, 1, .84], final: 3.46, reverse: 4.24,
     brakeF: 2200, brakeR: 1350, grip: 1.24, gripF: 1, gripR: 1, arbF: 23000, arbR: 15000, cdA: .62 },
   // Lamborghini Aventador SVJ Roadster: 1575 kg, 720 Nm V12, rear-biased AWD, 2.70 m wheelbase, first six ISR ratios.
-  svj: { id: 'svj', name: 'SVJ Roadster', mass: 1575, drive: 'awd', split: .3, wheelbase: 2.7, track: 1.695, wf: .43, dims: [4.88, 2.1, 1.14],
+  svj: { id: 'svj', name: 'SVJ Roadster', mass: 1575, drive: 'awd', split: .15, wheelbase: 2.7, track: 1.695, wf: .43, dims: [4.88, 2.1, 1.14],
     wheelRadius: .353, torque: 720, redline: 8500, gears: [3.91, 2.44, 1.81, 1.46, 1.19, .97], final: 2.87, reverse: 2.92,
     brakeF: 2600, brakeR: 1500, grip: 1.28, gripF: 1, gripR: 1.03, arbF: 26000, arbR: 18000, cdA: .7 },
   gt: { id: 'gt', name: 'Dusk GT', mass: 1300, drive: 'awd', split: 0.45, wheelbase: 2.486, track: 1.67, wf: 0.536, dims: [4.3, 2.1, 1.4],
@@ -151,6 +151,11 @@ export function stepCar(car, inp, track, dt) {
   const lockUse = sim && -st*vlatB > 0 ? Math.min(T.lockLow, lock + Math.abs(beta)) : lock;
   let target = -st * lockUse * (1-.045*widening);
   if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); const cs = race ? 1.2 : sim ? .6 : 1; target += clamp(T.csGain * cs * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax * cs, T.csMax * cs); }
+  // SVJ on a controller: full stick steers the fronts to their grip peak, not past it (past it they scrub and plough).
+  if (sp.id === 'svj' && inp.gamepad && !hb && vlong > 5) {
+    const tf = Math.atan2(vlatB + sp.wheelbase * (1 - sp.wf) * car.angVel.y, vlong), cap = SURF[W[0].surface].ap * 1.1;
+    target = clamp(target, tf - cap, tf + cap);
+  }
   // Positive sideslip means the nose points right of the direction of travel.
   // Keep the stick more responsive than a binary key during transitions.
   const digital = (sp.id === 'gt' || sand>0) && inp.keyboard && !hb && !car._rev;
@@ -308,7 +313,7 @@ export function stepCar(car, inp, track, dt) {
     const v = car.vel; v.x += fx / m * h; v.y += fy / m * h; v.z += fz / m * h;
     const tl = rot(q, tx, ty, tz, -1), wl = rot(q, wv.x, wv.y, wv.z, -1), u = rot(q, 0, 1, 0, -1);
     if (nGround > 0) {
-      tl[1] -= T.yawDamp * (hb ? 0.3 : race ? 2.6 : 1) * P.Iyy * wl[1];
+      tl[1] -= T.yawDamp * (hb ? 0.3 : race && sp.id !== 'svj' ? 2.6 : 1) * P.Iyy * wl[1]; // the SVJ keeps traction control but rotates freely
       if (!hb && vlong > 3) tl[1] += T.stab * P.Iyy * clamp(Math.atan2(vlatB, vlong), -0.5, 0.5) * speed / (speed + 8);
       if (!hb && vlong>4) {
         // Bounded yaw assist complements the combined tire forces. Countersteer
