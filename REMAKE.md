@@ -1,0 +1,155 @@
+# Dusk Rally remake: the plan
+
+Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this time: sound, a career, and the East End of Houston. Two Claude Opus 5.6 builders split the work. **Read this whole file before starting.** Update "Where we are" after every stage.
+
+## Where we are
+| Stage | What Gus gets | Status |
+|---|---|---|
+| 0 | Foundation, one car on one track at /next/ | not started |
+| 1 | The new driving and the light kit | not started |
+| 2 | Cars and sound | not started |
+| 3 | Desert, Momiji Pass and Akagi | not started |
+| 4 | Houston, its 5 races and new race AI | not started |
+| 5 | East End extension | not started |
+| 6 | Career, garage, menus and HUD | not started |
+| 7 | Tune on Gus's laptop, then switch over | not started |
+
+## What Gus decided (Dec 24, 2026)
+- **Look:** the quality of Akagi After Rain everywhere, with each place having its own sky, time of day and weather.
+- **Cars:** keep his 350Z, C5, M4 and SVJ models with better paint, glass and lights. Add original cars like the Kaze. Never rebuild a real car's design in code; new cars are our own designs with no real badges.
+- **Driving:** one new physics for everything. No old feels are carried over.
+- **New features:** the East End area, sound, career and money. Cops were not picked for this plan: leave room for them (stage 4), don't build them.
+- **Keep:** the 5 Houston race routes he drew (`RACES` in js/race.js).
+
+How he works:
+- Ask him about open decisions instead of guessing. Ask few questions, in plain words. He is not a programmer.
+- Pushing to main deploys live. Push only after he says yes.
+- Small, finished steps. Save usage: no extra agents beyond the one builder, no long reports.
+- He tests on a controller and a Windows laptop. He has complained about lag, so speed is a feature.
+
+## How the remake lives beside the old game
+- Build in `next/`, which is playable at hobby.stavotests.com/next/. The old game stays at / and is frozen except for urgent bugs.
+- `next/` shares `models/` but imports nothing from `js/`. Copy an idea across, then improve it.
+- At stage 7, `next/` replaces the old game and `js/` is deleted. Git keeps the history.
+- Still a static site with plain ES modules and three.js, with no build step, so ChatGPT and Gus can open and read it.
+
+## The two builders
+**A is the lead** (the main chat): foundation, light and look, cars, menus, all merging, all talking to Gus.
+**B is the second Opus 5.6** (one agent, its own git worktree and branch): physics, sound, AI, city data and rules, career logic.
+
+Rules:
+1. Each file has one owner. If you need a change in the other's file, ask in your report.
+2. They meet only at the contracts below. A changes a contract, tells B, and updates this file in the same commit.
+3. B hands in small finished pieces. A reads the diff, runs the checks, looks at the pictures, then merges.
+4. A failed piece goes back once with the exact problem. After three failures, stop and ask Gus.
+5. Every stage ends with something Gus can drive, and the next stage waits for his OK.
+
+## Contracts
+Folders: `next/core` A, `next/light` A, `next/places` see stages, `next/cars` A, `next/ui` A, `next/drive` B, `next/sound` B, `next/race` B, `next/career` B.
+
+- **Frame:** metres, +X left, +Y up, +Z forward, ground at y = 0. Physics steps at 60 Hz. No three.js in `drive/`, `race/` or `career/`, so they can be tested in Node.
+- **Place:** `{ id, name, feel, surfaceAt(x,z), heightAt(x,z), normalAt(x,z), nearest(x,z), contain(car), routes, build(light) }`. `build` returns `{ update(dt, focus), dispose() }`. Each place is its own dynamic import, so nothing downloads until it is chosen.
+- **Car spec:** plain numbers (mass, wheelbase, engine curve, gears, tyres, brakes) in `drive/cars.js`. The look is separate: `cars/<id>.js` returns `{ group, wheels[4], steeringWheel, eye, lamps, gauges(state) }`.
+- **Driving:** `step(car, input, place, dt)`. `input` is `{ throttle, brake, steer, handbrake, feel, assists }`. Feels are `rally`, `street`, `arcade` and `drift`: settings of one model, not four models.
+- **Car state** (read by camera, sound, HUD, AI, effects): `pos, quat, vel, angVel, speed, rpm, gear, slip, wheels[{ load, slipAngle, slipRatio, surface, spin, steer, y }]`.
+- **Events:** `core/events.js`: `shift, land, hit, lap, finish, money, unlock`. Sound, HUD and career only listen.
+- **Save:** one versioned object in localStorage behind `core/save.js`, every read and write in try/catch.
+
+## Stages
+
+### Stage 0. Foundation (A alone, B starts at stage 1)
+- `next/index.html`, loop, input (keyboard and controller), camera, loader, events, save, a bare HUD, and quality levels Low / Medium / High with automatic choice.
+- Move Akagi After Rain and the Kaze in as the first place and car, using `js/z350.js` for now.
+- An FPS and frame-time readout Gus can turn on (F3 and in the pause menu), so we get real numbers from his laptop.
+- Tools: one command that boots `/next/` headless, drives a car, saves pictures and prints frame cost. `tools/inspect/modes.mjs` already shows how to boot the real game without a server.
+- **Gus checks:** open /next/, drive one lap, read out the FPS.
+
+### Stage 1. Driving and light
+**B: driving.** Grow `js/z350.js` into the one model for every car.
+- Keep its idea: stick = share of the cornering force, trigger = share of the push, slides come from the tyres and the wheel self-steers into them.
+- Add hills and uneven ground (it assumes flat ground today), loose surfaces, rear and all-wheel drive, and the four feels.
+- Assists: traction, stability and ABS, on or off, in every feel.
+- Tests measure: 0-100, 100-0, cornering g, half trigger and half stick each giving 40-65%, a drift held 4 s, letting go of a slide without a spin, jumps and landings, all cars, pad and keyboard, no NaN.
+
+**A: light kit.** Turn the shaders in `js/akagi-rain.js` into `next/light/`: sky recipe, reflections, baked sun shadows, height mist, wet and dry roads, foliage glow, night lamps. A place picks a recipe: sun, clouds, weather, wetness, colours.
+- Quality levels cut reflections, shadow detail, grass and draw distance.
+- **Gus checks:** all four of his cars plus the Kaze, all four feels, on Akagi with a controller. He is giving up the old Rally and Drift feels, and he called the old Drift the best so far. Don't leave this stage until he says the new one beats it.
+
+### Stage 2. Cars and sound
+**A: cars.** Better paint, glass, working brake, reverse and head lights, dirt and wetness, and live gauges in every cockpit (the SVJ's are a still picture and the M4 borrows the 350Z cabin today). Simpler versions of each car for rivals. Two more original cars: one rally hatch, one mid-engine.
+**B: sound.** None exists today. Web Audio, made in code or from sounds with a licence we record in the repo: an engine per car that follows revs and load, tyre squeal by slip, surface noise, wind, gear shifts, hits, rain and ambience per place, menu clicks. Volume sliders. Starts only after the first click or button press, because browsers require it. B also makes tyre smoke, spray, dust and skid marks.
+- **Gus checks:** walk round each car in the garage, then drive each with headphones.
+
+### Stage 3. Rally places
+- **A: Desert** (golden hour, dust storm on the horizon) and the final Akagi: After Rain becomes the only Akagi. Ask Gus before dropping the original.
+- **B: Momiji Pass** (cold morning, mist in the valley, red maples) using A's light kit, with the timing rules, ghosts, splits and medals for every rally place.
+- New routes may keep today's layouts (`js/track.js`, `js/circuit.js`). Ask Gus if he wants them changed.
+- **Gus checks:** a clean run on each place, and which corner he hates most.
+
+### Stage 4. Houston
+**A: the city's look.** Same streets and buildings (`js/houston-data.js`, OpenStreetMap, ODbL credit must stay), redone with the light kit: a humid night after a storm, sodium haze, wet streets. Load it in tiles around the car so the city can grow. Redo Gus the Barber and Commerce Street with care: it is his shop and the Houston garage.
+**B: the city's rules.** Solid buildings, open streets, the map and minimap, race markers, the 5 races.
+- New race AI: a real racing line using the full street width (today's AI follows the street centre and takes 90 degree corners at about 20 km/h), overtaking, mistakes, contact that looks right, difficulty levels.
+- Write the driver so its target is a parameter: a racing line now, the player's car later. That is the room left for cops.
+- Light traffic only if the frame budget allows. Ask Gus first.
+- **Gus checks:** all 5 races, and ramming a rival.
+
+### Stage 5. East End extension
+The Navigation Boulevard and Canal Street corridor from downtown to about North Milby Street, joined to the existing map by its real streets. Includes the rail line with a moving train and crossing, and the outside of East Early College High School, 220 N Milby St. Buildings only: no students, no inside.
+- **Map data first.** The school is near 29.7520, -95.3336, about 2.3 km east and 0.7 km south of the map's origin (29.758, -95.3575). Today's map ends 820 m east. Export roughly west -95.350, south 29.743, east -95.327, north 29.766 and check it against Gus's drawing before building.
+- The builders' workspace could not reach OpenStreetMap when this was written. Either Gus exports the area from openstreetmap.org (Export tab) and attaches the file, or he allows the site in his settings.
+- **Eyes on the road.** Map data has streets and outlines, not what buildings look like. Ask Gus for photos, or a video filmed by a passenger. Never copy images from map services into the game.
+- B: data, joining streets, train and crossing logic, collisions. A: streets, buildings, landmarks, light.
+- **Gus checks:** drive it end to end and list what is wrong or missing.
+
+### Stage 6. Career, garage, menus
+**B: career rules.** Money from races, medals and clean driving. Buy cars and upgrades (engine, tyres, brakes, weight) that change the car spec for real. Events with entry rules. A test plays the whole career with a simulated average player so prices are fair and nothing gets stuck. Play money only: nothing to buy with real money.
+**A: everything on screen.** Launcher, garage, upgrade shop, event map, settings, HUD, results, one design language that works on controller, keyboard and small laptop screens (check 1363 x 617).
+- **Online:** racing and leaderboards do nothing on the live site today, because `js/net.js` needs a backend that is only there inside a Claude artifact. Ask Gus: drop online, or pick a real backend.
+- **Gus checks:** start a new career and play until he buys his second car.
+
+### Stage 7. Tune and switch over
+- Fix what his laptop shows, not what the test machine shows.
+- Move old personal bests across only if the layouts did not change. The physics is new, so ask Gus whether to start records fresh.
+- Final pass on loading size, controller-only play, sound levels and credits.
+- After Gus says yes: `next/` becomes the game, then delete `js/`, old tests and unused models, and rewrite PLAN.md, AGENTS.md and README.md.
+
+## Budgets
+| | Target |
+|---|---|
+| Gus's laptop, Medium | 60 fps, never under 45 |
+| Before the first screen | under 2 MB |
+| Any one place, with a car | under 8 MB |
+| Triangles in view / draw calls | under 350,000 / 250 |
+| Headless frame cost | no worse than Akagi After Rain in the same test |
+
+## Checks before every hand-in
+1. `node --test` on the tests for the part you changed, then the whole `next/` suite before a stage ends.
+2. For anything visible: pictures from at least four spots plus the cockpit, opened and looked at. A passing test does not mean it looks right.
+3. No console errors. Frame cost compared with the last build.
+4. Say plainly what was not checked. Nobody but Gus can judge a real controller.
+
+## Worth reusing from the old game
+| Idea | Where |
+|---|---|
+| Sky painted once, used for backdrop, reflections and car shine; baked sun shadows; draw order for speed | js/akagi-rain.js |
+| Force-based stick and trigger, self-steering slides, implicit wheel solve | js/z350.js |
+| Lofted body, drawings projected onto the skin | js/z-coupe.js |
+| Drift state machine for the arcade feel, all-wheel drive | js/street-physics.js |
+| Street data, clean-up tool, race routes, corner lookup | js/houston-data.js, tools/fix-houston-data.mjs, js/race.js |
+| Racing line by smoothing the lap | `line` in js/akagi-rain.js |
+| Track inspector and headless views | inspect.html, tools/inspect |
+
+Speed lessons already paid for:
+- Draw front to back and the sky last.
+- Skip anisotropic filtering on noise textures.
+- Look up far shadows with one sample.
+- Limit the live shadow to the cars.
+- Merge parts by material: the Kaze draws much faster than the 350Z model's 223 separate parts.
+
+## Starting in a new chat
+Set the chat to Opus 5.6 and paste:
+
+> Read REMAKE.md in the GitHub repo FrijolesConBeans/raceer. You are builder A, the lead. Do the next stage that isn't done. Use one Opus 5.6 agent as builder B where the stage gives B work. Ask me before you guess, show me pictures as you go, and don't push until I say yes.
+
+First steps for A: attach the repo with push access, read this file, AGENTS.md and tools/inspect/README.md, install the inspector tools it describes, run the old tests once to confirm the setup, then start the stage. Do one stage per chat, and finish by updating "Where we are" with what was done, what Gus said and what is still open.

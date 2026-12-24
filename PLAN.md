@@ -1,5 +1,7 @@
 # Dusk Rally plan
 
+> **The game is being remade. Read [REMAKE.md](REMAKE.md) first.** This file describes the current live game, which is frozen except for urgent bugs.
+
 Shared plan for everyone working on this repo (Claude, ChatGPT/Codex, Gus). Read this and AGENTS.md before changing the game. Update the Status and Next sections when you finish something.
 
 ## Two modes, kept separate
@@ -42,9 +44,6 @@ A side-by-side for Gus to compare models. The originals are untouched.
 - js/z350.js: 350Z physics used only on this track (main.js picks it when track.id is 'akagi2' and the car is not the C5). Everywhere else the 350Z drives as before. tests/z350.mjs measures it.
 - js/z-coupe.js: Kaze, an original coupe modelled in code, no model file. It uses the 350Z's physics and wheel positions, and its own records.
 
-## Being redone by Claude (check with Gus before editing)
-Free-roam physics, race AI (it takes tight corners too slowly: it follows the street centre, not a racing line), settings screen, SVJ dash, Houston garage. Keep: Rally driving, the 5 race routes, the look of the map and cars.
-
 ## Note for ChatGPT / Codex
 The game now has two modes. Before you change anything:
 1. Read this file and AGENTS.md.
@@ -54,8 +53,7 @@ The game now has two modes. Before you change anything:
 Work on a branch or PR. Gus approves what goes to main.
 
 ## Next
-1. Houston open world with a Need for Speed feel, in specific spots of downtown first. Ask Gus which spots and what goes there (races, cops, shops, events) before building. Gus will test a lot, so use the inspector (`node tools/inspect/views.mjs houston <s>`) plus full-game runs for each change.
-2. Gus tests both modes on a real controller.
+See REMAKE.md.
 
 ## Decisions from Gus
 - Ask him about open decisions instead of guessing.
