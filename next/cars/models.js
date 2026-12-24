@@ -6,7 +6,7 @@ import { model, underShadow } from './kit.js';
 const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
   gt: { file: 'car.glb', length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
   c5: { file: 'c5.glb', length: 4.57, r: .34, hubs: [[.782, .331, 1.35], [-.782, .331, 1.35], [.786, .346, -1.3055], [-.786, .346, -1.3055]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /Windshield|Side.glass|roof.seal/i, hood: /Sculpted.hood/i },
-  m4: { file: 'm4.glb', length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'z', eye: [.382, 1.17, -.26], hideInside: /cushion|restraint|Belt|age hoop|brace|Harness|cage stay|bucket|binnacle|Steering wheel|Rearview|Central screen|Wheel pad|LCD|Mirror foot|Swept track|Charcoal suede|Anthracite|Body Matte black/i }, // borrows the 350Z cockpit, as Gus asked
+  m4: { file: 'm4.glb', length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'z', eye: [.382, 1.17, -.26], hood: /./ }, // everything of its own behind the windscreen base is hidden from the driver's seat. Borrows the 350Z cockpit, as Gus asked
   svj: { file: 'svj.glb', length: 4.88, r: .353, hubs: [[.849, .343, 1.35], [-.849, .343, 1.35], [.846, .363, -1.35], [-.846, .363, -1.35]], cabin: 'svj', eye: [.398, .97, -.26], hideInside: /SVJ.\|.Cabin/ },
 };
 const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
@@ -48,7 +48,7 @@ export async function build(id, { lite = false } = {}) {
     if (!o.isMesh) return; let at = -1; for (let p = o; p; p = p.parent) if (wheelOf.has(p)) at = wheelOf.get(p);
     size.setFromObject(o); size.getSize(v); const big = Math.max(v.x, v.y, v.z) >= .3, z = (size.min.z + size.max.z) / 2, inner = C.hideInside?.test(o.name) || C.hideInside?.test(o.parent?.name || ''), isHood = C.hood && (C.hood.test(o.name) || C.hood.test(o.parent?.name || ''));
     if (at >= 0) { const still = STILL.test(o.material.name) || /caliper/i.test(o.name); if (lite && !big && still) return; put([at, still, o.material.name].join(), () => [material(o.material, ''), still ? hubs[at] : wheels[at], big, false], bake(o, seat[at], !!o.material.map)); return; }
-    if (lite && !big && !role(o.material.name, z)) return; const r = isHood ? ':hood' : role(o.material.name, z);
+    if (lite && !big && !role(o.material.name, z)) return; const r = role(o.material.name, z) || (isHood ? ':hood' : '');
     put(['body', o.material.name, r, inner, big].join(), () => [material(o.material, r), body, big, inner], bake(o, I, !!o.material.map));
   });
   for (const { make, list } of bins.values()) { const [m, into, big, inner] = make(), mesh = new T.Mesh(merge(list), m); mesh.castShadow = big && !lite; mesh.receiveShadow = !lite; mesh.name = m.name; if (inner) hidden.push(mesh); into.add(mesh); }

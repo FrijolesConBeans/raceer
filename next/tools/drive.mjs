@@ -64,6 +64,7 @@ const report = {};
   await page.evaluate(() => { for (let i = 0; i < 4; i++) __press(13); __press(0); }); await shot(page, '5-settings'); await page.evaluate(() => __press(1));
   await page.evaluate(() => { __press(1); }); if (await page.evaluate(() => __dusk.game.paused)) issues.push('B did not resume');
   report.light = await page.evaluate(() => __dusk.game.world.light); if (!/ok$/.test(report.light)) issues.push(report.light);
+  await page.evaluate(() => { __press(9); __press(12); __press(0); }); await page.waitForTimeout(300); if (await page.evaluate(() => !!__dusk.game || !document.querySelector('#menu.cover'))) issues.push('did not get back to the title');
   if (errors.length) issues.push(...errors); await page.close();
 }
 await browser.close(); console.log(JSON.stringify({ ...report, issues }, null, 1)); if (issues.length) process.exitCode = 1;

@@ -9,10 +9,10 @@ export function createHud(root, events) {
   const $ = {}, was = {}; for (const el of root.querySelectorAll('[data-k]')) $[el.dataset.k] = el;
   const put = (k, v) => { if (was[k] !== v) $[k].textContent = was[k] = v; }; let timer = 0;
   const call = (text, kind = '', ms = 0) => { clearTimeout(timer); $.call.textContent = text; $.call.className = 'call ' + kind; if (ms) timer = setTimeout(() => call(''), ms); };
-  events.on('sector', e => call(e.delta == null ? clock(e.t) : gap(e.delta), e.delta == null ? '' : e.delta < 0 ? 'up' : 'down', 2600));
-  events.on('lap', e => call(e.best ? 'Best lap ' + clock(e.t) : `${clock(e.t)}   ${gap(e.t - e.old)}`, e.best ? 'up' : 'down', 4000));
+  const off = [events.on('sector', e => call(e.delta == null ? clock(e.t) : gap(e.delta), e.delta == null ? '' : e.delta < 0 ? 'up' : 'down', 2600)),
+    events.on('lap', e => call(e.best ? 'Best lap ' + clock(e.t) : `${clock(e.t)}   ${gap(e.t - e.old)}`, e.best ? 'up' : 'down', 4000))];
   return {
-    show(on) { root.hidden = !on; }, call,
+    off, show(on) { root.hidden = !on; }, call,
     update(car, t, best, last, units) {
       put('now', clock(t)); put('best', clock(best)); put('last', clock(last)); put('kmh', String(Math.round(Math.abs(car.speedKmh) * (units === 'mph' ? .62137 : 1)))); put('unit', units); put('gear', car.gear < 0 ? 'R' : String(car.gear));
       const r = Math.min(1, car.rpm / (car.spec.redline || 7000)); $.revs.style.transform = `scaleX(${r.toFixed(3)})`; $.revs.className = r > .94 ? 'hot' : '';

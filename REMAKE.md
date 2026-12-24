@@ -6,8 +6,8 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 | Stage | What Gus gets | Status |
 |---|---|---|
 | 0 | Foundation, one car on one track at /next/ | published, waiting for Gus's FPS number |
-| 1 | The new driving and the light kit | B's driving is done (all 5 cars, 4 feels, assists, hills, loose surfaces) and merged. A's light kit not started |
-| 2 | Cars and sound | not started |
+| 1 | The new driving and the light kit | published. `next/light/kit.js` is the kit, Akagi uses it |
+| 2 | Cars and sound | published: his 4 cars and the Kaze, lamps, live gauges, sound, tyre effects. Left: lighter cars for rivals, two more original cars, dirt on the body |
 | 3 | Desert, Momiji Pass and Akagi | not started |
 | 4 | Houston, its 5 races and new race AI | not started |
 | 5 | East End extension | not started |
@@ -20,10 +20,11 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 - Test it: `node --test next/tests/*.mjs`, then `node next/tools/drive.mjs` (drives a lap, saves pictures, prints frame cost).
 - Title screen is Gus's idea: the orange sunset strip over a dark ocean, only sky and water, no car, sun, road or sand (`next/ui/sea.js`). Keep that mood for the launcher in stage 6.
 - Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
-- Next for A: `next/light/`, then let the garage pick any of the five cars (only the Kaze has a look in `next/cars` so far).
+- Next for A: Desert and Momiji looks on the light kit (their layouts are done in `next/places/*-layout.js`), then lighter rival cars, then Houston.
+- Nobody has listened to the sound: it was measured (levels, pitch follows revs, silent when paused), not heard.
 - Gus's yes, in chat, Dec 24: publish each stage by itself when it passes, and keep working without him.
 - **Black cars (fixed Dec 24):** on Gus's graphics card the car and cockpit were solid black. A shader made one broken pixel (`normalize` of a zero vector, looking straight down), it spread through the reflection map, and only cars use that. Rules for every place: never `normalize`, divide or `pow` something that can be zero or negative, clamp what you read from a cube map, and build car reflections through the filter and read-back in akagi-look.js. The test machine hides this kind of fault. F3 shows `reflections: ok` or `backup sky`.
-- Not checked: a real controller, a real graphics card, his other four cars on screen.
+- Not checked: a real controller, a real graphics card.
 
 ## What Gus decided (Dec 24, 2026)
 - **Look:** the quality of Akagi After Rain everywhere, with each place having its own sky, time of day and weather.
