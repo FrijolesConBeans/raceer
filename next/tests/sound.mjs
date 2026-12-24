@@ -42,5 +42,5 @@ else {
   }, CARS);
   await browser.close(); console.log(JSON.stringify(results, null, 1).replace(/\n\s+(-?[\d.]+,?)(?=\n)/g, ' $1'));
   assert.deepEqual(problems, []); assert(!results.bad, 'no broken samples'); assert(results.peak < 1, 'peak ' + results.peak); assert(results.after < -80, 'silent when paused ' + results.after); assert(results.before > -35, 'audible before'); assert(results.edge < 1.5, 'no click on pause');
-  for (const id in results.cars) { const { revs, loud } = results.cars[id], cyl = { c5: 8, svj: 12 }[id] || 6; assert(loud[0] < loud[1] && loud[1] < loud[2], `${id} pitch climbs: ${loud}`); assert(results.cars[id].harsh < 25, id + ' is harsh'); loud.forEach((f, i) => { const order = f / (revs[i] / 120) / (cyl / 2); assert(Math.abs(order - Math.round(order)) < .12, `${id} at ${revs[i]} rpm rings at ${f} Hz, not a note of the engine`); }); }
+  for (const id in results.cars) { const { revs, loud } = results.cars[id], cyl = { c5: 8, svj: 12, suzume: 4 }[id] || 6; assert(loud[0] < loud[1] && loud[1] < loud[2], `${id} pitch climbs: ${loud}`); assert(results.cars[id].harsh < 25, id + ' is harsh'); loud.forEach((f, i) => { const order = f / (revs[i] / 120) / (cyl / 2); assert(Math.abs(order - Math.round(order)) < .12, `${id} at ${revs[i]} rpm rings at ${f} Hz, not a note of the engine`); }); }
 }

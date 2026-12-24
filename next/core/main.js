@@ -12,7 +12,7 @@ import { createCareer } from '../career/index.js';
 const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
-const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: () => import('../cars/kaze.js'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
+const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
 let sea = createSea($('sea')), game = null; // game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 

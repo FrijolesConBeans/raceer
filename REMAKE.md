@@ -7,7 +7,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 |---|---|---|
 | 0 | Foundation, one car on one track at /next/ | published, waiting for Gus's FPS number |
 | 1 | The new driving and the light kit | published. `next/light/kit.js` is the kit, Akagi uses it |
-| 2 | Cars and sound | published: his 4 cars and the Kaze, lamps, live gauges, sound, tyre effects. Left: lighter cars for rivals, two more original cars, dirt on the body |
+| 2 | Cars and sound | published: his 4 cars and the Kaze, lamps, live gauges, sound, tyre effects. Lighter rival cars, and two more original cars (Suzume hatch, Tsubame mid-engine; bodies are tables in `next/cars/*-body.js` built by `loft.js`, looks in `ours.js`). Left: dirt on the body |
 | 3 | Desert, Momiji Pass and Akagi | published, all three |
 | 4 | Houston, its 5 races and new race AI | published: free drive, 5 races with rivals, Commerce Street. The Houston garage at Gus the Barber is not a menu backdrop yet |
 | 5 | East End extension | data, streets, trains and crossings done (`next/places/east-end-*`). B is building the look |
@@ -20,7 +20,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 - Test it: `node --test next/tests/*.mjs`, then `node next/tools/drive.mjs` (drives a lap, saves pictures, prints frame cost).
 - Title screen is Gus's idea: the orange sunset strip over a dark ocean, only sky and water, no car, sun, road or sand (`next/ui/sea.js`). Keep that mood for the launcher in stage 6.
 - Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
-- Next for A: Desert and Momiji looks on the light kit (their layouts are done in `next/places/*-layout.js`), then lighter rival cars, then Houston.
+- Next for A: merge the East End, garage backdrop, dirt on the body, then stage 7.
 - Nobody has listened to the sound: it was measured (levels, pitch follows revs, silent when paused), not heard.
 - Gus's yes, in chat, Dec 24: publish each stage by itself when it passes, and keep working without him.
 - **Black cars (fixed Dec 24):** on Gus's graphics card the car and cockpit were solid black. A shader made one broken pixel (`normalize` of a zero vector, looking straight down), it spread through the reflection map, and only cars use that. Rules for every place: never `normalize`, divide or `pow` something that can be zero or negative, clamp what you read from a cube map, and build car reflections through the filter and read-back in akagi-look.js. The test machine hides this kind of fault. F3 shows `reflections: ok` or `backup sky`.

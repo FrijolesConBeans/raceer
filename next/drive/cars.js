@@ -29,4 +29,15 @@ const svj = { ...base, id: 'svj', name: 'SVJ Roadster', dims: [4.88, 2.1, 1.14],
   torque: 720, rpm: [900, 2000, 3000, 4000, 5500, 6750, 7500, 8500, 9000], tq: [.55, .68, .78, .86, .95, 1, .97, .89, .6], // V12, 770 hp
   redline: 8500, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967], reverse: 2.929, final: 2.867, Ie: .2, front: .3,
   push: 1, mu: [1.14, 1.27], ap: [.15, .135], brake: 1.36, bias: .52, cdA: .8 };
-export const CARS = { gt, kaze: { ...gt, id: 'kaze', name: 'Kaze' }, c5, m4, svj };
+// Two more of our own. The Suzume: a light turbo hatch that drives all four wheels. The Tsubame: engine behind the driver, rear drive, keen to turn.
+const suzume = { ...base, id: 'suzume', name: 'Suzume', dims: [3.88, 1.80, 1.46], wheelbase: 2.5, track: 1.60, wf: .58, wheelRadius: .325,
+  mass: 1310, Ixx: 1820, Iyy: 1990, Izz: 500, k: [38800, 28800], arb: [15500, 12500],
+  torque: 370, rpm: [900, 2000, 3000, 4000, 4600, 5500, 6200, 6800, 7200], tq: [.42, .66, .97, 1, 1, .93, .84, .72, .5], // 1.6 turbo, 270 hp
+  redline: 6900, gears: [3.54, 2.24, 1.58, 1.20, .97, .80], reverse: 3.3, final: 4.06, Ie: .12, front: .45,
+  push: 1, mu: [1.06, 1.08], ap: [.165, .16], brake: 1.24, bias: .62, cdA: .70 };
+const tsubame = { ...base, id: 'tsubame', name: 'Tsubame', dims: [4.30, 1.94, 1.15], wheelbase: 2.6, track: 1.67, wf: .42, wheelRadius: .345,
+  mass: 1370, Ixx: 1990, Iyy: 2170, Izz: 470, k: [29000, 39000], arb: [19000, 9000],
+  torque: 420, rpm: [900, 2000, 3000, 4000, 5200, 6500, 7400, 8000, 8500], tq: [.55, .70, .82, .92, 1, .99, .92, .82, .55], // 3.6 flat six, 440 hp
+  redline: 8000, gears: [3.75, 2.38, 1.72, 1.34, 1.08, .88], reverse: 3.4, final: 3.89, Ie: .12,
+  push: .92, mu: [1.10, 1.19], ap: [.155, .14], brake: 1.32, bias: .55, cdA: .62 };
+export const CARS = { gt, kaze: { ...gt, id: 'kaze', name: 'Kaze' }, c5, m4, svj, suzume, tsubame };
