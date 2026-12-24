@@ -38,11 +38,10 @@ export const FEELS = {
   rally: {},
   street: { grip: [1.06, 1.08], push: 1.08, help: { from: .08, damp: 2.6, calm: 2, far: .45, back: 9 }, esc: .1 },
   arcade: { grip: [1.3, 1.36], push: 1.14, power: 1.2, slick: .3, hands: 6.5, help: { from: .1, damp: 2.4, calm: 2.2, far: .6, back: 9 }, esc: .16 },
-  drift: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6 },
-  // The same drift, on trial, changed only where Gus's own drive in it (Dec 24, 2026) ran out. Steering all the way against a big slide he sat on the
-  // steering stop for 1.3 to 2.4 s and lost half his speed. Now, only while he steers hard against it, the wheel turns further (lock, rad) and follows
-  // the slide fully (catch), and the last part is calmer so it doesn't swing past (land). A wall no longer leaves it spinning (settle, s).
-  drift2: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, settle: .6 },
+  // The drift Gus chose on Dec 24, 2026 ("this is it great!"). lock, catch, land and settle came from his own drive: steering all the way against a big slide
+  // he sat on the steering stop for 1.3 to 2.4 s and lost half his speed. Now, only while he steers hard against it, the wheel turns further (lock, rad) and
+  // follows the slide fully (catch), and the last part is calmer so it doesn't swing past (land). A wall no longer leaves it spinning (settle, s).
+  drift: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, settle: .6 },
 };
 for (const k in FEELS) FEELS[k] = { grip: [1, 1], power: 1, slick: 0, front: 1, esc: .2, lock: 0, catch: 1, land: 0, settle: 0, ...T, ...FEELS[k] };
 // mu = grip against damp tarmac, rr = rolling drag, soft = how much more slip the tyre needs, tail = how sharply it lets go past the peak.

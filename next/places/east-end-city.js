@@ -7,13 +7,14 @@ import { createTrains } from './trains.js';
 import { createNavigation } from './navigation.js';
 import * as WEST from './navigation-west.js';
 import * as EAST from './navigation-east.js';
+import { props as cornerProps } from './franklin-corner.js';
 import { corners, push, touch } from '../drive/contact.js';
 const UP = { x: 0, y: 1, z: 0 }, smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // The underpass: the middle of Navigation from Saint Emanuel to Bastrop. Commerce Street and the tracks cross on a deck at street level.
-const DIVE = [[684, 72.7], [696, 71.3], [709, 68.4], [721, 64.9], [732.5, 61], [741.5, 57.6], [749.2, 54.2], [808.4, 29.1], [890.9, -13.4]], HALF = 6.8, DEEP = 5.2, sum = [0]; for (let i = 1; i < DIVE.length; i++) sum[i] = sum[i - 1] + Math.hypot(DIVE[i][0] - DIVE[i - 1][0], DIVE[i][1] - DIVE[i - 1][1]);
+const DIVE = [[684, 72.7], [696, 71.3], [709, 68.4], [721, 64.9], [732.5, 61], [741.5, 57.6], [749.2, 54.2], [808.4, 29.1], [890.9, -13.4]], HALF = 6.8, MID = .32, DEEP = 5.2, sum = [0]; for (let i = 1; i < DIVE.length; i++) sum[i] = sum[i - 1] + Math.hypot(DIVE[i][0] - DIVE[i - 1][0], DIVE[i][1] - DIVE[i - 1][1]);
 const DECK = [sum[6], sum[7]], END = sum.at(-1), depth = s => DEEP * smooth(0, DECK[0] + 22, s) * (1 - smooth(DECK[1] - 18, END, s));
-export const underpass = { line: DIVE, half: HALF, deck: DECK, length: END, depth, clearance: DEEP - .7 };
+export const underpass = { line: DIVE, half: HALF, mid: MID, deck: DECK, length: END, depth, clearance: DEEP - .7 };
 export function dive(x, z) { // { s, l (+ = left), deep, dx, dz } inside the cutting, else null
   if (x < 676 || x > 899 || z < -24 || z > 82) return null; let best = 1e9, out = null;
   for (let i = 1; i < DIVE.length; i++) { const [ax, az] = DIVE[i - 1], L = sum[i] - sum[i - 1], dx = (DIVE[i][0] - ax) / L, dz = (DIVE[i][1] - az) / L, u = Math.max(0, Math.min(L, (x - ax) * dx + (z - az) * dz)), ex = x - ax - dx * u, ez = z - az - dz * u, d = Math.hypot(ex, ez); if (d < best) { best = d; out = { s: sum[i - 1] + u, l: ex * dz - ez * dx, d, dx, dz }; } }
@@ -25,7 +26,7 @@ export function createEastEnd(things = [...WEST.THINGS, ...EAST.THINGS], stretch
   const gone = new Set(DROPPED), id = r => r[0].join() + ';' + r[1].join(), trains = createTrains(east.rail);
   const roads = [...downtown.roads.filter(r => !gone.has(id(r))), ...east.roads], standing = downtown.buildings.filter((b, i) => !OLD.includes(i)), own = createNavigation(roads, [...standing, ...east.buildings], things, stretches); // own: what is built by hand
   const city = createCity({ box: [downtown.box[0], downtown.box[1], 2560, 1000], roads, buildings: [...standing, ...east.buildings, ...own.mine], signals: [...downtown.signals, ...east.signals], trees: [...downtown.trees, ...east.trees], parks: [...downtown.parks, ...east.parks], water: [...downtown.water, ...east.water], rails: east.rail });
-  city.props.push(...own.solid);
+  city.props.push(...cornerProps, ...own.solid);
   const heightAt = (x, z, y) => { const d = dive(x, z); return !d || onDeck(d, y) ? 0 : -d.deep * (1 - smooth(HALF + .3, HALF + 1.2, d.d)); };
   const normalAt = (x, z, y) => { const d = dive(x, z); if (!d || d.d > HALF + .3 || onDeck(d, y)) return UP; const g = (depth(d.s + .5) - depth(d.s - .5)), l = Math.hypot(g, 1); return { x: d.dx * g / l, y: 1 / l, z: d.dz * g / l }; };
   // The cutting's walls hold a car in below and out above; a parapet stops it driving off the deck into the ramp.
@@ -33,6 +34,8 @@ export function createEastEnd(things = [...WEST.THINGS, ...EAST.THINGS], stretch
     const mid = dive(car.pos.x, car.pos.z), t = touch(); if (!mid && !(car.pos.x > 676 && car.pos.x < 899 && car.pos.z > -24 && car.pos.z < 82)) return 0; const low = mid && mid.deep > .1 && car.pos.y < .55 - mid.deep / 2;
     for (const [x, z] of corners(car)) { const d = dive(x, z); if (!d) { if (low) { const s = Math.sign(mid.l || 1); t.add(x, z, .3, -s * mid.dz, s * mid.dx); } continue; } if (d.deep < .4) continue; const s = Math.sign(d.l || 1), nx = d.dz * s, nz = -d.dx * s;
       if (low) { if (d.d > HALF) t.add(x, z, d.d - HALF, -nx, -nz); } else if (d.s < DECK[0] || d.s > DECK[1]) { const side = HALF + .4 - d.d, end = d.s < DECK[0] ? DECK[0] - d.s : d.s - DECK[1], back = d.s < DECK[0] ? 1 : -1; if (side <= 0) continue; if (end < side && end < 3) t.add(x, z, end, d.dx * back, d.dz * back); else t.add(x, z, Math.min(side, 1.5), nx, nz); } }
+    if (low && Math.abs(mid.l) < 3) for (const [x, z] of [...corners(car), ...corners({ ...car, spec: { dims: [car.spec.dims[0], car.spec.dims[1] / 2] } })]) { // the wall between the two lanes under the deck, and its blunt end
+      const d = dive(x, z); if (!d || d.d >= MID || d.s <= DECK[0] || d.s >= DECK[1]) continue; const s = Math.sign(mid.l || 1), end = Math.min(d.s - DECK[0], DECK[1] - d.s), back = d.s - DECK[0] < DECK[1] - d.s ? -1 : 1; if (end < 1.5 && (mid.s < DECK[0] || mid.s > DECK[1])) t.add(x, z, end, d.dx * back, d.dz * back); else t.add(x, z, MID - d.l * s, d.dz * s, -d.dx * s); }
     return t.push(car);
   }
   const crossings = []; // where a street meets both tracks at street level

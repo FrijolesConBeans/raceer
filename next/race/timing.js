@@ -3,7 +3,7 @@
 import { MEDALS } from './medals.js';
 const RANK = { bronze: 1, silver: 2, gold: 3 };
 
-export const medalTimes = (route, car, feel = 'rally') => { const t = MEDALS[route]?.[feel === 'drift2' ? 'drift' : feel]?.[car]; return t ? { gold: t[0], silver: t[1], bronze: t[2] } : null; }; // route: 'momiji/stage'. null = no medals there yet
+export const medalTimes = (route, car, feel = 'rally') => { const t = MEDALS[route]?.[feel]?.[car]; return t ? { gold: t[0], silver: t[1], bronze: t[2] } : null; }; // route: 'momiji/stage'. null = no medals there yet
 export function medalFor(route, car, t, feel) { const m = medalTimes(route, car, feel); return !m ? null : t <= m.gold ? 'gold' : t <= m.silver ? 'silver' : t <= m.bronze ? 'bronze' : null; }
 
 // route = { id, laps }: laps true = lap after lap until the player stops, a number = a race of that many, false = start to finish.

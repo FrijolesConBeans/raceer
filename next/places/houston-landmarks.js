@@ -5,23 +5,43 @@ export function landmarks({box,wall,quad,strip,sign,glow,pool,fill}){
   const P=local(12.28,128.61);
   // Ballpark roof. Three sliding steel sections, upper rails and illuminated ribs.
   // Roof starts behind Union Station (its front building reaches u=47.9) instead of covering it.
-  const rise=u=>46+22*Math.sin(Math.PI*(u-48)/209);
+  const rise=u=>38+15*Math.sin(Math.PI*(u-48)/209);
   for(let j=0;j<3;j++){
-    const v=31+j*73,lift=j===1?3:0;
+    const v=31+j*80,lift=j===1?3:0;
     for(let i=0;i<26;i++){
       const a=48+209*i/26,b=48+209*(i+1)/26;
       const at=(u,v,h=0)=>[P(u,v)[0],rise(u)+h+lift,P(u,v)[1]];
-      quad('solid',at(a,v),at(b,v),at(b,v+73),at(a,v+73),i%2?0x68758a:0x566675);
-      for(const d of [v,v+72]){
+      quad('solid',at(a,v),at(b,v),at(b,v+80),at(a,v+80),i%2?0x68758a:0x566675);
+      for(const d of [v,v+79]){
         quad('solid',at(a,d,-2),at(b,d,-2),at(b,d,1),at(a,d,1),0x374655);
         quad('solid',at(a,d,1),at(b,d,1),at(b,d,1.5),at(a,d,1.5),0xcde7ed);
       }
-      for(const d of [31,250])if(j===0){
+      for(const d of [31])if(j===0){
         quad('solid',at(a,d,-1),at(b,d,-1),[P(b,d)[0],24,P(b,d)[1]],[P(a,d)[0],24,P(a,d)[1]],0x28435a);
         wall(P(a,d),P(a+.75,d),24,rise(a),0x859296);
       }
     }
-    for(const u of [48,257])wall(P(u,v),P(u,v+73),24,46,0x93a4ac,'glass',1.3,.38);
+    for(const u of [48,257])wall(P(u,v),P(u,v+80),24,38,0x93a4ac,'glass',1.3,.38);
+  }
+  // The Congress Street end: a white steel arch over a dark opening, green lattice legs at both sides.
+  {
+    const N=272,low=u=>rise(u)-8-4*Math.sin(Math.PI*(u-48)/209),mid=u=>(rise(u)+low(u))/2,STEEL=0x4f7278,WHITE=0xdde2e4,F=(u,y,v=N)=>[P(u,v)[0],y,P(u,v)[1]];
+    const bar=(u,y,U,Y,w=.5,c=STEEL)=>{const l=Math.hypot(U-u,Y-y),nx=-(Y-y)/l*w/2,ny=(U-u)/l*w/2;for(const v of [N+.5])quad('solid',F(u+nx,y+ny,v),F(U+nx,Y+ny,v),F(U-nx,Y-ny,v),F(u-nx,y-ny,v),c)};
+    for(let i=0;i<24;i++){
+      const a=48+209*i/24,b=48+209*(i+1)/24,m=(a+b)/2;
+      quad('solid',F(a,low(a)),F(b,low(b)),F(b,rise(b)),F(a,rise(a)),i%2?WHITE:0xd4dadd);
+      quad('solid',F(a,low(a)),F(b,low(b)),F(b,low(b),N-14),F(a,low(a),N-14),0x3c4448);
+      quad('solid',F(a,20,N-14),F(b,20,N-14),F(b,low(b),N-14),F(a,low(a),N-14),i%2?0x565e64:0x61696f);
+      bar(a,low(a),a,rise(a),.6);
+      for(const [f,g] of [[low,mid],[mid,rise]]){bar(a,f(a),m,g(m),.4);bar(m,g(m),b,f(b),.4)}
+      for(const [f,w] of [[low,.95],[mid,.45],[rise,.95]])bar(a,f(a),b,f(b),w,0x688a8e);
+      if(i%3===1)glow(...P(m,N+1),low(m)-.5,0xe8f4ff,6);
+    }
+    for(const [u,k] of [[48,-1],[257,1]]){
+      for(const o of [0,k*5])for(const v of [N-1,N-9])box(...P(u+o,v),0,.9,.9,36-Math.abs(o)*.6,STEEL,angle);
+      for(let y=2;y<30;y+=6)for(const [a,b] of [[u,u+k*5],[u+k*5,u]])bar(a,y,b,y+6,.45);
+    }
+    sign(P(130,N+1),P(175,N+1),rise(152)-8.6,5,'DAIKIN PARK','#cdd3d6','#1d5fae');
   }
   for(let u=55;u<255;u+=11){
     box(...P(u,30),24,.77,1,rise(u)-24,0x6c8a99,angle);

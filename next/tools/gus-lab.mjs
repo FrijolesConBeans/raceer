@@ -5,7 +5,7 @@ import { createCity } from '../places/houston-city.js';
 import { createCar, step, resetCar } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
 import { run, angle, speed, DT } from './drift-lab.mjs';
-const FEELNAMES = /^(rally|street|arcade|drift2?)$/, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), city = createCity();
+const FEELNAMES = /^(rally|street|arcade|drift)$/, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), city = createCity();
 const course = (l, i) => Math.atan2(l[i].x - l[i - 1].x, l[i].z - l[i - 1].z);
 // Full stick and full gas until the car travels 90 degrees to the side, then the thumb lets go and the gas stays down.
 export function corner(id, kmh, feel) {
@@ -35,7 +35,7 @@ export function hands(file, feel, secs = 4, id) {
   return o;
 }
 if (process.argv[1]?.endsWith('gus-lab.mjs')) { const args = process.argv.slice(2), file = args.find(a => a.endsWith('.json')), feels = args.filter(a => FEELNAMES.test(a)), r = (x, n = 0) => (+x).toFixed(n);
-  for (const f of feels.length ? feels : ['drift', 'drift2']) { console.log('\n' + f);
+  for (const f of feels.length ? feels : ['drift', 'street']) { console.log('\n' + f);
     for (const id of ['m4', 'gt', 'suzume']) for (const v of [40, 60, 80]) { const c = corner(id, v, f); console.log(`  ${id.padEnd(7)} corner at ${v} km/h: ${r(c.wide)} m wide, ${r(c.angle)} deg, ${r(c.secs, 1)} s, leaves at ${r(c.slow)}; lets go: straight in ${c.straight > 8 ? 'NEVER' : r(c.straight, 1) + ' s'}, ${r(c.past)} deg too far`); }
     const s = {}; let k = 0; for (const route of city.routes.map(x => x.id)) for (const id of ['m4', 'gt', 'suzume']) for (const seed of [1, 2]) { const o = street(id, f, route, { seed }); k++; for (const x in o) s[x] = (s[x] || 0) + o[x]; }
     console.log(`  streets, per minute: ${r(s.hits / k, 1)} hits, ${r(s.spins / k, 1)} spins, ${r(s.resets / k, 1)} resets, ${r(s.drift / s.n * 100)}% sideways, ${r(s.reach / k)} m`);
