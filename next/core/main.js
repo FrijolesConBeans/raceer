@@ -11,7 +11,7 @@ const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings;
 function volumes() { return { master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }; }
 const setVolume = k => v => { save.set(k, v); sound.setVolumes(volumes()); };
-const PLACES = { akagi: () => import('../places/akagi.js') }, PLACE_LIST = [['akagi', 'Akagi']], own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: () => import('../cars/kaze.js'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
+const PLACES = { akagi: () => import('../places/akagi.js'), desert: () => import('../places/desert.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['desert', 'Desert']], own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: () => import('../cars/kaze.js'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
 const GARAGE = [['kaze', 'Kaze'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']];
 const sound = createSound(events, save); sound.setVolumes(volumes()); let sea = createSea($('sea')), game = null; // everything that exists only once a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
@@ -69,7 +69,7 @@ async function load(placeId, carId) {
       pose: { pos: new T.Vector3(), quat: new T.Quaternion() }, a: { pos: new T.Vector3(), quat: new T.Quaternion() }, b: { pos: new T.Vector3(), quat: new T.Quaternion() }, acc: 0 };
     addEventListener('resize', fit); quality.choose(S.quality); game.off = game.hud.off || []; restart(); setView(S.view);
     await say('Warming up', .98); await renderer.compileAsync(scene, camera);
-    sea?.stop(); sea = null; $('view').replaceChildren(renderer.domElement); game.hud.show(true); menu.close(); quality.settle(); last = performance.now();
+    sea?.stop(); sea = null; $('view').replaceChildren(renderer.domElement); game.hud.show(true); menu.close(); quality.settle(); last = null;
     car3d.cabin().then(g => { world.dressCar(g); game.cabin = true; setView(S.view); }).catch(e => console.warn('cabin unavailable', e)); // behind the first drive
   } catch (e) { console.error(e); game = null; menu.show({ title: 'Could not load', note: 'Check the connection and try again.', cover: true, list: [{ label: 'Try again', go: () => load(placeId, carId) }, { label: 'Back', go: title }] }); }
 }
@@ -106,7 +106,7 @@ let last = performance.now();
 const tools = { draw: true, get game() { return game; }, menu, input, save, events };
 function frame(now) {
   requestAnimationFrame(frame);
-  const ms = now - last, dt = Math.min(.1, ms / 1000), work = performance.now(); last = now;
+  last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
   const { taps, moves } = input.poll(dt);
   if (taps.has('fps')) setFps(!S.fps);
   if (taps.size || moves.size) sound.start();

@@ -157,6 +157,7 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   }
 
 
+  const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const view = {
     // Cars take on this place's light: they reflect its sky and go dark in the shade of the trees.
     dressCar(group) { group.traverse(o => { const m = o.material; if (!o.isMesh || !m || m.isShaderMaterial || m.userData.lit) return; m.userData.lit = true; if (m.isMeshBasicMaterial) return; if (env && 'envMap' in m) { m.envMap = env; m.envMapIntensity = (m.envMapIntensity ?? 1) * 1.15; }
@@ -167,8 +168,8 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     update(dt, p) {
       for (const m of turfs) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < grassTo;
       U.uT.value += dt; focus.copy(p); sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(SUN, 45); sun.target.updateMatrixWorld();
-      const close = halo.map(h => [h, h.distanceToSquared(focus)]).sort((a, b) => a[1] - b[1]); for (let i = 0; i < 6; i++) { const [h, d] = close[i]; U.uL.value[i].set(h.x, h.y, h.z, Math.max(0, 1 - d / R.lampReach) * (.94 + .06 * Math.sin(U.uT.value * 7 + h.x))); } // the six nearest lanterns light the road
+      const close = halo.map(h => [h, h.distanceToSquared(focus)]).sort((a, b) => a[1] - b[1]); for (let i = 0; i < Math.min(6, close.length); i++) { const [h, d] = close[i]; U.uL.value[i].set(h.x, h.y, h.z, Math.max(0, 1 - d / R.lampReach) * (.94 + .06 * Math.sin(U.uT.value * 7 + h.x))); } // the six nearest lanterns light the road
     },
   };
-  return { T, R, U, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, add, lampsAt, finish, view, casters };
+  return { T, R, U, smooth, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, add, lampsAt, finish, view, casters };
 }

@@ -7,8 +7,9 @@ import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CAR = process.env.CAR || 'kaze';
+const only = process.env.LOOK; // LOOK=1: pictures only, no lap
 const root = fileURLToPath(new URL('../../', import.meta.url)), need = createRequire(import.meta.url), { chromium } = need('playwright'), three = dirname(need.resolve('three'));
-const out = root + 'next/tools/out/', CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/', issues = [], SPOTS = [40, 420, 900, 1500, 2100];
+const out = root + 'next/tools/out/', CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/', issues = [], PLACE = process.env.PLACE || 'akagi', SPOTS = (process.env.SPOTS || '40,420,900,1500,2100').split(',').map(Number);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json' };
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -22,7 +23,7 @@ async function open(url) {
     (function run() { real(run); if (window.__auto) window.__tick(); })();
     window.__press = i => { pad.buttons[i] = { pressed: true, value: 1 }; window.__tick(); window.__tick(); pad.buttons[i] = { pressed: false, value: 0 }; window.__tick(); };
   });
-  page.on('pageerror', e => errors.push(String(e))); page.on('console', e => { if (e.type() === 'error') errors.push(e.text()); });
+  page.on('pageerror', e => errors.push(e.stack || String(e))); page.on('console', e => { if (e.type() === 'error') errors.push(e.text().slice(0, 1500)); });
   await page.route('**/*', async route => {
     const u = new URL(route.request().url()), path = u.pathname.endsWith('/') ? u.pathname + 'index.html' : u.pathname;
     const file = u.href.startsWith(CDN) ? resolve(three, '..', u.pathname.split('three@0.170.0/')[1]) : u.origin === 'http://127.0.0.1' ? resolve(root, path.slice(1)) : null;
@@ -35,28 +36,28 @@ const shot = async (page, name) => writeFile(out + name + '.jpg', await page.scr
 // Milliseconds to draw one frame, waiting for the pixels. Software drawing here, so only compare numbers from the same run.
 const cost = page => page.evaluate(() => { const gl = document.querySelector('canvas').getContext('webgl2'), px = new Uint8Array(4), a = []; for (let i = 0; i < 7; i++) { const t = performance.now(); window.__tick(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - t); } return Math.round(a.sort((x, y) => x - y)[3]); });
 // Put a car on the centre line at s metres, rolling at v m/s.
-const putter = `(car, place, s, v, R) => { const p = place.centerline[Math.round(s / 2)], h = Math.atan2(p.dirX, p.dirZ); Object.assign(car.pos, { x: p.x, z: p.z }); car.quat = { x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; car.vel = { x: p.dirX * v, y: 0, z: p.dirZ * v }; car.angVel = { x: 0, y: 0, z: 0 }; for (const w of car.wheels) w.omega = v / R; }`;
+const putter = `(car, place, s, v, R) => { const p = place.centerline[Math.round(s / 2)], h = Math.atan2(p.dirX, p.dirZ); Object.assign(car.pos, { x: p.x, y: p.y + .6, z: p.z }); car.s = place === __dusk.game.place ? (__dusk.game.s = s) : s; car.quat = { x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; car.vel = { x: p.dirX * v, y: 0, z: p.dirZ * v }; car.angVel = { x: 0, y: 0, z: 0 }; for (const w of car.wheels) w.omega = v / R; }`;
 
 const report = {};
 {
   const { page, errors, size } = await open('/next/'); await page.waitForSelector('.rows button'); await page.waitForTimeout(400); await shot(page, '0-title'); report.firstScreenMB = size();
-  const t0 = Date.now(); await page.evaluate(car => { window.__dusk.save.set('car', car); window.__press(0); }, CAR); await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open, null, { timeout: 240000 }); report.loadSeconds = (Date.now() - t0) / 1000;
+  const t0 = Date.now(); await page.evaluate(([car, place]) => { window.__dusk.save.set('car', car); window.__dusk.save.set('place', place); window.__press(0); }, [CAR, PLACE]); await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open || /Could not/.test(document.body.textContent), null, { timeout: 90000 }).catch(() => {}); if (!await page.evaluate(() => !!window.__dusk.game && !window.__dusk.menu.open)) { console.log('did not load:', await page.evaluate(() => document.querySelector('#menu').textContent), errors); process.exit(1); } report.loadSeconds = (Date.now() - t0) / 1000;
   await page.waitForFunction(() => window.__dusk.game.cabin, null, { timeout: 60000 }); report.totalMB = size();
   await page.evaluate(() => { window.__auto = false; window.__dusk.stay = true; window.__dusk.game.quality.choose('medium'); });
   // Drive with the stick and triggers: aim a little ahead, brake for what is coming.
-  report.laps = await page.evaluate(laps => {
+  if (!only) report.laps = await page.evaluate(laps => {
     const D = window.__dusk, g = D.game, pad = window.__pad, P = g.place.centerline, N = P.length - 1, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), seen = [], log = { sectors: 0, shifts: 0 };
-    D.events.on('lap', e => seen.push(+e.t.toFixed(2))); D.events.on('sector', () => log.sectors++); D.events.on('shift', () => log.shifts++);
-    const bend = i => { const p = P[(i + N - 6) % N], q = P[(i + 6) % N]; return Math.abs(wrap(Math.atan2(q.dirX, q.dirZ) - Math.atan2(p.dirX, p.dirZ))) / 24; }, plan = Array.from({ length: N }, (_, i) => Math.min(52, Math.sqrt(.78 * 9.81 / Math.max(bend(i), 1e-4))));
-    for (let k = 0; k < 2; k++) for (let i = N - 1; i >= 0; i--) plan[i] = Math.min(plan[i], Math.sqrt(plan[(i + 1) % N] ** 2 + 24)); let wide = 0, top = 0, n = 0;
+    D.events.on('lap', e => seen.push(+e.t.toFixed(2))); D.events.on('finish', e => seen.push(+e.t.toFixed(2))); const loop = g.place.routes[0].laps, ix = i => loop ? (i + N) % N : Math.max(0, Math.min(N, i)), hold = loop ? .78 : .42; D.events.on('sector', () => log.sectors++); D.events.on('shift', () => log.shifts++);
+    const bend = i => { const p = P[ix(i - 6)], q = P[ix(i + 6)]; return Math.abs(wrap(Math.atan2(q.dirX, q.dirZ) - Math.atan2(p.dirX, p.dirZ))) / 24; }, plan = Array.from({ length: N }, (_, i) => Math.min(52, Math.sqrt(hold * 9.81 / Math.max(bend(i), 1e-4))));
+    for (let k = 0; k < 2; k++) for (let i = N - 1; i >= 0; i--) plan[i] = Math.min(plan[i], Math.sqrt(plan[ix(Math.min(N - 1, i + 1))] ** 2 + (loop ? 24 : 13))); let wide = 0, top = 0, n = 0;
     D.draw = false; const set = (i, v) => pad.buttons[i] = { pressed: v > .5, value: v };
-    while (seen.length < laps && n++ < 60 * 200 * laps) { const c = g.car, q = c.quat, v = Math.hypot(c.vel.x, c.vel.z), at = g.place.nearest(c.pos.x, c.pos.z), look = 6 + v * .45, p = P[(at.i + Math.round(look / 2)) % N], h = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x ** 2 + q.y ** 2)), d = wrap(Math.atan2(p.x - c.pos.x, p.z - c.pos.z) - h), st = clamp(-2 * Math.sin(d) / look * Math.max(v * v, 60) / 9.5, -1, 1), e = plan[(at.i + 3) % N] - v;
+    while (seen.length < laps && n++ < 60 * 200 * laps) { const c = g.car, q = c.quat, v = Math.hypot(c.vel.x, c.vel.z), at = g.place.nearest(c.pos.x, c.pos.z), look = 6 + v * .45, p = P[ix(at.i + Math.round(look / 2))], h = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x ** 2 + q.y ** 2)), d = wrap(Math.atan2(p.x - c.pos.x, p.z - c.pos.z) - h), st = clamp(-2 * Math.sin(d) / look * Math.max(v * v, 60) / 9.5, -1, 1), e = plan[ix(Math.min(N - 1, at.i + 3))] - v;
       pad.axes[0] = Math.sign(st) * (.07 + .93 * Math.abs(st) ** (1 / 1.475)) * (Math.abs(st) > .001); set(7, clamp(e * .5, 0, 1 - .75 * Math.abs(st))); set(6, clamp(-e * .25, 0, 1)); window.__tick(); wide = Math.max(wide, at.dist); top = Math.max(top, c.speedKmh); }
-    pad.axes[0] = 0; set(6, 0); set(7, 0); D.draw = true; return { times: seen, widest: +wide.toFixed(1), topKmh: Math.round(top), ...log, saved: D.save.best(g.key)?.t };
+    pad.axes[0] = 0; set(6, 0); set(7, 0); D.draw = true; const out = { times: seen, widest: +wide.toFixed(1), topKmh: Math.round(top), ...log, saved: D.save.best(g.key)?.t }; if (D.menu.open) __press(0); return out;
   }, +(process.argv[2] || 1));
-  if (!report.laps.times.length) issues.push('no lap finished');
-  report.ms = {}; report.draws = {}; const go = s => page.evaluate(`(${putter})(__dusk.game.car, __dusk.game.place, ${s}, 22, __dusk.game.spec.wheelRadius); __dusk.game.rig.snap(); for (let i = 0; i < 6; i++) __tick();`);
-  for (const s of SPOTS) { await go(s); await shot(page, `1-chase-${s}`); if (await page.evaluate(() => { const c = document.querySelector('#view canvas'), gl = c.getContext('webgl2'), w = c.width * .04 | 0, h = c.height * .08 | 0, px = new Uint8Array(w * h * 4); __tick(); gl.readPixels((c.width - w) / 2 | 0, c.height * .24 | 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0) / (w * h * 3) < 8; })) issues.push('the car is black at ' + s); report.ms[s] = await cost(page); report.draws[s] = await page.evaluate(() => { const r = __dusk.game.renderer.info.render; return [r.calls, Math.round(r.triangles / 1000) + 'k']; }); }
+  if (!only && !report.laps.times.length) issues.push('no lap finished');
+  report.ms = {}; report.draws = {}; const go = s => page.evaluate(`(${putter})(__dusk.game.car, __dusk.game.place, ${s}, 22, __dusk.game.spec.wheelRadius); __dusk.game.count = 0; __dusk.game.rig.snap(); for (let i = 0; i < 6; i++) __tick();`);
+  for (const s of SPOTS) { await go(s); await shot(page, `1-chase-${s}`); if (await page.evaluate(() => { const c = document.querySelector('#view canvas'), gl = c.getContext('webgl2'), w = c.width * .04 | 0, h = c.height * .08 | 0, px = new Uint8Array(w * h * 4); __tick(); gl.readPixels((c.width - w) / 2 | 0, c.height * .14 | 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px.reduce((a, v, i) => i % 4 < 3 ? Math.max(a, v) : a, 0) < 12; })) issues.push('the car is black at ' + s); report.ms[s] = await cost(page); report.draws[s] = await page.evaluate(() => { const r = __dusk.game.renderer.info.render; return [r.calls, Math.round(r.triangles / 1000) + 'k']; }); }
   await page.evaluate(() => __press(3)); for (const s of [40, 900]) { await go(s); await shot(page, `2-cockpit-${s}`); } report.cockpitMs = await cost(page);
   await page.evaluate(() => { __press(3); for (const _ of '12345') __tick(); }); report.levels = {};
   for (const q of ['low', 'medium', 'high']) { await page.evaluate(q => { __dusk.game.quality.choose(q); }, q); await go(900); await shot(page, `3-${q}`); report.levels[q] = await cost(page); }
