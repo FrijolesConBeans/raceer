@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { run, entry, at, flat, angle, speed, DT } from '../tools/drift-lab.mjs';
 import { street } from '../tools/gus-lab.mjs';
+import { flick } from '../tools/switch-lab.mjs';
 import { step, FEELS } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
 FEELS.before = { ...FEELS.drift, lock: 0, land: 0, settle: 0 };
@@ -11,6 +12,9 @@ for (const id in CARS) {
   const [old, now] = both(id, 75, [...big, [3, c => ({ steer: Math.max(-1, -Math.max(0, angle(c)) / 22), throttle: .5 })]]), a = back(old), b = back(now); assert(b < 1.6 && b < a, `${id}: a big slide is caught sooner: ${a} -> ${b} s`);
   const past = Math.min(...now.slice(-180).map(x => x.b)); assert(past > -15, `${id}: and doesn't swing past: ${past}`); console.log(id.padEnd(8), `caught in ${b.toFixed(2)} s (before ${a > 8 ? 'never' : a.toFixed(2)}), swings ${Math.max(0, -past).toFixed(0)} deg past`);
 }
+{ // From a slide to one side into a slide to the other: one movement. The nose may not slow down in the middle and then jump, as it did until Dec 24, 2026.
+  let sum = 0, n = 0, slow = 0; for (const id in CARS) for (const o of [{ a: .8, b: -1, gas: .9 }, { a: 1, b: -1, gas: .6, hold: .7 }, { a: .5, b: -.7, lift: .25 }]) { const { log, spun, cross } = flick(id, 'drift', o), i = log.findIndex(x => x.yaw > 10), way = log.slice(i, log.findIndex(x => x.b < -25)).map(x => x.yaw); let top = 0, dip = 0; for (const [k, y] of way.entries()) { top = Math.max(top, y); dip = Math.max(dip, Math.min(top, Math.max(...way.slice(k))) - y); } assert(!spun && cross > 0 && cross < 2, `${id} gets to the other side: ${cross}`); assert(dip < 20, `${id} ${JSON.stringify(o)}: the swing drops ${dip.toFixed(0)} deg/s half way`); sum += dip; n++; slow = Math.max(slow, cross); }
+  console.log(`side to side: the swing drops ${(sum / n).toFixed(1)} deg/s half way on average, slowest through the middle ${slow} s`); assert(sum / n < 6, 'one smooth swing ' + sum / n); }
 { const spins = f => ['sprint', 'market', 'circuit', 'dallas', 'eado'].reduce((n, r) => n + ['m4', 'gt', 'suzume'].reduce((k, id) => k + [1, 2, 3, 4].reduce((m, seed) => m + street(id, f, r, { seed }).spins, 0), 0), 0), old = spins('before'), now = spins('drift'); console.log(`an hour between real walls, spins: before ${old}, new ${now}`); assert(now < old * .85, 'fewer spins than the before'); }
 { // a clumsy thumb: nothing ever blows up
   let s = 5; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, ids = Object.keys(CARS);
