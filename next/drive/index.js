@@ -42,8 +42,8 @@ export const FEELS = {
   // The drift Gus chose on Dec 24, 2026 ("this is it great!"). lock, catch, land and settle came from his own drive: steering all the way against a big slide
   // he sat on the steering stop for 1.3 to 2.4 s and lost half his speed. Now, only while he steers hard against it, the wheel turns further (lock, rad) and
   // follows the slide fully (catch), and the last part is calmer so it doesn't swing past (land). A wall no longer leaves it spinning (settle, s).
-  // The same day, after another recording: a bit more rear grip (.97 -> 1.03) and smaller slides (far .75 -> .65), and a slower swing from side to side below 75 km/h (flow.slow).
-  drift: { grip: [1.08, 1.03], push: 1.42, launch: .38, shove: .25, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .65, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, flow: { rate: 1.6, slow: .5, arm: .2, keep: .9, from: 1, full: .3, past: .1, out: .5, quick: 6 }, settle: .6 },
+  // The same day, after another recording: a bit more rear grip (.97 -> 1.03) and smaller slides (far .75 -> .65), and a slower swing from side to side below 75 km/h (flow.slow). Later that day: a little less grip again (1.03 -> 1) and a softer launch.
+  drift: { grip: [1.08, 1], push: 1.42, launch: .12, shove: 0, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .65, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, flow: { rate: 1.6, slow: .5, arm: .2, keep: .9, from: 1, full: .3, past: .1, out: .5, quick: 6 }, settle: .6 },
   // The drift from before Dec 24, 2026, back in the menu because Gus asked for it. Leave every number alone.
   driftold: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6 },
 };
