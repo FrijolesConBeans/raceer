@@ -4,7 +4,7 @@ import downtown from '../../data/houston-data.js';
 import east, { DROPPED, OLD } from './east-end-data.js';
 import { createCity, createRoute } from './houston-city.js';
 import { createTrains } from './trains.js';
-import { corners, touch } from '../drive/contact.js';
+import { corners, push, touch } from '../drive/contact.js';
 const UP = { x: 0, y: 1, z: 0 }, smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // The underpass: the middle of Navigation from Saint Emanuel to Bastrop. Commerce Street and the tracks cross on a deck at street level.
@@ -31,14 +31,17 @@ export function createEastEnd() {
     return t.push(car);
   }
   const crossings = []; // where a street meets both tracks at street level
-  for (const r of city.roads) for (const line of east.rail) for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], bx = line[i][0] - ax, bz = line[i][1] - az, cx = r.b[0] - r.a[0], cz = r.b[1] - r.a[1], k = bx * cz - bz * cx; if (Math.abs(k) < 1e-9) continue; const u = ((r.a[0] - ax) * cz - (r.a[1] - az) * cx) / k, v = ((r.a[0] - ax) * bz - (r.a[1] - az) * bx) / k; if (u < 0 || u > 1 || v < 0 || v > 1) continue; const x = ax + bx * u, z = az + bz * u; if (/^Navigation/.test(r.name) && dive(x, z)?.deep > 3) continue; if (!crossings.some(c => c.street === r.name && Math.hypot(c.x - x, c.z - z) < 22)) crossings.push(trains.crossing(x, z, r.name)); }
-  for (const [x, z] of east.idle) crossings.push({ x, z, street: 'Canal Street', idle: true, down: () => false }); // tracks in the road, no train any more
+  for (const r of city.roads) if (Math.max(r.a[0], r.b[0]) > 780 && Math.min(r.a[0], r.b[0]) < 1350) for (const line of east.rail) for (let i = 1; i < line.length; i++) { if (Math.max(r.a[1], r.b[1]) < line[i - 1][1] - 1 || Math.min(r.a[1], r.b[1]) > line[i][1] + 1) continue; const [ax, az] = line[i - 1], bx = line[i][0] - ax, bz = line[i][1] - az, cx = r.b[0] - r.a[0], cz = r.b[1] - r.a[1], k = bx * cz - bz * cx; if (Math.abs(k) < 1e-9) continue; const u = ((r.a[0] - ax) * cz - (r.a[1] - az) * cx) / k, v = ((r.a[0] - ax) * bz - (r.a[1] - az) * bx) / k; if (u < 0 || u > 1 || v < 0 || v > 1) continue; const x = ax + bx * u, z = az + bz * u; if (/^Navigation/.test(r.name) && dive(x, z)?.deep > 3) continue; const twin = crossings.find(c => c.street === r.name && Math.hypot(c.x - x, c.z - z) < 22); if (twin) { twin.span = Math.max(twin.span, Math.hypot(twin.x - x, twin.z - z)); twin.mid = [(twin.x + x) / 2, (twin.z + z) / 2]; } else crossings.push({ ...trains.crossing(x, z, r.name), mid: [x, z], span: 0, dx: r.dx, dz: r.dz, w: r.w }); }
+  for (const [x, z] of east.idle) { const { r } = city.nearest(x, z); crossings.push({ x, z, mid: [x, z], span: 0, dx: r.dx, dz: r.dz, w: r.w, street: 'Canal Street', idle: true, down: () => false }); } // tracks in the road, no train any more
 
-  const here = { ...city, id: 'houston', name: 'Houston and the East End', heightAt, normalAt, underpass, trains, railCrossings: crossings, time: 0,
+  const edges = city.ends.filter(e => e.p[0] > 822);
+  const here = { ...city, id: 'houston', name: 'Houston and the East End', heightAt, normalAt, underpass, trains, railCrossings: crossings, eastRoads: east.roads.length, eastBuildings: east.buildings.length, crossingBells: () => crossings.filter(c => c.down(here.time)), time: 0,
     update(dt) { here.time += dt; }, // the one clock the trains run on
     roadHeight: (r, x, z) => /^Navigation/.test(r.name) ? heightAt(x, z) : 0,
     contain(car) {
-      let hit = Math.max(walls(car), city.contain(car)); if (car.pos.y > -1.5) hit = Math.max(hit, trains.contain(car, here.time));
+      let hit = Math.max(walls(car), city.contain(car)); if (car.pos.x > 690 && car.pos.y > -1.5) hit = Math.max(hit, trains.contain(car, here.time));
+      if (car.pos.x > 817 && car.pos.x < 835 && (car.pos.z > 215 || car.pos.z < -500)) hit = Math.max(hit, push(car, car.pos.x, car.pos.z, -1, 0, car.pos.x - 817)); // downtown's edge, where no street goes on
+      for (const e of edges) { const x = car.pos.x - e.p[0], z = car.pos.z - e.p[1], d = x * e.dx + z * e.dz + 2.2; if (d > 0 && d < 5 && Math.abs(x * e.dz - z * e.dx) < e.r.w / 2 + 3) hit = Math.max(hit, push(car, car.pos.x, car.pos.z, -e.dx, -e.dz, d)); } // barriers where a street is cut off
       if (car.pos.x > 815) { const n = city.nearest(car.pos.x, car.pos.z); if (n.edge > 45) { const k = n.edge - 45, nx = (n.sx - car.pos.x) / n.dist, nz = (n.sz - car.pos.z) / n.dist, out = car.vel.x * nx + car.vel.z * nz; car.pos.x += nx * k; car.pos.z += nz * k; if (out < 0) { car.vel.x -= out * nx; car.vel.z -= out * nz; } } } return hit; // the map ends a little way past the last street
     },
     recovery(car) { const p = car.pos, d = dive(p.x, p.z); if (!d || onDeck(d, p.y) || d.deep < .4) return city.recovery(car); const q = car.quat, way = 2 * (q.x * q.z + q.w * q.y) * d.dx + (1 - 2 * (q.x * q.x + q.y * q.y)) * d.dz < 0 ? -1 : 1; return { x: p.x - d.dz * (d.l + 3.2 * way), y: -d.deep, z: p.z + d.dx * (d.l + 3.2 * way), dirX: d.dx * way, dirZ: d.dz * way }; } }; // on the right-hand side, down where it was

@@ -1,11 +1,11 @@
 // The city without its look, the 5 races and the computer drivers: everyone finishes, corners are taken properly, nobody drives through anybody.
 import assert from 'node:assert/strict';
-import { createCity } from '../places/houston-city.js';
+import { createEastEnd } from '../places/east-end-city.js';
 import { createRace, createDriver, chase, LEVELS } from '../race/ai.js';
 import { createCar, step } from '../drive/index.js';
 import { corners, hitCars, headingOf } from '../drive/contact.js';
 import { CARS } from '../drive/cars.js';
-const DT = 1 / 60, city = createCity(), kmh = v => v * 3.6;
+const DT = 1 / 60, city = createEastEnd(), kmh = v => v * 3.6;
 const run = (car, n, inp, place, each) => { for (let i = 0; i < n; i++) { step(car, inp, place, DT); each?.(place.contain(car) || 0); } };
 const put = (id, x, z, h, v = 0) => { const c = createCar(CARS[id], { pos: { x, y: .63, z }, heading: h }); c.vel.x = v * Math.sin(h); c.vel.z = v * Math.cos(h); return c; };
 
