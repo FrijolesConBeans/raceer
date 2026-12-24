@@ -148,7 +148,8 @@ export function createGarage(car, screen) {
     if(drag?.id===e.pointerId)yaw=drag.start+(e.clientX-drag.x)*.009;
   });
   screen.addEventListener('lostpointercapture',()=>drag=null);
-  return (renderer,dt)=>{
+  const draw=(renderer,dt)=>{
+    if(car.parent!==room){room.add(car);car.position.set(0,0,0);} // back from the Houston bay
     if(!reduced.matches && !drag)elapsed+=dt;
     car.rotation.y=yaw;
     const aspect=innerWidth/innerHeight, narrow=aspect<1.06;
@@ -159,4 +160,6 @@ export function createGarage(car, screen) {
     cam.setViewOffset(innerWidth,innerHeight,-innerWidth*(narrow?0:.147),innerHeight*(narrow?.2:-.022),innerWidth,innerHeight);
     renderer.render(room,cam);
   };
+  draw.yaw=()=>yaw+.27; // drag turn from the starting angle, for the Houston bay
+  return draw;
 }

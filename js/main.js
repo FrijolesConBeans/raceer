@@ -33,8 +33,8 @@ let allModels = null, city = null; // allModels resolves when the mode's cars ha
 function loadRally() { courses.rally ??= createTrack(); courses.momiji ??= createTrack('momiji'); courses.akagi ??= createCircuit(); }
 async function loadHouston() {
   if (city) return;
-  const [h, race, night, map] = await Promise.all([import('./houston.js'), import('./race.js'), import('./night.js'), import('./houston-map.js')]);
-  city = { ...race, ...night }; hudControls.cityMap = map.cityMap;
+  const [h, race, night, map, shop] = await Promise.all([import('./houston.js'), import('./race.js'), import('./night.js'), import('./houston-map.js'), import('./commerce.js')]);
+  city = { ...race, ...night, gus: shop.gus }; hudControls.cityMap = map.cityMap;
   courses.houston = h.createHouston();
   // The two races live in Houston free roam: drive into a marker and press Enter / X. They reuse the city (built once).
   const keys = Object.keys(race.RACES).map(k => 'h' + k);
@@ -239,6 +239,18 @@ function backToRoam() {
   G.mode = 'race'; progress = 0; raceT = 0; rec = null; best = null; offT = wrongT = 0; hud.showRace(true); hud.begin(rig.mode, false, null);
 }
 
+// Houston garage: the car waits in Bay 2 of the covered parking at Gus the Barber on Commerce Street.
+const bayCam = new THREE.PerspectiveCamera(50, 1, .1, 1500);
+function bayGarage() {
+  const g = city.gus, [x, z] = g.at(...BAY.car), [cx, cz] = g.at(...BAY.cam);
+  if (displayCar.parent !== scene) scene.add(displayCar);
+  displayCar.position.set(x, 0, z); displayCar.rotation.y = Math.atan2(cx - x, cz - z) + BAY.turn + garage.yaw(); // nose out, three-quarter front view
+  bayCam.aspect = innerWidth / innerHeight; bayCam.position.set(cx, BAY.h, cz); bayCam.lookAt(x, .9, z);
+  const narrow = innerWidth < 760;
+  bayCam.setViewOffset(innerWidth, innerHeight, -innerWidth * (narrow ? 0 : .147), innerHeight * (narrow ? .2 : -.022), innerWidth, innerHeight);
+  renderer.render(scene, bayCam);
+}
+const BAY = { car: [-6.74, 3.2], cam: [-6.74, -3.2], h: 1.5, turn: -.5 }; // gus frame: u along Commerce St, v into the bay
 function loadingCard(name, done, total) {
   if (!name) { boot.style.display = 'none'; boot.className = ''; return; }
   boot.className = 'card'; boot.style.display = '';
@@ -253,6 +265,7 @@ function startStage() {
     Promise.all(missing.map(id => loadCar(id).then(show))).then(() => { loadingCard(null); startStage(); });
     return;
   }
+  displayCar.removeFromParent(); // the garage re-adds it next time
   hud.hideScreen(); spawn(G.carId); progress = 0; nextCp = 0; splits = []; raceT = 0; offT = wrongT = 0;
   rec = createRecorder(20); shown = null; hud.countdown(null); G.mode = 'count'; count = G.online ? 5 : 3.2; G.paused = false;
   hud.showRace(true); hud.setTime(0); hud.hint(null);
@@ -447,6 +460,7 @@ function frame(now) {
   const racing = G.mode === 'count' || G.mode === 'race';
   if (G.mode === 'launcher' || G.mode === 'menu' || G.mode === 'lobby' || G.mode === 'done' || G.paused) padMenu();
 
+  if (G.mode === 'menu' && G.gameMode === 'houston' && city) { bayGarage(); return; }
   if (G.mode === 'menu' || G.mode === 'launcher') { garage(renderer,dtR); return; }
   if (racing && !G.paused) {
     if (inp.pause) { G.paused = true; hud.showPause({ settings, onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu, onModes: toLauncher }); }
