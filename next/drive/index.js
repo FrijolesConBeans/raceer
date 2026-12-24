@@ -107,7 +107,7 @@ export function step(car, inp, place, dt) {
   const parked = gas < .04 && foot < .04 ? .25 * (1 - clamp(Math.abs(vx) / 2, 0, 1)) : 0, stop = Math.max(foot, parked) * C.brake * m * G * R / 2;
   const slick = 1 - T.slick * thr * clamp((Math.abs(beta) - .1) / .12, 0, 1), h = dt / SUB; let slide = 0, ground = 0;
   // The ground under each wheel, as a flat plate that is exact for the whole step: height and slope at the wheel.
-  const plate = (x, z) => { const n = place.normalAt?.(x, z) || UP; return { x, y: place.heightAt?.(x, z) || 0, z, n }; };
+  const plate = (x, z) => { const n = place.normalAt?.(x, z, car.pos.y) || UP; return { x, y: place.heightAt?.(x, z, car.pos.y) || 0, z, n }; }; // the car's height says which level it is on, where one road runs under another
   const under = W.map((w, i) => { const r = rot(car.quat, hp[i].x, hp[i].y - L0, hp[i].z), x = car.pos.x + r[0], z = car.pos.z + r[2]; w.surface = place.surfaceAt(x, z); return plate(x, z); }), mid = plate(car.pos.x, car.pos.z), N = mid.n;
   for (let n = 0; n < SUB; n++) {
     const q = car.quat, up = rot(q, 0, 1, 0), wv = car.angVel, comp = [], arm = [];

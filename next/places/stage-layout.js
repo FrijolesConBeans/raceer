@@ -45,7 +45,7 @@ export function createStage({ route, halfWidth, height, surface, off, ground, bl
   // Progress only follows the road. Cutting from one switchback to the next leaves it where it was until the car is back there.
   const advance = (before, n) => Math.abs(n.s - before) < 45 ? n.s : before, at = s => centerline[Math.max(0, Math.min(N, Math.round(s / STEP)))];
 
-  const { obstacles = [], trees = [], rails = [] } = scenery({ centerline, nearest, halfWidth, length });
+  const { obstacles = [], trees = [], rails = [], built } = scenery({ centerline, nearest, halfWidth, length });
   for (const o of obstacles) around(solid, o, o);
   rails.forEach((a, k) => { const b = rails[k + 1]; if (b?.i !== a.i + 1 || b.side !== a.side) return; const l = Math.hypot(b.x - a.x, b.z - a.z) || 1; around(walls, a, { a, b, nx: -(b.z - a.z) / l * a.side, nz: (b.x - a.x) / l * a.side }); }); // the road is on the inside
   function contain(car) {
@@ -56,7 +56,7 @@ export function createStage({ route, halfWidth, height, surface, off, ground, bl
     return hit;
   }
   const s0 = at(10);
-  return { centerline, length, finishS, halfWidth, nearest, advance, heightAt, normalAt, surfaceAt, contain, obstacles, trees, rails, progressAt: (x, z) => nearest(x, z).s,
+  return { centerline, length, finishS, halfWidth, nearest, advance, heightAt, normalAt, surfaceAt, contain, obstacles, trees, rails, built, progressAt: (x, z) => nearest(x, z).s,
     start: { pos: { x: s0.x, y: s0.y + .63, z: s0.z }, heading: Math.atan2(s0.dirX, s0.dirZ) },
     recovery: car => at(car.s ?? nearest(car.pos.x, car.pos.z).s), // car.s = progress, if the game keeps it on the car
     checkpoints: [.25, .5, .75, 1].map(f => f < 1 ? { ...at(length * f), finish: false } : { ...at(finishS), finish: true }) };

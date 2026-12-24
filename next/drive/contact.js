@@ -28,7 +28,7 @@ export function hitWall(car, a, b, nx, nz, thick = 1.6) { // a wall from a to b,
   return hit.push(car);
 }
 export function hitCars(a, b) { // car against car: pushed apart by weight, both shoved and turned where they touched
-  const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; if (dx * dx + dz * dz > 30 || Math.abs(a.pos.y - b.pos.y) > 1.3) return 0; const all = touch(); // n points from a to b
+  const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; if (dx * dx + dz * dz > ((a.spec.dims[0] + b.spec.dims[0]) * .6) ** 2 || Math.abs(a.pos.y - b.pos.y) > 1.3) return 0; const all = touch(); // n points from a to b
   for (const [A, B, way] of [[a, b, 1], [b, a, -1]]) { // corners of one inside the other
     const { s, c, L, W } = frame(B); for (const [X, Z] of corners(A)) { const u = X - B.pos.x, v = Z - B.pos.z, l = u * c - v * s, f = u * s + v * c, el = W - Math.abs(l), ef = L - Math.abs(f); if (el <= 0 || ef <= 0) continue; const sl = el < ef ? -Math.sign(l || 1) * way : 0, sf = el < ef ? 0 : -Math.sign(f || 1) * way; all.add(X, Z, Math.min(el, ef), sl * c + sf * s, -sl * s + sf * c); }
   }

@@ -1,0 +1,46 @@
+// Downtown plus the East End, as one place without a look: Navigation and Canal out to North Milby, the dive under the railway, the
+// crossings and the trains. Same contract as houston-city.js. Map data © OpenStreetMap contributors, ODbL 1.0.
+import downtown from '../../data/houston-data.js';
+import east, { DROPPED, OLD } from './east-end-data.js';
+import { createCity, createRoute } from './houston-city.js';
+import { createTrains } from './trains.js';
+import { corners, touch } from '../drive/contact.js';
+const UP = { x: 0, y: 1, z: 0 }, smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// The underpass: the middle of Navigation from Saint Emanuel to Bastrop. Commerce Street and the tracks cross on a deck at street level.
+const DIVE = [[684, 72.7], [696, 71.3], [709, 68.4], [721, 64.9], [732.5, 61], [741.5, 57.6], [749.2, 54.2], [808.4, 29.1], [890.9, -13.4]], HALF = 6.8, DEEP = 5.2, sum = [0]; for (let i = 1; i < DIVE.length; i++) sum[i] = sum[i - 1] + Math.hypot(DIVE[i][0] - DIVE[i - 1][0], DIVE[i][1] - DIVE[i - 1][1]);
+const DECK = [sum[6], sum[7]], END = sum.at(-1), depth = s => DEEP * smooth(0, DECK[0] + 22, s) * (1 - smooth(DECK[1] - 18, END, s));
+export const underpass = { line: DIVE, half: HALF, deck: DECK, length: END, depth, clearance: DEEP - .7 };
+export function dive(x, z) { // { s, l (+ = left), deep, dx, dz } inside the cutting, else null
+  if (x < 676 || x > 899 || z < -24 || z > 82) return null; let best = 1e9, out = null;
+  for (let i = 1; i < DIVE.length; i++) { const [ax, az] = DIVE[i - 1], L = sum[i] - sum[i - 1], dx = (DIVE[i][0] - ax) / L, dz = (DIVE[i][1] - az) / L, u = Math.max(0, Math.min(L, (x - ax) * dx + (z - az) * dz)), ex = x - ax - dx * u, ez = z - az - dz * u, d = Math.hypot(ex, ez); if (d < best) { best = d; out = { s: sum[i - 1] + u, l: ex * dz - ez * dx, d, dx, dz }; } }
+  if (best > HALF + 1.2 || out.s <= 0 || out.s >= END) return null; out.deep = depth(out.s); return out;
+}
+const onDeck = (d, y) => d.s > DECK[0] - 2 && d.s < DECK[1] + 2 && y !== undefined && y > .55 - d.deep / 2; // without a height you get the lower road
+
+export function createEastEnd() {
+  const gone = new Set(DROPPED), id = r => r[0].join() + ';' + r[1].join(), trains = createTrains(east.rail);
+  const city = createCity({ box: [downtown.box[0], downtown.box[1], 2560, 1000], roads: [...downtown.roads.filter(r => !gone.has(id(r))), ...east.roads], buildings: [...downtown.buildings.filter((b, i) => !OLD.includes(i)), ...east.buildings], signals: [...downtown.signals, ...east.signals], trees: [...downtown.trees, ...east.trees], parks: [...downtown.parks, ...east.parks], water: [...downtown.water, ...east.water], rails: east.rail });
+  const heightAt = (x, z, y) => { const d = dive(x, z); return !d || onDeck(d, y) ? 0 : -d.deep * (1 - smooth(HALF + .3, HALF + 1.2, d.d)); };
+  const normalAt = (x, z, y) => { const d = dive(x, z); if (!d || d.d > HALF + .3 || onDeck(d, y)) return UP; const g = (depth(d.s + .5) - depth(d.s - .5)), l = Math.hypot(g, 1); return { x: d.dx * g / l, y: 1 / l, z: d.dz * g / l }; };
+  // The cutting's walls hold a car in below and out above; a parapet stops it driving off the deck into the ramp.
+  function walls(car) {
+    const mid = dive(car.pos.x, car.pos.z), t = touch(); if (!mid && !(car.pos.x > 676 && car.pos.x < 899 && car.pos.z > -24 && car.pos.z < 82)) return 0; const low = mid && mid.deep > .1 && car.pos.y < .55 - mid.deep / 2;
+    for (const [x, z] of corners(car)) { const d = dive(x, z); if (!d) { if (low) { const s = Math.sign(mid.l || 1); t.add(x, z, .3, -s * mid.dz, s * mid.dx); } continue; } if (d.deep < .4) continue; const s = Math.sign(d.l || 1), nx = d.dz * s, nz = -d.dx * s;
+      if (low) { if (d.d > HALF) t.add(x, z, d.d - HALF, -nx, -nz); } else if (d.s < DECK[0] || d.s > DECK[1]) { const side = HALF + .4 - d.d, end = d.s < DECK[0] ? DECK[0] - d.s : d.s - DECK[1], back = d.s < DECK[0] ? 1 : -1; if (side <= 0) continue; if (end < side && end < 3) t.add(x, z, end, d.dx * back, d.dz * back); else t.add(x, z, Math.min(side, 1.5), nx, nz); } }
+    return t.push(car);
+  }
+  const crossings = []; // where a street meets both tracks at street level
+  for (const r of city.roads) for (const line of east.rail) for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], bx = line[i][0] - ax, bz = line[i][1] - az, cx = r.b[0] - r.a[0], cz = r.b[1] - r.a[1], k = bx * cz - bz * cx; if (Math.abs(k) < 1e-9) continue; const u = ((r.a[0] - ax) * cz - (r.a[1] - az) * cx) / k, v = ((r.a[0] - ax) * bz - (r.a[1] - az) * bx) / k; if (u < 0 || u > 1 || v < 0 || v > 1) continue; const x = ax + bx * u, z = az + bz * u; if (/^Navigation/.test(r.name) && dive(x, z)?.deep > 3) continue; if (!crossings.some(c => c.street === r.name && Math.hypot(c.x - x, c.z - z) < 22)) crossings.push(trains.crossing(x, z, r.name)); }
+  for (const [x, z] of east.idle) crossings.push({ x, z, street: 'Canal Street', idle: true, down: () => false }); // tracks in the road, no train any more
+
+  const here = { ...city, id: 'houston', name: 'Houston and the East End', heightAt, normalAt, underpass, trains, railCrossings: crossings, time: 0,
+    update(dt) { here.time += dt; }, // the one clock the trains run on
+    roadHeight: (r, x, z) => /^Navigation/.test(r.name) ? heightAt(x, z) : 0,
+    contain(car) {
+      let hit = Math.max(walls(car), city.contain(car)); if (car.pos.y > -1.5) hit = Math.max(hit, trains.contain(car, here.time));
+      if (car.pos.x > 815) { const n = city.nearest(car.pos.x, car.pos.z); if (n.edge > 45) { const k = n.edge - 45, nx = (n.sx - car.pos.x) / n.dist, nz = (n.sz - car.pos.z) / n.dist, out = car.vel.x * nx + car.vel.z * nz; car.pos.x += nx * k; car.pos.z += nz * k; if (out < 0) { car.vel.x -= out * nx; car.vel.z -= out * nz; } } } return hit; // the map ends a little way past the last street
+    },
+    recovery(car) { const p = car.pos, d = dive(p.x, p.z); if (!d || onDeck(d, p.y) || d.deep < .4) return city.recovery(car); const q = car.quat, way = 2 * (q.x * q.z + q.w * q.y) * d.dx + (1 - 2 * (q.x * q.x + q.y * q.y)) * d.dz < 0 ? -1 : 1; return { x: p.x - d.dz * (d.l + 3.2 * way), y: -d.deep, z: p.z + d.dx * (d.l + 3.2 * way), dirX: d.dx * way, dirZ: d.dz * way }; } }; // on the right-hand side, down where it was
+  const made = {}; here.route = (id, custom) => made[id] ||= createRoute(here, id, custom); return here;
+}

@@ -1,6 +1,7 @@
 // What the point-to-point stages share to look at: land that matches the ground the car drives on, a loose road with ruts and
 // stones, gates at start, checkpoints and finish. Each place brings its own colours, plants and sky.
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // The box of world that casts baked shadows: the road and `margin` metres round it, seen from the sun.
 export function fitBake(pts, sun, margin, tall, size) {
@@ -10,7 +11,7 @@ export function fitBake(pts, sun, margin, tall, size) {
 }
 
 // land: GLSL `vec3 land(vec3 p, float steep)`; road: GLSL `vec4 track(float s, float o, vec3 ground)` returning colour and how wet it is.
-export function buildLand(K, layout, { land, road, tarmac, reach = 420, far = null, extra = '' }) {
+export function buildLand(K, layout, { land, road, tarmac, reach = 420, far = null, extra = '', step = 3 }) {
   const { dress, lambert, WET, scene } = K, { centerline: pts, halfWidth: hw } = layout, V = 'varying vec3 vN;', vHead = 'varying vec3 vN;\n', v = 'vN=normal;';
   const groundMat = dress('land', new T.MeshLambertMaterial(), { vHead, v, lift: '+vec3(0.,.15,0.)', fHead: V + land, c: 'diffuseColor.rgb=land(vW,1.-clamp(vN.y,0.,1.));' });
   // A square of ground `size` m wide with a point every `step` m. Its rim hangs down, so squares of different detail never show a gap.
@@ -21,10 +22,11 @@ export function buildLand(K, layout, { land, road, tarmac, reach = 420, far = nu
     const H = new Float32Array((n + 2) * (n + 2)); for (let j = -1; j <= n; j++) for (let i = -1; i <= n; i++) H[(j + 1) * (n + 2) + i + 1] = h(x0 + (i - 1) * step, z0 + (j - 1) * step);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = j * n + i, q = (j + 1) * (n + 2) + i + 1, rim = !i || !j || i === n - 1 || j === n - 1, ci = Math.min(n - 2, Math.max(1, i)), cj = Math.min(n - 2, Math.max(1, j)), c = (cj + 1) * (n + 2) + ci + 1; pos.set([x0 + (ci - 1) * step, H[c] - (rim ? step * .6 : 0), z0 + (cj - 1) * step], k * 3);
       const gx = (H[c - 1] - H[c + 1]) / (2 * step), gz = (H[c - n - 2] - H[c + n + 2]) / (2 * step), l = Math.hypot(gx, 1, gz); nor.set([gx / l, 1 / l, gz / l], k * 3); if (i < n - 1 && j < n - 1) idx.push(k, k + n, k + 1, k + 1, k + n, k + n + 1); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setIndex(idx); const m = K.add(g, groundMat, 2, true); m.name = 'terrain'; return m;
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setIndex(idx); return g;
   }
-  const near = [];
-  for (let x = Math.floor((minX - reach) / S) * S; x < maxX + reach; x += S) for (let z = Math.floor((minZ - reach) / S) * S; z < maxZ + reach; z += S) { const d = away(x + S / 2, z + S / 2); if (d > reach + S) continue; square(x, z, S, d < S * .95 ? 3 : d < 220 ? 8 : 16, d < S * .95); near.push([x, z]); }
+  const near = [], blocks = new Map(), show = g => { K.add(g, groundMat, 2, true).name = 'terrain'; };
+  for (let x = Math.floor((minX - reach) / S) * S; x < maxX + reach; x += S) for (let z = Math.floor((minZ - reach) / S) * S; z < maxZ + reach; z += S) { const d = away(x + S / 2, z + S / 2); if (d > reach + S) continue; const g = square(x, z, S, d < S * .82 ? step : d < 220 ? 8 : 16, d < S * .82), k = Math.floor(x / 384) + ',' + Math.floor(z / 384); if (d < S * .82) show(g); else (blocks.get(k) || blocks.set(k, []).get(k)).push(g); near.push([x, z]); }
+  for (const list of blocks.values()) show(mergeGeometries(list)); // far squares share draws
   if (far) far(groundMat);
 
   // The road and its shoulders, drawn on the very heights the tyres feel.

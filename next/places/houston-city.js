@@ -12,8 +12,8 @@ function closest(p, x, z) { // nearest point on the outline, and how far
   return [X, Z, Math.sqrt(best)];
 }
 
-export function createCity() {
-  const data = { ...source, buildings: buildings(source) }, junctions = new Map(), streets = new Map(), [x0, z0, x1, z1] = data.box;
+export function createCity(more = null) { // more: extra streets and buildings, as east-end-city.js adds
+  const data = { ...source, ...more, buildings: buildings({ buildings: more?.buildings || source.buildings }) }, junctions = new Map(), streets = new Map(), [x0, z0, x1, z1] = data.box;
   const roads = data.roads.map(([a, b, title, w, lanes, one], i) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), r = { a, b, name: title, w, lanes, one, i, len, dx: (b[0] - a[0]) / len, dz: (b[1] - a[1]) / len };
     for (const p of [a, b]) { const k = name(p); if (!junctions.has(k)) junctions.set(k, { p, list: [] }); junctions.get(k).list.push(r); }
@@ -60,7 +60,7 @@ export function createCity() {
 }
 
 // Shortest way over the streets between the corners Gus drew. Returns the points, each with the street that leads to it.
-function plan(city, { via, open }) {
+export function plan(city, { via, open }) {
   const all = [...city.junctions.values()], from = ([a, b, [x, z]]) => all.filter(j => [a, b].every(s => j.list.some(r => r.name === s))).sort((p, q) => Math.hypot(p.p[0] - x, p.p[1] - z) - Math.hypot(q.p[0] - x, q.p[1] - z))[0];
   const stops = via.map(v => { const j = from(v); if (!j) throw new Error('No corner ' + v[0] + ' x ' + v[1]); return j; }), out = [{ p: stops[0].p }]; if (!open) stops.push(stops[0]);
   for (let k = 1; k < stops.length; k++) {
@@ -72,22 +72,22 @@ function plan(city, { via, open }) {
 }
 
 // One race as a Place: the same streets and walls, plus a closed corridor of road and pavement.
-export function createRoute(city, id) {
-  const R = RACES[id], open = R.open, path = plan(city, R), raw = []; let left = 0;
-  for (let i = 1; i < path.length; i++) { const [ax, az] = path[i - 1].p, { p: [bx, bz], r } = path[i], len = Math.hypot(bx - ax, bz - az); let d = left; for (; d < len; d += STEP) raw.push({ x: ax + (bx - ax) * d / len, z: az + (bz - az) * d / len, halfWidth: r.w / 2, street: r.name }); left = d - len; }
+export function createRoute(city, id, R = RACES[id]) {
+  const open = R.open, path = plan(city, R), raw = []; let left = 0;
+  for (let i = 1; i < path.length; i++) { const [ax, az] = path[i - 1].p, { p: [bx, bz], r } = path[i], len = Math.hypot(bx - ax, bz - az); let d = left; for (; d < len; d += STEP) raw.push({ x: ax + (bx - ax) * d / len, z: az + (bz - az) * d / len, halfWidth: r.w / 2, street: r.name, y: city.roadHeight?.(r, ax + (bx - ax) * d / len, az + (bz - az) * d / len) || 0 }); left = d - len; }
   if (!open) { const near = p => Math.hypot(p.x - R.start[0], p.z - R.start[1]), k = raw.reduce((b, p, i) => near(p) < near(raw[b]) ? i : b, 0); raw.push(...raw.splice(0, k)); } // the start line is where Gus drew it
-  const N = raw.length; let s = 0; raw.forEach((p, i) => { const a = raw[open ? Math.max(0, i - 1) : (i + N - 1) % N], b = raw[open ? Math.min(N - 1, i + 1) : (i + 1) % N], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; Object.assign(p, { y: 0, s, surface: 'tarmac', dirX: (b.x - a.x) / l, dirZ: (b.z - a.z) / l }); if (i < N - 1) s += Math.hypot(raw[i + 1].x - p.x, raw[i + 1].z - p.z); });
+  const N = raw.length; let s = 0; raw.forEach((p, i) => { const a = raw[open ? Math.max(0, i - 1) : (i + N - 1) % N], b = raw[open ? Math.min(N - 1, i + 1) : (i + 1) % N], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; Object.assign(p, { s, surface: 'tarmac', dirX: (b.x - a.x) / l, dirZ: (b.z - a.z) / l }); if (i < N - 1) s += Math.hypot(raw[i + 1].x - p.x, raw[i + 1].z - p.z); });
   if (!open) raw.push({ ...raw[0], s: s + Math.hypot(raw[0].x - raw[N - 1].x, raw[0].z - raw[N - 1].z) });
   const P = raw, M = P.length - 1, L = P[M].s, finishS = open ? L - 20 : L, grid = new Map(), segs = [...Array(M).keys()]; for (const i of segs) for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) put(grid, cell(P[i].x + a * 24, P[i].z + b * 24, 24), i);
   function nearest(x, z) { let best = Infinity, i = 0, t = 0; for (const j of grid.get(cell(x, z, 24)) || segs) { const a = P[j], b = P[j + 1], dx = b.x - a.x, dz = b.z - a.z, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = (x - a.x - dx * u) ** 2 + (z - a.z - dz * u) ** 2; if (d < best) { best = d; i = j; t = u; } }
-    const a = P[i], b = P[i + 1], sx = a.x + (b.x - a.x) * t, sz = a.z + (b.z - a.z) * t; return { i, t, s: a.s + (b.s - a.s) * t, dist: Math.sqrt(best), lateral: (x - sx) * a.dirZ - (z - sz) * a.dirX, sx, sz, y: 0, halfWidth: a.halfWidth }; }
+    const a = P[i], b = P[i + 1], sx = a.x + (b.x - a.x) * t, sz = a.z + (b.z - a.z) * t; return { i, t, s: a.s + (b.s - a.s) * t, dist: Math.sqrt(best), lateral: (x - sx) * a.dirZ - (z - sz) * a.dirX, sx, sz, y: a.y, halfWidth: a.halfWidth }; }
   const advance = (before, n) => { const s = open ? n.s : n.s + Math.round((before - n.s) / L) * L; return Math.abs(s - before) < 40 ? s : before; }, wall = n => n.halfWidth + 2.6; // the barriers stand on the pavement
   function contain(car) {
     let hit = city.contain(car); const c = nearest(car.pos.x, car.pos.z); if (c.dist < c.halfWidth) return hit;
     const t = touch(); for (const [x, z] of corners(car)) { const n = nearest(x, z), d = n.dist - wall(n); if (d > 0) t.add(x, z, d, (n.sx - x) / n.dist, (n.sz - z) / n.dist); } return Math.max(hit, t.push(car));
   }
   const onRoad = (x, z, room) => city.nearest(x, z).edge < -room; // junctions are wider than one street: the racing line may use all of it
-  const at = s => P[Math.max(0, Math.min(M, Math.round((open ? s : (s % L + L) % L) / STEP)))], first = at(open ? 10 : -10), route = { ...city.routes.find(r => r.id === id), length: L };
+  const at = s => P[Math.max(0, Math.min(M, Math.round((open ? s : (s % L + L) % L) / STEP)))], first = at(open ? 10 : -10), route = { ...city.routes.find(r => r.id === id) || { id, name: R.name, laps: open ? false : R.laps }, length: L };
   return { ...city, name: R.name, roam: false, centerline: P, finishS, halfWidth: 7, nearest, advance, contain, wall, onRoad, routes: [route], recovery: car => at(car.s ?? nearest(car.pos.x, car.pos.z).s), progressAt: (x, z) => nearest(x, z).s,
-    start: { pos: { x: first.x, y: .63, z: first.z }, heading: Math.atan2(first.dirX, first.dirZ) }, checkpoints: [1 / 3, 2 / 3, 1].map(f => ({ ...at(f < 1 ? L * f : open ? finishS : 0), s: finishS * f, finish: f === 1 })) };
+    start: { pos: { x: first.x, y: first.y + .63, z: first.z }, heading: Math.atan2(first.dirX, first.dirZ) }, checkpoints: [1 / 3, 2 / 3, 1].map(f => ({ ...at(f < 1 ? L * f : open ? finishS : 0), s: finishS * f, finish: f === 1 })) };
 }
