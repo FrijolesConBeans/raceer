@@ -9,7 +9,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 | 1 | The new driving and the light kit | published. `next/light/kit.js` is the kit, Akagi uses it |
 | 2 | Cars and sound | published: his 4 cars and the Kaze, lamps, live gauges, sound, tyre effects. Lighter rival cars, and two more original cars (Suzume hatch, Tsubame mid-engine; bodies are tables in `next/cars/*-body.js` built by `loft.js`, looks in `ours.js`). Dirt builds up on the body (`next/cars/dirt.js`) |
 | 3 | Desert, Momiji Pass and Akagi | published, all three |
-| 4 | Houston, its 5 races and new race AI | published: free drive, 5 races with rivals, Commerce Street. The garage at Gus the Barber is the menu backdrop (`next/ui/showroom.js`) |
+| 4 | Houston, its 5 races and new race AI | published: free drive, 5 races with rivals, Commerce Street. The garage at Gus the Barber is Free Roam's menu backdrop (`next/ui/showroom.js`); Rally has the original game's Bay 01 (`next/ui/rally-garage.js`), as Gus asked |
 | 5 | East End extension | published. One Houston map: Navigation, Canal and North Milby in tiles (`next/places/east-end-*`), the underpass, trains, gates, the high school. Shop names and murals are invented; house looks and most heights are guesses for Gus to judge |
 | 6 | Career, garage, menus and HUD | published: career rules, 15 events, garage with the car on show, dealer, quick drive, small map |
 | 7 | Tune on Gus's laptop, then switch over | tuned without his laptop and published. Waiting for Gus: his FPS (F3), the feel, the sound |

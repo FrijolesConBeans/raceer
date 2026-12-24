@@ -23,8 +23,8 @@ const app = { menu, save, S, events, input, sound, career, which: document.docum
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);
 
-// The picked car, in the garage behind the menu. null = back to the sea. If the garage can't be made, the sea just stays.
-async function showcase(id) { if (game) return; if (!id) { room?.then(r => r?.hide()); return; } room ??= import('../ui/showroom.js').then(m => m.createShowroom($('room'), LOOKS)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id).catch(e => console.warn('no car in the garage', e)); }
+// The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
+async function showcase(id) { if (game) return; if (!id) { room?.then(r => r?.hide()); return; } room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id).catch(e => console.warn('no car in the garage', e)); }
 function empty() { const r = room; room = null; r?.then(x => x?.stop()); }
 
 function setView(v) {
