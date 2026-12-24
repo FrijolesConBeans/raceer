@@ -9,7 +9,7 @@ The game opens on a launcher with two modes. Work on one must not change the oth
 |---|---|---|
 | Cars | 350Z, C5 | 350Z, C5, M4 GTS, SVJ Roadster |
 | Venues | Desert, Momiji Pass, Akagi Park | Downtown Houston (night, fog, sodium lights) |
-| Races | Timed stages, ghosts | 5 races drawn by Gus (js/race.js RACES): Houston Sprint, plus 3-lap Market Square, Downtown, Dallas Street and EaDo circuits. Drive into a flag marker and press X (or Enter) to start; a loading card shows while race cars load. 5 AI cars |
+| Races | Timed stages, ghosts | 5 races drawn by Gus (js/race.js RACES, with optional start: [x, z] for where the grid goes): Houston Sprint, plus 3-lap Market Square, Downtown, Dallas Street and EaDo circuits. Drive into a flag marker and press X (or Enter) to start; a loading card shows while race cars load. 5 AI cars |
 | Handling | Rally physics as approved (physics.js at 284a70c for gt/c5) | Street physics: pavement traction control, trigger = acceleration, SVJ steering |
 | Grip / Drift | Not offered | One switch for every car, default Grip (localStorage `roamHandling`) |
 | Brake sensitivity | C5 only, as before | Every car |

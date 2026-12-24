@@ -19,7 +19,7 @@ globalThis.document={createElement:()=>({getContext:()=>paint})};
 const renderer={shadowMap:{},capabilities:{getMaxAnisotropy:()=>1}};
 const base=createHouston();
 // Barrier sites per race, so losing a barrier can't make the scan pass with fewer checks.
-const EXPECTED={hsprint:37,hmarket:43,hcircuit:52,hdallas:31,heado:34};
+const EXPECTED={hsprint:43,hmarket:43,hcircuit:52,hdallas:31,heado:34};
 for(const course of [...Object.keys(RACES).map(k=>'h'+k),'momiji','rally','akagi']){
   let result;
   if(course.startsWith('h')){

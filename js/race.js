@@ -5,14 +5,14 @@
 // Routes drawn by Gus on the in-game map (Dec 2026), snapped to the real streets.
 export const RACES = {
   sprint: { name: 'Houston Sprint', laps: 1, open: true,
-    via: [['Prairie Street', 'Main Street', [-422, -302]], ['Main Street', 'Rusk Street', [-598, -47]], ['Rusk Street', 'San Jacinto Street', [-435, 66]], ['San Jacinto Street', 'McKinney Street', [-550, 232]], ['McKinney Street', 'Avenida de Las Americas', [-28, 477]], ['Avenida de Las Americas', 'Rusk Street', [32, 390]], ['Rusk Street', 'Chartres Street', [229, 526]], ['Chartres Street', 'Preston Street', [461, 187]], ['Preston Street', 'Saint Emanuel Street', [542, 242]]] },
-  market: { name: 'Market Square Circuit', laps: 3, open: false,
+    via: [['Milam Street', 'Prairie Street', [-595, -421]], ['Prairie Street', 'Main Street', [-422, -302]], ['Main Street', 'Rusk Street', [-598, -47]], ['Rusk Street', 'San Jacinto Street', [-435, 66]], ['San Jacinto Street', 'McKinney Street', [-550, 232]], ['McKinney Street', 'Avenida de Las Americas', [-28, 477]], ['Avenida de Las Americas', 'Rusk Street', [32, 390]], ['Rusk Street', 'Chartres Street', [229, 526]], ['Chartres Street', 'Preston Street', [461, 187]], ['Preston Street', 'Saint Emanuel Street', [542, 242]]] },
+  market: { name: 'Market Square Circuit', laps: 3, open: false, start: [-450, -442],
     via: [['Travis Street', 'Capitol Street', [-632, -192]], ['Capitol Street', 'Main Street', [-552, -137]], ['Main Street', 'Texas Avenue', [-494, -221]], ['Texas Avenue', 'Main Street', [-483, -213]], ['Main Street', 'Capitol Street', [-541, -129]], ['Capitol Street', 'San Jacinto Street', [-378, -17]], ['San Jacinto Street', 'Prairie Street', [-260, -191]], ['Prairie Street', 'La Branch Street', [-10, -17]], ['La Branch Street', 'Preston Street', [46, -100]], ['Preston Street', 'Crawford Street', [131, -42]], ['Crawford Street', 'Congress Street', [187, -125]], ['Congress Street', 'Austin Street', [22, -240]], ['Austin Street', 'Franklin Street', [77, -323]], ['Franklin Street', 'Travis Street', [-342, -613]]] },
-  circuit: { name: 'Downtown Circuit', laps: 3, open: false,
+  circuit: { name: 'Downtown Circuit', laps: 3, open: false, start: [-407, -158],
     via: [['Fannin Street', 'Lamar Street', [-691, 257]], ['Lamar Street', 'La Branch Street', [-358, 488]], ['La Branch Street', 'McKinney Street', [-301, 404]], ['McKinney Street', 'Avenida de Las Americas', [-28, 477]], ['Avenida de Las Americas', 'Texas Avenue', [142, 218]], ['Texas Avenue', 'Crawford Street', [12, 129]], ['Crawford Street', 'Preston Street', [131, -42]], ['Preston Street', 'Caroline Street', [-120, -214]], ['Caroline Street', 'Franklin Street', [-6, -381]], ['Franklin Street', 'San Jacinto Street', [-88, -437]], ['San Jacinto Street', 'Preston Street', [-203, -273]], ['Preston Street', 'Fannin Street', [-284, -331]]] },
-  dallas: { name: 'Dallas Street Circuit', laps: 3, open: false,
+  dallas: { name: 'Dallas Street Circuit', laps: 3, open: false, start: [-542, 481],
     via: [['Caroline Street', 'Capitol Street', [-295, 40]], ['Capitol Street', 'Main Street', [-541, -129]], ['Main Street', 'Walker Street', [-656, 37]], ['Walker Street', 'Fannin Street', [-577, 92]], ['Fannin Street', 'Dallas Street', [-748, 340]], ['Dallas Street', 'Caroline Street', [-580, 455]]] },
-  eado: { name: 'EaDo Circuit', laps: 3, open: false,
+  eado: { name: 'EaDo Circuit', laps: 3, open: false, start: [-17, -7],
     via: [['La Branch Street', 'Texas Avenue', [-73, 70]], ['Texas Avenue', 'Chartres Street', [347, 353]], ['Chartres Street', 'Ruiz Street', [693, -146]], ['Ruiz Street', 'Frontage Road', [610, -203]], ['Frontage Road', 'North Hamilton Street', [592, -183]], ['North Hamilton Street', 'Commerce Street', [549, -121]], ['Commerce Street', 'Jackson Street', [383, -234]], ['Jackson Street', 'Franklin Street', [329, -153]], ['Franklin Street', 'Austin Street', [77, -323]], ['Austin Street', 'Preston Street', [-37, -158]], ['Preston Street', 'La Branch Street', [46, -100]]] },
 };
 const DS = 2, GRID = 6;
@@ -61,8 +61,11 @@ function resample(pts, open) {
 export function createCityRace(base, kind) {
   const R = RACES[kind], open = R.open, { pts, corners } = routePoints(base, R.via, open);
   let cl = resample(pts, open);
-  // Circuit: put the start line 120 m down the first straight, so the grid sits on a straight, not in a corner.
-  if (!open) { const k = Math.round(120 / DS); cl = cl.slice(k).concat(cl.slice(0, k)); }
+  // Circuit: the start line goes where Gus drew it (R.start), else 120 m down the first straight so the grid isn't in a corner.
+  if (!open) {
+    const k = R.start ? cl.reduce((b, p, i) => Math.hypot(p.x - R.start[0], p.z - R.start[1]) < Math.hypot(cl[b].x - R.start[0], cl[b].z - R.start[1]) ? i : b, 0) : Math.round(120 / DS);
+    cl = cl.slice(k).concat(cl.slice(0, k));
+  }
   const N = cl.length, at = i => cl[open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N];
   cl.forEach((p, i) => {
     const a = at(i - 1), b = at(i + 1), l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
