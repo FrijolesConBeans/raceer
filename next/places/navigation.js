@@ -5,17 +5,25 @@
 // `street` is Navigation Boulevard when left out. `node next/tools/nav.mjs list` prints every mapped building with these numbers.
 // THINGS, a building:  { cross: 'North Delano Street', side: 'north', east: 12, height: 6, wall: '#a08878', parts: [...] }
 //   No `depth`: it takes over the mapped building there, outline and all. With `width` and `depth` (and `back`, metres behind the kerb) it is a new box.
-//   finish 'flat' | 'brick' | 'boards'; also sides (colour), roof (colour), parapet (metres), trim (its colour).
+//   Instead of cross and side: near: [x, z], a point inside a mapped building, and facing: which way its front looks, degrees clockwise from north.
+//   finish 'flat' | 'brick' | 'boards'; also sides (colour), roof (colour), parapet (metres), trim (its colour). as: 'house' = an ordinary house in this colour.
+//   Tall blocks: bands: [[up to this height, colour, finish, window every .. m, floor height], ...] from the ground up, instead of wall and finish.
+//   With 'stone' | 'glass' | 'brickwork' | 'shop' as finish the city's lit windows are in it. leftBands, rightBands, backBands for the other walls.
 // THINGS, an object:   { cross, side, east, kerb: 1.2, solid: .3, parts: [...] }   kerb = metres from the kerb, solid = radius a car hits (leave out for none)
+//   or near: [x, z] and facing instead of cross, side, east and kerb.
 // Parts, seen from the street: x = metres from the left end of the front (for an object: from its middle), y = up, w, h. `face: 'left' | 'right'` puts it on that wall.
 //   { box: colour, x, y, w, h, out, at }          out = how thick, at = metres in front of the wall
 //   { window: panes, x, y, w, h, rows, seed }     another seed lights other panes
 //   { awning: colour, x, y, w, out, drop, stripe: colour }
 //   { sign: 'TEXT', x, y, w, h, bg, fg, font, at }
 //   { lamp: size, x, y, at, color }
+//   { gable: colour, x, y, w, rise, depth, roof: colour }     a pointed front with the two slopes behind it
+//   { umbrella: colour, x, y, w, at } | { diamond: colour, x, y, w, at } a warning sign | { fence: colour, x, y, w, h, at }
+//   { art: 0..7, x, y, w, h, at }        a mural: 0 suns, 1 waves, 2 leaves, 3 tiles, 4 flowers, 5 garden, 6 washing line, 7 ink
+//   { patch: 'grass' | 'paint' or a paving colour, x, w, at, out, lift, skew }  flat on the ground
 // STRETCHES: { from: 'North Delano Street', to: 'North Ennis Street' (one of them may be left out at the roundabout), strip, pavement, without: ['lamps', 'trees', 'trucks'], rows: [...] }
 //   strip and pavement: 'grass' or a paving colour. without: which of the usual things go. rows: { on: side, every, start, kerb, and one of }
-//   lamp: { height, arm, color } (arm 0 = lantern on top) | palm: height | oak: size | parts: [...] with solid
+//   lamp: { height, arm, color } (arm 0 = lantern on top) | palm: height | oak: size, wide: 1.5 | parts: [...] with solid
 const key = p => p.join(), len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], NAV = 'Navigation Boulevard';
 
 // One side of a street from west to east: lines with metres along them, a new one where the street is broken (the roundabout). A divided street
@@ -35,6 +43,7 @@ export function createNavigation(roads, buildings, things = [], stretches = []) 
       const { L, r: [a, b, , w] } = hit, c = L.at(hit.s), sin = Math.abs(((b[0] - a[0]) * c.dz - (b[1] - a[1]) * c.dx) / len(a, b)); return { L, s: hit.s, half: w / 2 / Math.max(.5, sin) }; }
     throw new Error(`${cross} does not meet ${street}`);
   }
+  const dir = d => [Math.sin(d * Math.PI / 180), -Math.cos(d * Math.PI / 180)];
   const start = t => { const { L, s, half } = corner(t, t.cross); return [L, t.west !== undefined ? s - half - t.west : s + half + (t.east || 0)]; };
   const spot = (L, s, side, out) => { const c = L.at(s); return [c.x + c.dz * k(side) * (c.half + out), c.z - c.dx * k(side) * (c.half + out)]; }; // out = metres behind the kerb
   function strip(L, s) { // the two kerbs of the green strip, seen from the south lane
@@ -49,19 +58,22 @@ export function createNavigation(roads, buildings, things = [], stretches = []) 
 
   const mine = [], objects = [], taken = new Set();
   for (const t of things) {
+    if (t.near) { const n = dir(t.facing || 0); if (!t.height) { objects.push({ ...t, at: t.near, out: n }); continue; } const b = buildings.find(b => inside(b[0], ...t.near)); if (!b) throw new Error('No mapped building at ' + t.near); taken.add(b[0]); mine.push([b[0], t.height, t.as || 'own', undefined, { ...t, front: wallOf(b[0], n) }]); continue; }
     const [L, s] = start(t), west = t.west !== undefined; if (!t.height) { const o = object(t, L, s); if (!o) throw new Error(`No green strip at ${t.cross}`); objects.push({ ...t, ...o }); continue; }
-    if (t.depth) { const s0 = west ? s - t.width : s, ends = [spot(L, s0, t.side, t.back ?? 2.5), spot(L, s0 + t.width, t.side, t.back ?? 2.5)], [a, c] = t.side === 'north' ? ends : ends.reverse(), l = len(a, c), n = [-(c[1] - a[1]) / l, (c[0] - a[0]) / l], far = p => [p[0] - n[0] * t.depth, p[1] - n[1] * t.depth]; mine.push([[a, c, far(c), far(a)], t.height, 'own', undefined, { ...t, front: { a, c, n, L: l } }]); continue; }
+    if (t.depth) { const s0 = west ? s - t.width : s, side = t.side === 'south' ? 'south' : 'north', ends = [spot(L, s0, side, t.back ?? 2.5), spot(L, s0 + t.width, side, t.back ?? 2.5)], [a, c] = side === 'north' ? ends : ends.reverse(), l = len(a, c), n = [-(c[1] - a[1]) / l, (c[0] - a[0]) / l], far = p => [p[0] - n[0] * t.depth, p[1] - n[1] * t.depth]; mine.push([[a, c, far(c), far(a)], t.height, 'own', undefined, { ...t, front: { a, c, n, L: l } }]); continue; }
     const p = west ? s - .5 : s + .5, b = mapped(t, L).filter(b => b.s0 <= p && b.s1 >= p).sort((a, b) => a.back - b.back)[0]; if (!b) throw new Error(`No mapped building ${west ? t.west + ' m west' : t.east + ' m east'} of ${t.cross}, ${t.side} side: give it a width and depth`); taken.add(b.pts); mine.push([b.pts, t.height, 'own', undefined, { ...t, front: b.front }]);
   }
   function ends(t, side) { // of a stretch: two corners on one unbroken line. Without `from` or `to` it runs to where the line ends
     const q = { side, street: t.street }, a = t.from && corner(q, t.from), b = t.to && corner(q, t.to), L = (a || b).L; if (a && b && a.L !== b.L) throw new Error(`The street is broken between ${t.from} and ${t.to}: make it two stretches`); return [a || { L, s: 0, half: 0 }, b || { L, s: L.end, half: 0 }]; }
+  const clear = (x, z) => roads.every(([a, b, , w]) => { const L = len(a, b), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, u = Math.max(0, Math.min(L, (x - a[0]) * dx + (z - a[1]) * dz)); return Math.hypot(x - a[0] - dx * u, z - a[1] - dz * u) > w / 2 + .8; }); // rows skip the streets they come across
   const roadsOf = new Map(), rows = []; for (const t of stretches) {
     for (const side of ['north', 'south']) { const [a, b] = ends(t, side); for (const e of a.L.line) if (e.s + e.L / 2 > a.s && e.s + e.L / 2 < b.s) roadsOf.set(e.id, t); }
-    for (const r of t.rows || []) { const q = { ...r, side: r.on, street: t.street }, [a, b] = ends(t, r.on); for (let s = a.s + a.half + (r.start ?? 4); s < b.s - b.half - 2; s += r.every) { const o = object(q, a.L, s); if (o && !(o.wide < 2.6)) rows.push({ ...q, ...o }); } }
+    for (const r of t.rows || []) { const q = { ...r, side: r.on, street: t.street }, [a, b] = ends(t, r.on); for (let s = a.s + a.half + (r.start ?? 4); s < b.s - b.half - 2; s += r.every) { const o = object(q, a.L, s); if (o && !(o.wide < 2.6) && clear(...o.at)) rows.push({ ...q, ...o }); } }
   }
   const solid = [...objects, ...rows].map(o => [...o.at, o.solid ?? (o.lamp && !o.parts ? .2 : o.palm || o.oak ? .3 : 0)]).filter(o => o[2]);
   return { mine, taken, objects, rows, solid, lines, corner, mapped, stretch: r => roadsOf.get(key(r.a) + ';' + key(r.b)) };
 }
+function inside(p, x, z) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) c = !c; return c; }
 // The wall that looks along `way`: the long, forward one. a is its left end as you stand in front of it, c the right, n points out of it.
 export function wallOf(pts, way) {
   let best = -1e9, out = null; const turn = Math.sign(pts.reduce((a, p, i) => { const n = pts[(i + 1) % pts.length]; return a + p[0] * n[1] - n[0] * p[1]; }, 0));
