@@ -45,11 +45,12 @@ const report = {};
   await page.waitForFunction(() => window.__dusk.game.cabin, null, { timeout: 60000 }); report.totalMB = size();
   await page.evaluate(() => { window.__auto = false; window.__dusk.stay = true; window.__dusk.game.quality.choose('medium'); });
   // Drive with the stick and triggers: aim a little ahead, brake for what is coming.
-  if (!only) report.laps = await page.evaluate(laps => {
+  if (!only) report.laps = await page.evaluate(async laps => {
     const D = window.__dusk, g = D.game, pad = window.__pad, P = g.place.centerline, N = P.length - 1, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), seen = [], log = { sectors: 0, shifts: 0 };
     D.events.on('lap', e => seen.push(+e.t.toFixed(2))); D.events.on('finish', e => seen.push(+e.t.toFixed(2))); const loop = g.place.routes[0].laps, ix = i => loop ? (i + N) % N : Math.max(0, Math.min(N, i)), hold = loop ? .78 : .42; D.events.on('sector', () => log.sectors++); D.events.on('shift', () => log.shifts++);
     const bend = i => { const p = P[ix(i - 6)], q = P[ix(i + 6)]; return Math.abs(wrap(Math.atan2(q.dirX, q.dirZ) - Math.atan2(p.dirX, p.dirZ))) / 24; }, plan = Array.from({ length: N }, (_, i) => Math.min(52, Math.sqrt(hold * 9.81 / Math.max(bend(i), 1e-4))));
     for (let k = 0; k < 2; k++) for (let i = N - 1; i >= 0; i--) plan[i] = Math.min(plan[i], Math.sqrt(plan[ix(Math.min(N - 1, i + 1))] ** 2 + (loop ? 24 : 13))); let wide = 0, top = 0, n = 0;
+    if (g.base.roam) { const ai = await import('/next/race/ai.js'), L = await import('/next/race/line.js'), line = g.race?.line || L.racingLine(g.place, !!g.route.laps), drv = ai.createDriver(g.car, ai.followLine(line, L.speedPlan(line, g.spec, 'street', .8)), { feel: 'street', level: 'hard' }); D.input.drive = dt => drv.drive(g.place, dt, []); } // city corners: borrow a rival's hands
     D.draw = false; const set = (i, v) => pad.buttons[i] = { pressed: v > .5, value: v };
     while (seen.length < laps && n++ < 60 * 200 * laps) { const c = g.car, q = c.quat, v = Math.hypot(c.vel.x, c.vel.z), at = g.place.nearest(c.pos.x, c.pos.z), look = 6 + v * .45, p = P[ix(at.i + Math.round(look / 2))], h = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x ** 2 + q.y ** 2)), d = wrap(Math.atan2(p.x - c.pos.x, p.z - c.pos.z) - h), st = clamp(-2 * Math.sin(d) / look * Math.max(v * v, 60) / 9.5, -1, 1), e = plan[ix(Math.min(N - 1, at.i + 3))] - v;
       pad.axes[0] = Math.sign(st) * (.07 + .93 * Math.abs(st) ** (1 / 1.475)) * (Math.abs(st) > .001); set(7, clamp(e * .5, 0, 1 - .75 * Math.abs(st))); set(6, clamp(-e * .25, 0, 1)); window.__tick(); wide = Math.max(wide, at.dist); top = Math.max(top, c.speedKmh); }

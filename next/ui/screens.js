@@ -49,7 +49,7 @@ export function createScreens(app) {
   function pause() {
     const g = app.game, roam = g.base.roam && g.route;
     show('Paused', [{ label: 'Resume', go: app.resume }, ...(g.route ? [{ label: 'Restart', go: app.again }] : []), ...(roam ? [{ label: 'Free drive', go: () => app.start({ place: g.placeId, route: null, car: g.session.car }) }] : []), { label: 'Camera', value: S.view, options: VIEWS, set: app.setView }, { label: 'Settings', go: () => settings(pause) }, { label: g.session.event ? 'Leave the event' : 'Leave', go: out }],
-      { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.', onBack: app.resume });
+      { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.' + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume });
   }
   const out = () => { const e = app.game?.session.event; app.leave(); e ? list(EVENTS.findIndex(x => x.id === e)) : quick(); };
   function results(o) {
