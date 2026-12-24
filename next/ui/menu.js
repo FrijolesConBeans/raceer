@@ -1,5 +1,5 @@
 // One menu for everything: a title, a note and a column of rows. Works the same on mouse, keyboard and controller.
-// Rows: { label, go() } a button · { label, options: [[value, text]], value, set(v) } a choice · { label, min, max, step, value, set(v) } a slider.
+// Rows: { label, tag, dim, go() } a button · { label, options: [[value, text]], value, set(v) } a choice · { label, min, max, step, value, set(v) } a slider.
 export function createMenu(root) {
   let rows = [], at = 0, back = null;
   const focus = i => { at = (i + rows.length) % rows.length; rows.forEach((r, k) => r.el.classList.toggle('on', k === at)); rows[at].el.focus({ preventScroll: true }); rows[at].el.scrollIntoView({ block: 'nearest' }); };
@@ -17,7 +17,8 @@ export function createMenu(root) {
       const box = document.createElement('div'), h = document.createElement('h1'), ul = document.createElement('div'); box.className = 'panel'; h.textContent = title; ul.className = 'rows'; box.append(h);
       if (note) { const p = document.createElement('p'); p.textContent = note; box.append(p); }
       rows = list.map((r, i) => {
-        r = { ...r }; const el = r.el = document.createElement('button'); el.type = 'button'; el.className = r.go ? 'go' : r.options ? 'pick' : 'slide'; el.append(Object.assign(document.createElement('span'), { textContent: r.label }));
+        r = { ...r }; const el = r.el = document.createElement('button'); el.type = 'button'; el.className = r.go ? 'go' + (r.dim ? ' dim' : '') : r.options ? 'pick' : 'slide'; el.append(Object.assign(document.createElement('span'), { textContent: r.label }));
+        if (r.go && r.tag) el.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: r.tag }));
         if (!r.go) { const side = document.createElement('span'); side.className = 'set'; for (const [d, t] of [[-1, '‹'], [0, ''], [1, '›']]) { const s = document.createElement('span'); s.className = d ? 'arrow' : 'value'; s.textContent = t; if (d) s.onclick = e => { e.stopPropagation(); focus(i); turn(r, d); }; side.append(s); } el.append(side); }
         el.onclick = e => { if (e.detail === 0) return; focus(i); r.go ? r.go() : turn(r, 1); }; // detail 0 = a key press, which move() already handles
         el.onpointerenter = () => focus(i); draw(r); ul.append(el); return r;

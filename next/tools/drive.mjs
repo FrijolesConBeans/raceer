@@ -36,12 +36,12 @@ const shot = async (page, name) => writeFile(out + name + '.jpg', await page.scr
 // Milliseconds to draw one frame, waiting for the pixels. Software drawing here, so only compare numbers from the same run.
 const cost = page => page.evaluate(() => { const gl = document.querySelector('canvas').getContext('webgl2'), px = new Uint8Array(4), a = []; for (let i = 0; i < 7; i++) { const t = performance.now(); window.__tick(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - t); } return Math.round(a.sort((x, y) => x - y)[3]); });
 // Put a car on the centre line at s metres, rolling at v m/s.
-const putter = `(car, place, s, v, R) => { const p = place.centerline[Math.round(s / 2)], h = Math.atan2(p.dirX, p.dirZ); Object.assign(car.pos, { x: p.x, y: p.y + .6, z: p.z }); car.s = place === __dusk.game.place ? (__dusk.game.s = s) : s; car.quat = { x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; car.vel = { x: p.dirX * v, y: 0, z: p.dirZ * v }; car.angVel = { x: 0, y: 0, z: 0 }; for (const w of car.wheels) w.omega = v / R; }`;
+const putter = `(car, place, s, v, R) => { const p = place.centerline[Math.round(s / 2)], h = Math.atan2(p.dirX, p.dirZ); Object.assign(car.pos, { x: p.x, y: p.y + .6, z: p.z }); car.s = s; const run = __dusk.game.run; if (run) Object.assign(run, { s, sector: place.checkpoints.findIndex(c => c.s > s) }); car.quat = { x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; car.vel = { x: p.dirX * v, y: 0, z: p.dirZ * v }; car.angVel = { x: 0, y: 0, z: 0 }; for (const w of car.wheels) w.omega = v / R; }`;
 
 const report = {};
 {
   const { page, errors, size } = await open('/next/'); await page.waitForSelector('.rows button'); await page.waitForTimeout(400); await shot(page, '0-title'); report.firstScreenMB = size();
-  const t0 = Date.now(); await page.evaluate(([car, place]) => { window.__dusk.save.set('car', car); window.__dusk.save.set('place', place); window.__press(0); }, [CAR, PLACE]); await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open || /Could not/.test(document.body.textContent), null, { timeout: 90000 }).catch(() => {}); if (!await page.evaluate(() => !!window.__dusk.game && !window.__dusk.menu.open)) { console.log('did not load:', await page.evaluate(() => document.querySelector('#menu').textContent), errors); process.exit(1); } report.loadSeconds = (Date.now() - t0) / 1000;
+  const t0 = Date.now(); await page.evaluate(o => { window.__press(13); window.__press(0); window.__dusk.start(o); }, { place: PLACE, route: process.env.ROUTE || null, car: CAR, race: process.env.RIVALS ? { cars: process.env.RIVALS.split(','), level: 'medium', laps: null } : null }); await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open || /Could not/.test(document.body.textContent), null, { timeout: 90000 }).catch(() => {}); if (!await page.evaluate(() => !!window.__dusk.game && !window.__dusk.menu.open)) { console.log('did not load:', await page.evaluate(() => document.querySelector('#menu').textContent), errors); process.exit(1); } report.loadSeconds = (Date.now() - t0) / 1000;
   await page.waitForFunction(() => window.__dusk.game.cabin, null, { timeout: 60000 }); report.totalMB = size();
   await page.evaluate(() => { window.__auto = false; window.__dusk.stay = true; window.__dusk.game.quality.choose('medium'); });
   // Drive with the stick and triggers: aim a little ahead, brake for what is coming.
@@ -53,7 +53,7 @@ const report = {};
     D.draw = false; const set = (i, v) => pad.buttons[i] = { pressed: v > .5, value: v };
     while (seen.length < laps && n++ < 60 * 200 * laps) { const c = g.car, q = c.quat, v = Math.hypot(c.vel.x, c.vel.z), at = g.place.nearest(c.pos.x, c.pos.z), look = 6 + v * .45, p = P[ix(at.i + Math.round(look / 2))], h = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.x ** 2 + q.y ** 2)), d = wrap(Math.atan2(p.x - c.pos.x, p.z - c.pos.z) - h), st = clamp(-2 * Math.sin(d) / look * Math.max(v * v, 60) / 9.5, -1, 1), e = plan[ix(Math.min(N - 1, at.i + 3))] - v;
       pad.axes[0] = Math.sign(st) * (.07 + .93 * Math.abs(st) ** (1 / 1.475)) * (Math.abs(st) > .001); set(7, clamp(e * .5, 0, 1 - .75 * Math.abs(st))); set(6, clamp(-e * .25, 0, 1)); window.__tick(); wide = Math.max(wide, at.dist); top = Math.max(top, c.speedKmh); }
-    pad.axes[0] = 0; set(6, 0); set(7, 0); D.draw = true; const out = { times: seen, widest: +wide.toFixed(1), topKmh: Math.round(top), ...log, saved: D.save.best(g.key)?.t }; if (D.menu.open) __press(0); return out;
+    pad.axes[0] = 0; set(6, 0); set(7, 0); D.draw = true; const out = { times: seen, widest: +wide.toFixed(1), topKmh: Math.round(top), ...log, saved: D.save.best(g.key)?.t, medal: g.outcome?.medal || g.run.medal }; for (let i = 0; i < 200 && g.done; i++) __tick(); if (D.menu.open) __press(0); return out;
   }, +(process.argv[2] || 1));
   if (!only && !report.laps.times.length) issues.push('no lap finished');
   report.ms = {}; report.draws = {}; const go = s => page.evaluate(`(${putter})(__dusk.game.car, __dusk.game.place, ${s}, 22, __dusk.game.spec.wheelRadius); __dusk.game.count = 0; __dusk.game.rig.snap(); for (let i = 0; i < 6; i++) __tick();`);
@@ -62,10 +62,10 @@ const report = {};
   await page.evaluate(() => { __press(3); for (const _ of '12345') __tick(); }); report.levels = {};
   for (const q of ['low', 'medium', 'high']) { await page.evaluate(q => { __dusk.game.quality.choose(q); }, q); await go(900); await shot(page, `3-${q}`); report.levels[q] = await cost(page); }
   await page.evaluate(() => { __press(9); }); await shot(page, '4-pause'); if (!await page.evaluate(() => __dusk.menu.open && __dusk.game.paused)) issues.push('pause did not open');
-  await page.evaluate(() => { for (let i = 0; i < 4; i++) __press(13); __press(0); }); await shot(page, '5-settings'); await page.evaluate(() => __press(1));
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) __press(13); __press(0); }); await shot(page, '5-settings'); await page.evaluate(() => __press(1));
   await page.evaluate(() => { __press(1); }); if (await page.evaluate(() => __dusk.game.paused)) issues.push('B did not resume');
   report.light = await page.evaluate(() => __dusk.game.world.light); if (!/ok$/.test(report.light)) issues.push(report.light);
-  await page.evaluate(() => { __press(9); __press(12); __press(0); }); await page.waitForTimeout(300); if (await page.evaluate(() => !!__dusk.game || !document.querySelector('#menu.cover'))) issues.push('did not get back to the title');
+  await page.evaluate(() => { __press(9); __press(12); __press(0); }); await page.waitForTimeout(300); await shot(page, '6-after'); if (await page.evaluate(() => !!__dusk.game || !document.querySelector('#menu.cover'))) issues.push('did not get back to the menus');
   if (errors.length) issues.push(...errors); await page.close();
 }
 await browser.close(); console.log(JSON.stringify({ ...report, issues }, null, 1)); if (issues.length) process.exitCode = 1;

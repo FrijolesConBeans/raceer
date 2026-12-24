@@ -1,8 +1,8 @@
 // Keyboard and controller. drive(dt) gives the car's controls; menu() gives menu moves. Both also report one-shot buttons.
 const HOLD = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
-const TAP = { KeyC: 'camera', KeyR: 'reset', Escape: 'pause', F3: 'fps' };
+const TAP = { KeyC: 'camera', KeyR: 'reset', Escape: 'pause', F3: 'fps', Enter: 'action' };
 const MENU = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back' };
-const PAD_TAP = { 3: 'camera', 8: 'reset', 9: 'pause' }, DEAD = .07;
+const PAD_TAP = { 2: 'action', 3: 'camera', 8: 'reset', 9: 'pause' }, DEAD = .07;
 const ease = (from, to, rate, dt) => { const next = to + (from - to) * Math.exp(-rate * dt); return Math.abs(next - to) < .0005 ? to : next; };
 const move = (v, to, rate, dt) => v < to ? Math.min(to, v + rate * dt) : Math.max(to, v - rate * dt);
 
@@ -21,7 +21,7 @@ export function createInput(target = window) {
   function pollPad(gp, dt) { // one-shot buttons and menu moves, with a repeat when a direction is held
     if (!gp) { was = {}; return; }
     const b = i => !!gp.buttons[i]?.pressed, [x = 0, y = 0] = gp.axes;
-    const now = { ok: b(0), back: b(1), camera: b(3), reset: b(8), pause: b(9), up: b(12) || y < -.6, down: b(13) || y > .6, left: b(14) || x < -.65, right: b(15) || x > .65 };
+    const now = { ok: b(0), back: b(1), action: b(2), camera: b(3), reset: b(8), pause: b(9), up: b(12) || y < -.6, down: b(13) || y > .6, left: b(14) || x < -.65, right: b(15) || x > .65 };
     const dir = ['up', 'down', 'left', 'right'].find(k => now[k]); held = dir && was[dir] ? held + dt : 0;
     if (held > .42) { moves.add(dir); held -= .11; }
     for (const k in now) if (now[k] && !was[k]) (Object.values(PAD_TAP).includes(k) ? taps : moves).add(k);
