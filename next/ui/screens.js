@@ -4,7 +4,7 @@ import { EVENTS, PARTS, CAR_PRICES, classOf, rating } from '../career/index.js';
 import { medalTimes } from '../race/timing.js';
 
 export const CARS = [['kaze', 'Kaze'], ['suzume', 'Suzume'], ['tsubame', 'Tsubame'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']], carName = id => CARS.find(c => c[0] === id)?.[1] || id;
-const LEVEL = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], FEELS = [['rally', 'Rally'], ['street', 'Street'], ['arcade', 'Arcade'], ['drift', 'Drift'], ['drift2', 'Drift 2']], ON = [[false, 'Off'], [true, 'On']], VIEWS = [['chase', 'Chase'], ['cockpit', 'Cockpit']];
+const LEVEL = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], FEELS = [['rally', 'Rally'], ['street', 'Street'], ['arcade', 'Arcade'], ['drift', 'Drift']], ON = [[false, 'Off'], [true, 'On']], VIEWS = [['chase', 'Chase'], ['cockpit', 'Cockpit']];
 export const RACES = [['sprint', 'Houston Sprint'], ['market', 'Market Square'], ['circuit', 'Downtown Circuit'], ['dallas', 'Dallas Street'], ['eado', 'EaDo Circuit']];
 const RIVALS = ['c5', 'm4', 'gt', 'kaze', 'c5'], money = n => '$' + Math.round(n).toLocaleString('en-US'), starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n), cap = s => s[0].toUpperCase() + s.slice(1);
 

@@ -10,6 +10,8 @@ import { createPlace } from '../places/akagi.js';
 { const box = {}, disk = { getItem: k => box[k] ?? null, setItem: (k, v) => { box[k] = v; } }, a = createSave(disk); a.set('units', 'km/h'); a.setBest('x', { t: 60, sectors: [20, 40] });
   const b = createSave(disk); assert.equal(b.settings.units, 'km/h'); assert.equal(b.settings.quality, 'auto'); assert.equal(b.best('x').t, 60);
   assert.equal(createSave({ getItem: () => '{broken' }).settings.units, 'mph'); const blocked = createSave({ getItem() { throw 1; }, setItem() { throw 1; } }); blocked.set('fps', true); assert.equal(blocked.settings.fps, true); }
+{ const S = createSave({ getItem: () => JSON.stringify({ v: 1, settings: { feel: 'drift2' }, best: { 'a/b/m4/drift2': { t: 50 }, 'a/b/m4/drift': { t: 55 }, 'c/d/gt/drift2': { t: 70 }, 'c/d/gt/drift': { t: 60 } } }), setItem() {} });
+  assert.equal(S.settings.feel, 'drift'); assert.equal(S.best('a/b/m4/drift').t, 50); assert.equal(S.best('c/d/gt/drift').t, 60); assert.equal(S.best('a/b/m4/drift2'), null); }
 { let q; const Q = createQuality(x => q = x, 1.5), feed = (ms, n) => { for (let i = 0; i < n; i++) Q.frame(ms); }; Q.choose('auto'); const start = q.res; assert.equal(q.level, 'medium');
   feed(30, 45 * 8); assert.equal(q.level, 'low'); assert(q.res < start, 'a slow laptop draws less'); feed(16.7, 45 * 400); assert.equal(q.level, 'high', 'a fast one climbs'); Q.choose('low'); feed(16.7, 9999); assert.equal(q.level, 'low', 'a manual choice stays'); }
 { const p = createPlace(); for (const k of ['id', 'name', 'feel', 'surfaceAt', 'heightAt', 'normalAt', 'nearest', 'contain', 'routes', 'build']) assert(p[k] !== undefined, 'place is missing ' + k);

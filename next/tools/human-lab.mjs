@@ -22,6 +22,6 @@ export function drive(place, id, feel, { counter = .9, seed = 1, secs = 75, keys
   }
   return o;
 }
-if (process.argv[1]?.endsWith('human-lab.mjs')) { const feels = process.argv.slice(2).length ? process.argv.slice(2) : ['drift', 'drift2', 'rally'], roads = PLACES.filter(p => ['akagi', 'desert', 'momiji', 'houston'].includes(p.id) || /dallas|circuit/.test(p.routes[0].id));
+if (process.argv[1]?.endsWith('human-lab.mjs')) { const feels = process.argv.slice(2).length ? process.argv.slice(2) : ['drift', 'rally'], roads = PLACES.filter(p => ['akagi', 'desert', 'momiji', 'houston'].includes(p.id) || /dallas|circuit/.test(p.routes[0].id));
   for (const [who, opt] of [['pad, countersteers', { counter: .9 }], ['pad, countersteers hard', { counter: 1.8 }], ['pad, no countersteer', { counter: 0 }], ['keyboard', { counter: .9, keys: true }]]) for (const f of feels) { const sum = {}; let k = 0; for (const p of roads.slice(0, 5)) for (const id of ['gt', 'm4', 'suzume']) { const r = drive(p, id, f, { ...opt, seed: ++k }); for (const x in r) sum[x] = (sum[x] || 0) + r[x]; }
     console.log(who.padEnd(24), f.padEnd(8), `off road ${(sum.off / sum.n * 100).toFixed(0)}%`.padEnd(14), `resets ${sum.resets}`.padEnd(12), `spins ${sum.spins}`.padEnd(11), `sliding ${(sum.slide / sum.n * 100).toFixed(0)}%, clean ${(sum.clean / Math.max(1, sum.slide) * 100).toFixed(0)}%`.padEnd(27), `twitch ${(sum.jerk / sum.n).toFixed(2)}`, ` metres ${Math.round(sum.reach / k)}`); } }
