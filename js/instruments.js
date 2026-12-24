@@ -1,4 +1,3 @@
-import {cityMap} from './houston-map.js';
 // Points and headings are in the game's frame (+X is left, +Z is forward).
 const clamp = n => Math.max(0, Math.min(1, n));
 const pad = n => String(n).padStart(2, '0');
@@ -106,7 +105,7 @@ export function instruments(el, track, formatTime, controls) {
   $('.pause').onclick = () => controls.pause();
   tach.onclick = () => {mph=!mph; write(units,mph?'MPH':'KM/H'); displaySpeed();};
   route.onclick = () => {zoom=!zoom; route.setAttribute('aria-pressed',String(zoom));lastMap=-1;};
-  const city=track.roam?cityMap(track,map,route):null;
+  const city=track.roam?controls.cityMap(track,map,route):null; // houston-map.js loads with Houston only
   if(city){mph=true;write(units,'MPH');}
   function displaySpeed() {write(speed,Math.round(speedKmh * (mph ? 0.621371 : 1)));}
   function drawMap(car,s) {

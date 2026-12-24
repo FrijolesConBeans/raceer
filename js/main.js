@@ -1,7 +1,4 @@
 import {C5_SIDE} from './c5-cabin.js';
-import {createHouston} from './houston.js';
-import { createCityRace, buildRaceDecor, createAI } from './race.js';
-import {buildHouston} from './night.js';
 import {createCircuit} from './circuit.js';
 import {buildPark} from './park.js';
 import { createGarage } from './garage.js';
@@ -29,26 +26,34 @@ const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect 
 addEventListener('resize', resize); resize();
 
 initCarEnv(renderer);
-const firstCar = (() => { try { return JSON.parse(localStorage.getItem('dr.car')) || 'c5'; } catch { return 'c5'; } })();
-const allModels = (await loadCarModels(firstCar)).all; // resolves when the other cars have streamed in
-const courses = { rally:createTrack(), momiji:createTrack('momiji'), akagi:createCircuit(), houston:createHouston() };
-// The two races live in Houston free roam: drive into a marker and press Enter / X. They reuse the city (built once).
-courses.hsprint = createCityRace(courses.houston, 'sprint'); courses.hcircuit = createCityRace(courses.houston, 'circuit');
-courses.houston.raceSpots = ['hsprint', 'hcircuit'].map(key => ({ key, name: courses[key].name, x: courses[key].start.pos.x, z: courses[key].start.pos.z, heading: courses[key].start.heading }));
-let track=courses.rally, world, dust;
+// Two modes, each loads only its own courses, code and cars. Houston's modules are fetched on its first visit.
+const MODE_CARS = { rally: ['gt', 'c5'], houston: ['gt', 'c5', 'svj', 'm4'] }, RALLY_COURSES = ['rally', 'momiji', 'akagi'];
+const courses = {};
+let allModels = null, city = null; // allModels resolves when the mode's cars have streamed in; city = Houston modules
+function loadRally() { courses.rally ??= createTrack(); courses.momiji ??= createTrack('momiji'); courses.akagi ??= createCircuit(); }
+async function loadHouston() {
+  if (city) return;
+  const [h, race, night, map] = await Promise.all([import('./houston.js'), import('./race.js'), import('./night.js'), import('./houston-map.js')]);
+  city = { ...race, ...night }; hudControls.cityMap = map.cityMap;
+  courses.houston = h.createHouston();
+  // The two races live in Houston free roam: drive into a marker and press Enter / X. They reuse the city (built once).
+  courses.hsprint = race.createCityRace(courses.houston, 'sprint'); courses.hcircuit = race.createCityRace(courses.houston, 'circuit');
+  courses.houston.raceSpots = ['hsprint', 'hcircuit'].map(key => ({ key, name: courses[key].name, x: courses[key].start.pos.x, z: courses[key].start.pos.z, heading: courses[key].start.heading }));
+}
+let track=null, world, dust;
 const venues=new Map();
 function loadVenue(course){
   const place=course.base||course;
   if(!venues.has(place)){
     const stage=new THREE.Scene();
-    const build=place.roam?buildHouston:place.id==='akagi'?buildPark:buildWorld;
+    const build=place.roam?city.buildHouston:place.id==='akagi'?buildPark:buildWorld;
     venues.set(place,{scene:stage,world:build(stage,renderer,place),dust:createDust(stage)});
   }
   ({scene,world,dust}=venues.get(place));
   if(place.raceSpots&&!place.markers){place.markers=buildRaceMarkers(place.raceSpots);scene.add(place.markers);}
   if(place.markers)place.markers.visible=!!course.roam;
   for(const c of Object.values(courses))if(c.base){
-    if(c.base===place&&!c.decor){c.decor=buildRaceDecor(THREE,c).group;scene.add(c.decor);}
+    if(c.base===place&&!c.decor){c.decor=city.buildRaceDecor(THREE,c).group;scene.add(c.decor);}
     if(c.decor)c.decor.visible=c===course;
   }
 }
@@ -61,22 +66,23 @@ addEventListener('keydown',e=>{
   if(e.code==='KeyV'&&!e.repeat&&!e.target?.closest?.('input,textarea'))detailRequest=true;
 });
 const rig = createCameraRig(camera), net = createNet();
-const hud = createHud(document.getElementById('hud'), track, {
+const hudControls = {
   detail: () => { detailRequest=true; },
   camera: () => { cameraRequest = true; },
   pause: () => { pauseRequest = true; }
-});
+};
+const hud = createHud(document.getElementById('hud'), track, hudControls);
 const input = createInput(window);
-document.getElementById('boot')?.remove();
+const boot = document.getElementById('boot'); boot.style.display = 'none';
 
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('dr.' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('dr.' + k, JSON.stringify(v)); } catch {} } };
 input.sensitivity = store.get('padSensitivity');
 const savedBrake = store.get('c5BrakeSensitivity');
 let brakeSensitivity = Number.isFinite(savedBrake) ? Math.max(0,Math.min(savedBrake,100)) : C5_BRAKE_DEFAULT;
-let m4Drift = store.get('m4Handling') === 'drift';
+let roamDrift = store.get('roamHandling') === 'drift';
 const settings = {
-  get m4drift() { return m4Drift ? 100 : 0; },
-  set m4drift(v) { m4Drift = v >= 50; store.set('m4Handling', m4Drift ? 'drift' : 'race'); },
+  get drift() { return G.gameMode === 'houston' ? (roamDrift ? 100 : 0) : null; }, // null: Rally has no handling switch
+  set drift(v) { roamDrift = v >= 50; store.set('roamHandling', roamDrift ? 'drift' : 'grip'); },
   get brakes() { return brakeSensitivity; },
   set brakes(percent) {
     brakeSensitivity = percent;
@@ -98,10 +104,10 @@ function selectCourse(key){
   }
   track=next; rig.snap();
   loadVenue(track);hud.setCourse(track);net.setCourse(key);
-  store.set('course',key);
+  if(!track.roam)store.set('course',key); // Rally remembers its venue
   if(car)spawn(G.carId);
 }
-const CAR_INFO = [
+const CAR_INFO = [ // every car; each mode offers MODE_CARS[mode]
   { id: 'gt', name: 'Dusk GT', blurb: 'AWD  ·  350Z  /  V6', type:'Rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
   { id:'c5', name:'Corvette C5', blurb:'RWD  ·  C5  /  V8', type:'Sport coupe', stats:{speed:.97,grip:.76,control:.64} },
   { id:'svj', name:'SVJ Roadster', blurb:'AWD  ·  SVJ  /  V12', type:'Supercar', stats:{speed:1,grip:.94,control:.72} },
@@ -133,27 +139,47 @@ function dropView(v) { if (!v) return; scene.remove(v.holder); v.holder.traverse
   }); }
 
 // ---- game state
-const G = { mode: 'menu', online: false, carId: CAR_INFO.find(c=>c.id===store.get('car'))?.id || 'c5', name: store.get('name') || '', paused: false };
+const G = { mode: 'launcher', gameMode: null, online: false, carId: CAR_INFO.find(c=>c.id===store.get('car'))?.id || 'c5', name: store.get('name') || '', paused: false };
 let car = null, view = null, prev = null, acc = 0, raceT = 0, count = 0, progress = 0, nextCp = 0, splits = [], rec = null;
-let locationS = track.progressAt(track.start.pos.x,track.start.pos.z);
+let locationS = 0;
 let offT = 0, wrongT = 0, ghosts = [], best = null; // ghosts: [{view, g, label}]
 const remoteViews = new Map(), tags = new Map();
 
 const displayCar = new THREE.Group();
-// Showroom cars appear as their models arrive; only the selected one is needed before the menu opens.
+// Showroom cars appear as their models arrive; only the selected one is needed before the garage opens.
+let cars = [];
 const showroom=[];
-for(const c of CAR_INFO)loadCar(c.id).then(()=>{
-  if(!hasModel(c.id))return;
-  const body=buildCar(c.id,{display:true}).group;body.visible=c.id===G.carId;
-  displayCar.add(body);showroom.push({id:c.id,body});
-});
+function addShowroom(id){
+  if(!hasModel(id)||showroom.some(c=>c.id===id))return;
+  const body=buildCar(id,{display:true}).group;body.visible=id===G.carId&&G.mode==='menu';
+  displayCar.add(body);showroom.push({id,body});
+}
 function selectCar(id){
-  if(!CAR_INFO.some(c=>c.id===id))return;
+  if(!cars.some(c=>c.id===id))return;
   G.carId=id;store.set('car',id);
   for(const c of showroom)c.body.visible=c.id===id;
 }
-selectCar(G.carId);
 const garage = createGarage(displayCar, document.querySelector('.dr-screen'));
+
+async function enterMode(mode, key) {
+  G.gameMode = mode; hud.hideScreen();
+  boot.textContent = mode === 'houston' ? 'Loading Houston…' : 'Loading the stage…'; boot.style.display = '';
+  if (mode === 'houston') await loadHouston(); else loadRally();
+  cars = CAR_INFO.filter(c => MODE_CARS[mode].includes(c.id));
+  if (!cars.some(c => c.id === G.carId)) G.carId = 'c5';
+  allModels = (await loadCarModels(G.carId, MODE_CARS[mode])).all;
+  for (const c of cars) loadCar(c.id).then(() => addShowroom(c.id));
+  const saved = store.get('course');
+  selectCourse(key || (mode === 'houston' ? 'houston' : RALLY_COURSES.includes(saved) ? saved : 'rally'));
+  boot.style.display = 'none';
+  toMenu();
+}
+function toLauncher() {
+  if (track) leaveStage();
+  G.mode = 'launcher'; G.paused = false;
+  for (const c of showroom) c.body.visible = false;
+  hud.showLauncher({ onRally: () => enterMode('rally'), onHouston: () => enterMode('houston') });
+}
 function spawn(id) {
   rig.detail=false; rig.snap(); hud.carType?.(id);
   dropView(view); view = makeView(id); view.setInterior?.(rig.mode === 'cockpit'); car = createCar(CARS[id], track.start); prev = snap(car);
@@ -175,8 +201,8 @@ let ai = null, racePos = null;
 function startAI() {
   dropAI();
   if (!track.race) return;
-  const pool = ['m4', 'c5', 'gt'].filter(id => CAR_INFO.some(c => c.id === id)), mix = [0, 1, 2, 0, 1].map(k => pool[k % pool.length]);
-  ai = createAI(track, mix, id => makeView(id, { display: true, lite: true }));
+  const pool = ['m4', 'c5', 'gt'].filter(id => cars.some(c => c.id === id)), mix = [0, 1, 2, 0, 1].map(k => pool[k % pool.length]);
+  ai = city.createAI(track, mix, id => makeView(id, { display: true, lite: true }));
   ai.render(applyPose);
   if (!racePos) { racePos = document.createElement('div'); racePos.style.cssText = 'position:fixed;top:92px;left:22px;font:800 italic 24px "Barlow Condensed",system-ui;color:#fff1e0;text-shadow:0 2px 8px #000a;pointer-events:none;z-index:5'; document.body.appendChild(racePos); }
   racePos.hidden = false;
@@ -247,12 +273,16 @@ function finishStage() {
   });
 }
 
-function toMenu() {
+function leaveStage() {
   dropAI(); if (track.race) useTrack(courses.houston);
-  G.mode = 'menu'; G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
+  G.online = false; hud.showRace(false); view?.setInterior?.(false); net.setState('lobby');
   ghosts.forEach(g => dropView(g.view)); ghosts = [];
+}
+function toMenu() {
+  leaveStage(); G.mode = 'menu';
   if (!view) spawn(G.carId);
-  hud.showMenu({ settings, onSelect:selectCar, cars:CAR_INFO, onCourse:selectCourse,
+  selectCar(G.carId);
+  hud.showMenu({ settings, onSelect:selectCar, cars, onCourse:selectCourse, onBack: toLauncher,
     bestTime:id=>store.get(personal(id))?.t, courses, name: G.name, carId: G.carId,
     onStart(mode, carId, name) { G.carId = carId; G.name = (name || '').trim().slice(0, 16) || 'Driver'; store.set('car', carId); store.set('name', G.name); if (mode === 'online') toLobby(); else { G.online = false; startStage(); } },
     onLeaderboard: showBoard });
@@ -261,9 +291,9 @@ function toMenu() {
 async function showBoard() {
   hud.showLeaderboard([], { title: 'Loading times…', onBack: toMenu });
   const rows = [];
-  for (const c of CAR_INFO) (await net.leaderboard(recordKey(c.id)) || []).forEach(r => rows.push({ ...r, car: c.name, you: r.me }));
+  for (const c of cars) (await net.leaderboard(recordKey(c.id)) || []).forEach(r => rows.push({ ...r, car: c.name, you: r.me }));
   rows.sort((a, b) => a.time - b.time);
-  if (!rows.length) { for(const c of CAR_INFO){const pb=store.get(personal(c.id));if(pb)rows.push({name:G.name||'You',car:c.name,time:pb.t,you:true})}
+  if (!rows.length) { for(const c of cars){const pb=store.get(personal(c.id));if(pb)rows.push({name:G.name||'You',car:c.name,time:pb.t,you:true})}
     rows.sort((a,b)=>a.time-b.time); }
   hud.showLeaderboard(rows.slice(0, 20), { title: (track.name || 'Desert Rally')+' times', onBack: toMenu });
 }
@@ -285,7 +315,7 @@ net.onChange(() => lobbyRender());
 function stepRace(inp) {
   prev = snap(car);
   const frozen = G.mode === 'count';
-  stepCar(car, frozen ? { throttle: 0, brake: 0, steer: inp.steer, handbrake: true } : inp, track, DT);
+  stepCar(car, frozen ? { throttle: 0, brake: 0, steer: inp.steer, handbrake: true, mode: inp.mode, handling: inp.handling } : inp, track, DT);
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { resetCar(car, track); prev = snap(car); } // never lose the car
   if (frozen) { ai?.step(DT, 'count', { lat: 0, v: 0 }, locationS, 0); return; }
   if(track.roam){
@@ -397,16 +427,17 @@ function frame(now) {
   const dtR = Math.min(0.1, (now - last) / 1000); last = now; frameEMA += (dtR * 1000 - frameEMA) * 0.05;
   const inp = input.read(dtR);
   inp.brakeSensitivity = settings.brakes;
-  inp.handling = m4Drift ? 'drift' : 'race';
+  inp.mode = G.gameMode;
+  if (G.gameMode === 'houston') inp.handling = roamDrift ? 'drift' : 'grip';
   inp.camera ||= cameraRequest;
   inp.pause ||= pauseRequest;
   cameraRequest = pauseRequest = false;
   const racing = G.mode === 'count' || G.mode === 'race';
-  if (G.mode === 'menu' || G.mode === 'lobby' || G.mode === 'done' || G.paused) padMenu();
+  if (G.mode === 'launcher' || G.mode === 'menu' || G.mode === 'lobby' || G.mode === 'done' || G.paused) padMenu();
 
-  if (G.mode === 'menu') { garage(renderer,dtR); return; }
+  if (G.mode === 'menu' || G.mode === 'launcher') { garage(renderer,dtR); return; }
   if (racing && !G.paused) {
-    if (inp.pause) { G.paused = true; hud.showPause({ settings, onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu }); }
+    if (inp.pause) { G.paused = true; hud.showPause({ settings, onResume: () => { G.paused = false; hud.hideScreen(); }, onRestart: () => (G.online ? toLobby() : startStage()), onMenu: toMenu, onModes: toLauncher }); }
     if (inp.reset && G.mode === 'race') { rig.snap(); resetCar(car, track); prev = snap(car); }
     if (G.mode === 'count') {
       count -= dtR; const c = Math.ceil(count);
@@ -466,10 +497,11 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 
-const savedCourse=(k=>courses[k]?.race?'houston':k)(new URLSearchParams(location.search).get('course')||store.get('course')||'houston'); // races start from free roam
-selectCourse(Object.hasOwn(courses,savedCourse)?savedCourse:'rally');
-spawn(G.carId);
-toMenu();
+// Deep links (inspector, tools) open a course's mode directly; Houston races start from free roam.
+const deep = new URLSearchParams(location.search).get('course');
+if (RALLY_COURSES.includes(deep)) enterMode('rally', deep);
+else if (['houston', 'hsprint', 'hcircuit'].includes(deep)) enterMode('houston');
+else toLauncher();
 requestAnimationFrame(frame);
 window.__game = { G, get car() { return car; }, get view() { return view; }, get track(){return track}, get fps() { return 1000 / frameEMA; }, get pixelRatio() { return pixelRatio; }, start: () => startStage() };
 

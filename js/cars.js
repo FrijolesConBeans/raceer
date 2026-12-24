@@ -44,9 +44,9 @@ export function loadModel(id) {
     err => { if (id !== 'gt' && id !== 'cabin') { console.error(id + ' unavailable', err); ok(); } else fail(err); }));
 }
 export const loadCar = id => Promise.all([loadModel(id), loadModel(CABIN_OF[id] || 'cabin')]);
-export async function loadCarModels(first = 'gt') {
+export async function loadCarModels(first = 'gt', ids = ['gt']) {
   await Promise.all([loadCar(first), loadModel('gt')]); // gt is the fallback body for anything missing
-  return { all: Promise.all(Object.keys(MODELS).map(loadModel)) }; // wrapped, or await would wait for every model
+  return { all: Promise.all(ids.map(loadCar)) }; // wrapped, or await would wait for every model; only the cars offered
 }
 
 const SVJ_EYE = [-.36, .95, -.22]; // driver seat in the SVJ's own cabin (wheel at x -.36)

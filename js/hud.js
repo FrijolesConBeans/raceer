@@ -2,7 +2,7 @@ import { instruments } from './instruments.js';
 // Menus:  showMenu({cars:[{id,name,blurb,stats:{speed,grip,control}}], name, carId, onStart(mode,carId,name), onLeaderboard(), onControls?(), onBack?})
 //           mode is 'trial' | 'online'. Controls screen is built in.  getName() / getCarId() read the current choices.
 //         showLeaderboard(rows:[{name,time,car?,you?}], {onBack, title?}) | showResults({time,best,splits,rank}, {onRetry,onMenu})
-//         showPause({onResume,onRestart,onMenu}) | hideScreen()
+//         showLauncher({onRally,onHouston}) | showPause({onResume,onRestart,onMenu,onModes}) | hideScreen()
 // Nav (gamepad/keyboard): focusNext() focusPrev() activate() back()   (arrows/Enter/Esc are also handled here while a screen is open)
 // Also exports formatTime(seconds).
 const FONT = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800&family=Barlow:wght@400;500;600&display=swap';
@@ -41,6 +41,7 @@ const CSS = `
 .garage .dr-col>*{pointer-events:auto}
 .garage h1.num{font-size:min(8vw,13vh);line-height:.81;text-transform:uppercase;text-shadow:0 5px 0 #411e31;letter-spacing:-.035em}
 .garage h1 span{color:#ff7548;display:block}
+.garage h1.city{font-size:min(6.4vw,10.5vh)}
 .garage .eyebrow{font:bold 12px/1.2 system-ui;letter-spacing:.22em;text-transform:uppercase;color:#ffd89f;display:flex;align-items:center;gap:12px;margin-bottom:2vh}
 .garage .eyebrow:before{content:"";width:37px;height:13px;background:repeating-linear-gradient(90deg,#ff7647 0 8px,transparent 8px 13px);transform:skew(-22deg)}
 .garage label{letter-spacing:.18em;text-transform:uppercase;font:bold 11px system-ui}
@@ -106,7 +107,10 @@ const CSS = `
 @media(min-aspect-ratio:106/100) and (max-width:960px){.garage .bars{display:none}}
 
 .garage .dr-col{gap:clamp(10px,2vh,25px);padding-top:3vh;padding-bottom:3vh}
-.garage .tracks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.garage .tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.garage .modes{gap:10px}.garage .modes button,.garage .modes button:focus-visible{min-height:clamp(74px,14vh,130px);background:#180f21b8;border:1px solid #ffebcd50;gap:18px;justify-content:flex-start}
+.garage .modes svg{width:clamp(48px,5vw,76px);flex-shrink:0;color:#ff9765}.garage .modes span{flex:1}
+.garage .modes small{display:block;margin-top:6px;font:600 clamp(11px,1.6vh,14px)/1.3 system-ui;text-transform:none;letter-spacing:.02em;color:#ffdebc}
 .garage .tracks button{padding:6px 2px;min-height:57px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(14px,1.31vw,22px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
 .garage .tracks svg{width:55%;height:22px;flex-shrink:0}
 .garage .tracks small{display:block;margin-top:3px;white-space:nowrap;font:600 clamp(8px,.66vw,11px)/1 system-ui}
@@ -212,9 +216,7 @@ export function createHud(root, track, controls) {
       const measures=[['Speed',c.stats.speed],['Grip',c.stats.grip],['Control',c.stats.control]];
       screen.querySelectorAll('.bars i').forEach((n,j)=>n.style.width=Math.round(measures[j][1]*100)+'%');
       screen.querySelector('.personal').textContent=track.roam?'DOWNTOWN  /  NIGHT':'BEST  '+formatTime(o.bestTime(c.id));
-      screen.querySelector('[data-act="trial"]').textContent=track.roam?'Drive Houston':track.race?'Start race':track.id==='akagi'?'Start lap':'Time trial';
-      for(const b of screen.querySelectorAll('[data-act="online"],[data-act="lb"]'))b.style.display=track.roam||track.race?'none':''; // races are against the AI, not online
-      screen.querySelector('.tracks').classList.toggle('city',!!track.roam);
+      screen.querySelector('[data-act="trial"]').textContent=track.roam?'Drive Houston':track.id==='akagi'?'Start lap':'Time trial';
     }
     function cycle(dir){
       if(cars.length<2)return;
@@ -227,21 +229,20 @@ export function createHud(root, track, controls) {
       const course=o.courses[key],pts=course.centerline.filter((p,i)=>i%6===0);
       const xs=pts.map(p=>-p.x),ys=pts.map(p=>-p.z),lo=Math.min(...xs),top=Math.min(...ys);
       const w=Math.max(...xs)-lo,h=Math.max(...ys)-top;
-      const line=course.roam?'M0 40H17V14H28V40H35V4H46V40H52V23H65V40H76M40 4V0':pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id==='akagi'?'Z':'');
+      const line=pts.map((p,i)=>(i?'L':'M')+Math.round(-p.x-lo)+' '+Math.round(-p.z-top)).join(' ')+(course.id==='akagi'?'Z':'');
       return `<button data-act="venue" data-course="${key}" aria-pressed="${course===track}">
-        <svg viewBox="${course.roam?'-3 -4 82 49':'-25 -25 '+(w+50)+' '+(h+50)}" aria-hidden="true"><path d="${line}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="${course.roam?4:w*.044}"/></svg>
+        <svg viewBox="${'-25 -25 '+(w+50)+' '+(h+50)}" aria-hidden="true"><path d="${line}" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none" stroke-width="${w*.044}"/></svg>
         <span>${title}<small>${subtitle}</small></span></button>`;
     }
     open('garage', `<div class="turntable" aria-hidden="true"></div>
-      <div class="dr-col"><header><div class="eyebrow">Service garage</div><h1 class="num">Dusk <span>Rally</span></h1></header>
+      <div class="dr-col"><header><div class="eyebrow">Service garage</div><h1 class="num${track.roam?' city':''}">${track.roam?'Houston <span>free roam</span>':'Dusk <span>Rally</span>'}</h1></header>
       <label>Driver name<input maxlength="16" value="${esc(S.name)}" placeholder="Driver" autocomplete="off"></label>
-      <div class="tracks" role="group" aria-label="Select course">
+      ${track.roam?'':`<div class="tracks" role="group" aria-label="Select course">
         ${venue('rally','Desert','Rally · 3.01 km')}
         ${venue('momiji','Momiji Pass','Rally · 3.73 km')}
         ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
-        ${venue('houston','Houston','Free roam')}
-      </div>
-      <div class="menu"><button class="pri" data-act="trial">${track.roam?'Drive Houston':track.race?'Start race':track.id==='akagi'?'Start lap':'Time trial'}</button><button data-act="online">Race online</button><button data-act="lb">Leaderboard</button><button data-act="ctl">Controls</button></div></div>
+      </div>`}
+      <div class="menu"><button class="pri" data-act="trial"></button>${track.roam?'':'<button data-act="online">Race online</button><button data-act="lb">Leaderboard</button>'}<button data-act="ctl">Controls</button><button data-act="back">Change mode</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
       <div class="spec">
         <div class="chooser" role="group" aria-label="Choose your car">
@@ -255,15 +256,22 @@ export function createHud(root, track, controls) {
       venue:b=>{
         o.onCourse(b.dataset.course);
         screen.querySelectorAll('[data-course]').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
-        screen.querySelector('[data-act="trial"]').textContent=track.roam?'Drive Houston':track.race?'Start race':track.id==='akagi'?'Start lap':'Time trial';
         display();
       },
       prevCar:()=>cycle(-1),nextCar:()=>cycle(1),
       trial: go('trial'), online: go('online'), lb: () => o.onLeaderboard && o.onLeaderboard(),
-      ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu, o.settings)),
-    });
+      ctl: () => (o.onControls ? o.onControls() : hud.showControls(menu, o.settings)), back: o.onBack,
+    }, o.onBack);
     display();
     screen.querySelector('input').oninput = (e) => { o.name = S.name = e.target.value; };
+  };
+  hud.showLauncher = function (o) {
+    const icon = (box, d) => `<svg viewBox="${box}" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>`;
+    open('garage', `<div class="dr-col"><header><div class="eyebrow">Service garage</div><h1 class="num">Dusk <span>Rally</span></h1></header>
+      <div class="menu modes" role="group" aria-label="Choose a mode">
+        <button data-act="rally">${icon('-3 -3 82 49', 'M2 40C14 40 12 8 28 8S36 34 50 34S60 4 74 4')}<span>Rally<small>Timed stages: Desert, Momiji Pass, Akagi Park</small></span></button>
+        <button data-act="houston">${icon('-3 -4 82 49', 'M0 40H17V14H28V40H35V4H46V40H52V23H65V40H76M40 4V0')}<span>Houston free roam<small>Downtown at night, with street races</small></span></button>
+      </div></div>`, { rally: o.onRally, houston: o.onHouston });
   };
   hud.showControls = function (onBack, settings) {
     const row = (a, k, p) => `<tr><td>${a}</td><td>${k}</td><td>${p}</td></tr>`;
@@ -274,15 +282,15 @@ export function createHud(root, track, controls) {
         <small>Use ← / → or the D-pad. Higher values turn faster near center.</small>
       </label>
       <label class="tuning">
-        <span>C5 brake sensitivity <output></output></span>
-        <input type="range" data-tune="brakes" min="0" max="100" step="5" aria-label="C5 brake sensitivity">
+        <span>Brake sensitivity <output></output></span>
+        <input type="range" data-tune="brakes" min="0" max="100" step="5" aria-label="Brake sensitivity">
         <small>Lower for gentler braking with LT, L2 or S. ABS stays on.</small>
       </label>
-      <label class="tuning">
-        <span>M4 controller handling <output></output></span>
-        <input type="range" data-tune="m4drift" min="0" max="100" step="100" aria-label="M4 controller handling, race or drift">
-        <small>Race: traction control and grip for circuit driving. Drift: loose rear like the 350Z.</small>
-      </label>
+      ${settings.drift==null?'':`<label class="tuning">
+        <span>Handling <output></output></span>
+        <input type="range" data-tune="drift" min="0" max="100" step="100" aria-label="Handling, grip or drift">
+        <small>Grip: traction control and planted tyres. Drift: a loose rear for sliding. Applies to every car.</small>
+      </label>`}
       <p>Squeeze the right trigger to build a slide. Lift off to straighten up.</p>
       <table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
       ${row('Throttle', 'W or Up', 'Right trigger')}${row('Brake, reverse', 'S or Down', 'Left trigger')}${row('Steer', 'A / D or arrows', 'Left stick')}${row('Handbrake', 'Space', 'A')}
@@ -294,7 +302,7 @@ export function createHud(root, track, controls) {
       const key = slider.dataset.tune;
       const output = slider.parentElement.querySelector('output');
       slider.value = settings[key];
-      const show = () => { output.value = key === 'm4drift' ? (slider.valueAsNumber ? 'Drift' : 'Race') : slider.value + '%'; };
+      const show = () => { output.value = key === 'drift' ? (slider.valueAsNumber ? 'Drift' : 'Grip') : slider.value + '%'; };
       show();
       slider.oninput = () => {
         settings[key] = slider.valueAsNumber;
@@ -319,7 +327,7 @@ export function createHud(root, track, controls) {
       ${sp ? `<table>${sp}</table>` : ''}<div class="menu">${o.onContinue ? '<button class="pri" data-act="k">Keep driving</button><button data-act="r">Race again</button>' : '<button class="pri" data-act="r">Retry</button>'}<button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu, k: o.onContinue }, o.onContinue || o.onMenu);
   };
   hud.showPause = function (o = {}) {
-    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Controls</button><button data-act="b">Restart</button><button data-act="c">Menu</button></div><p>C or Y switches the camera and HUD. ${track.roam?'Press M for the downtown map. R returns you to the road. Map data © OpenStreetMap contributors, ODbL.':'In chase view, click the map to zoom or the speedometer to change units.'}</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.settings), b: o.onRestart, c: o.onMenu }, o.onResume);
+    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Controls</button><button data-act="b">Restart</button><button data-act="c">Menu</button><button data-act="d">Change mode</button></div><p>C or Y switches the camera and HUD. ${track.roam?'Press M for the downtown map. R returns you to the road. Map data © OpenStreetMap contributors, ODbL.':'In chase view, click the map to zoom or the speedometer to change units.'}</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.settings), b: o.onRestart, c: o.onMenu, d: o.onModes }, o.onResume);
   };
   return hud;
 }
