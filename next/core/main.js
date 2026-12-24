@@ -83,7 +83,7 @@ function begin(session) {
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
 function step() {
-  const g = game, { place, run } = g, car = g.car, inp = { ...input.drive(DT), brakeSensitivity: S.brakes, feel: g.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a); g.input = inp;
+  const g = game, { place, run } = g, car = g.car; g.base.update?.(DT); const inp = { ...input.drive(DT), brakeSensitivity: S.brakes, feel: g.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a); g.input = inp;
   if (g.count > 0) {
     g.count -= DT; const n = Math.ceil(g.count); if (n !== g.shown && n <= 3) { g.shown = n; n > 0 ? g.hud.call(String(n), 'count') : g.hud.call('Go', 'count', 800); sound.click(n > 0 ? 'count' : 'go'); }
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); g.race?.step(DT, false); keep(g.b); return;
