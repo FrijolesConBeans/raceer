@@ -16,8 +16,9 @@ export function createQuality(apply, screenRes = 1) {
       if (choice !== 'auto' || (warm && warm--) || times.push(ms) < 45) return;
       times.sort((a, b) => a - b); const avg = times.slice(0, 40).reduce((a, b) => a + b) / 40, was = rung; times = []; sinceUp++;
       if (avg > 19) { // too slow: one step down, two if it is really bad. Every fall makes the next climb wait longer
-        good = 0; failed[rung] = (failed[rung] || 0) + (sinceUp < 4 ? 1 : .5); if (failed[rung] >= 1.5) roof = Math.min(roof, Math.max(0, rung - 1)); // too much at once twice, or again and again: that is this computer's limit
-        if (rung) { rung = Math.max(0, rung - (avg > 28 ? 2 : 1)); wait = Math.min(wait * 2, 160); }
+        good = 0; if (!rung) return; // already at the bottom: says nothing about the steps above
+        failed[rung] = (failed[rung] || 0) + (sinceUp < 4 ? 1 : .5); if (failed[rung] >= 1.5) roof = Math.min(roof, rung - 1); // too much at once twice, or again and again: that is this computer's limit
+        rung = Math.max(0, rung - (avg > 28 ? 2 : 1)); wait = Math.min(wait * 2, 160);
       } else if (avg > 17.6) good = 0;
       else if (rung < roof && ++good >= wait) { good = 0; sinceUp = 0; rung++; }
       if (rung !== was) set();
