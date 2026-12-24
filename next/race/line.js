@@ -41,3 +41,13 @@ export function locate(L, p, memo) {
   let best = 1e9, i = 0; const see = j => { j = L.w(j); const d = (p.x - L.x[j]) ** 2 + (p.z - L.z[j]) ** 2; if (d < best) { best = d; i = j; } }; if (memo) for (let j = memo.i - 12; j <= memo.i + 25; j++) see(j); if (!memo || best > 900) for (let j = 0; j < L.n; j++) see(j);
   const ex = p.x - L.x[i], ez = p.z - L.z[i]; return { i, s: L.s[i] + ex * L.dx[i] + ez * L.dz[i], lat: ex * L.dz[i] - ez * L.dx[i] };
 }
+// A quick guess at the time from a standing start, without driving it: used to balance prices and to say who should win. Within a few percent of the real thing.
+export function estimate(L, spec, feel, nerve, laps = 1) {
+  const v = speedPlan(L, spec, feel, nerve), F = FEELS[feel] || FEELS.rally, R = spec.wheelRadius, top = spec.redline * Math.PI / 30; let V = 0, t = 0;
+  for (let lap = 0; lap < laps; lap++) for (let i = 0; i < L.n - !L.loop; i++) {
+    const j = L.w(i + 1), ds = Math.hypot(L.x[j] - L.x[i], L.z[j] - L.z[i]), g = spec.gears.find(q => V / R * q * spec.final < top) || spec.gears.at(-1), rpm = Math.max(3500, V / R * g * spec.final * 30 / Math.PI); let n = 0; while (n < spec.rpm.length - 2 && rpm > spec.rpm[n + 1]) n++;
+    const torque = spec.torque * (spec.tq[n] + (spec.tq[n + 1] - spec.tq[n]) * clamp((rpm - spec.rpm[n]) / (spec.rpm[n + 1] - spec.rpm[n]), 0, 1)) * F.power, push = Math.min(torque * g * spec.final * spec.eff / R, spec.mu[1] * F.grip[1] * L.mu[i] * spec.mass * G * (1 - spec.wf + .12 + spec.front * .4) * .9), a = (push - .6 * spec.cdA * V * V) / spec.mass - .2;
+    const next = Math.min(v[j], Math.sqrt(Math.max(1, V * V + 2 * a * ds))); t += ds / Math.max(.5 * (V + next), 1.5); V = next;
+  }
+  return t;
+}

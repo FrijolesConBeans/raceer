@@ -10,7 +10,7 @@ import { FEELS } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
 const city = createCity(), out = {}, stage = (id, p) => ({ ...p, id, routes: [{ id: 'stage', laps: false }] });
 export const PLACES = [{ ...createAkagiLayout(), id: 'akagi', routes: [{ id: 'lap', laps: true }] }, stage('momiji', createMomijiLayout()), stage('desert', createDesertLayout()), ...city.routes.map(r => city.route(r.id))];
-export function time(place, car, feel, level) { const route = place.routes[0], R = createRace(place, { cars: [car], feel, level, laps: route.laps ? 2 : false }), r = R.rivals[0]; while (!r.run.finished && R.time < 900) R.step(1 / 60); return r.run.best?.t; }
+export function time(place, car, feel, level) { const route = place.routes[0], R = createRace(place, { cars: [car], feel, level, laps: route.laps === 1 ? 1 : route.laps ? 2 : false }), r = R.rivals[0]; while (!r.run.finished && R.time < 900) R.step(1 / 60); return r.run.best?.t; }
 const round = x => +x.toFixed(1);
 function medals(place, car, feel) { // the drift feel makes the driver slide about, so there gold and bronze are 5% under and 11% over its medium run
   const run = l => round(time(place, car, feel, l) * 1.01), s = run('medium'); if (feel === 'drift') return [round(s * .95), s, round(s * 1.11)]; const m = [run('hard'), s, run('easy')]; if (m[0] >= m[1] || m[1] >= m[2]) throw new Error(`${place.id} ${car} ${feel}: levels out of order ${m}`); return m;
