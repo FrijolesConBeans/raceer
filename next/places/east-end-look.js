@@ -4,7 +4,7 @@
 import { dive, underpass } from './east-end-city.js';
 export const EAST_KINDS = { wood: [.32, .46, .40, .90], works: [.62, .30, .13, .60] }; // wood siding and old brick works, for the wall shader: window width, height, share lit, share warm
 export const EAST_MAP = [800, -520, 1860, 1560]; // the East End's own lamp map: x, z, width, depth
-const TILE = 200, NEAR = 620, SEEN = 780, SLICE = 2.5, len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const TILE = 200, NEAR = 620, SEEN = 780, SLICE = 1.2, len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const SHOPS = [['TACOS EL COMETA', '#a3201c', '#ffe9b8'], ['LLANTERA LUNA AZUL', '#143a7a', '#ffffff'], ['PANADERÍA SOL DORADO', '#e0a020', '#5a1a10'], ['TALLER RELÁMPAGO', '#1c1c20', '#ffd23c'], ['CAFÉ LA GARZA', '#0e5a50', '#fff2d8'], ['LAVANDERÍA BURBUJA', '#2a9ac0', '#ffffff'], ['FLORES MARIPOSA', '#b03070', '#ffe8f0'], ['BAYOU BAIT & ICE', '#1a4a6a', '#e8f4ff'], ['MUEBLES COLIBRÍ', '#2c6a34', '#fff4c8'], ['NIEVES COPO ROJO', '#f0e4d0', '#c02030'], ['DISCOS CUMBIA 45', '#e06a1c', '#1a1014'], ['BARRIO BIKES', '#20303c', '#7ae0c0'], ['RADIO NORTE REPAIRS', '#5a2a7a', '#ffe070'], ['BIRRIA DOÑA CHELO', '#7a1420', '#ffd890'], ['TÍO BETO TIRES', '#d8c8a0', '#20242c'], ['LA ESQUINA GROCERY', '#c03a20', '#fff6dc']];
 const seeded = s => () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296), hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 
@@ -124,7 +124,7 @@ export async function eastEnd(kit, say) {
     for (const b of t.houses) if (b.kind !== 'house' && b.kind !== 'shed' && b.pts.length) { const s = 1 + 9 / Math.max(12, b.x1 - b.x0, b.z1 - b.z0); fill(b.pts.map(p => [b.cx + (p[0] - b.cx) * s, b.cz + (p[1] - b.cz) * s]), -.24, 0x55555c); yield; } // yards of old concrete
     for (const [a, b] of t.fences) { wall(a, b, 0, 1.9, 0xffffff, 'links', 6, 1); for (let j = 0; j <= 4; j++) box(...mix(a, b, j / 4), 0, .06, .06, 2, 0x7a7e84); yield; }
     for (const [x, z] of t.oaks) box(x, z, -.15, .34, .34, 3.4, 0x4a3a30); yield; for (const fn of t.extras) { fn(); yield; } const keep = (m, key) => { parts.push([m, REACH[key] || SEEN]); g.add(m); };
-    for (const [key, b] of o.into) if (b.idx.length) { const m = new T.Mesh(geometry(b), mats.get(key)); m.renderOrder = key === 'street' ? 2 : key === 'links' ? 3 : 0; keep(m, key); o.into.set(key, null); yield; }
+    for (const [key, b] of o.into) if (b.idx.length) { const g2 = new T.BufferGeometry(); for (const [name, from, size] of [['position', b.p, 3], ['color', b.c, 3], ['uv', b.uv, 2]]) { g2.setAttribute(name, new T.Float32BufferAttribute(from, size)); yield; } g2.setIndex(b.idx); yield; g2.computeBoundingSphere(); const m = new T.Mesh(g2, mats.get(key)); m.renderOrder = key === 'street' ? 2 : key === 'links' ? 3 : 0; keep(m, key); o.into.set(key, null); yield; }
     if (wires.length) { const w = new T.BufferGeometry(); w.setAttribute('position', new T.Float32BufferAttribute(wires, 3)); const m = new T.LineSegments(w, wireMat); m.renderOrder = 3; keep(m, 'wires'); yield; }
     if (t.oaks.length) { K.scatter(leafGeo, leafMat, t.oaks.map(([x, z]) => { const s = 5 + hash(x, z) * 4; return [x, -.1, z, s, s, s, hash(z, x) * 6, [0x4c6a3c, 0x43603a, 0x55703f][Math.floor(hash(x, 3) * 3)]]; }), false, g); for (const m of g.children) if (m.isInstancedMesh) parts.push([m, REACH.oaks]); yield; }
     if (o.glows.length) { parts.push([pointsOf(o.glows, g), REACH.glows]); yield; } if (o.cones.length) { parts.push([conesOf(o.cones, g), REACH.cones]); yield; } t.o = null; g.visible = true; t.state = 2;
@@ -170,12 +170,18 @@ export async function eastEnd(kit, say) {
   { const warm = new T.Group(); warm.visible = false; for (const k of KEYS) { const b = { p: [0, 0, 0, 1, 0, 0, 0, 1, 0], c: [1, 1, 1, 1, 1, 1, 1, 1, 1], uv: [0, 0, 1, 0, 0, 1], idx: [0, 1, 2] }; warm.add(new T.Mesh(geometry(b), mats.get(k))); } warm.add(new T.LineSegments(new T.BufferGeometry(), wireMat)); group.add(warm); } // so every shader is ready before the first tile appears
 
   const order = [...tiles.values()], far = (t, p) => Math.hypot(t.x - p.x, t.z - p.z) - (t.first ? 260 : 0), next = p => { let best = null, d = NEAR; for (const t of order) if (!t.state) { const q = far(t, p); if (q < d) { d = q; best = t; } } return best; };
-  return {
+  function slice(ms) { // carry on with the tile being built, for about this long
+    const from = performance.now(); do { const was = working.t.o && swap(working.t.o), step = working.run.next(); if (was) swap(was); if (step.done) { working = null; return; } } while (performance.now() - from < ms);
+  }
+  const begin = t => { t.state = 1; working = { t, run: build(t) }; };
+  // Build what is near a point now, while the loading screen is up. The first few tiles also warm the code up, so later ones come smoothly.
+  async function ready(p, reach = 330, most = 99) { for (let n = 0; n < most && p.x > 100; n++) { if (!working) { const t = next(p); if (!t || far(t, p) > reach) return; begin(t); } while (working) slice(40); await say('Opening the East End', .8); } }
+  await ready({ x: 780, z: 40 }, 400, 4);
+  return { ready,
     waiting: p => p.x >= 100 && !!(working || next(p)), get tiles() { return order; },
     update(dt, p) {
       trains(dt, p); crossings(dt, p); if (p.x < 100 && !working) { for (const t of order) if (t.state === 2) t.group.visible = false; return; }
-      const from = performance.now(); if (!working) { const t = next(p); if (t) { t.state = 1; working = { t, run: build(t) }; } }
-      if (working) { let was = null; do { if (working.t.o) was = swap(working.t.o); const step = working.run.next(); if (was) { swap(was); was = null; } if (step.done) { working = null; break; } } while (performance.now() - from < SLICE); }
+      if (!working) { const t = next(p); if (t) begin(t); } if (working) slice(SLICE);
       for (const t of order) if (t.state === 2) { const d = Math.hypot(t.x - p.x, t.z - p.z) - TILE * .71; t.group.visible = d < SEEN; if (t.group.visible) for (const [m, r] of t.parts) m.visible = d < r; }
     },
   };
