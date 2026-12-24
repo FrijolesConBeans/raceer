@@ -17,7 +17,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 ## What Gus decided (Dec 24, 2026)
 - **Look:** the quality of Akagi After Rain everywhere, with each place having its own sky, time of day and weather.
 - **Cars:** keep his 350Z, C5, M4 and SVJ models with better paint, glass and lights. Add original cars like the Kaze. Never rebuild a real car's design in code; new cars are our own designs with no real badges.
-- **Driving:** one new physics for everything. No old feels are carried over.
+- **Driving:** one new physics for everything. No old feels are carried over. On Dec 24 he drove Akagi After Rain on the new physics (js/z350.js) and called it the best yet, better than the old feels. That is the feel to protect.
 - **New features:** the East End area, sound, career and money. Cops were not picked for this plan: leave room for them (stage 4), don't build them.
 - **Keep:** the 5 Houston race routes he drew (`RACES` in js/race.js).
 
@@ -73,7 +73,7 @@ Folders: `next/core` A, `next/light` A, `next/places` see stages, `next/cars` A,
 
 **A: light kit.** Turn the shaders in `js/akagi-rain.js` into `next/light/`: sky recipe, reflections, baked sun shadows, height mist, wet and dry roads, foliage glow, night lamps. A place picks a recipe: sun, clouds, weather, wetness, colours.
 - Quality levels cut reflections, shadow detail, grass and draw distance.
-- **Gus checks:** all four of his cars plus the Kaze, all four feels, on Akagi with a controller. He is giving up the old Rally and Drift feels, and he called the old Drift the best so far. Don't leave this stage until he says the new one beats it.
+- **Gus checks:** all four of his cars plus the Kaze, all four feels, on Akagi with a controller. He already prefers `js/z350.js` to the old Rally and Drift feels, so don't change how it drives while growing it: keep its numbers in tests/z350.mjs passing for the 350Z and Kaze on flat damp tarmac. The open question is whether the other cars, hills and loose surfaces feel as good.
 
 ### Stage 2. Cars and sound
 **A: cars.** Better paint, glass, working brake, reverse and head lights, dirt and wetness, and live gauges in every cockpit (the SVJ's are a still picture and the M4 borrows the 350Z cabin today). Simpler versions of each car for rivals. Two more original cars: one rally hatch, one mid-engine.
