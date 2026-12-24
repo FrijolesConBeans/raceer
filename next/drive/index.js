@@ -97,7 +97,7 @@ export function step(car, inp, place, dt) {
   const full = torqueAt(C, car._g === 1 ? Math.max(geared, 4400 * revs) : rpm) * ratio * C.eff * T.power, rearHold = C.mu[1] * T.grip[1] * on(W[2]).mu * (W[2].load + W[3].load || m * G * .5) * R;
   const hold = (help.tcs ? .96 : T.push * C.push) * (AWD ? Math.min(rearHold / (1 - AWD), C.mu[0] * T.grip[0] * hold0 * (W[0].load + W[1].load || m * G * .5) * R / AWD) : rearHold);
   let drive = car._shiftT || hb || geared > C.redline + 300 ? 0 : gas * Math.min(full, hold);
-  if (!car._shiftT && !hb) drive -= (1 - gas) * (22 + .009 * geared) * ratio * clamp(geared / 700, 0, 1);
+  if (!car._shiftT && !hb) drive -= (1 - gas) * (22 + .009 * geared) * ratio * clamp(geared / 700, 0, 1) * (wr * dir < 0 ? -1 : 1); // engine braking always works against the wheels, also when a car in gear is rolling backwards
   // Traction control eases off as the driven wheels spin up or the car steps out; stability control backs off with the slide.
   if (help.tcs && drive > 0) drive *= clamp(1.5 - Math.max(...W.map((w, i) => i > 1 || AWD ? w.slipRatio * dir : 0)) / (C.kp * soft0), .1, 1) * clamp(1.6 - Math.abs(beta) / (T.esc * 1.6), .3, 1);
   const swerve = help.stability && !rev && !hb && vx > 5 ? clamp((Math.abs(beta) - T.esc) / .1, 0, 1) : 0; if (drive > 0) drive *= 1 - .7 * swerve;
