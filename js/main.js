@@ -80,10 +80,10 @@ const store = { get(k) { try { return JSON.parse(localStorage.getItem('dr.' + k)
 input.sensitivity = store.get('padSensitivity');
 const savedBrake = store.get('c5BrakeSensitivity');
 let brakeSensitivity = Number.isFinite(savedBrake) ? Math.max(0,Math.min(savedBrake,100)) : C5_BRAKE_DEFAULT;
-let roamDrift = store.get('roamHandling') === 'drift';
+// Houston-only driving settings (Rally keeps its own physics: null hides them there).
+const roam = { style: store.get('roamStyle') ?? (store.get('roamHandling') === 'drift' ? 'drift' : 'realistic'), tcs: store.get('roamTcs') ?? true, stability: store.get('roamStability') ?? true, abs: store.get('roamAbs') ?? true };
+const roamSetting = (k, key) => ({ get() { return G.gameMode === 'houston' ? roam[k] : null; }, set(v) { roam[k] = v; store.set(key, v); }, enumerable: true });
 const settings = {
-  get drift() { return G.gameMode === 'houston' ? (roamDrift ? 100 : 0) : null; }, // null: Rally has no handling switch
-  set drift(v) { roamDrift = v >= 50; store.set('roamHandling', roamDrift ? 'drift' : 'grip'); },
   get brakes() { return brakeSensitivity; },
   set brakes(percent) {
     brakeSensitivity = percent;
@@ -95,6 +95,7 @@ const settings = {
     store.set('padSensitivity', input.sensitivity);
   }
 };
+Object.defineProperties(settings, { style: roamSetting('style', 'roamStyle'), tcs: roamSetting('tcs', 'roamTcs'), stability: roamSetting('stability', 'roamStability'), abs: roamSetting('abs', 'roamAbs') });
 function selectCourse(key){
   const next=courses[key];
   if(!next||next===track&&scene)return;
@@ -386,7 +387,8 @@ function padMenu() {
   const gp = [...(navigator.getGamepads?.() || [])].find(g=>g?.mapping==='standard');
   if (!gp) { pad.prev = {}; return; }
   const b = (i) => gp.buttons[i]?.pressed, ax = gp.axes[1] || 0;
-  const now = { left:b(14)||gp.axes[0]<-.65, right:b(15)||gp.axes[0]>.65, up: b(12) || ax < -0.6, down: b(13) || ax > 0.6, a: b(0), back: b(1) };
+  const now = { left:b(14)||gp.axes[0]<-.65, right:b(15)||gp.axes[0]>.65, up: b(12) || ax < -0.6, down: b(13) || ax > 0.6, a: b(0), back: b(1), lb: b(4), rb: b(5) };
+  if (now.lb && !pad.prev.lb) hud.settingsTab?.(-1); if (now.rb && !pad.prev.rb) hud.settingsTab?.(1);
   if(now.left&&!pad.prev.left)hud.horizontal(-1);
   if(now.right&&!pad.prev.right)hud.horizontal(1);
   if (now.up && !pad.prev.up) hud.focusPrev(); if (now.down && !pad.prev.down) hud.focusNext();
@@ -453,7 +455,7 @@ function frame(now) {
   const inp = input.read(dtR);
   inp.brakeSensitivity = settings.brakes;
   inp.mode = G.gameMode;
-  if (G.gameMode === 'houston') inp.handling = roamDrift ? 'drift' : 'grip';
+  if (G.gameMode === 'houston') { inp.style = roam.style; inp.handling = roam.style === 'drift' ? 'drift' : 'grip'; inp.assists = { tcs: roam.tcs, stability: roam.stability, abs: roam.abs }; }
   inp.camera ||= cameraRequest;
   inp.pause ||= pauseRequest;
   cameraRequest = pauseRequest = false;

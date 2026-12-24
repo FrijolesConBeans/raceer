@@ -7,6 +7,27 @@ import { instruments } from './instruments.js';
 // Also exports formatTime(seconds).
 const FONT = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800&family=Barlow:wght@400;500;600&display=swap';
 const CSS = `
+.dr-screen.settings{justify-content:center;align-items:center;background:rgba(10,6,20,.72);backdrop-filter:blur(6px)}
+.set{width:min(1100px,94vw);height:min(640px,88vh);display:grid;grid-template-rows:auto 1fr auto;background:linear-gradient(180deg,rgba(24,14,40,.97),rgba(14,9,26,.97));border-top:3px solid var(--cor);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.set header{display:flex;align-items:flex-end;gap:36px;padding:22px 32px 0;border-bottom:1px solid rgba(255,241,224,.12)}
+.set h2{font-size:40px}
+.set nav{display:flex;gap:4px}
+.set nav button{background:none;border:0;padding:10px 18px 12px;font:700 15px/1 Barlow,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);border-bottom:3px solid transparent;cursor:pointer}
+.set nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--org)}
+.set-body{display:grid;grid-template-columns:1fr 340px;min-height:0}
+.set-rows{padding:18px 20px 18px 32px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:20px;min-height:54px;padding:0 20px;background:rgba(255,241,224,.05);border:0;border-left:3px solid transparent;font-size:18px;font-weight:600;text-align:left;cursor:pointer}
+.srow .val{display:flex;align-items:center;gap:14px;color:var(--org);font-variant-numeric:tabular-nums;white-space:nowrap}
+.srow:hover{background:rgba(255,241,224,.1)}
+.srow:focus{outline:0;background:var(--ink);color:#1a0d30;border-left-color:var(--cor)}.srow:focus .val{color:#b8361f}
+.sbar{display:block;width:170px;height:6px;background:rgba(255,241,224,.18)}.sbar i{display:block;height:100%;background:var(--org)}.srow:focus .sbar{background:rgba(26,13,48,.2)}.srow:focus .sbar i{background:var(--cor)}
+.set aside{padding:26px 30px;border-left:1px solid rgba(255,241,224,.12);background:rgba(255,241,224,.03)}
+.set aside h3{margin:0 0 10px;font:800 italic 26px/1.1 'Barlow Condensed',sans-serif}.set aside p{font-size:16px;line-height:1.5}
+.set table{width:100%;border-collapse:collapse}.set td,.set th{padding:9px 10px;text-align:left;border-bottom:1px solid rgba(255,241,224,.08)}.set th{color:var(--mut);font-weight:600}
+.set footer{display:flex;gap:28px;justify-content:flex-end;padding:14px 32px;border-top:1px solid rgba(255,241,224,.12);color:var(--mut);font-size:14px}
+.set kbd{display:inline-block;min-width:26px;margin-right:4px;padding:2px 6px;border:1px solid rgba(255,241,224,.35);border-radius:3px;font:600 12px/1.4 Barlow,sans-serif;text-align:center;color:var(--ink)}
+@media (max-width:760px){.set-body{grid-template-columns:1fr}.set aside{display:none}.set header{gap:14px;flex-wrap:wrap}}
+
 .dr{--ink:#fff1e0;--mut:#d6b6cd;--vio:rgba(26,13,48,.84);--cor:#ff6a4d;--org:#ffa24a;--ok:#7fe3a4;--bad:#ff7a7a;position:absolute;inset:0;pointer-events:none;color:var(--ink);font:500 16px/1.35 Barlow,system-ui,sans-serif;overflow:hidden}
 .dr *{box-sizing:border-box}.dr button,.dr input{font:inherit;color:inherit}
 .dr .num{font-family:'Barlow Condensed','Roboto Condensed','Liberation Sans Narrow','Arial Narrow',sans-serif;font-stretch:75%;font-style:italic;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:.01em}
@@ -181,6 +202,7 @@ export function createHud(root, track, controls) {
   }
   hud.horizontal = dir => {
     const e = document.activeElement;
+    if (screen.classList.contains('settings')) { hud.settingsChange?.(dir); return; }
     if (screen.contains(e) && e.type === 'range') {
       e.stepUp(dir);
       e.dispatchEvent(new Event('input'));
@@ -195,6 +217,10 @@ export function createHud(root, track, controls) {
     const inInput = e.target.tagName === 'INPUT';
     if(!inInput && screen.classList.contains('garage') && ['ArrowLeft','ArrowRight'].includes(e.key)){
       e.preventDefault();if(!e.repeat)hud.cycleCar(e.key==='ArrowLeft'?-1:1);return;
+    }
+    if (screen.classList.contains('settings') && !inInput) {
+      if (['ArrowLeft', 'ArrowRight'].includes(e.key)) { e.preventDefault(); hud.settingsChange(e.key === 'ArrowLeft' ? -1 : 1); return; }
+      if (['q', 'e', 'Q', 'E'].includes(e.key)) { e.preventDefault(); hud.settingsTab(/q/i.test(e.key) ? -1 : 1); return; }
     }
     if (e.key === 'ArrowDown' || (!inInput && e.key === 'ArrowRight')) { e.preventDefault(); hud.focusNext(); }
     else if (e.key === 'ArrowUp' || (!inInput && e.key === 'ArrowLeft')) { e.preventDefault(); hud.focusPrev(); }
@@ -242,7 +268,7 @@ export function createHud(root, track, controls) {
         ${venue('momiji','Momiji Pass','Rally · 3.73 km')}
         ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
       </div>`}
-      <div class="menu"><button class="pri" data-act="trial"></button>${track.roam?'':'<button data-act="online">Race online</button><button data-act="lb">Leaderboard</button>'}<button data-act="ctl">Controls</button><button data-act="back">Change mode</button></div></div>
+      <div class="menu"><button class="pri" data-act="trial"></button>${track.roam?'':'<button data-act="online">Race online</button><button data-act="lb">Leaderboard</button>'}<button data-act="ctl">Settings</button><button data-act="back">Change mode</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>
       <div class="spec">
         <div class="chooser" role="group" aria-label="Choose your car">
@@ -273,43 +299,51 @@ export function createHud(root, track, controls) {
         <button data-act="houston">${icon('-3 -4 82 49', 'M0 40H17V14H28V40H35V4H46V40H52V23H65V40H76M40 4V0')}<span>Houston free roam<small>Downtown at night, with street races</small></span></button>
       </div></div>`, { rally: o.onRally, houston: o.onHouston });
   };
+  // Settings, Forza Horizon style: tabs across the top, one row per setting, help for the focused row on the right.
+  // settings: { style, tcs, stability, abs (Houston only, null in Rally), steering, brakes }
   hud.showControls = function (onBack, settings) {
-    const row = (a, k, p) => `<tr><td>${a}</td><td>${k}</td><td>${p}</td></tr>`;
-    open('mid', `<div class="dr-col pad-settings"><h2 class="num">Controls</h2>
-      <label class="tuning">
-        <span>Gamepad steering sensitivity <output></output></span>
-        <input type="range" data-tune="steering" min="0" max="100" step="5" aria-label="Gamepad steering sensitivity">
-        <small>Use ← / → or the D-pad. Higher values turn faster near center.</small>
-      </label>
-      <label class="tuning">
-        <span>Brake sensitivity <output></output></span>
-        <input type="range" data-tune="brakes" min="0" max="100" step="5" aria-label="Brake sensitivity">
-        <small>Lower for gentler braking with LT, L2 or S. ABS stays on.</small>
-      </label>
-      ${settings.drift==null?'':`<label class="tuning">
-        <span>Handling <output></output></span>
-        <input type="range" data-tune="drift" min="0" max="100" step="100" aria-label="Handling, grip or drift">
-        <small>Grip: traction control and planted tyres. Drift: a loose rear for sliding. Applies to every car.</small>
-      </label>`}
-      <p>Squeeze the right trigger to build a slide. Lift off to straighten up.</p>
-      <table><tr><th>Action</th><th>Keyboard</th><th>Gamepad</th></tr>
-      ${row('Throttle', 'W or Up', 'Right trigger')}${row('Brake, reverse', 'S or Down', 'Left trigger')}${row('Steer', 'A / D or arrows', 'Left stick')}${row('Handbrake', 'Space', 'A')}
-      ${row('Camera + HUD', 'C', 'Y')}${row('Reset to road', 'R', 'Back')}${row('Pause', 'Esc', 'Start')}</table>
-      <p>${track.roam?"Houston is untimed. Orange barriers mark road ends. Press M for the city map.":"Turn grades run from 1 (tight) to 6 (fast)."} Click the map to zoom or the speedometer to switch units.</p>
-      <button class="pri" data-act="b">Back</button></div>`, { b: onBack }, onBack);
-    const sliders = screen.querySelectorAll('[data-tune]');
-    for (const slider of sliders) {
-      const key = slider.dataset.tune;
-      const output = slider.parentElement.querySelector('output');
-      slider.value = settings[key];
-      const show = () => { output.value = key === 'drift' ? (slider.valueAsNumber ? 'Drift' : 'Grip') : slider.value + '%'; };
-      show();
-      slider.oninput = () => {
-        settings[key] = slider.valueAsNumber;
-        show();
-      };
+    const STYLE = { realistic: 'Realistic', arcade: 'Arcade', drift: 'Drift' }, onOff = { true: 'On', false: 'Off' };
+    const rows = [
+      { tab: 'Driving', key: 'style', label: 'Driving style', options: STYLE, help: {
+        realistic: 'Real weight transfer and tyre grip, tuned to be forgiving at the limit. Brake before corners, feed in the throttle on the way out.',
+        arcade: 'Big grip and quick steering. Tap the brake or handbrake while turning at speed to start a drift, hold the throttle to keep it.',
+        drift: 'The loose rear-drive setup from before: squeeze the right trigger to build a slide, lift off to straighten up.' } },
+      { tab: 'Assists', key: 'tcs', label: 'Traction control', options: onOff, help: 'Stops the driven wheels spinning when you push the throttle. Turn it off for power slides. Realistic style only.' },
+      { tab: 'Assists', key: 'stability', label: 'Stability control', options: onOff, help: 'Catches slides before they turn into spins by easing the car straight. Realistic style only.' },
+      { tab: 'Assists', key: 'abs', label: 'Anti-lock brakes', options: onOff, help: 'Keeps the wheels turning under hard braking so you can still steer. Off: wheels can lock and the car slides straight on.' },
+      { tab: 'Controls', key: 'steering', label: 'Steering sensitivity', range: true, help: 'How fast the left stick turns the wheels near the centre. Higher is quicker.' },
+      { tab: 'Controls', key: 'brakes', label: 'Brake sensitivity', range: true, help: 'Lower for gentler braking with the left trigger or S. Higher bites sooner.' },
+    ].filter(r => settings[r.key] != null);
+    const tabs = [...new Set(rows.map(r => r.tab)), 'Button layout'];
+    const keys = [['Throttle', 'W or Up', 'Right trigger'], ['Brake, reverse', 'S or Down', 'Left trigger'], ['Steer', 'A / D or arrows', 'Left stick'], ['Handbrake', 'Space', 'A'],
+      ['Start a race at a flag', 'Enter', 'X'], ['Camera', 'C', 'Y'], ['Reset to road', 'R', 'View'], ['City map', 'M', ''], ['Pause', 'Esc', 'Menu'], ['Settings tabs', 'Q / E', 'LB / RB']];
+    let tab = 0;
+    const value = r => r.range ? `<span class="sbar"><i style="width:${settings[r.key]}%"></i></span><b>${settings[r.key]}%</b>` : `<b>‹&nbsp; ${r.options[settings[r.key]]} &nbsp;›</b>`;
+    function draw(focusKey) {
+      const list = rows.filter(r => r.tab === tabs[tab]);
+      open('settings', `<div class="set">
+        <header><h2 class="num">Settings</h2><nav role="tablist">${tabs.map((t, i) => `<button role="tab" tabindex="-1" data-act="tab" data-i="${i}" aria-selected="${i === tab}">${t}</button>`).join('')}</nav></header>
+        <div class="set-body"><div class="set-rows">${list.length ? list.map(r => `<button class="srow" data-act="row" data-key="${r.key}"><span>${r.label}</span><span class="val">${value(r)}</span></button>`).join('')
+          : `<table>${['<tr><th>Action</th><th>Keyboard</th><th>Controller</th></tr>', ...keys.map(k => `<tr><td>${k[0]}</td><td>${k[1]}</td><td>${k[2]}</td></tr>`)].join('')}</table>`}</div>
+        <aside><h3></h3><p></p></aside></div>
+        <footer><span><kbd>LB</kbd><kbd>RB</kbd> Tabs</span><span><kbd>◀</kbd><kbd>▶</kbd> Change</span><span><kbd>B</kbd> Back</span></footer></div>`,
+        { tab: b => { tab = +b.dataset.i; draw(); }, row: b => change(b.dataset.key, 1) }, onBack);
+      const aside = screen.querySelector('aside');
+      const explain = el => { const r = rows.find(x => x.key === el?.dataset?.key); aside.querySelector('h3').textContent = r ? r.label : tabs[tab];
+        aside.querySelector('p').textContent = r ? (typeof r.help === 'string' ? r.help : r.help[settings[r.key]]) : 'Keyboard and controller buttons.'; };
+      screen.addEventListener('focusin', e => explain(e.target));
+      const first = (focusKey && screen.querySelector(`[data-key="${focusKey}"]`)) || screen.querySelector('.srow');
+      first ? first.focus() : explain(null);
     }
-    sliders[0].focus();
+    function change(key, dir) {
+      const r = rows.find(x => x.key === key); if (!r) return;
+      if (r.range) settings[key] = Math.max(0, Math.min(100, settings[key] + 5 * dir));
+      else { const o = Object.keys(r.options), i = o.indexOf(String(settings[key])); const v = o[(i + dir + o.length) % o.length]; settings[key] = v === 'true' ? true : v === 'false' ? false : v; }
+      draw(key);
+    }
+    hud.settingsTab = dir => { tab = (tab + dir + tabs.length) % tabs.length; draw(); };
+    hud.settingsChange = dir => { const k = document.activeElement?.dataset?.key; if (k) { change(k, dir); return true; } return false; };
+    draw();
   };
   hud.showLeaderboard = function (rows, o = {}) {
     const body = rows.length ? `<table><tr><th>Rank</th><th>Driver</th><th>Car</th><th>Time</th></tr>${rows.map((r, i) => `<tr class="${r.you ? 'you' : ''}"><td>${r.rank ?? i + 1}</td><td>${esc(r.name)}</td><td>${esc(r.car || '')}</td><td class="num">${formatTime(r.time)}</td></tr>`).join('')}</table>` : '<p>No times yet. Set one in time trial.</p>';
@@ -327,7 +361,7 @@ export function createHud(root, track, controls) {
       ${sp ? `<table>${sp}</table>` : ''}<div class="menu">${o.onContinue ? '<button class="pri" data-act="k">Keep driving</button><button data-act="r">Race again</button>' : '<button class="pri" data-act="r">Retry</button>'}<button data-act="m">Menu</button></div></div>`, { r: o.onRetry, m: o.onMenu, k: o.onContinue }, o.onContinue || o.onMenu);
   };
   hud.showPause = function (o = {}) {
-    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Controls</button><button data-act="b">Restart</button><button data-act="c">Menu</button><button data-act="d">Change mode</button></div><p>C or Y switches the camera and HUD. ${track.roam?'Press M for the downtown map. R returns you to the road. Map data © OpenStreetMap contributors, ODbL.':'In chase view, click the map to zoom or the speedometer to change units.'}</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.settings), b: o.onRestart, c: o.onMenu, d: o.onModes }, o.onResume);
+    open('mid', `<div class="dr-col"><h2 class="num">Paused</h2><div class="menu"><button class="pri" data-act="a">Resume</button><button data-act="ctl">Settings</button><button data-act="b">Restart</button><button data-act="c">Menu</button><button data-act="d">Change mode</button></div><p>C or Y switches the camera and HUD. ${track.roam?'Press M for the downtown map. R returns you to the road. Map data © OpenStreetMap contributors, ODbL.':'In chase view, click the map to zoom or the speedometer to change units.'}</p></div>`, { a: o.onResume, ctl: () => hud.showControls(() => hud.showPause(o), o.settings), b: o.onRestart, c: o.onMenu, d: o.onModes }, o.onResume);
   };
   return hud;
 }

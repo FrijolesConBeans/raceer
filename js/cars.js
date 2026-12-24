@@ -35,10 +35,10 @@ function shadowBlob(len) {
 }
 
 const SHADOW_MIN = 0.3; // metres
-const MODELS = { c5cabin:'models/c5-interior.glb', c5:'models/c5.glb', m4:'models/m4.glb', svj:'models/svj.glb', gt: 'models/car.glb', cabin: 'models/cabin.glb' }, loaded = {};
+const MODELS = { c5cabin:'models/c5-interior.glb', svjcabin:'models/svj-dash.glb', c5:'models/c5.glb', m4:'models/m4.glb', svj:'models/svj.glb', gt: 'models/car.glb', cabin: 'models/cabin.glb' }, loaded = {};
 // Models load on demand: the menu waits only for the player's car and its cockpit, the rest stream in behind it.
 const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pending = {};
-export const CABIN_OF = { gt: 'cabin', m4: 'cabin', c5: 'c5cabin', svj: 'svj' }; // the SVJ's cockpit is its own model's cabin
+export const CABIN_OF = { gt: 'cabin', m4: 'cabin', c5: 'c5cabin', svj: 'svjcabin' };
 export function loadModel(id) {
   return pending[id] ||= new Promise((ok, fail) => L.load(MODELS[id], (g) => { loaded[id] = g.scene; ok(); }, undefined,
     err => { if (id !== 'gt' && id !== 'cabin') { console.error(id + ' unavailable', err); ok(); } else fail(err); }));
@@ -49,8 +49,16 @@ export async function loadCarModels(first = 'gt', ids = ['gt']) {
   return { all: Promise.all(ids.map(loadCar)) }; // wrapped, or await would wait for every model; only the cars offered
 }
 
-const SVJ_EYE = [-.36, .95, -.22]; // driver seat in the SVJ's own cabin (wheel at x -.36)
+const SVJ_EYE = [.398, .97, -.26]; // driver seat behind the dash model's wheel (x .398, z .2)
 export function hasModel(id){return !!loaded[id] && !!loaded[CABIN_OF[id] || 'cabin']}
+// SVJ dash from Gus's Blender file: already in car space (+Z forward, wheel on the left at x .398). Only the wheel moves.
+function svjCabin(source) {
+  const group = new THREE.Group(), shell = source.clone(true), steeringWheel = new THREE.Group(), wheel = shell.getObjectByName('Steering');
+  group.visible = false; group.add(shell);
+  shell.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = envMap; o.material.envMapIntensity = .5; o.material.side = THREE.FrontSide; o.castShadow = o.receiveShadow = false; } });
+  const tilt = wheel.rotation.x;
+  return { group, steeringWheel, update() { if (group.visible) wheel.rotation.set(tilt, 0, steeringWheel.rotation.z); } };
+}
 export function buildCar(id = 'gt', opts = {}) {
   if (!loaded[id]) id = 'gt';
   const group = new THREE.Group(), model = loaded[id].clone(true), mats = [], box = new THREE.Box3(), size = new THREE.Vector3(), lite = !!opts.lite;
@@ -73,8 +81,8 @@ export function buildCar(id = 'gt', opts = {}) {
     }
     w.rotation.order = 'YXZ'; return w;
   });
-  const cabin = opts.ghost || opts.display || id==='svj' ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
-    id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
+  const cabin = opts.ghost || opts.display ? {group:new THREE.Group(),steeringWheel:new THREE.Group()} :
+    id==='c5' ? buildC5Cabin(loaded.c5cabin,envMap) : id==='svj' ? svjCabin(loaded.svjcabin) : buildCabin(loaded.cabin, envMap), interior = cabin.group, steeringWheel = cabin.steeringWheel; group.add(interior);
   const cockpit = new THREE.Object3D(); cockpit.position.set(...(id==='c5'?C5_EYE:id==='svj'?SVJ_EYE:EYE)); group.add(cockpit); // driver's eye (left seat; the M4 borrows the 350Z cabin for now)
   const saved = mats.map((m) => ({ m, t: m.transparent, o: m.opacity, dw: m.depthWrite, c: m.color.clone() }));
   function setGhost(on) {
@@ -99,6 +107,7 @@ export function buildCar(id = 'gt', opts = {}) {
   const sides = mats.map((m) => m.side);
   // first person: draw the shell one-sided so it is see-through from inside, and show the cabin
   function setInterior(on) { interior.visible = on; driverView.value=on;
+    if(id==='svj') model.traverse(o=>{if(/SVJ.\|.Cabin/.test(o.name))o.visible=!on;}); // the dash model replaces the body's simple cabin
     if(id==='c5') model.traverse(o=>{if(/Windshield|Side.glass|roof.seal/i.test(o.name))o.visible=!on;}); mats.forEach((m, i) => { m.side = on ? THREE.FrontSide : sides[i]; m.needsUpdate = true; }); }
   if (opts.ghost) setGhost(true);
   return { group, wheels, steeringWheel, cockpit, setGhost, setInterior, updateInterior: cabin.update, id };
