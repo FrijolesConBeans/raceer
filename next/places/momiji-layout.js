@@ -5,7 +5,7 @@ const PASS = [[0, 0], [0, 90], [-32, 165], [-25, 230], [42, 277], [158, 270], [2
   [445, 610], [521, 629], [582, 600], [642, 623], [658, 684], [593, 730], [478, 722], [381, 686], [296, 698], [230, 765], [142, 791], [38, 756], [-22, 781], [-64, 846], [-148, 869], [-229, 850]];
 export const ridgeY = (x, z) => .21 * z + 9 * Math.sin(x * .021 + z * .012) + 6 * Math.sin(z * .022 - x * .014) + 2 * Math.cos(.046 * x + .04 * z);
 
-function scenery({ centerline, nearest }) {
+function scenery({ centerline, nearest, length }) {
   const r = random(7), trees = [], rails = [];
   for (let i = 0; i < centerline.length; i += 2) for (const side of [-1, 1]) {
     const c = centerline[i]; if (r() < .16 || (c.s > 1100 && c.s < 1360 && side > 0)) continue; // a clearing with the view
@@ -15,6 +15,11 @@ function scenery({ centerline, nearest }) {
     const a = centerline[i - 9], b = centerline[i + 9], c = centerline[i], turn = a.dirZ * b.dirX - a.dirX * b.dirZ; if (Math.abs(turn) < .44 || side !== -Math.sign(turn)) continue;
     rails.push({ i, x: c.x + c.dirZ * side * 6.65, z: c.z - c.dirX * side * 6.65, side, y: c.y });
   }
-  return { trees, rails, obstacles: trees };
+  // Things built by hand beside the road, solid too: gates at the checkpoints, stone lanterns, a tea house in the clearing, a small shrine.
+  const spot = (s, off) => { const c = centerline[Math.round(s / 2)]; return { s, x: c.x + c.dirZ * off, z: c.z - c.dirX * off, yaw: Math.atan2(c.dirX, c.dirZ), off }; }, gates = [.25, .5, .75].map(f => spot(length * f, 0));
+  const lanterns = [40, 58, 76, ...gates.flatMap(g => [g.s - 26, g.s - 13, g.s + 13]), 1186, 1200, 1262, 1276, 2446, 2462, 2478, 3560, 3600, 3640, 3680].flatMap(s => [spot(s, 6.9), spot(s, -6.9)]).filter(l => !rails.some(r => Math.hypot(r.x - l.x, r.z - l.z) < 2.5));
+  const house = spot(1231, 15.5), shrine = spot(2462, 13), legs = gates.flatMap(g => [spot(g.s, 6.7), spot(g.s, -6.7)]), by = (o, r, along = 0) => ({ x: o.x + Math.sin(o.yaw) * along, z: o.z + Math.cos(o.yaw) * along, r });
+  const solid = [...legs.map(l => by(l, .42)), ...lanterns.map(l => by(l, .3)), ...[-4.6, 0, 4.6].map(a => by(house, 3.6, a)), by(shrine, 2)], free = trees.filter(t => ![...lanterns, ...legs].some(o => Math.hypot(o.x - t.x, o.z - t.z) < 1.6) && Math.hypot(house.x - t.x, house.z - t.z) > 12 && Math.hypot(shrine.x - t.x, shrine.z - t.z) > 6);
+  return { trees: free, rails, obstacles: [...free, ...solid], built: { gates, lanterns, house, shrine } };
 }
 export const createMomijiLayout = () => createStage({ route: PASS, halfWidth: 5, height: s => s * .046 + 5 * Math.sin(s / 173) + 1.5 * Math.sin(s / 67), surface: () => 'dirt', off: 'verge', ground: ridgeY, blend: [7, 38], limit: 24, scenery });

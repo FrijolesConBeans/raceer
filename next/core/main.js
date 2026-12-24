@@ -11,7 +11,7 @@ const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings;
 function volumes() { return { master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }; }
 const setVolume = k => v => { save.set(k, v); sound.setVolumes(volumes()); };
-const PLACES = { akagi: () => import('../places/akagi.js'), desert: () => import('../places/desert.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['desert', 'Desert']], own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: () => import('../cars/kaze.js'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
+const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert']], own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: () => import('../cars/kaze.js'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
 const GARAGE = [['kaze', 'Kaze'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']];
 const sound = createSound(events, save); sound.setVolumes(volumes()); let sea = createSea($('sea')), game = null; // everything that exists only once a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
