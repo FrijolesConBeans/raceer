@@ -185,5 +185,5 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
       const close = []; for (const h of halo) { const d = h.distanceToSquared(focus); if (close.length < 6 || d < close.at(-1)[1]) { close.push([h, d]); close.sort((a, b) => a[1] - b[1]); if (close.length > 6) close.pop(); } } for (let i = 0; i < Math.min(6, close.length); i++) { const [h, d] = close[i]; U.uL.value[i].set(h.x, h.y, h.z, Math.max(0, 1 - d / R.lampReach) * (.94 + .06 * Math.sin(U.uT.value * 7 + h.x))); } // the six nearest lanterns light the road
     },
   };
-  return { T, R, U, smooth, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, far, flat, cube, soft, add, lampsAt, setLamps, finish, view, casters };
+  return { T, R, U, smooth, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, far, flat, cube, soft, add, lampsAt, setLamps, finish, view, casters, get low() { return reachBy < 1; } };
 }
