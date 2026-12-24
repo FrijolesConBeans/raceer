@@ -20,7 +20,10 @@ node --test tests/*.mjs
 node tools/inspect/geometry.mjs
 node tools/inspect/views.mjs hsprint 2230
 node tools/inspect/views.mjs momiji 1068 chase
+node tools/inspect/modes.mjs
 ```
+
+`modes.mjs` checks that Rally and Houston free roam stay separate in the real game. It boots to the launcher, then plays Rally (picked with a fake controller's A button) and Houston for about 3 s each in fresh pages, and lists every file each run requested. It exits nonzero if Rally or the launcher fetch Houston code or the M4/SVJ models, if Houston never loads, or if any run logs a console error. Each JSON line also reports megabytes before the launcher and an estimate for a 25 Mbit connection. `node tools/inspect/modes.mjs boot` measures only the boot, and `ROOT=<folder>` runs it on another checkout to compare builds.
 
 The geometry check needs only Three.js. It builds the real meshes with texture painting stubbed out, prints one JSON record per course, and exits nonzero on findings. Race checks measure the orientation, street coverage and clearance of the transformed boards against the same corridor used by collision response. The orange boards are visual markers. The cyan overlay joins sampled left and right limits, so sharp corners are approximate. Rally overlays show road edges. Akagi shows car limits. Road checks compare the highest tagged terrain and road triangles at 11 offsets about every 2 m. They can miss small objects, untagged meshes or problems between samples. Negative maxRise means terrain stayed below the surface in metres.
 

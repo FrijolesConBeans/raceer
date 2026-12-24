@@ -6,3 +6,4 @@
 
 # Map inspector renders (regenerate with tools/inspect)
 /tools/inspect/out/
+/tools/inspect/node_modules/

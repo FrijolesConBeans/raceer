@@ -25,16 +25,23 @@ Guard rails:
 ## Status (Dec 23, 2026)
 Done and live on hobby.stavotests.com:
 - Launcher, a garage per mode with car choice and Play, and pause > Change mode
-- Per-mode loading (about 1.7 MB before the launcher)
+- Per-mode loading: 1.69 MB before the launcher, down from 10.13 MB (about 0.5 s instead of 3.2 s of download on 25 Mbit; 1.8 s instead of 4.8 s to the menu in the headless check). Rally total is 7.2 MB, Houston 10.1 MB.
 - Physics split by mode, Grip/Drift for all cars in Houston, brake sensitivity for all cars in Houston
 - Track inspector merged (Shift+I in game, tools/inspect)
+- Mode separation check: `node tools/inspect/modes.mjs`. Rally is picked by controller, and the check fails if Rally loads Houston files.
 - Commerce Street, skyline, SVJ steering (ChatGPT PRs #1 and #2)
 
+## Note for ChatGPT / Codex
+The game now has two modes. Before you change anything:
+1. Read this file and AGENTS.md.
+2. Pick the mode your change belongs to. Houston work goes in the Houston modules (houston*.js, night.js, race.js, commerce*.js, skyline.js) or behind `inp.mode === 'houston'` in physics.js.
+3. Run `node --test tests/*.mjs`, `node tools/inspect/geometry.mjs` and `node tools/inspect/modes.mjs`. Setup is in tools/inspect/README.md.
+4. If tests/modes.mjs fails, a Houston change has leaked into Rally. Fix the gate, never the golden.
+Work on a branch or PR. Gus approves what goes to main.
+
 ## Next
-1. Add the Rally/Houston separation checks to the testing tool: a headless run that confirms Rally requests no Houston js or m4/svj glb, plus the launcher controller flow. Today these were only one-off checks.
-2. Measure load time per mode against the old build (25 Mbit throttle).
-3. Houston open world with a Need for Speed feel, in specific spots of downtown first. Gus will test a lot, so use the inspector (`node tools/inspect/views.mjs houston <s>`) plus full-game runs for each change.
-4. Real-controller test by Gus in both modes.
+1. Houston open world with a Need for Speed feel, in specific spots of downtown first. Ask Gus which spots and what goes there (races, cops, shops, events) before building. Gus will test a lot, so use the inspector (`node tools/inspect/views.mjs houston <s>`) plus full-game runs for each change.
+2. Gus tests both modes on a real controller.
 
 ## Decisions from Gus
 - Ask him about open decisions instead of guessing.
