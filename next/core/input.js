@@ -7,7 +7,7 @@ const ease = (from, to, rate, dt) => { const next = to + (from - to) * Math.exp(
 const move = (v, to, rate, dt) => v < to ? Math.min(to, v + rate * dt) : Math.max(to, v - rate * dt);
 
 export function createInput(target = window) {
-  const down = {}, taps = new Set(), moves = new Set(); let was = {}, device = 'keyboard', steer = 0, thr = 0, brk = 0, held = 0;
+  const born = performance.now(), down = {}, taps = new Set(), moves = new Set(); let was = {}, device = 'keyboard', steer = 0, thr = 0, brk = 0, held = 0;
   target.addEventListener('keydown', e => {
     if (HOLD[e.code]) { down[HOLD[e.code]] = true; device = 'keyboard'; }
     if (TAP[e.code] && !e.repeat) taps.add(TAP[e.code]);
@@ -24,6 +24,7 @@ export function createInput(target = window) {
     const now = { ok: b(0), back: b(1), action: b(2), camera: b(3), reset: b(8), pause: b(9), up: b(12) || y < -.6, down: b(13) || y > .6, left: b(14) || x < -.65, right: b(15) || x > .65 };
     const dir = ['up', 'down', 'left', 'right'].find(k => now[k]); held = dir && was[dir] ? held + dt : 0;
     if (held > .42) { moves.add(dir); held -= .11; }
+    if (performance.now() - born < 400) { was = now; return; } // still held from the page before (the launcher): not a press
     for (const k in now) if (now[k] && !was[k]) (Object.values(PAD_TAP).includes(k) ? taps : moves).add(k);
     if (Object.values(now).some(Boolean)) device = 'gamepad';
     was = now;

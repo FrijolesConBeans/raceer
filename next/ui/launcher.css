@@ -1,0 +1,14 @@
+/* The launcher: two games, two pictures. The one you are on is wider and in full colour. */
+#launcher{position:fixed;inset:0;display:flex;background:var(--ink)}
+#launcher h1{position:absolute;left:6vmin;top:5vmin;z-index:1;margin:0;font-size:clamp(24px,4.4vmin,44px);text-shadow:0 2px 14px #000c;pointer-events:none}
+#launcher a{position:relative;flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;gap:.8em;padding:6vmin;overflow:hidden;color:var(--paper);text-decoration:none;outline:0;transition:flex-grow .3s cubic-bezier(.2,.8,.2,1)}
+#launcher a::before{content:"";position:absolute;inset:0;background:linear-gradient(0deg,#0a0e13e6,#0a0e1366 32%,transparent 55%,#0a0e1366),var(--pic) center/cover;filter:brightness(.42) saturate(.55);transition:filter .3s}
+#launcher a.on{flex-grow:1.45}
+#launcher a.on::before{filter:none}
+#launcher a+a{border-left:3px solid var(--ink)}
+#launcher b,#launcher span{position:relative}
+#launcher b{font:italic 700 clamp(44px,12vmin,120px)/.86 Barlow,"Arial Narrow",sans-serif;letter-spacing:-.02em;white-space:nowrap}
+#launcher span{font-size:1.25em;max-width:24em}
+#launcher a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:8px;background:var(--red);transform:scaleX(0);transform-origin:left;transition:transform .3s}
+#launcher a.on::after{transform:none}
+@media (max-aspect-ratio:1/1){#launcher{flex-direction:column}#launcher a+a{border-left:0;border-top:3px solid var(--ink)}}

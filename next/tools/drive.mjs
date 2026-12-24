@@ -40,7 +40,7 @@ const putter = `(car, place, s, v, R) => { const p = place.centerline[Math.round
 
 const report = {};
 {
-  const { page, errors, size } = await open('/next/'); await page.waitForSelector('.rows button'); await page.waitForTimeout(400); await shot(page, '0-title'); report.firstScreenMB = size();
+  const { page, errors, size } = await open('/rally/'); await page.waitForSelector('.rows button'); await page.waitForTimeout(400); await shot(page, '0-title'); report.firstScreenMB = size();
   const t0 = Date.now(); await page.evaluate(o => { window.__press(13); window.__press(0); window.__dusk.start(o); }, { place: PLACE, route: process.env.ROUTE || null, car: CAR, race: process.env.RIVALS ? { cars: process.env.RIVALS.split(','), level: 'medium', laps: null } : null }); await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open || /Could not/.test(document.body.textContent), null, { timeout: 90000 }).catch(() => {}); if (!await page.evaluate(() => !!window.__dusk.game && !window.__dusk.menu.open)) { console.log('did not load:', await page.evaluate(() => document.querySelector('#menu').textContent), errors); process.exit(1); } report.loadSeconds = (Date.now() - t0) / 1000;
   await page.waitForFunction(() => window.__dusk.game.cabin, null, { timeout: 60000 }); report.totalMB = size();
   await page.evaluate(() => { window.__auto = false; window.__dusk.stay = true; window.__dusk.game.quality.choose('medium'); });

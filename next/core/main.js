@@ -1,4 +1,4 @@
-// Dusk Rally: the game loop. Screens choose a session { place, route, car, race, event }, this file loads it and runs it.
+// The game loop of both games: /roam/ and /rally/ load this same file (app.which), the launcher at / picks one. Screens choose a session { place, route, car, race, event }, this file loads it and runs it.
 // Physics at 60 Hz, drawing at whatever the screen does.
 import { createEvents } from './events.js';
 import { createSave } from './save.js';
@@ -16,7 +16,7 @@ const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.b
 let sea = createSea($('sea')), room = null, game = null; // room: the garage behind the menus. game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
-const app = { menu, save, S, events, input, sound, career, places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, setView, showcase,
+const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);
