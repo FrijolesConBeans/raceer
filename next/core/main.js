@@ -16,7 +16,7 @@ const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.b
 let sea = createSea($('sea')), room = null, game = null; // room: the garage behind the menus. game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
-const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, setView, showcase,
+const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, openMap, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);
@@ -30,6 +30,13 @@ function setView(v) {
   game.rig.view = v === 'cockpit' && game.cabin ? v : 'chase'; game.rig.snap(); game.car3d.setInside(game.rig.view === 'cockpit');
 }
 function pause() { game.paused = true; screens.pause(); }
+// The big map, only in free roam: plot a course, then drive it.
+function openMap() { const g = game; if (!g?.chart || g.route) return; menu.close(); g.paused = true; const q = g.car.quat; g.chart.show(g.car.pos.x, g.car.pos.z, Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y))); }
+function closeMap() { game.chart.hide(); resume(); }
+function guide(g, dt) { // the plotted course, while driving
+  const got = g.course.update(dt, g.pose.pos.x, g.pose.pos.z); if (got) { g.hud.call(got === 'done' ? 'You made it' : 'Stop reached', 'up', 2200); sound.click('go'); }
+  const t = g.course.turn(); g.hud.turn(!g.course.stops.length ? '' : t && t.dist < 260 ? `${t.side === 'left' ? 'Left' : 'Right'}${t.name && t.name !== 'Link' ? ' on ' + t.name : ''}, ${g.far(t.dist, S.units)}` : `${g.far(g.course.next(), S.units)} to stop`);
+}
 function resume() { menu.close(); game.paused = false; game.quality.settle(); game.perf.clear(); }
 
 // ---- loading. The same place with another route or car reuses the world.
@@ -44,16 +51,18 @@ async function start(session) {
     game.car3d.cabin().then(g => { if (!game) return; game.world.dressCar(g); game.cabin = true; setView(S.view); }).catch(e => console.warn('cabin unavailable', e)); // behind the first drive
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
 }
+const plotting = () => Promise.all([import('./course.js'), import('../ui/bigmap.js')]);
 async function open({ place: id }, say) {
   await say('Fetching the place', .03);
-  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js')]);
+  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js'), plotting()]);
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   const world = await base.build({ scene, renderer, say }), effects = fx.createEffects(scene, { wet: base.wet, light: base.daylight }), hud3 = hud.createHud($('hud'), events);
   const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); effects.setQuality(q.level); fit(); }, devicePixelRatio);
   addEventListener('resize', fit); quality.choose(S.quality);
-  game = { T, dirt, renderer, scene, camera, base, place: base, placeId: id, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light), hud: hud3, map: map.createMap($('map')),
+  const course = base.roam ? plot[0].createCourse(base.streets) : null, chart = course && plot[1].createBigMap($('chart'), base, course, { units: () => S.units, sound: k => sound.click(k), close: closeMap });
+  game = { T, dirt, course, chart, far: plot[1].far, renderer, scene, camera, base, place: base, placeId: id, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light), hud: hud3, map: map.createMap($('map')),
     rivals: [], frame3, contacts: [0, 1, 2, 3].map(() => new T.Vector3()), pose: frame3(), a: frame3(), b: frame3(), acc: 0, paused: true, cabin: false };
 }
 // The cars and rules of one session.
@@ -71,7 +80,7 @@ async function prepare(session, say) {
 }
 function close() {
   const g = game; game = null; removeEventListener('resize', g.fit); g.hud.off.forEach(f => f()); g.effects.dispose(); g.world.dispose(); g.renderer.dispose(); g.renderer.forceContextLoss();
-  $('view').replaceChildren(); $('hud').hidden = true; $('perf').textContent = ''; g.map.clear(); sound.update(0, null, { paused: true });
+  g.chart?.hide(); $('view').replaceChildren(); $('hud').hidden = true; $('perf').textContent = ''; g.map.clear(); sound.update(0, null, { paused: true });
 }
 function leave() { if (game) close(); sea ??= createSea($('sea')); screens.title(); }
 
@@ -119,12 +128,14 @@ function frame(now) {
   const { taps, moves } = input.poll(dt);
   if (taps.has('fps')) app.setFps(!S.fps);
   if (taps.size || moves.size) sound.start();
+  if (game?.chart?.open) { game.chart.update(dt, { taps, moves }, input.stick()); sound.update(dt, game.car, { paused: true, place: game.place, throttle: 0 }); return; }
   if (!game || menu.open) {
     if (game && taps.has('pause') && !moves.has('back') && !game.outcome) resume(); else { if (moves.size && menu.open) sound.click(moves.has('ok') ? 'go' : moves.has('back') ? 'back' : 'move'); menu.move(moves); }
     if (!game?.car) return;
   } else {
     if (taps.has('pause') && !game.done) pause();
     if (taps.has('camera')) setView(game.rig.view === 'chase' ? 'cockpit' : 'chase');
+    if (taps.has('map') && game.course && !game.route) { openMap(); return; }
     if (taps.has('reset') && game.count <= 0) recover();
     if (taps.has('action') && game.spot) { game.spot.go(); return; }
   }
@@ -139,6 +150,7 @@ function frame(now) {
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   sound.update(dt, g.car, { inside: g.rig.view === 'cockpit', paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
   if (g.base.spots && !g.route) { const s = g.base.spots.find(s => Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.name}   Enter or X` : ''); }
+  if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.map.update(g);
   g.renderer.render(g.scene, g.camera);
   if (!g.paused) { g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }

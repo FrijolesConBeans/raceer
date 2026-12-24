@@ -4,7 +4,7 @@ const gap = d => (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2);
 
 export function createHud(root, events) {
   root.innerHTML = `<div class="time" data-k="times"><b data-k="now">0:00.00</b><span>Best <em data-k="best"></em></span><span>Last <em data-k="last"></em></span></div><div class="rank"><b data-k="place"></b><span data-k="lap"></span></div>
-    <div class="call" data-k="call" role="status"></div><div class="hint" data-k="hint" role="status"></div>
+    <div class="call" data-k="call" role="status"></div><div class="turn" data-k="turn" role="status"></div><div class="hint" data-k="hint" role="status"></div>
     <div class="speed"><div class="revs"><i data-k="revs"></i></div><b data-k="kmh">0</b><span data-k="unit"></span><strong data-k="gear">1</strong></div>`;
   const $ = {}, was = {}; for (const el of root.querySelectorAll('[data-k]')) $[el.dataset.k] = el;
   const put = (k, v) => { if (was[k] !== v) $[k].textContent = was[k] = v; }; let timer = 0, warn = '';
@@ -14,7 +14,8 @@ export function createHud(root, events) {
     events.on('wrongway', e => { warn = e.on ? 'Wrong way' : ''; put('hint', warn); }), events.on('missed', e => { warn = e.on ? 'Off the route. R or View puts you back' : ''; put('hint', warn); })];
   return {
     off, show(on) { root.hidden = !on; }, call, hint(t) { put('hint', warn || t); },
-    mode(g) { warn = ''; put('hint', ''); $.times.hidden = !g.route; put('place', ''); put('lap', ''); },
+    mode(g) { warn = ''; put('hint', ''); $.times.hidden = !g.route; put('place', ''); put('lap', ''); put('turn', ''); },
+    turn(t) { put('turn', t); }, // where the plotted course goes next
     update({ car, run, race }, units) {
       put('kmh', String(Math.round(Math.abs(car.speedKmh) * (units === 'mph' ? .62137 : 1)))); put('unit', units); put('gear', car.gear < 0 ? 'R' : String(car.gear)); const r = Math.min(1, car.rpm / (car.spec.redline || 7000)); $.revs.style.transform = `scaleX(${r.toFixed(3)})`; $.revs.className = r > .94 ? 'hot' : '';
       if (!run) return; put('now', clock(race ? run.total : run.t)); put('best', clock(run.best?.t)); put('last', clock(run.last));

@@ -56,8 +56,8 @@ export function createScreens(app) {
   const volume = back => show('Sound', [slide('Volume', 'volume', app.volumes), slide('Engine', 'engine', app.volumes), slide('Tyres and hits', 'effects', app.volumes), slide('Surroundings', 'ambience', app.volumes), { label: 'Back', go: back }], { onBack: back });
   function pause() {
     const g = app.game, roam = g.base.roam && g.route && !g.session.event;
-    show('Paused', [{ label: 'Resume', go: app.resume }, ...(g.route ? [{ label: 'Restart', go: app.again }] : []), ...(roam ? [{ label: 'Free roam', go: () => app.start({ place: g.placeId, route: null, car: g.session.car }) }] : []), { label: 'Camera', value: S.view, options: VIEWS, set: app.setView }, { label: 'Settings', go: () => settings(pause) }, { label: g.session.event ? 'Leave the event' : 'Leave', go: out }],
-      { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.' + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume, start: 0 });
+    show('Paused', [{ label: 'Resume', go: app.resume }, ...(g.course && !g.route ? [{ label: 'Map', tag: 'Plot a course', go: app.openMap }] : []), ...(g.route ? [{ label: 'Restart', go: app.again }] : []), ...(roam ? [{ label: 'Free roam', go: () => app.start({ place: g.placeId, route: null, car: g.session.car }) }] : []), { label: 'Camera', value: S.view, options: VIEWS, set: app.setView }, { label: 'Settings', go: () => settings(pause) }, { label: g.session.event ? 'Leave the event' : 'Leave', go: out }],
+      { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets, D-pad up map. Keyboard: WASD or arrows, Space, C, R, M map. F3 shows FPS.' + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume, start: 0 });
   }
   const out = () => { const e = app.game?.session.event; app.leave(); e ? list(EVENTS.findIndex(x => x.id === e)) : (ways || title)(); };
   function results(o) {
