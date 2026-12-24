@@ -1,8 +1,8 @@
 // One menu for everything: a title, a note and a column of rows. Works the same on mouse, keyboard and controller.
-// Rows: { label, tag, dim, go() } a button · { label, options: [[value, text]], value, set(v) } a choice · { label, min, max, step, value, set(v) } a slider.
+// Rows: { label, tag, dim, go() } a button · { label, options: [[value, text]], value, set(v) } a choice · { label, min, max, step, value, set(v) } a slider. Any row can have see(), called when it is picked out.
 export function createMenu(root) {
   let rows = [], at = 0, back = null;
-  const focus = i => { at = (i + rows.length) % rows.length; rows.forEach((r, k) => r.el.classList.toggle('on', k === at)); rows[at].el.focus({ preventScroll: true }); rows[at].el.scrollIntoView({ block: 'nearest' }); };
+  const focus = i => { at = (i + rows.length) % rows.length; rows.forEach((r, k) => r.el.classList.toggle('on', k === at)); rows[at].el.focus({ preventScroll: true }); rows[at].el.scrollIntoView({ block: 'nearest' }); rows[at].see?.(); };
   const turn = (r, d) => {
     if (r.go) return;
     if (r.options) { const n = r.options.length, i = r.options.findIndex(o => o[0] === r.value); r.value = r.options[(i + d + n) % n][0]; } else r.value = Math.min(r.max, Math.max(r.min, r.value + d * r.step));

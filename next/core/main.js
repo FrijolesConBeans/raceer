@@ -13,13 +13,17 @@ const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
 const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
-let sea = createSea($('sea')), game = null; // game: everything that exists only while a place is loaded
+let sea = createSea($('sea')), room = null, game = null; // room: the garage behind the menus. game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
-const app = { menu, save, S, events, input, sound, career, places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, setView,
+const app = { menu, save, S, events, input, sound, career, places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);
+
+// The picked car, in the garage behind the menu. null = back to the sea. If the garage can't be made, the sea just stays.
+async function showcase(id) { if (game) return; if (!id) { room?.then(r => r?.hide()); return; } room ??= import('../ui/showroom.js').then(m => m.createShowroom($('room'), LOOKS)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id).catch(e => console.warn('no car in the garage', e)); }
+function empty() { const r = room; room = null; r?.then(x => x?.stop()); }
 
 function setView(v) {
   save.set('view', v); if (!game) return;
@@ -30,13 +34,13 @@ function resume() { menu.close(); game.paused = false; game.quality.settle(); ga
 
 // ---- loading. The same place with another route or car reuses the world.
 async function start(session) {
-  const say = menu.loading(PLACE_LIST.find(p => p[0] === session.place)[1]);
+  const say = menu.loading(PLACE_LIST.find(p => p[0] === session.place)[1]); room?.then(r => r?.rest());
   try {
     if (game && game.placeId !== session.place) close();
     if (!game) await open(session, say);
     game.paused = true; await prepare(session, say); begin(session);
     await say('Warming up', .98); await game.renderer.compileAsync(game.scene, game.camera);
-    sea?.stop(); sea = null; $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
+    sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
     game.car3d.cabin().then(g => { if (!game) return; game.world.dressCar(g); game.cabin = true; setView(S.view); }).catch(e => console.warn('cabin unavailable', e)); // behind the first drive
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
 }

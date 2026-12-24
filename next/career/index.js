@@ -23,12 +23,12 @@ export function createCareer({ events, store } = {}) { // store: { get() -> obje
     get state() { return S; }, get money() { return S.money; }, get stars() { return Object.values(S.stars).reduce((a, b) => a + b, 0); }, owns: id => !!S.cars[id],
     spec: (id = S.car) => tuned(CARS[id], S.cars[id]?.fitted), // hand this to createCar
     // ---- the dealer
-    canBuyCar(id) { const need = SHOWROOM[id] || 0; return C.owns(id) ? no('You own it') : !CAR_PRICES[id] ? no('Not for sale') : C.stars < need ? no(`Needs ${need} stars`) : S.money < CAR_PRICES[id] ? no(`${CAR_PRICES[id] - S.money} short`) : yes; },
+    canBuyCar(id) { const need = SHOWROOM[id] || 0; return C.owns(id) ? no('You own it') : !CAR_PRICES[id] ? no('Not for sale') : C.stars < need ? no(`Needs ${need} stars`) : S.money < CAR_PRICES[id] ? no(`$${(CAR_PRICES[id] - S.money).toLocaleString('en-US')} short`) : yes; },
     buyCar(id) { const r = C.canBuyCar(id); if (r.ok) { pay(-CAR_PRICES[id], CARS[id].name); S.cars[id] = { owned: stock(), fitted: stock() }; S.car = id; tell('unlock', { kind: 'car', id, name: CARS[id].name }); save(); } return r; },
     choose(id) { if (!C.owns(id)) return no('You don\'t own it'); S.car = id; save(); return yes; },
     // ---- parts: buying one fits it. fit() takes it off or puts it back for free, to get under an event's class limit
     partPrice(part, id = S.car) { const level = S.cars[id]?.owned[part]; return level >= 3 || level === undefined ? null : tidy(400 + CAR_PRICES[id] * PARTS[part].cost[level]); },
-    buyPart(part, id = S.car) { const price = C.partPrice(part, id); if (price === null) return no('Nothing better to fit'); if (S.money < price) return no(`${price - S.money} short`); pay(-price, PARTS[part].name); const c = S.cars[id]; c.fitted[part] = ++c.owned[part]; save(); return yes; },
+    buyPart(part, id = S.car) { const price = C.partPrice(part, id); if (price === null) return no('Nothing better to fit'); if (S.money < price) return no(`$${(price - S.money).toLocaleString('en-US')} short`); pay(-price, PARTS[part].name); const c = S.cars[id]; c.fitted[part] = ++c.owned[part]; save(); return yes; },
     fit(part, level, id = S.car) { const c = S.cars[id]; if (!c || !(level >= 0 && level <= c.owned[part])) return no('You don\'t have that part'); c.fitted[part] = level; save(); return yes; },
     // ---- events
     canEnter(event, id = S.car) {

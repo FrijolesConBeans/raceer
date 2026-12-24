@@ -9,7 +9,7 @@ export const RACES = [['sprint', 'Houston Sprint'], ['market', 'Market Square'],
 const RIVALS = ['c5', 'm4', 'gt', 'kaze', 'c5'], money = n => '$' + Math.round(n).toLocaleString('en-US'), starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n), cap = s => s[0].toUpperCase() + s.slice(1);
 
 export function createScreens(app) {
-  const { menu, save, S, career } = app, show = (title, list, o = {}) => menu.show({ title, list, cover: !app.game, ...o });
+  const { menu, save, S, career } = app, show = (title, list, o = {}) => { menu.show({ title, list, cover: !app.game, ...o }); app.showcase(o.car || null); }; // car: the one to show in the garage behind the menu
   const pick = (label, key, options, after) => ({ label, value: options.some(o => o[0] === S[key]) ? S[key] : options[0][0], options, set: v => { save.set(key, v); after?.(v); } }), slide = (label, key, after, step = 10) => ({ label, value: S[key], min: 0, max: 100, step, set: v => { save.set(key, v); after?.(v); } });
   const has = place => app.places().some(p => p[0] === place);
 
@@ -18,28 +18,28 @@ export function createScreens(app) {
   const kinds = place => place === 'houston' ? [['roam', 'Free drive'], ...RACES] : place === 'akagi' ? [['time', 'Time trial'], ['race', '3-lap race']] : [['time', 'Time trial']];
   function quick(at = 0) {
     const place = has(S.place) ? S.place : 'akagi', list = kinds(place), kind = list.some(k => k[0] === S.kind) ? S.kind : list[0][0], racing = kind !== 'time' && kind !== 'roam';
-    show('Quick drive', [{ ...pick('Place', 'place', app.places(), () => quick(0)), value: place }, { ...pick('Event', 'kind', list, () => quick(1)), value: kind }, pick('Car', 'car', CARS), ...(racing ? [pick('Rivals', 'level', LEVEL)] : []), pick('Driving feel', 'feel', FEELS),
-      { label: 'Go', go: () => app.start({ place, route: place === 'houston' && kind !== 'roam' ? kind : null, car: S.car, race: racing ? { cars: RIVALS, level: S.level, laps: place === 'akagi' ? 3 : null } : null }) }, { label: 'Back', go: title }], { onBack: title, start: typeof at === 'number' ? at : 0 });
+    show('Quick drive', [{ ...pick('Place', 'place', app.places(), () => quick(0)), value: place }, { ...pick('Event', 'kind', list, () => quick(1)), value: kind }, pick('Car', 'car', CARS, app.showcase), ...(racing ? [pick('Rivals', 'level', LEVEL)] : []), pick('Driving feel', 'feel', FEELS),
+      { label: 'Go', go: () => app.start({ place, route: place === 'houston' && kind !== 'roam' ? kind : null, car: S.car, race: racing ? { cars: RIVALS, level: S.level, laps: place === 'akagi' ? 3 : null } : null }) }, { label: 'Back', go: title }], { onBack: title, start: typeof at === 'number' ? at : 0, car: CARS.some(c => c[0] === S.car) ? S.car : 'kaze' });
   }
   // ---- career
-  const purse = () => `${money(career.money)}   ${career.stars} of ${EVENTS.length * 3} stars`;
-  const home = () => show('Career', [{ label: 'Events', go: () => list() }, { label: 'Garage', tag: carName(career.state.car), go: garage }, { label: 'Dealer', go: dealer }, { label: 'Back', go: title }], { note: purse(), onBack: title });
+  const purse = () => `${money(career.money)}, ${career.stars} of ${EVENTS.length * 3} stars`;
+  const home = () => show('Career', [{ label: 'Events', go: () => list() }, { label: 'Garage', tag: carName(career.state.car), go: garage }, { label: 'Dealer', go: dealer }, { label: 'Back', go: title }], { note: purse(), onBack: title, car: career.state.car });
   const open = EVENTS.filter(e => true);
-  function list(at = 0) { show('Events', [...open.map((e, i) => ({ label: e.name, dim: !has(e.place) || career.stars < e.stars, tag: !has(e.place) ? 'Coming soon' : career.stars < e.stars ? `${e.stars} stars` : starsOf(career.state.stars[e.id] || 0), go: () => event(e, i) })), { label: 'Back', go: home }], { note: purse(), onBack: home, start: at }); }
+  function list(at = 0) { show('Events', [...open.map((e, i) => ({ label: e.name, dim: !has(e.place) || career.stars < e.stars, tag: !has(e.place) ? 'Coming soon' : career.stars < e.stars ? `${e.stars} stars` : starsOf(career.state.stars[e.id] || 0), go: () => event(e, i) })), { label: 'Back', go: home }], { note: purse(), onBack: home, start: at, car: career.state.car }); }
   function event(e, i) {
     const car = career.state.car, ok = has(e.place) ? career.canEnter(e.id) : { ok: false, why: 'This place is still being built' }, r = e.rules, t = e.kind === 'time' && medalTimes(`${e.place}/${e.route}`, car, S.feel);
     const rules = [e.kind === 'race' ? `Race against ${e.rivals.length}${e.laps ? `, ${e.laps} laps` : ''}` : 'Against the clock', r.most && `class ${r.most} or lower`, r.least && `class ${r.least} or higher`].filter(Boolean).join(', ');
     show(e.name, [ok.ok ? { label: 'Drive', tag: carName(car), go: () => app.start({ place: e.place, route: e.place === 'houston' ? e.route : null, car, event: e.id, race: e.kind === 'race' ? { cars: e.rivals, level: e.level, laps: e.laps || null } : null }) } : { label: ok.why, dim: true, go() {} }, { label: 'Garage', go: garage }, { label: 'Back', go: () => list(i) }],
-      { note: `${rules}. Pays up to ${money(e.pay[0])}.${t ? ` Gold ${clock(t.gold)}, silver ${clock(t.silver)}, bronze ${clock(t.bronze)}.` : ''}`, onBack: () => list(i) });
+      { note: `${rules}. Pays up to ${money(e.pay[0])}.${t ? ` Gold ${clock(t.gold)}, silver ${clock(t.silver)}, bronze ${clock(t.bronze)}.` : ''}`, onBack: () => list(i), car });
   }
   const about = id => { const s = career.spec(id); return `Class ${classOf(s)}, rating ${rating(s)}`; };
   function garage(at = 0) {
     const id = career.state.car, mine = CARS.filter(c => career.owns(c[0])), c = career.state.cars[id];
     show(carName(id), [{ label: 'Car', value: id, options: mine, set: v => { career.choose(v); garage(0); } },
       ...Object.entries(PARTS).map(([k, p], i) => { const price = career.partPrice(k, id); return { label: `${p.name} ${c.fitted[k]} of 3`, tag: price === null ? 'Best fitted' : money(price), dim: price !== null && price > career.money, go: () => { const r = career.buyPart(k); app.sound.click(r.ok ? 'go' : 'deny'); garage(i + 1); } }; }),
-      ...(Object.keys(PARTS).some(k => c.owned[k]) ? [{ label: Object.keys(PARTS).some(k => c.fitted[k] < c.owned[k]) ? 'Put all parts back' : 'Take all parts off', tag: 'Free', go: () => { const off = Object.keys(PARTS).some(k => c.fitted[k] < c.owned[k]); for (const k in PARTS) career.fit(k, off ? c.owned[k] : 0); garage(5); } }] : []), { label: 'Back', go: home }], { note: `${about(id)}. ${money(career.money)} to spend.`, onBack: home, start: typeof at === 'number' ? at : 0 });
+      ...(Object.keys(PARTS).some(k => c.owned[k]) ? [{ label: Object.keys(PARTS).some(k => c.fitted[k] < c.owned[k]) ? 'Put all parts back' : 'Take all parts off', tag: 'Free', go: () => { const off = Object.keys(PARTS).some(k => c.fitted[k] < c.owned[k]); for (const k in PARTS) career.fit(k, off ? c.owned[k] : 0); garage(5); } }] : []), { label: 'Back', go: home }], { note: `${about(id)}. ${money(career.money)} to spend.`, onBack: home, start: typeof at === 'number' ? at : 0, car: id });
   }
-  const dealer = () => show('Dealer', [...CARS.filter(c => !career.owns(c[0])).map(([id, name]) => { const r = career.canBuyCar(id); return { label: name, tag: r.ok ? money(CAR_PRICES[id]) : r.why, dim: !r.ok, go: () => { const b = career.buyCar(id); app.sound.click(b.ok ? 'go' : 'deny'); if (b.ok) garage(); } }; }), { label: 'Back', go: home }], { note: `${money(career.money)} to spend.`, onBack: home });
+  const dealer = () => show('Dealer', [...CARS.filter(c => !career.owns(c[0])).map(([id, name]) => { const r = career.canBuyCar(id); return { label: name, tag: r.ok ? money(CAR_PRICES[id]) : r.why, dim: !r.ok, see: () => app.showcase(id), go: () => { const b = career.buyCar(id); app.sound.click(b.ok ? 'go' : 'deny'); if (b.ok) garage(); } }; }), { label: 'Back', go: home }], { note: `${money(career.money)} to spend.`, onBack: home, car: CARS.find(c => !career.owns(c[0]))?.[0] });
 
   // ---- settings, pause, results
   const settings = back => show('Settings', [pick('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], v => app.game?.quality.choose(v)), pick('FPS readout', 'fps', ON, app.setFps), pick('Speed', 'units', [['mph', 'mph'], ['km/h', 'km/h']]), pick('Best-lap ghost', 'ghost', ON),
