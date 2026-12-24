@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(-
 #sea,#sea canvas{position:fixed;inset:0;width:100%;height:100%}
 #room canvas{position:fixed;inset:0;width:100%;height:100%;transition:opacity .35s}
 .panel{width:min(100%,25em)}
-h1{margin:0 0 .1em;font:italic 700 clamp(44px,11vmin,112px)/.86 Barlow,"Arial Narrow",sans-serif;letter-spacing:-.02em;text-wrap:balance}
+h1{margin:0 0 .2em;font:italic 700 clamp(44px,11vmin,112px)/.86 Barlow,"Arial Narrow",sans-serif;letter-spacing:-.02em;text-wrap:balance}
 #menu:not(.cover) h1{font-size:clamp(36px,7.5vmin,72px)}
 p{margin:0 0 1.2em;max-width:38ch;white-space:pre-line;font-size:1.1em;color:#f6ecd8d9}
 .rows{display:grid;gap:3px;max-height:calc(100vh - 13em);min-height:6em;overflow:auto;scrollbar-width:thin}
