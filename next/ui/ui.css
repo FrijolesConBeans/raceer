@@ -7,16 +7,18 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);font:600 var(--u)/1.35 Barlow,"Arial Narrow",system-ui,sans-serif}
 #view,#view canvas{position:fixed;inset:0;display:block;width:100%;height:100%}
 
-#menu{position:fixed;inset:0;display:grid;align-items:center;padding:4vmin 7vmin;background:linear-gradient(90deg,#10151bee,#10151b99 38%,transparent 70%);overflow:auto}
-#menu.cover{background:linear-gradient(180deg,#141b23 0,#2a3642 46%,#5d5a56 60%,#c9793a 70%,#ffb35c 73%,#1a1d1f 73.4%,#0d1013)}
+#menu{position:fixed;inset:0;display:grid;align-content:safe center;padding:3vmin 7vmin;background:linear-gradient(90deg,#10151bee,#10151b99 38%,transparent 70%);overflow:auto}
+#menu.cover{background:linear-gradient(90deg,#0a0e13b0,transparent 48%)}
+#sea:empty{display:none}
+#sea{background:linear-gradient(180deg,#0f151c 0,#26313c 34%,#5d4a42 46%,#c9793a 53%,#ffb35c 56%,#0a1013 56.3%,#07090b)}
+#sea,#sea canvas{position:fixed;inset:0;width:100%;height:100%}
 .panel{width:min(100%,25em)}
 h1{margin:0 0 .1em;font:italic 700 clamp(44px,11vmin,112px)/.86 Barlow,"Arial Narrow",sans-serif;letter-spacing:-.02em;text-wrap:balance}
 #menu:not(.cover) h1{font-size:clamp(36px,7.5vmin,72px)}
 p{margin:0 0 1.2em;max-width:34ch;font-size:1.1em;color:#f6ecd8d9}
 .rows{display:grid;gap:3px}
-.rows button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:1em;min-height:2.5em;padding:.3em .9em;font-size:1.25em;background:#10151bc7;border-left:4px solid transparent}
+.rows button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:1em;min-height:2.05em;padding:.15em .9em;font-size:1.2em;background:#10151bc7;border-left:4px solid transparent}
 .rows button.on{background:var(--paper);color:var(--ink);border-left-color:var(--red)}
-.rows button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .set{display:flex;align-items:center;gap:.2em}.value{min-width:4.2em;text-align:center}.arrow{padding:0 .45em;font-size:1.3em;line-height:1}
 .slide .value{background:linear-gradient(90deg,var(--gold) calc(var(--fill)*100%),#8886 0);color:var(--paper);text-shadow:0 0 3px #000,0 0 3px #000}
 .load i{display:block;height:5px;background:linear-gradient(90deg,var(--paper) calc(var(--fill,0)*100%),#10151b99 0)}

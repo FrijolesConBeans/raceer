@@ -60,6 +60,7 @@ const report = {};
   await page.evaluate(() => { __press(3); for (const _ of '12345') __tick(); }); report.levels = {};
   for (const q of ['low', 'medium', 'high']) { await page.evaluate(q => { __dusk.game.quality.choose(q); }, q); await go(900); await shot(page, `3-${q}`); report.levels[q] = await cost(page); }
   await page.evaluate(() => { __press(9); }); await shot(page, '4-pause'); if (!await page.evaluate(() => __dusk.menu.open && __dusk.game.paused)) issues.push('pause did not open');
+  await page.evaluate(() => { for (let i = 0; i < 4; i++) __press(13); __press(0); }); await shot(page, '5-settings'); await page.evaluate(() => __press(1));
   await page.evaluate(() => { __press(1); }); if (await page.evaluate(() => __dusk.game.paused)) issues.push('B did not resume');
   if (errors.length) issues.push(...errors); await page.close();
 }

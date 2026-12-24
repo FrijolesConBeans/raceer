@@ -3,11 +3,12 @@ import { createEvents } from './events.js';
 import { createSave } from './save.js';
 import { createInput } from './input.js';
 import { createMenu } from '../ui/menu.js';
+import { createSea } from '../ui/sea.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings;
 const PLACES = { akagi: () => import('../places/akagi.js') }, LOOKS = { kaze: () => import('../cars/kaze.js') };
-let game = null; // everything that exists only once a place is loaded
+const sea = createSea($('sea')); let game = null; // everything that exists only once a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
 function setView(v) {
@@ -19,6 +20,8 @@ const settings = back => menu.show({ title: 'Settings', onBack: back, cover: !ga
   { label: 'Graphics', value: S.quality, options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], set: v => { save.set('quality', v); game?.quality.choose(v); } },
   { label: 'FPS readout', value: S.fps, options: [[false, 'Off'], [true, 'On']], set: setFps },
   { label: 'Speed', value: S.units, options: [['mph', 'mph'], ['km/h', 'km/h']], set: v => save.set('units', v) },
+  { label: 'Driving feel', value: S.feel, options: [['rally', 'Rally'], ['street', 'Street'], ['arcade', 'Arcade'], ['drift', 'Drift']], set: v => save.set('feel', v) },
+  ...[['traction', 'Traction control'], ['stability', 'Stability control'], ['abs', 'ABS']].map(([k, label]) => ({ label, value: S[k], options: [[false, 'Off'], [true, 'On']], set: v => save.set(k, v) })),
   { label: 'Stick response', value: S.steering, min: 0, max: 100, step: 5, set: v => { save.set('steering', v); input.steering = v; } },
   { label: 'Brake response', value: S.brakes, min: 0, max: 100, step: 5, set: v => save.set('brakes', v) },
   { label: 'Back', go: back },
@@ -51,7 +54,7 @@ async function load(placeId, carId) {
       pose: { pos: new T.Vector3(), quat: new T.Quaternion() }, a: { pos: new T.Vector3(), quat: new T.Quaternion() }, b: { pos: new T.Vector3(), quat: new T.Quaternion() }, acc: 0 };
     addEventListener('resize', fit); quality.choose(S.quality); restart(); setView(S.view);
     await say('Warming up', .98); await renderer.compileAsync(scene, camera);
-    $('view').replaceChildren(renderer.domElement); game.hud.show(true); menu.close(); quality.settle(); last = performance.now();
+    sea.stop(); $('view').replaceChildren(renderer.domElement); game.hud.show(true); menu.close(); quality.settle(); last = performance.now();
     car3d.cabin().then(g => { world.dressCar(g); game.cabin = true; setView(S.view); }).catch(e => console.warn('cabin unavailable', e)); // behind the first drive
   } catch (e) { console.error(e); game = null; menu.show({ title: 'Could not load', note: 'Check the connection and try again.', cover: true, list: [{ label: 'Try again', go: () => load(placeId, carId) }, { label: 'Back', go: title }] }); }
 }
@@ -64,7 +67,7 @@ function restart() {
 }
 function keep(k) { k.pos.copy(game.car.pos); k.quat.copy(game.car.quat); }
 function step() {
-  const g = game, { car, place } = g, inp = { ...input.drive(DT), brakeSensitivity: S.brakes }; keep(g.a);
+  const g = game, { car, place } = g, inp = { ...input.drive(DT), brakeSensitivity: S.brakes, feel: S.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a);
   if (g.count > 0) {
     g.count -= DT; const n = Math.ceil(g.count); if (n !== g.shown && n <= 3) { g.shown = n; n > 0 ? g.hud.call(String(n), 'count') : g.hud.call('Go', 'count', 800); }
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); keep(g.b); return;

@@ -5,14 +5,21 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 ## Where we are
 | Stage | What Gus gets | Status |
 |---|---|---|
-| 0 | Foundation, one car on one track at /next/ | not started |
-| 1 | The new driving and the light kit | not started |
+| 0 | Foundation, one car on one track at /next/ | built and passing on `remake-wip`, waiting for Gus's OK to publish and his FPS |
+| 1 | The new driving and the light kit | B's driving is done (all 5 cars, 4 feels, assists, hills, loose surfaces) and merged. A's light kit not started |
 | 2 | Cars and sound | not started |
 | 3 | Desert, Momiji Pass and Akagi | not started |
 | 4 | Houston, its 5 races and new race AI | not started |
 | 5 | East End extension | not started |
 | 6 | Career, garage, menus and HUD | not started |
 | 7 | Tune on Gus's laptop, then switch over | not started |
+
+**Notes, Dec 24, 2026**
+- Test it: `node --test next/tests/*.mjs`, then `node next/tools/drive.mjs` (drives a lap, saves pictures, prints frame cost; `OLD=1` compares with Akagi After Rain).
+- Title screen is Gus's idea: the orange sunset strip over a dark ocean, only sky and water, no car, sun, road or sand (`next/ui/sea.js`). Keep that mood for the launcher in stage 6.
+- Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
+- Next for A: `next/light/`, then let the garage pick any of the five cars (only the Kaze has a look in `next/cars` so far).
+- Not checked: a real controller, a real graphics card, his other four cars on screen.
 
 ## What Gus decided (Dec 24, 2026)
 - **Look:** the quality of Akagi After Rain everywhere, with each place having its own sky, time of day and weather.
