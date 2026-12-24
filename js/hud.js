@@ -128,11 +128,11 @@ const CSS = `
 @media(min-aspect-ratio:106/100) and (max-width:960px){.garage .bars{display:none}}
 
 .garage .dr-col{gap:clamp(10px,2vh,25px);padding-top:3vh;padding-bottom:3vh}
-.garage .tracks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.garage .tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
 .garage .modes{gap:10px}.garage .modes button,.garage .modes button:focus-visible{min-height:clamp(74px,14vh,130px);background:#180f21b8;border:1px solid #ffebcd50;gap:18px;justify-content:flex-start}
 .garage .modes svg{width:clamp(48px,5vw,76px);flex-shrink:0;color:#ff9765}.garage .modes span{flex:1}
 .garage .modes small{display:block;margin-top:6px;font:600 clamp(11px,1.6vh,14px)/1.3 system-ui;text-transform:none;letter-spacing:.02em;color:#ffdebc}
-.garage .tracks button{padding:6px 2px;min-height:57px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(14px,1.31vw,22px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
+.garage .tracks button{padding:6px 2px;min-height:50px;display:flex;flex-direction:column;gap:4px;align-items:center;justify-content:center;border:1px solid #ffebcd50;background:#180f21b8;color:#ebcbd0;font:italic 800 clamp(14px,1.31vw,22px)/1 'Barlow Condensed',sans-serif;text-transform:uppercase}
 .garage .tracks svg{width:55%;height:22px;flex-shrink:0}
 .garage .tracks small{display:block;margin-top:3px;white-space:nowrap;font:600 clamp(8px,.66vw,11px)/1 system-ui}
 .garage .tracks button[aria-pressed=true]{border-color:#ff8858;color:#fff3df;background:#fd79432e;box-shadow:inset 0 -3px #ff8858}
@@ -144,11 +144,11 @@ const CSS = `
 .garage .menu button,.garage .menu button.pri{min-height:clamp(31px,5vh,52px)}
 .garage .menu{gap:2px}
 }
-@media(max-height:620px) and (min-aspect-ratio:106/100){
+@media(max-height:680px) and (min-aspect-ratio:106/100){
 .garage .dr-col{gap:1.4vh;justify-content:flex-start}
-.garage .tracks button{min-height:38px;padding:4px;font-size:15px}
+.garage .tracks button{min-height:34px;padding:3px;font-size:15px}
 .garage .tracks svg{display:none}
-.garage .menu button,.garage .menu button.pri{min-height:9vh}
+.garage .menu button,.garage .menu button.pri{min-height:7.4vh}
 }
 `;
 
@@ -267,7 +267,7 @@ export function createHud(root, track, controls) {
         ${venue('rally','Desert','Rally · 3.01 km')}
         ${venue('momiji','Momiji Pass','Rally · 3.73 km')}
         ${venue('akagi','Akagi Park','Circuit · 2.88 km')}
-        ${venue('akagi2','Akagi After Rain','Circuit · 2.88 km · new 350Z feel')}
+        ${venue('akagi2','Akagi After Rain','Circuit · 2.88 km')}
       </div>`}
       <div class="menu"><button class="pri" data-act="trial"></button>${track.roam?'':'<button data-act="online">Race online</button><button data-act="lb">Leaderboard</button>'}<button data-act="ctl">Settings</button><button data-act="back">Change mode</button></div></div>
       <div class="tip">↔ &nbsp; Drag to rotate</div>

@@ -26,8 +26,9 @@ const resize = () => { renderer.setSize(innerWidth, innerHeight); camera.aspect 
 addEventListener('resize', resize); resize();
 
 initCarEnv(renderer);
+CARS.kaze = { ...CARS.gt }; // Kaze: its own body, the 350Z's physics (spec id stays 'gt')
 // Two modes, each loads only its own courses, code and cars. Houston's modules are fetched on its first visit.
-const MODE_CARS = { rally: ['gt', 'c5'], houston: ['gt', 'c5', 'svj', 'm4'] }, RALLY_COURSES = ['rally', 'momiji', 'akagi', 'akagi2'];
+const MODE_CARS = { rally: ['gt', 'kaze', 'c5'], houston: ['gt', 'c5', 'svj', 'm4'] }, RALLY_COURSES = ['rally', 'momiji', 'akagi', 'akagi2'];
 const courses = {};
 let allModels = null, city = null, rain = null; // allModels resolves when the mode's cars have streamed in; city = Houston modules; rain = Akagi After Rain (scenery + its own 350Z physics)
 async function loadRally() {
@@ -116,6 +117,7 @@ function selectCourse(key){
 }
 const CAR_INFO = [ // every car; each mode offers MODE_CARS[mode]
   { id: 'gt', name: 'Dusk GT', blurb: 'AWD  ·  350Z  /  V6', type:'Rally coupe', stats: { speed: 0.84, grip: 0.8, control: 0.72 } },
+  { id:'kaze', name:'Kaze Coupe', blurb:'RWD  ·  3.5  /  V6', type:'Original coupe', stats:{speed:.84,grip:.8,control:.72} },
   { id:'c5', name:'Corvette C5', blurb:'RWD  ·  C5  /  V8', type:'Sport coupe', stats:{speed:.97,grip:.76,control:.64} },
   { id:'svj', name:'SVJ Roadster', blurb:'AWD  ·  SVJ  /  V12', type:'Supercar', stats:{speed:1,grip:.94,control:.72} },
   { id:'m4', name:'M4 GTS', blurb:'RWD  ·  M4 GTS  /  I6 turbo', type:'Track coupe', stats:{speed:.95,grip:.9,control:.82} },
@@ -346,7 +348,7 @@ net.onChange(() => lobbyRender());
 function stepRace(inp) {
   prev = snap(car);
   const frozen = G.mode === 'count';
-  (track.id === 'akagi2' && G.carId === 'gt' ? rain.stepZ : stepCar)(car, frozen ? { throttle: 0, brake: 0, steer: inp.steer, handbrake: true, mode: inp.mode, handling: inp.handling } : inp, track, DT);
+  (track.id === 'akagi2' && G.carId !== 'c5' ? rain.stepZ : stepCar)(car, frozen ? { throttle: 0, brake: 0, steer: inp.steer, handbrake: true, mode: inp.mode, handling: inp.handling } : inp, track, DT);
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { resetCar(car, track); prev = snap(car); } // never lose the car
   if (frozen) { ai?.step(DT, 'count', { lat: 0, v: 0 }, locationS, 0); return; }
   if(track.roam){

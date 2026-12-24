@@ -13,6 +13,7 @@ export const WHEEL_HINTS = {
   // SVJ Roadster from Gus's model: front +Z, smaller front wheels (r .343) than rear (.363).
   svj: { r:.353, pos:[[.849,.343,1.35],[-.849,.343,1.35],[.846,.363,-1.35],[-.846,.363,-1.35]] },
   m4: { r:.35, pos:[[.813,.345,1.41],[-.813,.345,1.41],[.822,.354,-1.402],[-.822,.354,-1.402]] },
+  get kaze() { return this.gt; }, // the coded coupe sits on the 350Z's wheels
   gt: { r: 0.377, pos: [[0.818, 0.377, 1.153], [-0.818, 0.377, 1.153], [0.853, 0.377, -1.333], [-0.853, 0.377, -1.333]] },
 };
 
@@ -40,6 +41,7 @@ const MODELS = { c5cabin:'models/c5-interior.glb', svjcabin:'models/svj-dash.glb
 const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder), pending = {};
 export const CABIN_OF = { gt: 'cabin', m4: 'cabin', c5: 'c5cabin', svj: 'svjcabin' };
 export function loadModel(id) {
+  if (id === 'kaze') return pending[id] ||= import('./z-coupe.js').then(m => { loaded[id] = m.buildZCoupe(envMap); }); // modelled in code, no file
   return pending[id] ||= new Promise((ok, fail) => L.load(MODELS[id], (g) => { loaded[id] = g.scene; ok(); }, undefined,
     err => { if (id !== 'gt' && id !== 'cabin') { console.error(id + ' unavailable', err); ok(); } else fail(err); }));
 }
