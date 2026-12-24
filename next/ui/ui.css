@@ -1,0 +1,32 @@
+/* After the storm: slate cloud, a strip of low gold light, paper-white lettering, vermilion from the torii. */
+@font-face{font-family:Barlow;font-weight:600;src:url(fonts/barlow-condensed-latin-600-normal.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Barlow;font-weight:700;font-style:italic;src:url(fonts/barlow-condensed-latin-700-italic.woff2) format("woff2");font-display:swap}
+:root{--ink:#10151b;--slate:#26313c;--paper:#f6ecd8;--gold:#ffb35c;--red:#d8381e;--green:#8fe3b0;--u:clamp(13px,2.1vmin,22px)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);color:var(--paper);font:600 var(--u)/1.35 Barlow,"Arial Narrow",system-ui,sans-serif}
+#view,#view canvas{position:fixed;inset:0;display:block;width:100%;height:100%}
+
+#menu{position:fixed;inset:0;display:grid;align-items:center;padding:4vmin 7vmin;background:linear-gradient(90deg,#10151bee,#10151b99 38%,transparent 70%);overflow:auto}
+#menu.cover{background:linear-gradient(180deg,#141b23 0,#2a3642 46%,#5d5a56 60%,#c9793a 70%,#ffb35c 73%,#1a1d1f 73.4%,#0d1013)}
+.panel{width:min(100%,25em)}
+h1{margin:0 0 .1em;font:italic 700 clamp(44px,11vmin,112px)/.86 Barlow,"Arial Narrow",sans-serif;letter-spacing:-.02em;text-wrap:balance}
+#menu:not(.cover) h1{font-size:clamp(36px,7.5vmin,72px)}
+p{margin:0 0 1.2em;max-width:34ch;font-size:1.1em;color:#f6ecd8d9}
+.rows{display:grid;gap:3px}
+.rows button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:1em;min-height:2.5em;padding:.3em .9em;font-size:1.25em;background:#10151bc7;border-left:4px solid transparent}
+.rows button.on{background:var(--paper);color:var(--ink);border-left-color:var(--red)}
+.rows button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.set{display:flex;align-items:center;gap:.2em}.value{min-width:4.2em;text-align:center}.arrow{padding:0 .45em;font-size:1.3em;line-height:1}
+.slide .value{background:linear-gradient(90deg,var(--gold) calc(var(--fill)*100%),#8886 0);color:var(--paper);text-shadow:0 0 3px #000,0 0 3px #000}
+.load i{display:block;height:5px;background:linear-gradient(90deg,var(--paper) calc(var(--fill,0)*100%),#10151b99 0)}
+
+#hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 5px #000b}
+#hud b,#hud strong{font:italic 700 1em/1 Barlow,"Arial Narrow",sans-serif}
+.time{position:absolute;left:3vmin;top:3vmin;display:grid;gap:.15em}.time b{font-size:2.8em!important}.time em{font-style:normal;color:var(--gold)}
+.call{position:absolute;left:0;right:0;top:17vh;text-align:center;font:italic 700 3.4em/1 Barlow,"Arial Narrow",sans-serif;white-space:pre}.call.up{color:var(--green)}.call.down{color:var(--gold)}.call.count{font-size:8em}
+.speed{position:absolute;right:3vmin;bottom:3vmin;display:grid;grid-template-columns:auto auto;align-items:baseline;justify-content:end;column-gap:.35em;min-width:11em}
+.speed b{font-size:5.4em!important;text-align:right}.speed strong{grid-column:1/-1;justify-self:end;font-size:2em!important;color:var(--gold)}
+.revs{grid-column:1/-1;height:7px;background:#10151b99}.revs i{display:block;height:100%;background:var(--paper);transform-origin:left}.revs i.hot{background:var(--red)}
+#perf{position:fixed;right:3vmin;top:3vmin;margin:0;padding:.6em .8em;background:#10151bd9;font:600 14px/1.45 ui-monospace,Consolas,monospace;pointer-events:none;z-index:5}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

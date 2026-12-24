@@ -1,0 +1,38 @@
+// One menu for everything: a title, a note and a column of rows. Works the same on mouse, keyboard and controller.
+// Rows: { label, go() } a button · { label, options: [[value, text]], value, set(v) } a choice · { label, min, max, step, value, set(v) } a slider.
+export function createMenu(root) {
+  let rows = [], at = 0, back = null;
+  const focus = i => { at = (i + rows.length) % rows.length; rows.forEach((r, k) => r.el.classList.toggle('on', k === at)); rows[at].el.focus({ preventScroll: true }); rows[at].el.scrollIntoView({ block: 'nearest' }); };
+  const turn = (r, d) => {
+    if (r.go) return;
+    if (r.options) { const n = r.options.length, i = r.options.findIndex(o => o[0] === r.value); r.value = r.options[(i + d + n) % n][0]; } else r.value = Math.min(r.max, Math.max(r.min, r.value + d * r.step));
+    r.set(r.value); draw(r);
+  };
+  const draw = r => { if (r.go) return; r.el.querySelector('.value').textContent = r.options ? r.options.find(o => o[0] === r.value)?.[1] : r.value; if (!r.options) r.el.style.setProperty('--fill', (r.value - r.min) / (r.max - r.min)); r.el.setAttribute('aria-label', `${r.label}, ${r.el.querySelector('.value').textContent}`); };
+  return {
+    get open() { return !root.hidden; },
+    close() { root.hidden = true; root.replaceChildren(); rows = []; back = null; document.activeElement?.blur?.(); },
+    show({ title, note, list, onBack, cover, start = 0 }) {
+      root.hidden = false; root.className = cover ? 'cover' : ''; back = onBack;
+      const box = document.createElement('div'), h = document.createElement('h1'), ul = document.createElement('div'); box.className = 'panel'; h.textContent = title; ul.className = 'rows'; box.append(h);
+      if (note) { const p = document.createElement('p'); p.textContent = note; box.append(p); }
+      rows = list.map((r, i) => {
+        r = { ...r }; const el = r.el = document.createElement('button'); el.type = 'button'; el.className = r.go ? 'go' : r.options ? 'pick' : 'slide'; el.append(Object.assign(document.createElement('span'), { textContent: r.label }));
+        if (!r.go) { const side = document.createElement('span'); side.className = 'set'; for (const [d, t] of [[-1, '‹'], [0, ''], [1, '›']]) { const s = document.createElement('span'); s.className = d ? 'arrow' : 'value'; s.textContent = t; if (d) s.onclick = e => { e.stopPropagation(); focus(i); turn(r, d); }; side.append(s); } el.append(side); }
+        el.onclick = e => { if (e.detail === 0) return; focus(i); r.go ? r.go() : turn(r, 1); }; // detail 0 = a key press, which move() already handles
+        el.onpointerenter = () => focus(i); draw(r); ul.append(el); return r;
+      });
+      box.append(ul); root.replaceChildren(box); focus(start);
+    },
+    loading(name) { // returns say(text, share)
+      root.hidden = false; root.className = 'cover'; rows = []; back = null;
+      root.innerHTML = '<div class="panel load" role="status"><h1></h1><p></p><i></i></div>'; root.querySelector('h1').textContent = name;
+      return (text, share) => { root.querySelector('p').textContent = text; root.querySelector('i').style.setProperty('--fill', share); return new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = ok; requestAnimationFrame(() => c.port2.postMessage(0)); }); };
+    },
+    move(moves) {
+      if (!rows.length) return;
+      if (moves.has('up')) focus(at - 1); if (moves.has('down')) focus(at + 1); if (moves.has('left')) turn(rows[at], -1); if (moves.has('right')) turn(rows[at], 1);
+      if (moves.has('back') && back) return back(); if (moves.has('ok')) { const r = rows[at]; r.go ? r.go() : turn(r, 1); }
+    },
+  };
+}

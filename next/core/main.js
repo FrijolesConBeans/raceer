@@ -1,0 +1,122 @@
+// Dusk Rally: the game loop. Title -> load a place and a car -> 3, 2, 1 -> laps. Physics at 60 Hz, drawing at whatever the screen does.
+import { createEvents } from './events.js';
+import { createSave } from './save.js';
+import { createInput } from './input.js';
+import { createMenu } from '../ui/menu.js';
+
+const DT = 1 / 60, $ = id => document.getElementById(id);
+const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings;
+const PLACES = { akagi: () => import('../places/akagi.js') }, LOOKS = { kaze: () => import('../cars/kaze.js') };
+let game = null; // everything that exists only once a place is loaded
+input.steering = S.steering; $('perf').hidden = !S.fps;
+
+function setView(v) {
+  save.set('view', v); if (!game) return;
+  game.rig.view = v === 'cockpit' && game.cabin ? v : 'chase'; game.rig.snap(); game.car3d.setInside(game.rig.view === 'cockpit');
+}
+function setFps(on) { save.set('fps', on); $('perf').hidden = !on; }
+const settings = back => menu.show({ title: 'Settings', onBack: back, cover: !game, list: [
+  { label: 'Graphics', value: S.quality, options: [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], set: v => { save.set('quality', v); game?.quality.choose(v); } },
+  { label: 'FPS readout', value: S.fps, options: [[false, 'Off'], [true, 'On']], set: setFps },
+  { label: 'Speed', value: S.units, options: [['mph', 'mph'], ['km/h', 'km/h']], set: v => save.set('units', v) },
+  { label: 'Stick response', value: S.steering, min: 0, max: 100, step: 5, set: v => { save.set('steering', v); input.steering = v; } },
+  { label: 'Brake response', value: S.brakes, min: 0, max: 100, step: 5, set: v => save.set('brakes', v) },
+  { label: 'Back', go: back },
+] });
+const title = () => menu.show({ title: 'Dusk Rally', note: 'The remake, first test build: the Kaze on Akagi, just after a storm.', cover: true, list: [
+  { label: 'Drive', go: () => load('akagi', 'kaze') }, { label: 'Settings', go: () => settings(title) }, { label: 'Play the current game', go: () => { location.href = '/'; } } ] });
+function pause() {
+  game.paused = true;
+  menu.show({ title: 'Paused', note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.', onBack: resume, list: [
+    { label: 'Resume', go: resume }, { label: 'Restart', go: () => { restart(); resume(); } },
+    { label: 'Camera', value: S.view, options: [['chase', 'Chase'], ['cockpit', 'Cockpit']], set: setView },
+    { label: 'FPS readout', value: S.fps, options: [[false, 'Off'], [true, 'On']], set: setFps },
+    { label: 'Settings', go: () => settings(pause) }, { label: 'Play the current game', go: () => { location.href = '/'; } } ] });
+}
+function resume() { menu.close(); game.paused = false; game.quality.settle(); game.perf.clear(); }
+
+async function load(placeId, carId) {
+  const say = menu.loading('Akagi');
+  try {
+    await say('Fetching the track', .03);
+    const [T, place, look, drive, specs, cam, qual, perf, kit, hud, spray] = await Promise.all([import('three'), PLACES[placeId]().then(m => m.createPlace()), LOOKS[carId](), import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/spray.js')]);
+    const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000);
+    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    const world = await place.build({ scene, renderer, say });
+    await say('Rolling the car out', .94);
+    const spec = specs.CARS[carId], car3d = kit.mount(await look.build(), spec); scene.add(car3d.holder); world.dressCar(car3d.group);
+    const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+    const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); fit(); }, devicePixelRatio);
+    game = { T, renderer, scene, camera, place, world, spec, car3d, drive, quality, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer), hud: hud.createHud($('hud'), events), spray: spray.createDust(scene), cabin: false, paused: false, key: `${placeId}/${place.routes[0].id}/${carId}`,
+      pose: { pos: new T.Vector3(), quat: new T.Quaternion() }, a: { pos: new T.Vector3(), quat: new T.Quaternion() }, b: { pos: new T.Vector3(), quat: new T.Quaternion() }, acc: 0 };
+    addEventListener('resize', fit); quality.choose(S.quality); restart(); setView(S.view);
+    await say('Warming up', .98); await renderer.compileAsync(scene, camera);
+    $('view').replaceChildren(renderer.domElement); game.hud.show(true); menu.close(); quality.settle(); last = performance.now();
+    car3d.cabin().then(g => { world.dressCar(g); game.cabin = true; setView(S.view); }).catch(e => console.warn('cabin unavailable', e)); // behind the first drive
+  } catch (e) { console.error(e); game = null; menu.show({ title: 'Could not load', note: 'Check the connection and try again.', cover: true, list: [{ label: 'Try again', go: () => load(placeId, carId) }, { label: 'Back', go: title }] }); }
+}
+
+// ---- a run: count down, then laps until the player stops
+function restart() {
+  const g = game; g.car = g.drive.createCar(g.spec, g.place.start); g.count = 3.4; g.shown = null; g.t = 0; g.s = 0; g.sector = 0; g.splits = []; g.last = null; g.acc = 0; g.air = 0;
+  for (let i = 0; i < 90; i++) g.drive.step(g.car, { handbrake: true }, g.place, DT); // let it sit down on its springs
+  keep(g.b); keep(g.a); g.rig.snap(); g.hud.call('');
+}
+function keep(k) { k.pos.copy(game.car.pos); k.quat.copy(game.car.quat); }
+function step() {
+  const g = game, { car, place } = g, inp = { ...input.drive(DT), brakeSensitivity: S.brakes }; keep(g.a);
+  if (g.count > 0) {
+    g.count -= DT; const n = Math.ceil(g.count); if (n !== g.shown && n <= 3) { g.shown = n; n > 0 ? g.hud.call(String(n), 'count') : g.hud.call('Go', 'count', 800); }
+    g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); keep(g.b); return;
+  }
+  const gear = car.gear; g.drive.step(car, inp, place, DT); place.contain(car);
+  if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { recover(); return; } // never lose the car
+  if (car.gear !== gear) events.emit('shift', { from: gear, to: car.gear });
+  if (car.airborne) g.air += DT; else { if (g.air > .15) events.emit('land', { air: g.air }); g.air = 0; }
+  g.t += DT; g.s = place.advance(g.s, place.nearest(car.pos.x, car.pos.z)); keep(g.b);
+  const cp = place.checkpoints[g.sector]; if (g.s < cp.s) return;
+  const best = save.best(g.key);
+  if (!cp.finish) { g.splits.push(g.t); events.emit('sector', { t: g.t, delta: best?.sectors[g.sector] ? g.t - best.sectors[g.sector] : null }); g.sector++; return; }
+  const lap = { t: g.t, sectors: g.splits }, isBest = !best || g.t < best.t; if (isBest) save.setBest(g.key, lap);
+  g.last = g.t; g.t = 0; g.s -= place.finishS; g.sector = 0; g.splits = []; events.emit('lap', { t: lap.t, best: isBest, old: best?.t });
+}
+function recover() { const g = game; g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
+
+function spray(dt) {
+  const { car, car3d, T } = game, v = car.speedKmh / 3.6, at = spray.at ||= new T.Vector3(), push = { x: car.vel.x * .3, y: 1.2, z: car.vel.z * .3 };
+  car.wheels.forEach((w, i) => {
+    if (!w.grounded) return; const slip = Math.min(1, Math.abs(w.slipAngle) * 3 + Math.abs(w.slipRatio) * 2), loose = w.surface !== 'tarmac';
+    const n = ((loose ? .04 + slip * .6 : slip > .5 ? (slip - .4) * .6 : 0) * Math.min(1, v / 12) + (game.place.wet && !loose && i > 1 ? Math.max(0, v - 9) * .016 : 0)) * dt * 60;
+    if (n > .05) { car3d.wheels[i].getWorldPosition(at); at.y -= .25; game.spray.emit(at, push, w.surface, n); }
+  });
+}
+
+let last = performance.now();
+const tools = { draw: true, get game() { return game; }, menu, input, save, events };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const ms = now - last, dt = Math.min(.1, ms / 1000), work = performance.now(); last = now;
+  const { taps, moves } = input.poll(dt);
+  if (taps.has('fps')) setFps(!S.fps);
+  if (!game || menu.open) {
+    if (game && taps.has('pause') && !moves.has('back')) resume(); else menu.move(moves);
+    if (!game || !game.paused) return;
+  } else {
+    if (taps.has('pause')) pause();
+    if (taps.has('camera')) setView(game.rig.view === 'chase' ? 'cockpit' : 'chase');
+    if (taps.has('reset') && game.count <= 0) recover();
+  }
+  const g = game;
+  if (!g.paused) { g.acc += dt; while (g.acc >= DT) { g.acc -= DT; step(); } }
+  if (!tools.draw) return;
+  const k = g.paused ? 1 : g.acc / DT; g.pose.pos.lerpVectors(g.a.pos, g.b.pos, k); g.pose.quat.slerpQuaternions(g.a.quat, g.b.quat, k);
+  const move = g.paused ? 0 : dt; g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move);
+  g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
+  if (move) spray(move); g.world.update(move, g.pose.pos); g.spray.update(move, g.camera);
+  g.hud.update(g.car, g.t, save.best(g.key)?.t, g.last, S.units);
+  g.renderer.render(g.scene, g.camera);
+  if (!g.paused) { g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
+}
+addEventListener('blur', () => { if (game && !game.paused && !menu.open && game.count <= 0 && !tools.stay) pause(); });
+window.__dusk = tools; // for next/tools/drive.mjs
+title(); requestAnimationFrame(frame);
