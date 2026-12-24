@@ -1,4 +1,7 @@
 import * as T from 'three';
+import { clearFrontage } from './commerce.js';
+import { commerceArt, commerceMaterials } from './commerce-art.js';
+import { nightOffices, crown } from './skyline.js';
 import { landmarks } from './houston-landmarks.js';
 
 // Static geometry is combined by material. Walls share a repeating night atlas.
@@ -8,7 +11,7 @@ export function buildHouston(scene,renderer,track){
   let seed=279;
   const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   // Sodium-lit city haze: the sky's horizon and the road shader use the same colour and density.
-  const HAZE=0x46302a,DENSITY=.0052;
+  const HAZE=0x252530,DENSITY=.0038;
   scene.fog=new T.FogExp2(HAZE,DENSITY);
   scene.background=new T.Color(0x101b36);
   scene.add(new T.HemisphereLight(0xe6c9b5,0x7a5a4a,1.05));
@@ -17,8 +20,8 @@ export function buildHouston(scene,renderer,track){
     side:T.BackSide,depthWrite:false,vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`varying vec3 d; void main(){
       vec3 p=normalize(d);float y=max(0.,p.y);
-      vec3 c=mix(vec3(.275,.188,.165),vec3(.016,.022,.058),pow(min(1.,y*2.2),.62));
-      c+=vec3(.12,.037,.013)*pow(max(0.,-p.x),3.)*exp(-y*8.);
+      vec3 c=mix(vec3(.145,.145,.188),vec3(.009,.014,.029),pow(min(1.,y*2.2),.62));
+      c+=vec3(.04,.025,.009)*pow(max(0.,-p.x),3.)*exp(-y*8.);
       float m=length(p-normalize(vec3(-.69,.32,-.63)));
       c+=vec3(.62,.8,1.)*(1.-smoothstep(.018,.019,m)+.21*exp(-13.*m));
       vec2 u=p.xz/max(.01,y)*188.;
@@ -78,13 +81,34 @@ export function buildHouston(scene,renderer,track){
       float noise=(hash(floor(p.xz*18.))-.5)*.27*(1.-smoothstep(10.,68.,dist))+(hash(floor(p.xz*1.8))-.5)*.085;
       vec3 c=v*(vec3(.42,.38,.40)+1.45*l+hi*vec3(2.7,3.1,3.6))*(1.+noise);
       c+=l*l*.046;
-      gl_FragColor=vec4(mix(c,vec3(.062,.029,.023),1.-exp(-dist*dist*.000027)),1.);
+      gl_FragColor=vec4(mix(c,vec3(.0185,.0185,.0296),1.-exp(-dist*dist*.00001444)),1.);
       #include <colorspace_fragment>
     }`});
-  const batches=new Map(),basic=map=>new T.MeshBasicMaterial({map,vertexColors:true,toneMapped:false,side:T.DoubleSide});
+  const batches=new Map();
+  function basic(map){
+    const mat=new T.MeshBasicMaterial({map,vertexColors:true,toneMapped:false,side:T.DoubleSide});
+    // Keep the near-ground haze but let tower windows and crowns show above it.
+    mat.onBeforeCompile=shader=>{
+      const height='varying float cityHeight;\n';
+      shader.vertexShader=height+shader.vertexShader.replace('#include <fog_vertex>',`
+        #include <fog_vertex>
+        cityHeight = position.y;
+      `);
+      shader.fragmentShader=height+shader.fragmentShader.replace('#include <fog_fragment>',`
+        #ifdef USE_FOG
+          float depth = vFogDepth * mix(1., .085, smoothstep(9., 70., cityHeight));
+          float haze = 1. - exp(-fogDensity * fogDensity * depth * depth);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, haze);
+        #endif
+      `);
+    };
+    return mat;
+  }
   function add(k,mat){batches.set(k,{mat,p:[],uv:[],c:[],idx:[]})}
   add('solid',basic(null));add('street',ground);
   for(const k of ['glass','brick','garage','stone','shop'])add(k,basic(atlas(k)));
+  commerceMaterials({canvas,texture,basic,add});
+  add('office',basic(texture(nightOffices(canvas))));
   const cache=new Map();
   function rgb(c){if(!cache.has(c))cache.set(c,new T.Color(c).toArray());return cache.get(c)}
   function quad(k,a,b,c,d,color,w=1,h=1,u=0,v=0){
@@ -160,7 +184,7 @@ export function buildHouston(scene,renderer,track){
     for(let j=0;j<n;j++){
       const s=L*(j+.5)/n,side=(j+r.i)%2?1:-1;
       const loc=P(s,side*(w/2+.87)),lit=P(s,side*(w/2-1.2));
-      if(nearest(...loc).dist<w*.41)continue;
+      if(clearFrontage(...loc)||nearest(...loc).dist<w*.41)continue;
       box(...loc,0,.14,.14,8.1,0x667084);track.props?.push([loc[0],loc[1],.2]);
       box(...P(s,side*(w/2-.1)),7.96,.16,2.25,.14,0x8490a1,ang);
       box(...lit,7.83,1.18,.48,.19,0xfff0cf,ang);
@@ -275,6 +299,7 @@ export function buildHouston(scene,renderer,track){
   const inside=(p,x,z)=>{let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const [a,b]=p[i],[e,f]=p[j];if((b>z)!==(f>z)&&x<(e-a)*(z-b)/(f-b)+a)c=!c}return c};
   let bi=0;
   for(const [pts,height,kind,name] of data.buildings){
+    if(kind==='custom')continue;
     const park=kind==='129025430',shell=kind==='261098257',grb=kind==='44129959',union=kind==='44129794';
     const h=park?26:shell?19:height,k=park||union?'brick':shell?'garage':grb?'glass':kind==='44130644'?'glass':kind==='25312761'?'stone':kind;
     // Shell Energy Stadium is open (bowl in landmarks). Other roofs get one of three tints by index, not rnd, so window patterns stay put.
@@ -293,19 +318,21 @@ export function buildHouston(scene,renderer,track){
       const shop=h>7&&L>9&&k!=='garage'&&!park&&!union;
       const base=shop?4.55:-.25;
       if(shop)wall(a,b,-.25,base,0xb1a6ae,'shop',w,1/16,u,v);
-      wall(a,b,base,h,tone,k,w,Math.max(1,Math.round((h-base)/3.8))/16,u,v);
+      wall(a,b,base,h,h>100?0xffffff:tone,h>100?'office':k,w,Math.max(1,Math.round((h-base)/3.8))/16,u,v);
       if(L>5){
         wall(a,b,h,h+.52,park?0xa66c50:0x525264);
         if(shop)strip(a,b,1.3,base+.04,0x242033,0,'solid');
-        if(h>76||grb||park)wall(a,b,h+.52,h+.91,grb?0x40aeff:park?0xffbb73:h>155?0xd7e9ff:0x7ddaf6);
+        if((h>76&&h<=100)||grb||park)wall(a,b,h+.52,h+.91,grb?0x40aeff:park?0xffbb73:0x7ddaf6);
       }
     }
+    if(h>100)crown(pts,h,name,{wall,box,glow});
     if(h>73){const [x,z]=pts[0];box(x,z,h+.6,.4,.4,.8,0xff4040);glow(x,z,h+1.4,0xff3f37,6)}
   }
   landmarks({box,wall,quad,strip,sign,glow,pool,fill});
+  commerceArt({box,wall,quad,strip,sign,glow,pool,fill});
   const treeLoc=[];
   function tree(x,z){
-    if(nearest(x,z,true).edge<1.25||Math.abs(x)>950||Math.abs(z)>940)return;
+    if(clearFrontage(x,z)||nearest(x,z,true).edge<1.25||Math.abs(x)>950||Math.abs(z)>940)return;
     if(x>-229&&x<-199&&z>424&&z<437)return; // keep the Discovery Green gate sign visible from McKinney St
     const s=2.1+rnd()*2.35;
     treeLoc.push([x,z,s]);box(x,z,-.15,.41,.41,s+1,0x433636);track.props?.push([x,z,.4]);
