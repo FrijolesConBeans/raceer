@@ -73,8 +73,10 @@ export function createAkagiLayout(){
       if(out>0){
         car.vel.x-=1.16*out*nx;car.vel.z-=1.16*out*nz;
         car.angVel.y*=.65;
+        return out;
       }
     }
+    return 0; // how hard it hit, m/s
   }
   return {centerline,finishS,halfWidth:7,
     start:{pos:{x:0,y:.63,z:0},heading:0},nearest,advance,contain,heightAt:()=>0,normalAt:()=>UP,
