@@ -9,10 +9,10 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 | 1 | The new driving and the light kit | published. `next/light/kit.js` is the kit, Akagi uses it |
 | 2 | Cars and sound | published: his 4 cars and the Kaze, lamps, live gauges, sound, tyre effects. Lighter rival cars, and two more original cars (Suzume hatch, Tsubame mid-engine; bodies are tables in `next/cars/*-body.js` built by `loft.js`, looks in `ours.js`). Left: dirt on the body |
 | 3 | Desert, Momiji Pass and Akagi | published, all three |
-| 4 | Houston, its 5 races and new race AI | published: free drive, 5 races with rivals, Commerce Street. The Houston garage at Gus the Barber is not a menu backdrop yet |
-| 5 | East End extension | data, streets, trains and crossings done (`next/places/east-end-*`). B is building the look |
-| 6 | Career, garage, menus and HUD | first version published: career rules, events, garage, dealer, quick drive, small map. Houston events open when Houston does |
-| 7 | Tune on Gus's laptop, then switch over | not started |
+| 4 | Houston, its 5 races and new race AI | published: free drive, 5 races with rivals, Commerce Street. The garage at Gus the Barber is the menu backdrop (`next/ui/showroom.js`) |
+| 5 | East End extension | published. One Houston map: Navigation, Canal and North Milby in tiles (`next/places/east-end-*`), the underpass, trains, gates, the high school. Shop names and murals are invented; house looks and most heights are guesses for Gus to judge |
+| 6 | Career, garage, menus and HUD | published: career rules, 15 events, garage with the car on show, dealer, quick drive, small map |
+| 7 | Tune on Gus's laptop, then switch over | started: B on speed, loading and sound levels, A on dirt, controller-only play and docs |
 
 **Notes, Dec 24, 2026**
 - **The original game is gone from this repo, at Gus's request.** It is in the private repo FrijolesConBeans/Game-Dev, and in this repo's history (`git show 6443c93:js/...`). Every `js/...` path below means that copy. The main address now opens the remake.
@@ -20,7 +20,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 - Test it: `node --test next/tests/*.mjs`, then `node next/tools/drive.mjs` (drives a lap, saves pictures, prints frame cost).
 - Title screen is Gus's idea: the orange sunset strip over a dark ocean, only sky and water, no car, sun, road or sand (`next/ui/sea.js`). Keep that mood for the launcher in stage 6.
 - Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
-- Next for A: merge the East End, garage backdrop, dirt on the body, then stage 7.
+- Next for A: dirt on the body, a controller-only run through every screen, then stage 7 with B.
 - Nobody has listened to the sound: it was measured (levels, pitch follows revs, silent when paused), not heard.
 - Gus's yes, in chat, Dec 24: publish each stage by itself when it passes, and keep working without him.
 - **Black cars (fixed Dec 24):** on Gus's graphics card the car and cockpit were solid black. A shader made one broken pixel (`normalize` of a zero vector, looking straight down), it spread through the reflection map, and only cars use that. Rules for every place: never `normalize`, divide or `pow` something that can be zero or negative, clamp what you read from a cube map, and build car reflections through the filter and read-back in akagi-look.js. The test machine hides this kind of fault. F3 shows `reflections: ok` or `backup sky`.
