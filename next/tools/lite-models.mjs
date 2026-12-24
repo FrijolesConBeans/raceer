@@ -1,5 +1,5 @@
 // node next/tools/lite-models.mjs   Makes models/lite/ (14,000 triangles) for rivals.  node next/tools/lite-models.mjs drive   Makes models/drive/ (64,000)
-// for the car you drive. Both are lighter copies of Gus's cars in models/, which stay untouched; same node, material and wheel names.
+// for the car you drive. A name after that makes only that car. Both are lighter copies of Gus's cars in models/, which stay untouched; same node, material and wheel names.
 // Setup, once: npm install --prefix next/tools --no-save --no-package-lock three@0.170.0 playwright @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer sharp
 // Every part may move by the same few millimetres, worked out so that the whole car lands on the target. Parts too small to see go.
 import { mkdir, stat } from 'node:fs/promises';
@@ -30,11 +30,12 @@ function write(doc, w, idx) { // new normals, sharp where the surface folds more
   prim.setIndices(doc.createAccessor().setType('SCALAR').setBuffer(buffer).setArray(pick.length < 65536 ? new Uint16Array(I) : new Uint32Array(I)));
 }
 
-for (const [from, to] of [['car', 'gt'], ['c5', 'c5'], ['m4', 'm4'], ['svj', 'svj']]) {
+for (const [from, to] of [['car', 'gt'], ['c5', 'c5'], ['m4', 'm4'], ['svj', 'svj'], ['a80', 'a80']]) {
+  const only = process.argv.slice(2).filter(x => !['drive', 'lite'].includes(x)); if (only.length && !only.includes(to)) continue;
   const doc = await io.read(root + from + '.glb'), R = doc.getRoot(), parts = [], done = new Set(); let before = 0;
   for (const node of R.listNodes()) { const mesh = node.getMesh(); if (!mesh || done.has(mesh)) continue; done.add(mesh); const m = node.getWorldMatrix(), scale = [0, 1, 2].map(k => Math.hypot(m[k * 4], m[k * 4 + 1], m[k * 4 + 2])); for (const p of mesh.listPrimitives()) { const w = weld(p, scale); before += w.idx.length / 3; w.name = p.getMaterial()?.getName() || ''; parts.push(w); } }
   const keep = parts.filter(w => { const ok = w.size > TINY || /light|lens|diode|optic|LED|crystal/i.test(w.name); if (!ok) { const mesh = w.prim.listParents().find(p => p.propertyType === 'Mesh'); mesh.removePrimitive(w.prim); } return ok; });
-  let lo = .02, hi = 60, best; for (let i = 0; i < 14; i++) { const mm = Math.sqrt(lo * hi), all = keep.map(w => simplify(w, mm)), n = all.reduce((s, a) => s + a.length / 3, 0); if (n > WANT * (MAIN && to === 'm4' ? 1.5 : 1)) lo = mm; else { hi = mm; best = { mm, all, n }; } }
+  let lo = .02, hi = 60, best; for (let i = 0; i < 14; i++) { const mm = Math.sqrt(lo * hi), all = keep.map(w => simplify(w, mm)), n = all.reduce((s, a) => s + a.length / 3, 0); if (n > WANT * (!MAIN ? 1 : to === 'm4' ? 1.5 : to === 'a80' ? 1.05 : 1)) lo = mm; else { hi = mm; best = { mm, all, n }; } }
   keep.forEach((w, i) => { if (best.all[i].length) write(doc, w, best.all[i]); else w.prim.listParents().find(p => p.propertyType === 'Mesh').removePrimitive(w.prim); });
   for (const mesh of R.listMeshes()) if (!mesh.listPrimitives().length) mesh.dispose(); for (const mat of R.listMaterials()) if (!mat.listParents().some(p => p.propertyType === 'Primitive')) mat.dispose();
   for (const t of R.listTextures()) { if (!t.listParents().some(p => p.propertyType === 'Material')) { t.dispose(); continue; } const jpg = MAIN && (await sharp(t.getImage()).stats()).isOpaque; t.setImage(new Uint8Array(await sharp(t.getImage()).resize(PIXELS, PIXELS, { fit: 'inside', withoutEnlargement: true }).toFormat(jpg ? 'jpeg' : t.getMimeType().slice(6), jpg ? { quality: 90, chromaSubsampling: '4:4:4' } : {}).toBuffer())); if (jpg) t.setMimeType('image/jpeg').setURI(''); }

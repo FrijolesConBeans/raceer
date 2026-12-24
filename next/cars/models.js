@@ -6,11 +6,12 @@ import { gather, model, underShadow } from './kit.js';
 const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
   gt: { length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
   c5: { length: 4.57, r: .34, hubs: [[.782, .331, 1.35], [-.782, .331, 1.35], [.786, .346, -1.3055], [-.786, .346, -1.3055]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /Windshield|Side.glass|roof.seal/i, hood: /Sculpted.hood/i },
-  m4: { length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'z', eye: [.382, 1.17, -.26], hood: /./ }, // everything of its own behind the windscreen base is hidden from the driver's seat. Borrows the 350Z cockpit, as Gus asked
+  m4: { length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'm4', eye: [.365, 1.08, -.3], hideInside: /Solar.glass|Central.screen|Instrument.binnacle|LCD|Steering.wheel|Wheel.pad|Body.Charcoal.suede/, trim: true, move: [/Instrument.binnacle|Steering.wheel|Wheel.pad/, .73], cut: [[-.8, .2, -1.2], [.8, .99, .9]] }, // its own dash since Dec 24, 2026. cut: the body is solid below the windows, so from the seat the room for the cabin is cut out of it. move: the body came with its wheel on the right
+  a80: { length: 4.57, r: .35, hubs: [[.797, .345, 1.229], [-.797, .345, 1.229], [.81, .351, -1.321], [-.81, .351, -1.321]], cabin: 'a80', eye: [.355, 1.06, -.37], hideInside: /^Interior|Lamp|Windscreen/, trim: true }, // Gus's A80 (Dec 24, 2026) with its own dash. trim: from the seat you see the inside of the body, dark, instead of nothing
   svj: { length: 4.88, r: .353, hubs: [[.849, .343, 1.35], [-.849, .343, 1.35], [.846, .363, -1.35], [-.846, .363, -1.35]], cabin: 'svj', eye: [.398, .97, -.26], hideInside: /SVJ.\|.Cabin/ },
 };
-const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
-const TAIL = /Tail light|ruby|garnet|Cherry lens|Tail ribbon|Rosso diode|LED optic|^Reflector/i, HEAD = /Angel eyes|LED ivory/i, CRYSTAL = /Reverse crystal/i;
+const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$|Quicksilver/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
+const TAIL = /Tail light|ruby|garnet|Cherry lens|Tail ribbon|Rosso diode|LED optic|^Reflector|rear lens/i, HEAD = /Angel eyes|LED ivory|projector optics/i, CRYSTAL = /Reverse crystal/i;
 
 // Copy a mesh's triangles into plain numbers in the space of `into`. The files are quantized, so read through the accessors.
 function bake(mesh, into, keepUv) {
@@ -38,6 +39,7 @@ export async function build(id, { lite = false } = {}) {
     if (role === ':hood') m.onBeforeCompile = sh => { sh.uniforms.inside = hood; sh.vertexShader = 'varying float zBody;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nzBody=position.z;'); sh.fragmentShader = 'varying float zBody; uniform bool inside;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(inside && zBody<.82) discard;'); };
     sides.set(m, m.side); mats.set(key, m); return m;
   }
+  const trim = m => { const before = m.onBeforeCompile, own = before !== T.Material.prototype.onBeforeCompile, f = (sh, r) => { if (own) before.call(m, sh, r); sh.uniforms.seated = hood; if (C.cut) { const at = v => `vec3(${v.map(x => x.toFixed(3))})`; sh.vertexShader = 'varying vec3 vSeat;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSeat=position;'); sh.fragmentShader = 'varying vec3 vSeat;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\nif(seated && all(greaterThan(vSeat,${at(C.cut[0])})) && all(lessThan(vSeat,${at(C.cut[1])}))) discard;`); } sh.fragmentShader = 'uniform bool seated;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nif(seated && !gl_FrontFacing) diffuseColor.rgb=vec3(.030,.031,.036);').replace('#include <lights_physical_fragment>', 'if(seated && !gl_FrontFacing){ roughnessFactor=.85; metalnessFactor=0.; }\n#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\nif(seated && !gl_FrontFacing) material.clearcoat=0.;\n#endif'); }; f.toString = () => 'trim' + (own ? before.toString() : ''); m.onBeforeCompile = f; };
   const role = (name, z) => TAIL.test(name) ? ':tail' : HEAD.test(name) ? ':head' : CRYSTAL.test(name) ? (z > 0 ? ':head' : ':reverse') : '';
 
   // Wheels first: every "10 spoke" node belongs to the nearest hub. Calipers steer but don't spin.
@@ -49,21 +51,24 @@ export async function build(id, { lite = false } = {}) {
     size.setFromObject(o); size.getSize(v); const big = Math.max(v.x, v.y, v.z) >= .3, z = (size.min.z + size.max.z) / 2, inner = C.hideInside?.test(o.name) || C.hideInside?.test(o.parent?.name || ''), isHood = C.hood && (C.hood.test(o.name) || C.hood.test(o.parent?.name || ''));
     if (at >= 0) { const still = STILL.test(o.material.name) || /caliper/i.test(o.name); if (lite && !big && still) return; put([at, still, o.material.name].join(), () => [material(o.material, ''), still ? hubs[at] : wheels[at], big, false], bake(o, seat[at], !!o.material.map)); return; }
     if (lite && !big && !role(o.material.name, z)) return; const r = role(o.material.name, z) || (isHood ? ':hood' : '');
-    put(['body', o.material.name, r, inner, big].join(), () => [material(o.material, r), body, big, inner], bake(o, I, !!o.material.map));
+    put(['body', o.material.name, r, inner, big].join(), () => [material(o.material, r), body, big, inner], bake(o, C.move?.[0].test(o.name) ? new T.Matrix4().makeTranslation(C.move[1], 0, 0) : I, !!o.material.map));
   });
   for (const { make, list } of bins.values()) { const [m, into, big, inner] = make(), mesh = new T.Mesh(merge(list), m); mesh.castShadow = big && !lite; mesh.receiveShadow = !lite; mesh.name = m.name; if (inner) hidden.push(mesh); into.add(mesh); }
   { const skins = new Map(); for (const into of [body, ...wheels, ...hubs]) for (const [mesh, from] of gather(into, skins, o => hidden.includes(o))) { sides.set(mesh.material, mesh.material.side); if (hidden.includes(from)) hidden.push(mesh); } }
+
+  if (C.trim && !lite) for (const m of sides.keys()) if (!m.transparent) trim(m);
 
   // Where the lamps are, for their glow: the left and right middle of everything that shines at each end.
   const ends = { tail: [], head: [] }; body.traverse(o => { if (o.isMesh) for (const k of ['tail', 'head']) if (lamps[k].includes(o.material)) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) ends[k].push([Math.abs(p.getX(i)), p.getY(i), p.getZ(i)]); } });
   const spot = list => { if (!list.length) return null; const m = [0, 1, 2].map(k => list.reduce((s, p) => s + p[k], 0) / list.length), end = list.reduce((s, p) => Math.abs(p[2]) > Math.abs(s) ? p[2] : s, 0); return new T.Vector3(m[0], m[1], end); };
   const steeringWheel = new T.Group(); let cabin = null, inside = false;
-  const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = inside ? T.FrontSide : side; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };
+  const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = inside && !(C.trim && !m.transparent) ? T.FrontSide : side; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };
   return { id, group, wheels, hubs, steeringWheel, eye: new T.Vector3(...C.eye), lamps: { ...lamps, tailAt: spot(ends.tail) || new T.Vector3(.62, .75, -C.length / 2 + .1), headAt: spot(ends.head) || new T.Vector3(.62, .62, C.length / 2 - .25) },
     cabin: async () => {
       if (C.cabin === 'z') { const [s, c] = await Promise.all([model('cabin.glb'), import('./cabin-350z.js')]); cabin = c.buildCabin(s, null); }
       else if (C.cabin === 'c5') { const [s, c] = await Promise.all([model('c5-interior.glb'), import('./cabin-c5.js')]); const b = c.buildC5Cabin(s, null); cabin = { group: b.group, update: (dt, car, info) => { b.steeringWheel.rotation.z = info.wheel; b.update(dt, car, info); } }; }
-      else { const [s, c] = await Promise.all([model('svj-dash.glb'), import('./cabin-svj.js')]); cabin = c.buildSvjCabin(s); }
+      else if (C.cabin === 'svj') { const [s, c] = await Promise.all([model('svj-dash.glb'), import('./cabin-svj.js')]); cabin = c.buildSvjCabin(s); }
+      else { const [s, c] = await Promise.all([model(id + '-cabin.glb'), import('./cabin-own.js')]); cabin = c.buildOwnCabin(s, id); }
       group.add(cabin.group); show(); return cabin.group;
     },
     setInside(on) { inside = on; show(); }, gauges(dt, car, info) { if (inside) cabin?.update(dt, car, { ...info, wheel: steeringWheel.rotation.z }); } };
