@@ -75,9 +75,15 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     let roll = 0, at = 0, stones = 0, sing = 0, scrub = 0, n = 0;
     for (const w of car.wheels) { if (!w.grounded) continue; const wet = place?.wet && w.surface === 'tarmac', G = GROUND[wet ? 'wet' : w.surface] || GROUND.tarmac, over = Math.hypot(w.slipAngle / .16, w.slipRatio / .13), slide = clamp((over - .85) / 1.6, 0, 1) * clamp(Math.max(v, Math.abs(w.slipRatio) * 4) / 7, 0, 1); n++; roll += G.roll; at += G.at; stones += G.stones * (.25 + slide); sing = Math.max(sing, slide * G.squeal); scrub = Math.max(scrub, slide * (1.2 - .7 * G.squeal)); }
     if (n) { roll /= 4; at /= n; stones /= 4; } const pace = clamp(v / 45, 0, 1.4);
-    set(L.roll.gain, .42 * roll * pace ** .8 * (n ? 1 : 0)); if (n) set(L.rollF.frequency, at * (.7 + .6 * pace), .1); set(L.rumble.gain, 1.1 * roll * pace * (inside ? 1.5 : 1)); set(L.wind.gain, .3 * pace * pace, .1); set(L.windF.frequency, 260 + 620 * pace, .1);
+    set(L.roll.gain, .42 * roll * pace ** .8 * (n ? 1 : 0)); if (n) set(L.rollF.frequency, at * (.7 + .6 * pace), .1); set(L.rumble.gain, 1.1 * roll * pace * (inside ? 1.5 : 1) + railway(dt, car.pos || { x: 1e9, z: 0 }, place)); set(L.wind.gain, .3 * pace * pace, .1); set(L.windF.frequency, 260 + 620 * pace, .1);
     set(L.sing.gain, 1.4 * sing ** 1.4, .05); const pitch = 640 + 240 * sing + 3 * v; set(L.a.frequency, pitch, .08); set(L.b.frequency, pitch * 1.93, .08); set(L.scrub.gain, .55 * scrub, .05); set(body.frequency, inside ? 1100 : 15000, .1);
     if (stones && v > 3 && (stoneT -= dt * stones * pace * 40) < 0) { stoneT = .5 + Math.random(); burst(body, { f: 1400 + Math.random() * 2600, q: 5, level: .05 + .1 * Math.random() * Math.min(1, stones * 2), attack: .001, length: .02 + Math.random() * .03 }); }
+  }
+
+  // A level crossing nearby: a quiet bell, three strokes a second, and the weight of the train itself.
+  let bellT = 0; function railway(dt, p, place) {
+    const down = place?.crossingBells?.(), near = down?.length ? Math.min(...down.map(c => Math.hypot(c.x - p.x, c.z - p.z))) : 1e9, k = clamp(1 - near / 150, 0, 1); bellT -= dt; if (k > .02 && bellT < 0) { bellT = .33; for (const [f, v] of [[1310, 1], [1962, .5], [3240, .22]]) tone(bus.ambience, { from: f * .998, to: f * .99, level: .09 * k ** 1.5 * v, attack: .002, length: .26 }); }
+    let train = 1e9; if (near < 400) for (const w of place.trainsNow?.() || []) train = Math.min(train, Math.hypot(w.x - p.x, w.z - p.z)); return .5 * clamp(1 - train / 120, 0, 1) ** 2;
   }
 
   const on = (name, fn) => events && off.push(events.on(name, d => { if (ctx && !dead) try { fn(d || {}); } catch {} }));

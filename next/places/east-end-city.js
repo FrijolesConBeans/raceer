@@ -35,7 +35,7 @@ export function createEastEnd() {
   for (const [x, z] of east.idle) { const { r } = city.nearest(x, z); crossings.push({ x, z, mid: [x, z], span: 0, dx: r.dx, dz: r.dz, w: r.w, street: 'Canal Street', idle: true, down: () => false }); } // tracks in the road, no train any more
 
   const edges = city.ends.filter(e => e.p[0] > 822);
-  const here = { ...city, id: 'houston', name: 'Houston and the East End', heightAt, normalAt, underpass, trains, railCrossings: crossings, eastRoads: east.roads.length, eastBuildings: east.buildings.length, crossingBells: () => crossings.filter(c => c.down(here.time)), time: 0,
+  const here = { ...city, id: 'houston', name: 'Houston and the East End', heightAt, normalAt, underpass, trains, railCrossings: crossings, eastRoads: east.roads.length, eastBuildings: east.buildings.length, trainsNow: () => trains.wagonsAt(here.time), crossingBells: () => crossings.filter(c => c.down(here.time)), time: 0,
     update(dt) { here.time += dt; }, // the one clock the trains run on
     roadHeight: (r, x, z) => /^Navigation/.test(r.name) ? heightAt(x, z) : 0,
     contain(car) {
@@ -44,6 +44,8 @@ export function createEastEnd() {
       for (const e of edges) { const x = car.pos.x - e.p[0], z = car.pos.z - e.p[1], d = x * e.dx + z * e.dz + 2.2; if (d > 0 && d < 5 && Math.abs(x * e.dz - z * e.dx) < e.r.w / 2 + 3) hit = Math.max(hit, push(car, car.pos.x, car.pos.z, -e.dx, -e.dz, d)); } // barriers where a street is cut off
       if (car.pos.x > 815) { const n = city.nearest(car.pos.x, car.pos.z); if (n.edge > 45) { const k = n.edge - 45, nx = (n.sx - car.pos.x) / n.dist, nz = (n.sz - car.pos.z) / n.dist, out = car.vel.x * nx + car.vel.z * nz; car.pos.x += nx * k; car.pos.z += nz * k; if (out < 0) { car.vel.x -= out * nx; car.vel.z -= out * nz; } } } return hit; // the map ends a little way past the last street
     },
-    recovery(car) { const p = car.pos, d = dive(p.x, p.z); if (!d || onDeck(d, p.y) || d.deep < .4) return city.recovery(car); const q = car.quat, way = 2 * (q.x * q.z + q.w * q.y) * d.dx + (1 - 2 * (q.x * q.x + q.y * q.y)) * d.dz < 0 ? -1 : 1; return { x: p.x - d.dz * (d.l + 3.2 * way), y: -d.deep, z: p.z + d.dx * (d.l + 3.2 * way), dirX: d.dx * way, dirZ: d.dz * way }; } }; // on the right-hand side, down where it was
+    recovery(car) { // never back onto the rails
+      const c = spot(car); if (c.x < 700 || c.y < -1) return c; const safe = (x, z) => !crossings.some(k => !k.idle && Math.hypot(k.mid[0] - x, k.mid[1] - z) < k.span / 2 + 9) && !trains.wagonsAt(here.time).some(w => Math.hypot(w.x - x, w.z - z) < 13); for (const d of [0, -12, 12, -24, 24, -36, 36]) { const x = c.x + c.dirX * d, z = c.z + c.dirZ * d; if (safe(x, z) && city.nearest(x, z).edge < 0) return { ...c, x, z }; } return c; } };
+  function spot(car) { const p = car.pos, d = dive(p.x, p.z); if (!d || onDeck(d, p.y) || d.deep < .4) return city.recovery(car); const q = car.quat, way = 2 * (q.x * q.z + q.w * q.y) * d.dx + (1 - 2 * (q.x * q.x + q.y * q.y)) * d.dz < 0 ? -1 : 1; return { x: p.x - d.dz * (d.l + 3.2 * way), y: -d.deep, z: p.z + d.dx * (d.l + 3.2 * way), dirX: d.dx * way, dirZ: d.dz * way }; } // on the right-hand side, down where it was
   const made = {}; here.route = (id, custom) => made[id] ||= createRoute(here, id, custom); return here;
 }

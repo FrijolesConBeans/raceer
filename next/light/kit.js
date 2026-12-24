@@ -126,9 +126,10 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     lit: dress('lit', new T.MeshBasicMaterial({ vertexColors: true }), { sun: 0 }),
   };
   const dummy = new T.Object3D(), tone = new T.Color(), casters = [], turfs = []; let grassTo = 260; // grass tiles past this many metres are not drawn
-  function scatter(geo, mat, rows, cast = true, into = scene) { // rows: [x, y, z, sx, sy, sz, yaw, colour, lean]
-    const tiles = new Map(); for (const r of rows) { const k = Math.floor(r[0] / 170) + ',' + Math.floor(r[2] / 170); (tiles.get(k) || tiles.set(k, []).get(k)).push(r); }
-    for (const list of tiles.values()) { const m = new T.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, a, b, c, yaw = 0, color = 0xffffff, lean = 0], i) => { dummy.position.set(x, y, z); dummy.scale.set(a, b, c); dummy.rotation.set(0, yaw, lean); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, tone.set(color)); }); m.computeBoundingSphere(); m.renderOrder = mat === M.cedar || mat === M.leaf || mat === M.grass || mat === M.plume ? 1 : 0; if (cast) casters.push(m); if (mat === M.grass || mat === M.plume) turfs.push(m); into.add(m); }
+  const scattered = [];
+  function scatter(geo, mat, rows, cast = true, into = scene, size = 170) { // rows: [x, y, z, sx, sy, sz, yaw, colour, lean]
+    const tiles = new Map(); for (const r of rows) { const k = Math.floor(r[0] / size) + ',' + Math.floor(r[2] / size); (tiles.get(k) || tiles.set(k, []).get(k)).push(r); }
+    for (const list of tiles.values()) { const m = new T.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, a, b, c, yaw = 0, color = 0xffffff, lean = 0], i) => { dummy.position.set(x, y, z); dummy.scale.set(a, b, c); dummy.rotation.set(0, yaw, lean); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, tone.set(color)); }); m.computeBoundingSphere(); if (into === scene) scattered.push(m); m.renderOrder = mat === M.cedar || mat === M.leaf || mat === M.grass || mat === M.plume ? 1 : 0; if (cast) casters.push(m); if (mat === M.grass || mat === M.plume) turfs.push(m); into.add(m); }
   }
   const flat = dress('flat', lambert({ flatShading: true })), cube = tint(new T.BoxGeometry(), () => [1, 1, 1]), soft = canvas(128, 128, c => { const g = c.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.18, 'rgba(255,255,255,.32)'); g.addColorStop(.5, 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }, false);
   const add = (geo, mat, order = 0, casts = false) => { const o = new T.Mesh(geo, mat); o.renderOrder = order; if (casts) casters.push(o); scene.add(o); return o; };
@@ -146,6 +147,9 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     const rt = new T.WebGLRenderTarget(...B.size, { depthTexture: new T.DepthTexture(...B.size, T.UnsignedIntType), generateMipmaps: false }); rt.depthTexture.minFilter = rt.depthTexture.magFilter = T.NearestFilter;
     const bg = scene.background; scene.background = null; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); scene.background = bg;
     U.uBakeM.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uBake.value = rt.depthTexture;
+    // The bake is the only thing that cared which copies cast shadows. Same shape, same material, same tile: one draw from here on.
+    { const same = new Map(); for (const m of scattered) { const e = m.instanceMatrix.array, k = [m.geometry.id, m.material.id, Math.floor(e[12] / 170), Math.floor(e[14] / 170)].join(); (same.get(k) || same.set(k, []).get(k)).push(m); }
+      for (const l of same.values()) if (l.length > 1) { const n = l.reduce((s, m) => s + m.count, 0), all = new T.InstancedMesh(l[0].geometry, l[0].material, n); let i = 0; all.instanceColor = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); for (const m of l) { all.instanceMatrix.array.set(m.instanceMatrix.array, i * 16); all.instanceColor.array.set(m.instanceColor.array, i * 3); i += m.count; scene.remove(m); m.dispose(); } all.renderOrder = l[0].renderOrder; all.computeBoundingSphere(); scene.add(all); if (turfs.includes(l[0])) turfs.push(all); } }
     renderer.setRenderTarget(null); const valley = shot(512, false); U.uSky.value = valley.texture;
     // Car reflections. A graphics card can turn one bad pixel into a black car, so the valley is copied through a filter that
     // drops anything that isn't a sane number, and the result is read back. If it is still bad, a plain sky is used instead.
@@ -158,19 +162,28 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   }
 
 
+  // What far things cost. far(what, { hide, swap, at }): past `at` metres every scattered copy of this shape (or everything in this
+  // material) is drawn with the simpler shape `swap`; past `hide` metres it isn't drawn. Low quality pulls the distances in, High pushes them out.
+  const rules = new Map(), farOf = new T.Vector3(1e9, 0, 0); let ruled = null, reachBy = 1; const far = (what, rule) => { rules.set(what, rule); }; // all of them before the first frame
+  function thin(p) {
+    if (!ruled) { ruled = []; farOf.set(1e9, 0, 0); for (const o of scene.children) { const rule = rules.get(o) || rules.get(o.geometry) || rules.get(o.material); if (!rule) continue; if (!o.boundingSphere && !o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); ruled.push([o, o.boundingSphere || o.geometry.boundingSphere, rule, o.geometry]); } }
+    if (farOf.distanceToSquared(p) < 25) return; farOf.copy(p);
+    for (const [o, s, r, near] of ruled) { const d = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius; o.visible = d < (r.hide || 1e9) * Math.min(reachBy, 1.15); if (r.swap) o.geometry = d > r.at * reachBy ? r.swap : near; }
+  }
+
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const view = {
     // Cars take on this place's light: they reflect its sky and go dark in the shade of the trees.
     dressCar(group) { group.traverse(o => { const m = o.material; if (!o.isMesh || !m || m.isShaderMaterial || m.userData.lit) return; m.userData.lit = true; if (m.isMeshBasicMaterial) return; if (env && 'envMap' in m) { m.envMap = env; m.envMapIntensity = (m.envMapIntensity ?? 1) * (R.carShine ?? 1.15); }
       const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)' }); }; m.customProgramCacheKey = () => R.id + '-car' + (own ? before.toString() : ''); m.needsUpdate = true; }); },
     get light() { return light; },
-    setQuality(q) { grassTo = q.grass; if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
-    dispose() { scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
+    setQuality(q) { grassTo = q.grass; reachBy = { low: .65, high: 1.4 }[q.level] || 1; farOf.set(1e9, 0, 0); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
+    dispose() { for (const r of rules.values()) r.swap?.dispose(); for (const r of ruled || []) r[3].dispose(); scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
     update(dt, p) {
-      for (const m of turfs) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < grassTo;
+      thin(p); for (const m of turfs) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < grassTo;
       U.uT.value += dt; focus.copy(p); sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(SUN, 45); sun.target.updateMatrixWorld();
       const close = []; for (const h of halo) { const d = h.distanceToSquared(focus); if (close.length < 6 || d < close.at(-1)[1]) { close.push([h, d]); close.sort((a, b) => a[1] - b[1]); if (close.length > 6) close.pop(); } } for (let i = 0; i < Math.min(6, close.length); i++) { const [h, d] = close[i]; U.uL.value[i].set(h.x, h.y, h.z, Math.max(0, 1 - d / R.lampReach) * (.94 + .06 * Math.sin(U.uT.value * 7 + h.x))); } // the six nearest lanterns light the road
     },
   };
-  return { T, R, U, smooth, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, add, lampsAt, setLamps, finish, view, casters };
+  return { T, R, U, smooth, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, far, flat, cube, soft, add, lampsAt, setLamps, finish, view, casters };
 }

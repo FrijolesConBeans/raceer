@@ -37,7 +37,7 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
   const { rnd, span, scatter, tint, join, M, flat, cube, dress, lambert, cards, cedar, glow } = K, H = layout.heightAt, B = layout.built, pick = a => a[Math.floor(rnd() * a.length)], roadOff = (x, z) => layout.nearest(x, z).dist;
   await say('Cutting the pass', .15);
   buildLand(K, layout, { land: LAND, road: ROAD, reach: 260, step: 4, far: (mat, hole) => { // the mountain goes on: valley floor in front, high forest behind
-    const g = new T.PlaneGeometry(5200, 5200, 104, 104).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 200, z = p.getZ(i) + 430, out = Math.max(0, Math.abs(x - 200) - 500, z - 1100, -230 - z), y = ridgeY(x, z); p.setXYZ(i, x, Math.max(-95 + 12 * Math.sin(x * .004) * Math.cos(z * .005), Math.min(y, 205 + 40 * Math.sin(x * .005))) - 7 - 9 * (1 - K.smooth(0, 260, out)), z); } g.computeVertexNormals(); K.add(hole(g), mat, 2).name = 'terrain'; } });
+    const g = new T.PlaneGeometry(5200, 5200, 64, 64).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 200, z = p.getZ(i) + 430, out = Math.max(0, Math.abs(x - 200) - 500, z - 1100, -230 - z), y = ridgeY(x, z); p.setXYZ(i, x, Math.max(-95 + 12 * Math.sin(x * .004) * Math.cos(z * .005), Math.min(y, 205 + 40 * Math.sin(x * .005))) - 7 - 9 * (1 - K.smooth(0, 260, out)), z); } g.computeVertexNormals(); K.add(hole(g), mat, 2).name = 'terrain'; } });
 
   await say('Planting the maples', .4);
   // ---- maples: a leaning trunk that forks, and flat clouds of leaves. Cedars are the dark between them.
@@ -51,13 +51,13 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
   for (let i = 0; i < 15000 && far.length + farLeaves.length < 5200; i++) { const p = pts[Math.floor(rnd() * pts.length)], o = (rnd() < .5 ? -1 : 1) * (25 + rnd() ** 1.5 * 230), x = p.x + p.dirZ * o, z = p.z - p.dirX * o, d = roadOff(x, z); if (d < 25 || (Math.hypot(x - B.house.x, z - B.house.z) < 95 && z < B.house.z + 6 && d < 70) || (z < p.z - 8 && Math.sin(p.s / 95) > -.1 && rnd() < .8)) continue; const y = H(x, z) - .4, c = clump(x, z);
     if (c > .54 ? rnd() < .8 : rnd() < .22) { const h = span(7, 13), yaw = rnd() * 6; farLeaves.push([x, y, z, h * 1.2, h, h * 1.2, yaw, leafColour()]); } else { const h = span(12, 24); far.push([x, y, z, h * 1.05, h, h * 1.05, rnd() * 6, pick(GREEN)]); } }
   const low = cards(9, .42, .34, .62), big = cloud(24, .34), tall = cedar(8, 10); scatter(wood, M.trunk, trunks); scatter(wood, M.trunk, shy.trunks, false); scatter(big, M.leaf, crowns); scatter(big, M.leaf, shy.crowns, false); scatter(tall, M.cedar, dark); scatter(tall, M.cedar, shy.dark, false);
-  const spire = cedar(4, 6), wild = cloud(11, .46); scatter(spire, M.cedar, far, false); scatter(wild, M.leaf, farLeaves, false);
+  const spire = cedar(4, 6), wild = cloud(11, .46), spire2 = cedar(5, 7), wild2 = cloud(13, .46); scatter(spire, M.cedar, far, false); scatter(wild, M.leaf, farLeaves, false);
   // Ferns and dry grass at the road's edge, low red bushes between the trunks.
   const grass = [], bush = []; for (let i = 0; i < pts.length; i++) for (const s of [-1, 1]) for (let k = 0; k < 3; k++) { const o = 6 + rnd() ** 1.8 * 15, x = pts[i].x + pts[i].dirZ * s * o + span(-1, 1), z = pts[i].z - pts[i].dirX * s * o + span(-1, 1); if (clump(x * 3, z * 3) < .42 || roadOff(x, z) < 6) continue; const h = span(.3, .8); if (k || rnd() > .16) grass.push([x, H(x, z) - .06, z, h * 1.7, h, h * 1.7, rnd() * 6, pick([0xa8b070, 0x8a9a58, 0xc8b070])]); else if (roadOff(x, z) > 7.6) bush.push([x, H(x, z) - .1, z, h * 2.4, h * 1.7, h * 2.4, rnd() * 6, leafColour()]); }
   scatter(K.tuft, M.grass, grass, false); scatter(low, M.leaf, bush, false);
   const stone = tint((() => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, v = new T.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .17 * Math.sin(v.x * 4 + 1) * Math.cos(v.z * 3.4) + .12 * Math.sin(v.y * 5 + v.x * 3); p.setXYZ(i, v.x * k, v.y * k * .8, v.z * k); } g.computeVertexNormals(); return g; })(), (x, y) => y > .35 ? [.62, .78, .42] : [.8, .82, .86]), rocks = []; // moss on top
   for (let i = 0; i < 420; i++) { const p = pick(pts), o = pick([-1, 1]) * span(10, 60), x = p.x + p.dirZ * o, z = p.z - p.dirX * o, r = span(.4, 1.9); if (roadOff(x, z) > 25 + r) rocks.push([x, H(x, z) + r * .1, z, r, r * span(.7, 1.1), r, rnd() * 6, pick([0x8a8e94, 0x74797f, 0x9a9a98])]); }
-  scatter(stone, flat, rocks); const near = new Map([[wood, 210], [low, 130], [big, 340], [tall, 340], [wild, 520], [spire, 520], [stone, 170], [M.lit, 420], [cube, 380]]);
+  scatter(stone, flat, rocks); K.far(wood, { hide: 210 }); K.far(low, { hide: 130 }); K.far(big, { swap: wild2, at: 75, hide: 340 }); K.far(tall, { swap: spire2, at: 75, hide: 340 }); K.far(wild, { hide: 430 }); K.far(spire, { swap: cedar(3, 4), at: 110, hide: 430 }); K.far(stone, { hide: 170 }); K.far(M.lit, { hide: 420 }); K.far(cube, { hide: 380 });
 
   await say('Setting the rails', .65);
   { // ---- guard rails: a folded steel beam on posts, one strip per run
@@ -78,7 +78,7 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
   K.lampsAt(lights, 0xffa850, 2.6);
 
   // A crowd at the start, the finish and the first gate, dressed for the cold.
-  const people = dress('people', lambert(), { e: glow('.5') }); near.set(people, 200); const crowd = [], heads = [], coats = [0x35506e, 0xb0432f, 0xd9cdb4, 0x4c5a4a, 0x8a5a7a, 0xd89a3a];
+  const people = dress('people', lambert(), { e: glow('.5') }); K.far(people, { hide: 200 }); const crowd = [], heads = [], coats = [0x35506e, 0xb0432f, 0xd9cdb4, 0x4c5a4a, 0x8a5a7a, 0xd89a3a];
   for (const [s, side] of [[26, 1], [26, -1], [B.gates[0].s + 34, 1], [1246, 1], [3690, 1], [3690, -1]]) { const c = pts[s >> 1]; for (let i = 0; i < 15; i++) { const o = side * span(7.8, 11), v = span(-15, 15), x = c.x + c.dirZ * o + c.dirX * v, z = c.z - c.dirX * o + c.dirZ * v; if (roadOff(x, z) < 7.4 || layout.obstacles.some(t => Math.hypot(t.x - x, t.z - z) < t.r + .5)) continue; const h = span(1.5, 1.82), y = H(x, z); crowd.push([x, y + h * .42, z, .5, h * .82, .36, rnd() * 6, pick(coats)]); heads.push([x, y + h * .93, z, .26, .3, .26, 0, pick([0xc99a78, 0x9a6b4c, 0xe0b594])]); } }
   scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y < -.05 ? [.32, .34, .4] : [1, 1, 1]), people, crowd); scatter(tint(new T.SphereGeometry(.5, 8, 6), (x, y) => y > .1 ? [.35, .16, .14] : [1, 1, 1]), people, heads);
   scatter(cube, flat, boxes); scatter(cube, M.lit, glowing, false); buildGates(K, { ...layout, checkpoints: layout.checkpoints.filter(c => c.finish) }, { bar: VERMILION, title: 'MOMIJI' });
@@ -91,7 +91,5 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }); const o = new T.Points(g, m); o.frustumCulled = false; o.renderOrder = 3; o.name = 'leaves'; scene.add(o); }
-  // Small things far away cost draws and show nothing: each kind is only drawn near the car.
-  const tiles = scene.children.filter(o => o.isInstancedMesh && o.geometry !== K.tuft).map(o => [o, near.get(o.geometry) ?? near.get(o.material) ?? 1e9]).filter(t => t[1] < 1e9), update = K.view.update;
-  K.finish(); return Object.assign(K.view, { update(dt, p) { update(dt, p); for (const [m, d] of tiles) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < d; } });
+  K.finish(); return K.view;
 }

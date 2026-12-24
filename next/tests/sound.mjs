@@ -19,10 +19,12 @@ else {
     // play(t) returns what the car is doing at time t; from..to is the part measured.
     async function render(id, seconds, play, { volumes, happen = {} } = {}) {
       const ctx = new OfflineAudioContext(1, RATE * seconds, RATE), events = createEvents(), s = createSound(events, { settings: { volumes } }, () => ctx); s.start(); const todo = Object.entries(happen).map(([t, f]) => [+t, f]);
-      for (let k = 0; k < seconds * 60 - 1; k++) { const t = k / 60; ctx.suspend(t).then(() => { const p = play(t), w = wheel(p.surface || 'tarmac', p.slide || 0, p.spin || 0); s.update(1 / 60, { spec: CARS[id], rpm: p.rpm, gear: 3, speedKmh: p.kmh ?? 80, wheels: [w, w, w, w] }, { throttle: p.gas, paused: p.paused, inside: p.inside, place: p.place || { id: 'akagi', wet: true } }); while (todo.length && todo[0][0] <= t) todo.shift()[1](events, s); ctx.resume(); }); }
+      for (let k = 0; k < seconds * 60 - 1; k++) { const t = k / 60; ctx.suspend(t).then(() => { const p = play(t), w = wheel(p.surface || 'tarmac', p.slide || 0, p.spin || 0); s.update(1 / 60, { spec: CARS[id], rpm: p.rpm, gear: 3, speedKmh: p.kmh ?? 80, pos: { x: p.x || 0, y: 0, z: 0 }, wheels: [w, w, w, w] }, { throttle: p.gas, paused: p.paused, inside: p.inside, place: p.place || { id: 'akagi', wet: true } }); while (todo.length && todo[0][0] <= t) todo.shift()[1](events, s); ctx.resume(); }); }
       return (await ctx.startRendering()).getChannelData(0);
     }
     const part = (d, a, b) => d.subarray(Math.round(a * RATE), Math.round(b * RATE)), rms = d => Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length), db = x => +(20 * Math.log10(Math.max(x, 1e-9))).toFixed(1), peak = d => d.reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+    // The BS.1770 loudness filter (what LUFS uses): less weight on the lowest bass, more above 2 kHz.
+    const heard = async d => { const c = new OfflineAudioContext(1, d.length, RATE), b = c.createBuffer(1, d.length, RATE), q = c.createBufferSource(), h = c.createBiquadFilter(), l = c.createBiquadFilter(); b.copyToChannel(d, 0); q.buffer = b; h.type = 'highshelf'; h.frequency.value = 1500; h.gain.value = 4; l.type = 'highpass'; l.frequency.value = 38; l.Q.value = -6; q.connect(h).connect(l).connect(c.destination); q.start(); return (await c.startRendering()).getChannelData(0); };
     const power = (d, f) => { let c = 0, s = 0; for (let i = 0; i < d.length; i++) { const w = .5 - .5 * Math.cos(6.28318 * i / d.length), a = 6.28318530718 * f * i / RATE; c += d[i] * w * Math.cos(a); s += d[i] * w * Math.sin(a); } return Math.hypot(c, s) / d.length; };
     const high = d => { let y = 0, a = 0, b = 0; for (const x of d) { y += .43 * (x - y); a += (x - y) ** 2; b += x * x; } return a / b; }; // share of the energy above about 4 kHz
     const loudest = (d, lo, hi) => { let best = 0, at = 0; for (let f = lo; f < hi; f += 3) { const p = power(d, f); if (p > best) { best = p; at = f; } } return at; };
@@ -30,6 +32,7 @@ else {
     for (const id in CARS) {
       const red = CARS[id].redline, revs = [.3, .6, .92].map(k => k * red), d = await render(id, 3, t => ({ rpm: revs[Math.min(2, Math.floor(t))], gas: .9 }), { volumes: only('engine') });
       out.cars[id] = { red, revs, loud: revs.map((r, i) => loudest(part(d, i + .55, i + .8), 30, 1900)), harsh: +(high(part(d, 2.5, 2.9)) * 100).toFixed(1), level: revs.map((r, i) => db(rms(part(d, i + .4, i + .9)))) };
+      const idle = await heard(await render(id, 2, () => ({ rpm: 900, gas: 0, kmh: 0 }), { volumes: only('engine') })), e = await heard(d); out.cars[id].heard = [db(rms(part(idle, 1, 1.9))), ...revs.map((r, i) => db(rms(part(e, i + .4, i + .9))))]; // idle, then the three revs above
     }
     const full = t => ({ rpm: 3000 + 3400 * (t % 1), gas: 1, kmh: 170, slide: .5, spin: .4, place: { id: 'desert' } }), crash = (e, s) => { e.emit('hit', { strength: 20 }); e.emit('land', { air: 1.5 }); e.emit('shift', {}); s.click('go'); };
     const worst = await render('c5', 2, full, { volumes: { master: 1, engine: 1, effects: 1, ambience: 1 }, happen: { 1: crash, 1.02: crash, 1.5: crash } }); out.peak = peak(worst); out.bad = worst.some(x => !Number.isFinite(x));
@@ -38,9 +41,14 @@ else {
     const L = out.levels, m = async (name, k, play, place) => L[name] = db(rms(part(await render('gt', 1.6, t => ({ rpm: 900, gas: 0, kmh: 0, place, ...play }), { volumes: only(k) }), 1, 1.5)));
     await m('engine idle', 'engine', {}); await m('engine flat out', 'engine', { rpm: 6000, gas: 1 }); await m('engine flat out, cockpit', 'engine', { rpm: 6000, gas: 1, inside: true }); await m('engine off the gas', 'engine', { rpm: 4000 });
     await m('road at 60', 'effects', { kmh: 60 }, { id: 'desert' }); await m('road at 180', 'effects', { kmh: 180 }, { id: 'desert' }); await m('gravel at 80', 'effects', { kmh: 80, surface: 'dirt' }); await m('squeal', 'effects', { kmh: 80, slide: .4 }, { id: 'desert' }); await m('slide in the wet', 'effects', { kmh: 80, slide: .4 });
-    for (const id of ['akagi', 'momiji', 'desert', 'houston']) await m(id, 'ambience', {}, { id }); return out;
+    for (const id of ['akagi', 'momiji', 'desert', 'houston']) await m(id, 'ambience', {}, { id });
+    const rails = { id: 'east-end', crossingBells: () => [{ x: 0, z: 0 }], trainsNow: () => [] }; for (const x of [10, 75, 200]) await m(`crossing bell at ${x} m`, 'ambience', { x }, rails); await m('no bell', 'ambience', { x: 10 }, { id: 'east-end' });
+    out.ring = []; for (const place of [rails, { id: 'east-end' }]) for (const x of [10, 75, 200]) out.ring.push(db(power(part(await render('gt', 3, () => ({ rpm: 900, gas: 0, kmh: 0, x, place }), { volumes: only('ambience') }), 1, 2.9), 1303))); // the bell's own note, since birds and traffic come and go
+    return out;
   }, CARS);
   await browser.close(); console.log(JSON.stringify(results, null, 1).replace(/\n\s+(-?[\d.]+,?)(?=\n)/g, ' $1'));
   assert.deepEqual(problems, []); assert(!results.bad, 'no broken samples'); assert(results.peak < 1, 'peak ' + results.peak); assert(results.after < -80, 'silent when paused ' + results.after); assert(results.before > -35, 'audible before'); assert(results.edge < 1.5, 'no click on pause');
+  { const [near, mid, far, ...none] = results.ring, quiet = Math.max(...none); assert(near > mid + 3 && mid > quiet + 6, 'the crossing bell is heard, louder when closer: ' + results.ring); assert(far < quiet + 6, 'and not far away'); assert(results.levels['crossing bell at 10 m'] < results.levels['engine idle'], 'and stays under the engine'); }
+  for (const [i, most] of [5, 3.5, 1.5, 1.5].entries()) { const l = Object.values(results.cars).map(c => c.heard[i]), gap = Math.max(...l) - Math.min(...l); assert(gap <= most, `the engines are ${gap.toFixed(1)} dB apart at ${['idle', 'low', 'middle', 'high'][i]} revs: ${l}`); }
   for (const id in results.cars) { const { revs, loud } = results.cars[id], cyl = { c5: 8, svj: 12, suzume: 4 }[id] || 6; assert(loud[0] < loud[1] && loud[1] < loud[2], `${id} pitch climbs: ${loud}`); assert(results.cars[id].harsh < 25, id + ' is harsh'); loud.forEach((f, i) => { const order = f / (revs[i] / 120) / (cyl / 2); assert(Math.abs(order - Math.round(order)) < .12, `${id} at ${revs[i]} rpm rings at ${f} Hz, not a note of the engine`); }); }
 }

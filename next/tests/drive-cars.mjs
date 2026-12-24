@@ -67,5 +67,8 @@ for (const id of IDS) {
 { let s = 5; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, kinds = Object.keys(SURFACES), wild = { ...shape((x, z) => 2 * Math.sin(x / 11) * Math.cos(z / 13)), surfaceAt: (x, z) => kinds[Math.abs(Math.floor(x / 9) + Math.floor(z / 7)) % kinds.length] };
   for (const feel of Object.keys(FEELS)) for (const id of IDS) { const c = car(id, 20, wild); let inp = {}, out = 0; go(c, 3600, (x, i) => { if (i % 20 === 0) inp = { throttle: rnd() > .3 ? rnd() : 0, brake: rnd() > .75 ? rnd() : 0, steer: rnd() * 2 - 1, handbrake: rnd() > .9, keyboard: rnd() > .5, feel, assists: { tcs: rnd() > .5, stability: rnd() > .5, abs: rnd() > .5 } }; return inp; }, wild, x => { if (upY(x) < 0) out++; want(Math.abs(x.pos.y - wild.heightAt(x.pos.x, x.pos.z)) < 12, feel + id + ' left the world'); }); want(out < 180, `${feel} ${id} upside down for ${out} steps`); } }
 
+// Knocked backwards with the engine in gear, a car slows down. (It used to speed up by itself.)
+for (const id of IDS) { const p = flat(), c = car(id, 0, p); c.vel.z = -8; for (const w of c.wheels) w.omega = -8 / c.spec.wheelRadius; let most = 0; go(c, 600, {}, p, x => most = Math.max(most, speed(x))); want(most < 8.2 && speed(c) < 5, `${id} rolls backwards ${speed(c).toFixed(1)} m/s after 10 s`); }
+
 { const p = flat(), c = car('svj', 20, p); const t = performance.now(); for (let i = 0; i < 30000; i++) step(c, { steer: Math.sin(i / 50), throttle: .6 }, p, DT); console.log(`cost ${((performance.now() - t) / 30000 * 1000).toFixed(0)} microseconds a step`); }
 if (bad.length) { console.log('\nFAILED\n' + [...new Set(bad)].join('\n')); process.exitCode = 1; } else console.log('all cars passed');
