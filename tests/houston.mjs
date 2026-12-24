@@ -22,7 +22,7 @@ for(const e of t.roads)for(let i=0;i<=10;i++){
 for(const id of ['c5','gt']){
  const car=createCar(CARS[id],t.start);
  for(let i=0;i<360;i++){
-   stepCar(car,{throttle:1,brake:0,steer:0,handbrake:false},t,1/60);t.contain(car);
+   stepCar(car,{mode:'houston',throttle:1,brake:0,steer:0,handbrake:false},t,1/60);t.contain(car);
    assert(Number.isFinite(car.pos.x+car.pos.z+car.vel.x));
  }
  console.log(id,car.pos,car.speedKmh,t.nearest(car.pos.x,car.pos.z).r.name);

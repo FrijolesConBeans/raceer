@@ -14,7 +14,7 @@ assert.equal(city.nearest(...cohn.at(0,-6)).r.name,'Hamilton Street');
 for(const id of ['svj','gt','c5','m4']){
   const car=createCar(CARS[id],pose(-6.88,-11.5));
   const step=input=>{
-    stepCar(car,input,city,1/60);
+    stepCar(car,{mode:'houston',...input},city,1/60);
     const before=local(car);
     city.contain(car);
     const [x,z]=local(car);

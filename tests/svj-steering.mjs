@@ -13,7 +13,7 @@ function run(speed, steer, throttle, gamepad) {
   c._g = c.spec.gears.findIndex(g => g * c.spec.final * speed / c.spec.wheelRadius * 30 / Math.PI < c.spec.redline - 600) + 1 || 6;
   let length = 0, turn = 0, prev = 0, slip = 0, averageSpeed = 0;
   for (let i = 0; i < 120; i++) {
-    stepCar(c, { steer, throttle, gamepad, keyboard: !gamepad }, track, dt);
+    stepCar(c, { mode: 'houston', steer, throttle, gamepad, keyboard: !gamepad }, track, dt);
     const q = c.quat, heading = Math.atan2(2 * (q.w*q.y + q.x*q.z), 1 - 2 * (q.x*q.x + q.y*q.y));
     const course = Math.atan2(c.vel.x, c.vel.z), v = Math.hypot(c.vel.x, c.vel.z);
     slip = Math.max(slip, Math.abs(wrap(course-heading)));

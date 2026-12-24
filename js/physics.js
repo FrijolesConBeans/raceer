@@ -94,7 +94,7 @@ export function resetCar(car, track) {
   for (const w of car.wheels) { w.omega = 0; w.steer = 0; w.load = 0; }
 }
 
-export const C5_BRAKE_DEFAULT = 35;
+export const BRAKE_DEFAULT = 35, C5_BRAKE_DEFAULT = BRAKE_DEFAULT;
 
 export function stepCar(car, inp, track, dt) {
   const sp = car.spec, P = car._p, m = sp.mass, R = sp.wheelRadius, W = car.wheels, T = TUNE;
@@ -104,20 +104,22 @@ export function stepCar(car, inp, track, dt) {
   const vlong = car.vel.x * fwd[0] + car.vel.y * fwd[1] + car.vel.z * fwd[2], vlatB = car.vel.x * left[0] + car.vel.y * left[1] + car.vel.z * left[2];
   const speed = Math.hypot(car.vel.x, car.vel.y, car.vel.z);
 
-  const c5 = sp.id === 'c5', svj = sp.id === 'svj';
-  // 350Z and C5 on a controller: rear-drive rally cars. Tyres and weight transfer make the slide, only light countersteer help.
-  const sim = (sp.id === 'gt' || c5 || sp.id === 'm4' || sp.id === 'svj') && !!inp.gamepad;
-  // M4 'race' handling on a controller (default): traction control, more yaw damping and countersteer help, so it grips instead of drifting.
-  const race = sim && (sp.id === 'm4' && inp.handling !== 'drift' || sp.id === 'svj'); // the SVJ always grips on a controller
+  // Rally (the default mode) is the approved rally handling; every Houston-street change is gated on `street`.
+  const street = inp.mode === 'houston';
+  // Every car on a controller: rear-drive sim. Tyres and weight transfer make the slide, only light countersteer help.
+  const sim = !!inp.gamepad;
+  // Houston controller handling. 'grip' (default): traction control, more yaw damping and countersteer help. 'drift': loose rear-drive.
+  const drift = street && sim && inp.handling === 'drift', race = street && sim && !drift;
+  const c5 = sp.id === 'c5', svj = street && !drift && sp.id === 'svj'; // SVJ steering tweaks: Houston only, not in drift
   let brk = pedal;
-  if (c5) {
+  if (c5 || street) {
     // Brake through the stop before a sustained press selects reverse.
     // Pressing the brake from rest still backs up immediately.
     if (pedal <= .1 || car._rev) car._reverseWait = 0;
     else if (speed > .4) car._reverseWait = .45;
     else car._reverseWait = Math.max(0, (car._reverseWait || 0)-dt);
 
-    const sensitivity = clamp(inp.brakeSensitivity ?? C5_BRAKE_DEFAULT,0,100)/100;
+    const sensitivity = clamp(inp.brakeSensitivity ?? BRAKE_DEFAULT,0,100)/100;
     const targetPressure = pedal ** (1.8-.8*sensitivity);
     const rise = inp.keyboard ? .48-.36*sensitivity : .24-.19*sensitivity;
     const last = car._brakePressure || 0;
@@ -192,7 +194,7 @@ export function stepCar(car, inp, track, dt) {
   const rev = car._rev, gs = rev ? -1 : 1, drive = rev ? brk : thr, foot = rev ? thr : brk;
 
   // drivetrain
-  const awd = sp.drive === 'awd' && !(sim && sp.id === 'gt'); // only the 350Z turns rear-drive on a controller
+  const awd = sp.drive === 'awd' && !(sim && (sp.id === 'gt' || drift)); // controller: the 350Z, and any car set to drift, turns rear-drive
   const drv = awd ? [0, 1, 2, 3] : [2, 3];
   const wd = drv.reduce((s, i) => s + W[i].omega, 0) / drv.length;
   let rs = wd * gs * (rev ? sp.reverse : sp.gears[car._g - 1]) * sp.final * 30 / PI; // engine rpm implied by wheel speed
@@ -206,7 +208,7 @@ export function stepCar(car, inp, track, dt) {
   const rpm = Math.max(1100, rs, car._g === 1 && drive > 0.02 ? 1100 + 2500 * drive : 0); // clutch slip in 1st
   // Controller on pavement: the trigger asks for acceleration, not raw torque. 100% = the most the tyres (or the engine)
   // can use, 0% = coast, linear between once drag and rolling resistance are covered, so 50% trigger is ~50% acceleration.
-  let want = drive; const mapped = inp.gamepad && !rev && drive > 0 && drv.every(i => W[i].surface === 'tarmac');
+  let want = drive; const mapped = street && inp.gamepad && !rev && drive > 0 && drv.every(i => W[i].surface === 'tarmac');
   if (mapped) {
     const force = r => curve(r) * sp.torque * ratio * .9 / sp.wheelRadius, eng = force(rpm), res = .6 * sp.cdA * speed * speed + .012 * sp.mass * 9.81;
     const full = force(Math.max(1100, rs, car._g === 1 ? 3600 : 0)); // what 100% trigger gets (1st-gear clutch slip runs higher revs)
@@ -223,7 +225,7 @@ export function stepCar(car, inp, track, dt) {
 
   // brakes (per wheel N*m), ABS on foot brake
   const hold = thr < 0.05 && brk < 0.05 && !rev ? T.hold * (1 - clamp(Math.abs(vlong) / 3, 0, 1)) : 0;
-  const progressive = c5 && foot > 0 && !rev;
+  const progressive = (c5 || street) && foot > 0 && !rev;
   const tb = [0, 1, 2, 3].map((i) => {
     const f = i < 2;
     const abs = !progressive && foot > .01
@@ -264,7 +266,8 @@ export function stepCar(car, inp, track, dt) {
       // Traction control. Controller rally setup: loose surfaces spin freely, pavement allows ~18% slip then cuts
       // (pavement must not feel like dirt). On tarmac it may cut deeper, so big torque cannot light up the tyres.
       // Pavement holds slip near the tyre's grip peak (~10%); once the car is sideways the limit relaxes for throttle drifts.
-      const f = (i) => { if (!(t > 0)) return 1; const paved = W[i].surface === 'tarmac'; if (sim && !race && !paved) return 1;
+      const f = (i) => { if (!(t > 0)) return 1; if (!street) return sim ? 1 : clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1);
+        const paved = W[i].surface === 'tarmac'; if (sim && !race && !paved) return 1;
         if (!paved) return clamp(1 - (W[i].slipRatio - T.tcs) / 0.2, 0.25, 1);
         const lim = (sim && !race ? .11 : T.tcs) + (sim && !race ? 1.6 * Math.abs(W[i].slipAngle) : 0);
         return clamp(1 - (W[i].slipRatio - lim) / 0.05, 0.05, 1); };
@@ -328,7 +331,7 @@ export function stepCar(car, inp, track, dt) {
     const v = car.vel; v.x += fx / m * h; v.y += fy / m * h; v.z += fz / m * h;
     const tl = rot(q, tx, ty, tz, -1), wl = rot(q, wv.x, wv.y, wv.z, -1), u = rot(q, 0, 1, 0, -1);
     if (nGround > 0) {
-      tl[1] -= T.yawDamp * (hb ? 0.3 : race && sp.id !== 'svj' ? 2.6 : 1) * P.Iyy * wl[1]; // the SVJ keeps traction control but rotates freely
+      tl[1] -= T.yawDamp * (hb ? 0.3 : race && !svj ? 2.6 : 1) * P.Iyy * wl[1]; // the SVJ keeps traction control but rotates freely
       if (!hb && vlong > 3) tl[1] += T.stab * P.Iyy * clamp(Math.atan2(vlatB, vlong), -0.5, 0.5) * speed / (speed + 8);
       if (!hb && vlong>4) {
         // Bounded yaw assist complements the combined tire forces. Countersteer
