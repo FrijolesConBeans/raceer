@@ -1,13 +1,13 @@
-// Gus's own car models. Each file has hundreds of small parts; here they are merged by material, so a car takes a few dozen
+// Gus's own cars, from the lighter copies next/tools/lite-models.mjs makes of models/*.glb. Each file has hundreds of small parts; here they are merged by material, so a car takes a few dozen
 // draws, and the materials get names the game understands: paint, glass, and lamps that work.
 import * as T from 'three';
 import { model, underShadow } from './kit.js';
 
 const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
-  gt: { file: 'car.glb', length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
-  c5: { file: 'c5.glb', length: 4.57, r: .34, hubs: [[.782, .331, 1.35], [-.782, .331, 1.35], [.786, .346, -1.3055], [-.786, .346, -1.3055]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /Windshield|Side.glass|roof.seal/i, hood: /Sculpted.hood/i },
-  m4: { file: 'm4.glb', length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'z', eye: [.382, 1.17, -.26], hood: /./ }, // everything of its own behind the windscreen base is hidden from the driver's seat. Borrows the 350Z cockpit, as Gus asked
-  svj: { file: 'svj.glb', length: 4.88, r: .353, hubs: [[.849, .343, 1.35], [-.849, .343, 1.35], [.846, .363, -1.35], [-.846, .363, -1.35]], cabin: 'svj', eye: [.398, .97, -.26], hideInside: /SVJ.\|.Cabin/ },
+  gt: { length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
+  c5: { length: 4.57, r: .34, hubs: [[.782, .331, 1.35], [-.782, .331, 1.35], [.786, .346, -1.3055], [-.786, .346, -1.3055]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /Windshield|Side.glass|roof.seal/i, hood: /Sculpted.hood/i },
+  m4: { length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'z', eye: [.382, 1.17, -.26], hood: /./ }, // everything of its own behind the windscreen base is hidden from the driver's seat. Borrows the 350Z cockpit, as Gus asked
+  svj: { length: 4.88, r: .353, hubs: [[.849, .343, 1.35], [-.849, .343, 1.35], [.846, .363, -1.35], [-.846, .363, -1.35]], cabin: 'svj', eye: [.398, .97, -.26], hideInside: /SVJ.\|.Cabin/ },
 };
 const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
 const TAIL = /Tail light|ruby|garnet|Cherry lens|Tail ribbon|Rosso diode|LED optic|^Reflector/i, HEAD = /Angel eyes|LED ivory/i, CRYSTAL = /Reverse crystal/i;
@@ -26,7 +26,7 @@ function merge(list) {
 }
 
 export async function build(id, { lite = false } = {}) {
-  const C = CARS[id], source = await model(lite ? `lite/${id}.glb` : C.file), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
+  const C = CARS[id], source = await model(`${lite ? 'lite' : 'drive'}/${id}.glb`), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
   const mats = new Map(), sides = new Map(), lamps = { tail: [], head: [], reverse: [] }, hidden = [], hood = { value: false };
   function material(src, role) {
     const key = src.name + role; if (mats.has(key)) return mats.get(key); const name = src.name.replace(/\.\d+$/, ''), paint = PAINT.test(name) && !lite;

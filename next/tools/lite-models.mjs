@@ -1,4 +1,5 @@
-// node next/tools/lite-models.mjs [triangles=14000]   Makes models/lite/: simple copies of Gus's cars for rivals, same node, material and wheel names.
+// node next/tools/lite-models.mjs   Makes models/lite/ (14,000 triangles) for rivals.  node next/tools/lite-models.mjs drive   Makes models/drive/ (64,000)
+// for the car you drive. Both are lighter copies of Gus's cars in models/, which stay untouched; same node, material and wheel names.
 // Setup, once: npm install --prefix next/tools --no-save --no-package-lock three@0.170.0 playwright @gltf-transform/core@4 @gltf-transform/extensions@4 meshoptimizer sharp
 // Every part may move by the same few millimetres, worked out so that the whole car lands on the target. Parts too small to see go.
 import { mkdir, stat } from 'node:fs/promises';
@@ -8,8 +9,8 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
-const root = fileURLToPath(new URL('../../models/', import.meta.url)), io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }), WANT = +(process.argv[2] || 14000);
-await mkdir(root + 'lite', { recursive: true });
+const root = fileURLToPath(new URL('../../models/', import.meta.url)), io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }), DIR = process.argv[2] === 'drive' ? 'drive' : 'lite', MAIN = DIR === 'drive', WANT = MAIN ? 64000 : 14000, TINY = MAIN ? .003 : .07, PIXELS = MAIN ? 1024 : 320;
+await mkdir(root + DIR, { recursive: true });
 
 function weld(prim, scale) { // one vertex per place (and per spot on the texture, if it has one)
   const P = prim.getAttribute('POSITION'), uv = prim.getMaterial()?.getBaseColorTexture() && prim.getAttribute('TEXCOORD_0'), seen = new Map(), from = [], pos = [], to = [], e = []; let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -17,7 +18,7 @@ function weld(prim, scale) { // one vertex per place (and per spot on the textur
   const I = prim.getIndices(), n = I ? I.getCount() : P.getCount(), idx = []; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map(k => to[I ? I.getScalar(i + k) : i + k]); if (t[0] !== t[1] && t[1] !== t[2] && t[2] !== t[0]) idx.push(...t); }
   return { prim, from, pos: new Float32Array(pos), idx: new Uint32Array(idx), size: Math.max(...hi.map((x, k) => x - lo[k])) };
 }
-const simplify = (w, mm) => !w.idx.length ? w.idx : MeshoptSimplifier.simplify(w.idx, w.pos, 3, 0, mm / 1000 / Math.max(MeshoptSimplifier.getScale(w.pos, 3), 1e-6), ['Prune'])[0];
+const simplify = (w, mm) => !w.idx.length || (MAIN && w.size < .09 && w.idx.length < 900) ? w.idx : MeshoptSimplifier.simplify(w.idx, w.pos, 3, 0, mm / 1000 / Math.max(MeshoptSimplifier.getScale(w.pos, 3), 1e-6), MAIN ? [] : ['Prune'])[0];
 
 function write(doc, w, idx) { // new normals, sharp where the surface folds more than 40 degrees
   const { prim, pos, from } = w, face = [], at = new Map(), out = new Map(), pick = [], nor = [], I = [], sub = (a, b) => [0, 1, 2].map(k => pos[a * 3 + k] - pos[b * 3 + k]);
@@ -32,11 +33,11 @@ function write(doc, w, idx) { // new normals, sharp where the surface folds more
 for (const [from, to] of [['car', 'gt'], ['c5', 'c5'], ['m4', 'm4'], ['svj', 'svj']]) {
   const doc = await io.read(root + from + '.glb'), R = doc.getRoot(), parts = [], done = new Set(); let before = 0;
   for (const node of R.listNodes()) { const mesh = node.getMesh(); if (!mesh || done.has(mesh)) continue; done.add(mesh); const m = node.getWorldMatrix(), scale = [0, 1, 2].map(k => Math.hypot(m[k * 4], m[k * 4 + 1], m[k * 4 + 2])); for (const p of mesh.listPrimitives()) { const w = weld(p, scale); before += w.idx.length / 3; w.name = p.getMaterial()?.getName() || ''; parts.push(w); } }
-  const keep = parts.filter(w => { const ok = w.size > .07 || /light|lens|diode|optic|LED|crystal/i.test(w.name); if (!ok) { const mesh = w.prim.listParents().find(p => p.propertyType === 'Mesh'); mesh.removePrimitive(w.prim); } return ok; });
-  let lo = .3, hi = 60, best; for (let i = 0; i < 14; i++) { const mm = Math.sqrt(lo * hi), all = keep.map(w => simplify(w, mm)), n = all.reduce((s, a) => s + a.length / 3, 0); if (n > WANT) lo = mm; else { hi = mm; best = { mm, all, n }; } }
+  const keep = parts.filter(w => { const ok = w.size > TINY || /light|lens|diode|optic|LED|crystal/i.test(w.name); if (!ok) { const mesh = w.prim.listParents().find(p => p.propertyType === 'Mesh'); mesh.removePrimitive(w.prim); } return ok; });
+  let lo = .02, hi = 60, best; for (let i = 0; i < 14; i++) { const mm = Math.sqrt(lo * hi), all = keep.map(w => simplify(w, mm)), n = all.reduce((s, a) => s + a.length / 3, 0); if (n > WANT * (MAIN && to === 'm4' ? 1.5 : 1)) lo = mm; else { hi = mm; best = { mm, all, n }; } }
   keep.forEach((w, i) => { if (best.all[i].length) write(doc, w, best.all[i]); else w.prim.listParents().find(p => p.propertyType === 'Mesh').removePrimitive(w.prim); });
   for (const mesh of R.listMeshes()) if (!mesh.listPrimitives().length) mesh.dispose(); for (const mat of R.listMaterials()) if (!mat.listParents().some(p => p.propertyType === 'Primitive')) mat.dispose();
-  for (const t of R.listTextures()) { if (!t.listParents().some(p => p.propertyType === 'Material')) { t.dispose(); continue; } t.setImage(new Uint8Array(await sharp(t.getImage()).resize(320, 320, { fit: 'inside', withoutEnlargement: true }).toFormat(t.getMimeType() === 'image/png' ? 'png' : t.getMimeType().slice(6)).toBuffer())); }
+  for (const t of R.listTextures()) { if (!t.listParents().some(p => p.propertyType === 'Material')) { t.dispose(); continue; } t.setImage(new Uint8Array(await sharp(t.getImage()).resize(PIXELS, PIXELS, { fit: 'inside', withoutEnlargement: true }).toFormat(t.getMimeType() === 'image/png' ? 'png' : t.getMimeType().slice(6)).toBuffer())); }
   for (const a of R.listAccessors()) if (!a.listParents().some(p => p.propertyType !== 'Root')) a.dispose();
-  await io.write(`${root}lite/${to}.glb`, doc); console.log(to.padEnd(4), `${before} -> ${best.n} triangles, nothing moves more than ${best.mm.toFixed(1)} mm, ${((await stat(`${root}lite/${to}.glb`)).size / 1024).toFixed(0)} KB`);
+  await io.write(`${root}${DIR}/${to}.glb`, doc); console.log(to.padEnd(4), `${before} -> ${best.n} triangles, nothing moves more than ${best.mm.toFixed(1)} mm, ${((await stat(`${root}${DIR}/${to}.glb`)).size / 1024).toFixed(0)} KB`);
 }

@@ -17,6 +17,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 **Notes, Dec 24, 2026**
 - **The original game is gone from this repo, at Gus's request.** It is in the private repo FrijolesConBeans/Game-Dev, and in this repo's history (`git show 6443c93:js/...`). Every `js/...` path below means that copy. The main address now opens the remake.
 - Kept here because the remake needs them: `models/`, `data/houston-data.js`, `data/houston-races.js` (his 5 routes), `data/east-end.json`, `tools/`.
+- Car models: `models/*.glb` are Gus's originals, never edited. The game loads the lighter copies in `models/drive/` (your car) and `models/lite/` (rivals), made by `next/tools/lite-models.mjs`.
 - Test it: `node --test next/tests/*.mjs`, then `node next/tools/drive.mjs` (drives a lap, saves pictures, prints frame cost).
 - Title screen is Gus's idea: the orange sunset strip over a dark ocean, only sky and water, no car, sun, road or sand (`next/ui/sea.js`). Keep that mood for the launcher in stage 6.
 - Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
