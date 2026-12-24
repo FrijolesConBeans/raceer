@@ -72,7 +72,7 @@ export function buildWorld(scene, renderer, track) {
     const n = 1 + 0.07 * Math.sin(x * 0.9 + z * 0.37) * Math.sin(z * 0.71 - x * 0.23);
     out[o] = tmpC.r * n; out[o + 1] = tmpC.g * n; out[o + 2] = tmpC.b * n;
   }
-  function gridMesh(x0, z0, n, step, drop) {
+  function gridMesh(x0, z0, n, step, drop, skipCell) {
     const m = n + 3, hh = new Float32Array(m * m), vc = n + 1, pos = new Float32Array(vc * vc * 3), nor = new Float32Array(vc * vc * 3), col = new Float32Array(vc * vc * 3);
     const dd = new Float32Array(m * m);
     for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const x = x0 + (i - 1) * step, z = z0 + (j - 1) * step, d = dist(x, z); dd[j * m + i] = d; hh[j * m + i] = hAt(x, z, d); }
@@ -82,7 +82,11 @@ export function buildWorld(scene, renderer, track) {
       pos.set([x, hh[q] - (typeof drop === 'function' ? drop(x, z) : drop), z], k); nor.set([-gx / L, 1 / L, -gz / L], k); groundColor(x, z, dd[q], col, k);
     }
     const idx = [];
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const p = j * (n + 1) + i, q = p + n + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      if (skipCell?.(x0 + i * step, z0 + j * step)) continue;
+      const p = j * (n + 1) + i, q = p + n + 1;
+      idx.push(p, q, p + 1, p + 1, q, q + 1);
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setIndex(idx); return g;
@@ -94,11 +98,14 @@ export function buildWorld(scene, renderer, track) {
     if (dist(cx * CH + CH / 2, cz * CH + CH / 2) > 220 + 182) continue;
     built.add(cx + ',' + cz);
     const m = new THREE.Mesh(gridMesh(cx * CH, cz * CH, N, CH / N, 0), groundMat);
-    m.receiveShadow = true; m.castShadow = true; scene.add(m);
+    m.name = 'terrain'; m.receiveShadow = true; m.castShadow = true; scene.add(m);
   }
-  // coarse far terrain, aligned to the chunk grid; sunk deep wherever a detailed chunk covers it so it never pokes through
+  // Remove interior coarse faces entirely. On steep slopes even a 40 m
+  // drop can leave a long triangle above the pass. Retain a seam at the rim.
   const covered = (x, z) => [-1, 1].every(a => [-1, 1].every(b => built.has(Math.floor((x + a) / CH) + ',' + Math.floor((z + b) / CH))));
-  scene.add(new THREE.Mesh(gridMesh(-1536, -1536, 72, 64, (x, z) => (covered(x, z) ? 40 : 2.2)), groundMat));
+  const insideDetail = (x,z) => covered(x,z) && covered(x+64,z) && covered(x,z+64) && covered(x+64,z+64);
+  const distant = new THREE.Mesh(gridMesh(-1536, -1536, 72, 64, (x, z) => (covered(x, z) ? 40 : 2.2), insideDetail), groundMat);
+  distant.name = 'terrain'; scene.add(distant);
 
   // ---- mesas / buttes (unlit, gradient into the haze, drawn without fog)
   if(!forest){
@@ -147,7 +154,7 @@ export function buildWorld(scene, renderer, track) {
   const roadY = (c) => c.y + 0.03, offs = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
   const gMat = new THREE.MeshLambertMaterial({ map: gravelTex, ...offs }), tMat = new THREE.MeshLambertMaterial({ map: tarTex, ...offs });
   const [ti0,ti1] = forest ? [] : [Math.floor(track.tarmac[0]/2), Math.ceil(track.tarmac[1]/2)];
-  for (const [i0, i1, m] of forest ? [[0,cl.length-1,gMat]] : [[0, ti0, gMat], [ti0, ti1, tMat], [ti1, cl.length - 1, gMat]]) { const r = new THREE.Mesh(ribbon(i0, i1, [-hw, hw], m, roadY), m); r.receiveShadow = true; scene.add(r); }
+  for (const [i0, i1, m] of forest ? [[0,cl.length-1,gMat]] : [[0, ti0, gMat], [ti0, ti1, tMat], [ti1, cl.length - 1, gMat]]) { const r = new THREE.Mesh(ribbon(i0, i1, [-hw, hw], m, roadY), m); r.name = 'road'; r.receiveShadow = true; scene.add(r); }
   const vMat = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false, ...offs }); vMat.skip = (k) => k === 1;
   const vc = C(forest?'#986e4c':'#cf9d6e'), vg = ribbon(0, cl.length - 1, [-hw - 4.5, -hw, hw, hw + 4.5], vMat,
     (c, o, x, z) => (Math.abs(o) <= hw ? c.y + 0.03 : track.heightAt(x, z) + 0.04), (o) => [vc.r, vc.g, vc.b, Math.abs(o) <= hw ? 0.85 : 0]);

@@ -472,3 +472,16 @@ spawn(G.carId);
 toMenu();
 requestAnimationFrame(frame);
 window.__game = { G, get car() { return car; }, get view() { return view; }, get track(){return track}, get fps() { return 1000 / frameEMA; }, get pixelRatio() { return pixelRatio; }, start: () => startStage() };
+
+// Open a reproducible scene view without moving the car or touching race progress.
+addEventListener('keydown', e => {
+  if (e.code !== 'KeyI' || !e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.repeat ||
+      !car || !['count','race','done'].includes(G.mode) || e.target.matches?.('input,textarea,select')) return;
+  const course = Object.keys(courses).find(key => courses[key] === track);
+  const {x,z} = car.pos, q = car.quat;
+  const heading = Math.atan2(2*(q.x*q.z+q.w*q.y), 1-2*(q.x*q.x+q.y*q.y));
+  const params = new URLSearchParams({course, x:x.toFixed(3), z:z.toFixed(3), heading:heading.toFixed(5),
+    camera:rig.mode === 'chase' ? 'chase' : 'driver'});
+  if (!G.online && !G.paused && G.mode !== 'done') pauseRequest = true;
+  window.open('inspect.html?' + params, '_blank', 'noopener');
+});

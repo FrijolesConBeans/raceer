@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Track inspector · Dusk Rally</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#60efcc;--line:#ffffff26;--bg:#0c121ef5}
+body{margin:0;background:#101723;color:#f7faff;font:14px system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;left:50%;transform:translateX(-50%);width:min(820px,96vw);background:var(--bg);border:1px solid var(--line);border-radius:15px;box-shadow:0 8px 25px #0003;padding:12px;display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{top:max(12px,env(safe-area-inset-top))}
+footer{bottom:max(12px,env(safe-area-inset-bottom))}
+strong{font-size:15px;margin:0 auto 0 4px;letter-spacing:-.3px}
+strong i{color:var(--mint);margin-right:6px;font-weight:900}
+button,select,a,input{font:inherit;min-width:0;accent-color:var(--mint)}
+button,select,a{background:#202937;color:inherit;border:1px solid var(--line);border-radius:8px;padding:8px 11px;cursor:pointer;text-decoration:none}
+button:hover,select:hover,a:hover{border-color:var(--mint)}
+#copy{background:var(--mint);color:#0c1c20;font-weight:700}
+#status{color:var(--mint);margin-right:auto;font-size:13px}
+#status.bad{color:#ff9966}
+#jump{max-width:48%;flex:auto}
+.row{display:flex;gap:9px;align-items:center;width:100%}
+output{font:600 14px ui-monospace,monospace;white-space:nowrap}
+#seek{flex:1;min-width:30px;cursor:pointer}
+small{color:#b9c3d1;font-size:12px;margin-right:auto}
+label{cursor:pointer;display:flex;align-items:center;gap:4px}
+#details{color:#b9c3d1;font:12px monospace}
+#wait{position:fixed;top:43%;width:100%;text-align:center;pointer-events:none}
+@media(max-width:690px){
+ header,footer{padding:9px;gap:6px}.row{gap:5px}button,select,a{padding:8px;font-size:13px}
+ #course{order:3;flex:auto;width:55%}#camera{order:4;flex:auto;width:36%}
+ #jump{max-width:none;width:100%;flex-basis:100%}small,#details{display:none}#status{font-size:12px}label{font-size:12px}
+}
+@media(max-height:520px){header,footer{padding:5px;gap:4px}small,#details,strong{display:none}header{top:4px}footer{bottom:4px}#jump{flex:1}#course,#camera{width:auto;flex:1}button,select,a{padding:5px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D course preview. Drag to look around."></canvas>
+<div id="wait">Building track…</div>
+<header>
+<strong><i>//</i> Track inspector</strong>
+<select id="course" aria-label="Course">
+<option value="hsprint">Houston Sprint</option>
+<option value="hcircuit">Downtown Circuit</option>
+<option value="houston">Houston free roam</option>
+<option value="momiji">Momiji Pass</option>
+<option value="rally">Desert rally</option>
+<option value="akagi">Akagi Park</option>
+</select>
+<select id="camera" aria-label="Camera"><option value="driver">Driver eye</option><option value="chase">Chase</option><option value="top">Overhead</option></select>
+<button id="copy">Copy link</button><a href="./">Game ↗</a>
+</header>
+<footer>
+<div id="status" role="status">Loading geometry…</div>
+<label id="legend"><input id="lines" type="checkbox"> <span id="key">Show limits</span></label>
+<div class="row"><output id="distance"></output><input id="seek" aria-label="Route distance in metres" type="range" min="0" step="1"><button id="prev">−10 m</button><button id="next">+10 m</button></div>
+<select id="jump" aria-label="Go to location"></select>
+<small>Drag to look around · ← → to move</small><span id="details"></span>
+</footer>
+<script type="module" src="./js/inspect.js"></script>
+</body>
+</html>

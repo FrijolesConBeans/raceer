@@ -1,4 +1,36 @@
-# Houston map inspector
+# Track inspector
+
+Open `/inspect.html` on the game host, or press **Shift+I** while driving to open the current location and heading in a new tab. A solo drive pauses. Use Escape to resume back in the game tab. This tool loads the same world builders and race decorations as the game. It omits cars, networking, records and menus.
+
+Use the course menu, distance slider or jump list. Drag horizontally to turn. Left and right arrows move 10 m, Shift plus an arrow moves 1 m, Home resets the view angle. Switch between driver eye, chase and overhead. **Copy link** preserves the view. A pinned location returns to the route when you move along it.
+
+- `inspect.html?course=hsprint&s=2230&camera=top&lines=1` shows the approach to Lamar.
+- `inspect.html?course=hcircuit&s=815&camera=driver` approaches McKinney.
+- `inspect.html?course=momiji&s=1054&camera=chase` approaches the previously covered road.
+- Other course keys are `akagi`, `rally`, and `houston`. Houston free roam offers street segments and landmark jumps, with visual review only. The free roam slider follows the segment list and can jump between disconnected streets.
+
+## Repeatable checks
+
+Use Node 24 from the repository root. The browser inspector works without installing any development packages on the server. For local automation, install the dependencies once in the tool directory.
+
+```sh
+npm install --prefix tools/inspect --no-save --no-package-lock three@0.170.0 playwright
+npx --prefix tools/inspect playwright install chromium
+node --test tests/*.mjs
+node tools/inspect/geometry.mjs
+node tools/inspect/views.mjs hsprint 2230
+node tools/inspect/views.mjs momiji 1068 chase
+```
+
+The geometry check needs only Three.js. It builds the real meshes with texture painting stubbed out, prints one JSON record per course, and exits nonzero on findings. Race checks measure the orientation, street coverage and clearance of the transformed boards against the same corridor used by collision response. The orange boards are visual markers. The cyan overlay joins sampled left and right limits, so sharp corners are approximate. Rally overlays show road edges. Akagi shows car limits. Road checks compare the highest tagged terrain and road triangles at 11 offsets about every 2 m. They can miss small objects, untagged meshes or problems between samples. Negative maxRise means terrain stayed below the surface in metres.
+
+The views command intercepts requests locally in Playwright, uses the installed Three.js and needs no running server. Set CHROME_PATH for an existing Chromium executable. Without arguments it visits all six courses. Each run saves JPEG views and a JSON report with relative links under `tools/inspect/out/views/`. Inspect the images yourself. A successful render alone does not detect visual defects.
+
+In a browser test wait for `window.trackInspector`. Read `.report` for findings, `.targets` for jump locations, or call `.go(1068, 'driver', 0)` with metres, camera and relative yaw in degrees. It renders and returns the coordinates and link. Failing sections also appear at the top of the jump list.
+
+---
+
+## Legacy Houston map inspector (requires an external probe)
 
 Plain Node scripts. Does not touch the game code. Output goes to `out/`.
 

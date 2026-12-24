@@ -34,7 +34,7 @@ export function buildPark(scene,renderer,track){
   Object.assign(sun.shadow.camera,{left:-34,right:34,top:34,bottom:-34,near:1,far:210});
   sun.shadow.normalBias=.042;sun.shadow.bias=-.0004;scene.add(sun,sun.target);
   const grass=new T.Mesh(new T.PlaneGeometry(3200,3200),new T.MeshLambertMaterial({color:0x668454}));
-  grass.rotation.x=-Math.PI/2;grass.position.y=-.055;scene.add(grass);
+  grass.name='terrain';grass.rotation.x=-Math.PI/2;grass.position.y=-.055;scene.add(grass);
   // Continuous ribbons keep edge paint and curbs flush around the hairpins.
   function strip(a,b,ya,yb,color,noise=false){
     const pos=[],rgb=[],uv=[],col=new T.Color();
@@ -56,6 +56,7 @@ export function buildPark(scene,renderer,track){
       map.magFilter=T.LinearFilter;map.minFilter=T.LinearMipmapLinearFilter;map.generateMipmaps=true;map.needsUpdate=true;
     }
     const mesh=new T.Mesh(geo,new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true,map}));
+    if(noise)mesh.name='road';
     mesh.receiveShadow=true;scene.add(mesh);
   }
   strip(-7,7,0,0,0x424552,true);

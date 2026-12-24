@@ -104,8 +104,9 @@ export function createCityRace(base, kind) {
     return Math.abs(s - prev) < 40 ? Math.max(-40, s) : prev;
   }
   // Keep the car on the race streets: the road plus most of the sidewalk.
+  const limit = n => n.w / 2 + 2.2;
   function contain(car) {
-    const n = nearest(car.pos.x, car.pos.z), lim = n.w / 2 + 2.2;
+    const n = nearest(car.pos.x, car.pos.z), lim = limit(n);
     if (n.dist > lim) {
       const nx = (car.pos.x - n.sx) / n.dist, nz = (car.pos.z - n.sz) / n.dist;
       car.pos.x = n.sx + nx * lim; car.pos.z = n.sz + nz * lim;
@@ -125,7 +126,7 @@ export function createCityRace(base, kind) {
     : Array.from({ length: laps * 2 }, (_, k) => ({ ...cl[Math.round(((k + 1) % 2 ? .5 : 0) * N) % N], s: (k + 1) * L / 2, finish: k === laps * 2 - 1 }));
   return {
     id: 'houston-' + kind, name: R.name, race: kind, laps, open, lapLength: L, base, centerline: cl, finishS, halfWidth: 7, obstacles: [], checkpoints,
-    start: { pos: { x: me.x, y: .63, z: me.z }, heading: me.heading }, slot, nearest, advance, contain, heightAt: () => 0, surfaceAt: () => 'tarmac',
+    start: { pos: { x: me.x, y: .63, z: me.z }, heading: me.heading }, slot, nearest, advance, contain, limit, heightAt: () => 0, surfaceAt: () => 'tarmac',
     // The circuit grid sits just behind the line: count it as negative distance, not most of a lap.
     progressAt: (x, z) => { const s = nearest(x, z).s; return !open && s > L / 2 ? s - L : s; }, line, latLo, latHi, curv, lineAt, corners, startS: s0,
   };
@@ -140,17 +141,29 @@ export function buildRaceDecor(THREE, track) { // three.js passed in so the rout
     const routeW = Math.max(...j.list.filter(r => onRoute.has(r)).map(r => r.w), 8);
     for (const r of j.list) {
       if (onRoute.has(r)) continue;
-      const out = r.a.join() === j.p.join() ? 1 : -1, d = routeW / 2 + 2.8, x = j.p[0] + r.dx * out * d, z = j.p[1] + r.dz * out * d;
-      if (r.len < d + 2) continue;
-      bars.push({ x, z, ang: Math.atan2(r.dx, r.dz), w: r.w + 1 });
+      const out = r.a.join() === j.p.join() ? 1 : -1, w = r.w + 1;
+      // At a skew junction the inner end of a board can still cut the corner.
+      // Slide it down the blocked street until its whole width clears the race.
+      for (let d = routeW / 2 + 2.8; d <= r.len - 2; d += .25) {
+        const x = j.p[0] + r.dx * out * d, z = j.p[1] + r.dz * out * d;
+        let clear = true;
+        for (let k = -10; k <= 10; k++) {
+          const n = track.nearest(x + r.dz * w * k / 20, z - r.dx * w * k / 20);
+          if (n.dist < track.limit(n) + .15) { clear = false; break; }
+        }
+        if (!clear) continue;
+        bars.push({ x, z, ang: Math.atan2(r.dx, r.dz), w, street: r });
+        break;
+      }
     }
   }
   const board = new THREE.BoxGeometry(1, 1, 1), orange = new THREE.MeshBasicMaterial({ color: 0xff6a1a }), white = new THREE.MeshBasicMaterial({ color: 0xf4efe6 });
   const A = new THREE.InstancedMesh(board, orange, bars.length * 2 || 1), B = new THREE.InstancedMesh(board, white, bars.length || 1), o = new THREE.Object3D();
   bars.forEach((b, k) => {
-    o.rotation.set(0, b.ang + Math.PI / 2, 0);
+    o.rotation.set(0, b.ang, 0);
     for (const [y, h, m, idx] of [[.55, .32, A, k * 2], [.98, .32, A, k * 2 + 1], [.77, .12, B, k]]) { o.position.set(b.x, y, b.z); o.scale.set(b.w, h, .22); o.updateMatrix(); m.setMatrixAt(idx, o.matrix); }
   });
+  A.userData.barriers = B.userData.barriers = bars;
   A.count = bars.length * 2; B.count = bars.length; g.add(A, B);
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 8; const c = cv.getContext('2d');
   for (let x = 0; x < 16; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#f4f4f4'; c.fillRect(x * 4, y * 4, 4, 4); }
