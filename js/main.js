@@ -37,8 +37,9 @@ async function loadHouston() {
   city = { ...race, ...night }; hudControls.cityMap = map.cityMap;
   courses.houston = h.createHouston();
   // The two races live in Houston free roam: drive into a marker and press Enter / X. They reuse the city (built once).
-  courses.hsprint = race.createCityRace(courses.houston, 'sprint'); courses.hcircuit = race.createCityRace(courses.houston, 'circuit');
-  courses.houston.raceSpots = ['hsprint', 'hcircuit'].map(key => ({ key, name: courses[key].name, x: courses[key].start.pos.x, z: courses[key].start.pos.z, heading: courses[key].start.heading }));
+  const keys = Object.keys(race.RACES).map(k => 'h' + k);
+  for (const key of keys) courses[key] = race.createCityRace(courses.houston, key.slice(1));
+  courses.houston.raceSpots = keys.map(key => ({ key, name: courses[key].name, x: courses[key].start.pos.x, z: courses[key].start.pos.z, heading: courses[key].start.heading }));
 }
 let track=null, world, dust;
 const venues=new Map();
@@ -163,7 +164,7 @@ const garage = createGarage(displayCar, document.querySelector('.dr-screen'));
 
 async function enterMode(mode, key) {
   G.gameMode = mode; hud.hideScreen();
-  boot.textContent = mode === 'houston' ? 'Loading Houston…' : 'Loading the stage…'; boot.style.display = '';
+  loadingCard(mode === 'houston' ? 'Houston' : 'the stage');
   if (mode === 'houston') await loadHouston(); else loadRally();
   cars = CAR_INFO.filter(c => MODE_CARS[mode].includes(c.id));
   if (!cars.some(c => c.id === G.carId)) G.carId = 'c5';
@@ -171,7 +172,7 @@ async function enterMode(mode, key) {
   for (const c of cars) loadCar(c.id).then(() => addShowroom(c.id));
   const saved = store.get('course');
   selectCourse(key || (mode === 'houston' ? 'houston' : RALLY_COURSES.includes(saved) ? saved : 'rally'));
-  boot.style.display = 'none';
+  loadingCard(null);
   toMenu();
 }
 function toLauncher() {
@@ -238,9 +239,20 @@ function backToRoam() {
   G.mode = 'race'; progress = 0; raceT = 0; rec = null; best = null; offT = wrongT = 0; hud.showRace(true); hud.begin(rig.mode, false, null);
 }
 
+function loadingCard(name, done, total) {
+  if (!name) { boot.style.display = 'none'; boot.className = ''; return; }
+  boot.className = 'card'; boot.style.display = '';
+  boot.innerHTML = total ? `<div><b>Loading ${name}</b><i style="--p:${done / total}"></i><small>${done} of ${total} cars ready</small></div>` : `<div><b>Loading ${name}</b><i class="busy"></i></div>`;
+}
 function startStage() {
   // A car picked before its model streamed in, or a race that needs every AI car: wait for them, then start.
-  if (!hasModel(G.carId) || (track.race && !['m4','c5','gt'].every(hasModel))) { (track.race ? allModels : loadCar(G.carId)).then(startStage); return; }
+  const need = [...new Set([G.carId, ...(track.race ? ['m4', 'c5', 'gt'] : [])])], missing = need.filter(id => !hasModel(id));
+  if (missing.length) {
+    // Freeze the car and show a loading card until every car this race needs has streamed in.
+    G.paused = true; const show = () => loadingCard(track.name || 'the stage', need.filter(hasModel).length, need.length); show();
+    Promise.all(missing.map(id => loadCar(id).then(show))).then(() => { loadingCard(null); startStage(); });
+    return;
+  }
   hud.hideScreen(); spawn(G.carId); progress = 0; nextCp = 0; splits = []; raceT = 0; offT = wrongT = 0;
   rec = createRecorder(20); shown = null; hud.countdown(null); G.mode = 'count'; count = G.online ? 5 : 3.2; G.paused = false;
   hud.showRace(true); hud.setTime(0); hud.hint(null);
@@ -500,7 +512,7 @@ function frame(now) {
 // Deep links (inspector, tools) open a course's mode directly; Houston races start from free roam.
 const deep = new URLSearchParams(location.search).get('course');
 if (RALLY_COURSES.includes(deep)) enterMode('rally', deep);
-else if (['houston', 'hsprint', 'hcircuit'].includes(deep)) enterMode('houston');
+else if (/^h(ouston|sprint|market|circuit|dallas|eado)$/.test(deep)) enterMode('houston');
 else toLauncher();
 requestAnimationFrame(frame);
 window.__game = { G, get car() { return car; }, get view() { return view; }, get track(){return track}, get fps() { return 1000 / frameEMA; }, get pixelRatio() { return pixelRatio; }, start: () => startStage() };

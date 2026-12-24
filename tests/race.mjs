@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHouston } from '../js/houston.js';
-import { createCityRace, createAI } from '../js/race.js';
+import { createCityRace, createAI, RACES } from '../js/race.js';
 
-// Both Houston races: the AI field of five finishes cleanly, stays on the road and keeps a car's width apart.
+// Every Houston race: the AI field of five finishes cleanly, stays on the road and keeps a car's width apart.
 const base = createHouston(), stub = () => ({ wheels: [0, 1, 2, 3].map(() => ({ rotation: {} })), restY: .5 });
-for (const kind of ['sprint', 'circuit']) {
+for (const kind of Object.keys(RACES)) {
   const t = createCityRace(base, kind), ai = createAI(t, ['m4', 'c5', 'gt', 'm4', 'c5'], stub), dt = 1 / 60;
   assert(t.progressAt(t.start.pos.x, t.start.pos.z) < 0 || t.open, kind + ' grid is behind the line');
   for (let i = 0; i < 200; i++) ai.step(dt, 'count', { lat: 0, v: 0 }, -60, 0);

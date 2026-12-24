@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const three=resolve(dirname(createRequire(import.meta.url).resolve('three')),'three.module.js');
 const out=resolve(root,'tools/inspect/out/views');
-const cases={hsprint:2230,hcircuit:815,momiji:1054,rally:800,akagi:340,houston:null};
+const cases={hsprint:300,hmarket:300,hcircuit:300,hdallas:300,heado:300,momiji:1054,rally:800,akagi:340,houston:null};
 const [course,metres,view]=process.argv.slice(2);
 const cameras=view?[view]:['driver','top'];
 if((course&&!Object.hasOwn(cases,course))||(metres&&!Number.isFinite(+metres))||

@@ -9,7 +9,7 @@ The game opens on a launcher with two modes. Work on one must not change the oth
 |---|---|---|
 | Cars | 350Z, C5 | 350Z, C5, M4 GTS, SVJ Roadster |
 | Venues | Desert, Momiji Pass, Akagi Park | Downtown Houston (night, fog, sodium lights) |
-| Races | Timed stages, ghosts | Sprint and 3-lap circuit, started from markers in free roam (NFS style), 5 AI cars |
+| Races | Timed stages, ghosts | 5 races drawn by Gus (js/race.js RACES): Houston Sprint, plus 3-lap Market Square, Downtown, Dallas Street and EaDo circuits. Drive into a flag marker and press X (or Enter) to start; a loading card shows while race cars load. 5 AI cars |
 | Handling | Rally physics as approved (physics.js at 284a70c for gt/c5) | Street physics: pavement traction control, trigger = acceleration, SVJ steering |
 | Grip / Drift | Not offered | One switch for every car, default Grip (localStorage `roamHandling`) |
 | Brake sensitivity | C5 only, as before | Every car |
@@ -22,7 +22,7 @@ Guard rails:
 - New Houston features go in Houston-only modules or behind the mode flag. Rally files and Rally tests stay untouched unless Gus asks for a Rally change.
 - Don't touch the M4 dash (it uses the 350Z cabin for now). The SVJ dash isn't finished, so no dash work there.
 
-## Status (Dec 23, 2026)
+## Status (Dec 24, 2026)
 Done and live on hobby.stavotests.com:
 - Launcher, a garage per mode with car choice and Play, and pause > Change mode
 - Per-mode loading: 1.69 MB before the launcher, down from 10.13 MB (about 0.5 s instead of 3.2 s of download on 25 Mbit; 1.8 s instead of 4.8 s to the menu in the headless check). Rally total is 7.2 MB, Houston 10.1 MB.
@@ -30,12 +30,13 @@ Done and live on hobby.stavotests.com:
 - Track inspector merged (Shift+I in game, tools/inspect)
 - Mode separation check: `node tools/inspect/modes.mjs`. Rally is picked by controller, and the check fails if Rally loads Houston files.
 - Commerce Street, skyline, SVJ steering (ChatGPT PRs #1 and #2)
+- 5 Houston races from Gus's drawings on the in-game map, snapped to real streets (each corner in RACES has an [x, z] hint). tests/race.mjs runs the AI on every race; geometry.mjs checks every race's barriers. Loading card while the race cars load.
 
 ## Note for ChatGPT / Codex
 The game now has two modes. Before you change anything:
 1. Read this file and AGENTS.md.
 2. Pick the mode your change belongs to. Houston work goes in the Houston modules (houston*.js, night.js, race.js, commerce*.js, skyline.js) or behind `inp.mode === 'houston'` in physics.js.
-3. Run `node --test tests/*.mjs`, `node tools/inspect/geometry.mjs` and `node tools/inspect/modes.mjs`. Setup is in tools/inspect/README.md.
+3. To add or change a race, edit RACES in js/race.js (named corners with an [x, z] hint), then update the barrier counts in tools/inspect/geometry.mjs. Run `node --test tests/*.mjs`, `node tools/inspect/geometry.mjs` and `node tools/inspect/modes.mjs`. Setup is in tools/inspect/README.md.
 4. If tests/modes.mjs fails, a Houston change has leaked into Rally. Fix the gate, never the golden.
 Work on a branch or PR. Gus approves what goes to main.
 

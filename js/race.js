@@ -2,16 +2,22 @@
 // side-street barriers, and AI opponents ported from Apex GT's stepAI (rail cars: target speed from corner radius,
 // skill and rubber band, slipstream, lane changes to pass and hold a car's width alongside, push-apart contact).
 
+// Routes drawn by Gus on the in-game map (Dec 2026), snapped to the real streets.
 export const RACES = {
   sprint: { name: 'Houston Sprint', laps: 1, open: true,
-    via: [['Travis Street', 'Preston Street'], ['Crawford Street', 'Preston Street'], ['Crawford Street', 'Texas Avenue'], ['San Jacinto Street', 'Texas Avenue'],
-      ['San Jacinto Street', 'McKinney Street'], ['La Branch Street', 'McKinney Street'], ['La Branch Street', 'Lamar Street'], ['Crawford Street', 'Lamar Street'], ['Crawford Street', 'Polk Street']] },
+    via: [['Prairie Street', 'Main Street', [-422, -302]], ['Main Street', 'Rusk Street', [-598, -47]], ['Rusk Street', 'San Jacinto Street', [-435, 66]], ['San Jacinto Street', 'McKinney Street', [-550, 232]], ['McKinney Street', 'Avenida de Las Americas', [-28, 477]], ['Avenida de Las Americas', 'Rusk Street', [32, 390]], ['Rusk Street', 'Chartres Street', [229, 526]], ['Chartres Street', 'Preston Street', [461, 187]], ['Preston Street', 'Saint Emanuel Street', [542, 242]]] },
+  market: { name: 'Market Square Circuit', laps: 3, open: false,
+    via: [['Travis Street', 'Capitol Street', [-632, -192]], ['Capitol Street', 'Main Street', [-552, -137]], ['Main Street', 'Texas Avenue', [-494, -221]], ['Texas Avenue', 'Main Street', [-483, -213]], ['Main Street', 'Capitol Street', [-541, -129]], ['Capitol Street', 'San Jacinto Street', [-378, -17]], ['San Jacinto Street', 'Prairie Street', [-260, -191]], ['Prairie Street', 'La Branch Street', [-10, -17]], ['La Branch Street', 'Preston Street', [46, -100]], ['Preston Street', 'Crawford Street', [131, -42]], ['Crawford Street', 'Congress Street', [187, -125]], ['Congress Street', 'Austin Street', [22, -240]], ['Austin Street', 'Franklin Street', [77, -323]], ['Franklin Street', 'Travis Street', [-342, -613]]] },
   circuit: { name: 'Downtown Circuit', laps: 3, open: false,
-    via: [['Texas Avenue', 'Main Street'], ['Texas Avenue', 'Crawford Street'], ['Crawford Street', 'McKinney Street'], ['McKinney Street', 'Main Street']] },
+    via: [['Fannin Street', 'Lamar Street', [-691, 257]], ['Lamar Street', 'La Branch Street', [-358, 488]], ['La Branch Street', 'McKinney Street', [-301, 404]], ['McKinney Street', 'Avenida de Las Americas', [-28, 477]], ['Avenida de Las Americas', 'Texas Avenue', [142, 218]], ['Texas Avenue', 'Crawford Street', [12, 129]], ['Crawford Street', 'Preston Street', [131, -42]], ['Preston Street', 'Caroline Street', [-120, -214]], ['Caroline Street', 'Franklin Street', [-6, -381]], ['Franklin Street', 'San Jacinto Street', [-88, -437]], ['San Jacinto Street', 'Preston Street', [-203, -273]], ['Preston Street', 'Fannin Street', [-284, -331]]] },
+  dallas: { name: 'Dallas Street Circuit', laps: 3, open: false,
+    via: [['Caroline Street', 'Capitol Street', [-295, 40]], ['Capitol Street', 'Main Street', [-541, -129]], ['Main Street', 'Walker Street', [-656, 37]], ['Walker Street', 'Fannin Street', [-577, 92]], ['Fannin Street', 'Dallas Street', [-748, 340]], ['Dallas Street', 'Caroline Street', [-580, 455]]] },
+  eado: { name: 'EaDo Circuit', laps: 3, open: false,
+    via: [['La Branch Street', 'Texas Avenue', [-73, 70]], ['Texas Avenue', 'Chartres Street', [347, 353]], ['Chartres Street', 'Ruiz Street', [693, -146]], ['Ruiz Street', 'Frontage Road', [610, -203]], ['Frontage Road', 'North Hamilton Street', [592, -183]], ['North Hamilton Street', 'Commerce Street', [549, -121]], ['Commerce Street', 'Jackson Street', [383, -234]], ['Jackson Street', 'Franklin Street', [329, -153]], ['Franklin Street', 'Austin Street', [77, -323]], ['Austin Street', 'Preston Street', [-37, -158]], ['Preston Street', 'La Branch Street', [46, -100]]] },
 };
 const DS = 2, GRID = 6;
 
-// Shortest path over the street graph between consecutive named corners.
+// Shortest path over the street graph between consecutive named corners (a corner's [x, z] picks which crossing of the two streets).
 function routePoints(base, via, open) {
   const nodes = [...base.junctions.values()], key = p => p.join();
   const corner = ([a, b], near) => nodes.filter(j => { const n = j.list.map(r => r.name); return n.includes(a) && n.includes(b); })
@@ -32,7 +38,7 @@ function routePoints(base, via, open) {
     return out;
   };
   const js = []; let near = nodes[0].p;
-  for (const v of via) { const j = corner(v, js.length ? js[js.length - 1].p : near); if (!j) throw new Error('No corner ' + v.join(' x ')); js.push(j); near = j.p; }
+  for (const v of via) { const j = corner(v, v[2] || (js.length ? js[js.length - 1].p : near)); if (!j) throw new Error('No corner ' + v.join(' x ')); js.push(j); near = j.p; }
   if (!open) js.push(js[0]);
   const pts = [];
   for (let i = 1; i < js.length; i++) pts.push(...path(js[i - 1], js[i]).slice(i > 1 ? 1 : 0));
@@ -75,7 +81,7 @@ export function createCityRace(base, kind) {
   for (let i = 0; i < N; i++) {
     const c = cl[i], room = () => { let lo = null, hi = null; for (let l = -c.w / 2; l <= c.w / 2; l += .25) {
       if (base.nearest(line[i].x + c.dirZ * l, line[i].z - c.dirX * l, true).edge < -1.05) { lo ??= l; hi = l; } } return [lo, hi]; };
-    let [lo, hi] = room(); if (lo == null) { line[i] = { x: c.x, z: c.z }; [lo, hi] = room(); }
+    let [lo, hi] = room(); if (lo == null || base.nearest(line[i].x, line[i].z, true).edge > -1.05) { line[i] = { x: c.x, z: c.z }; [lo, hi] = room(); }
     latLo[i] = lo ?? -.5; latHi[i] = hi ?? .5;
   }
   const lineAt = i => line[open ? Math.max(0, Math.min(N - 1, i)) : ((i % N) + N) % N];
