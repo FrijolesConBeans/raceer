@@ -16,7 +16,7 @@ export function commerceMaterials({canvas,texture,basic,add}){
   const f=canvas(128,128);
   f.strokeStyle='#8b8e95';f.lineWidth=1.3;
   for(let i=-128;i<=256;i+=16)for(const s of [-1,1]){f.beginPath();f.moveTo(i,0);f.lineTo(i+s*96,128);f.stroke()}
-  add('links',Object.assign(basic(texture(f)),{transparent:true,depthWrite:false,opacity:.63}));
+  add('links',Object.assign(basic(texture(f)),{transparent:true,forceSinglePass:true,depthWrite:false,opacity:.63}));
   const logo=canvas(512,384);
   logo.beginPath();for(const [x,y] of [[9,88],[256,10],[503,88],[503,296],[256,374],[9,296]])logo.lineTo(x,y);
   logo.closePath();logo.fillStyle='#15181c';logo.fill();logo.strokeStyle='#f3d7a9';logo.lineWidth=9;logo.stroke();

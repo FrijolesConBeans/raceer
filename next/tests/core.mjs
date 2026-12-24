@@ -19,3 +19,6 @@ import { createPlace } from '../places/akagi.js';
 const next = new URL('../', import.meta.url); for (const d of ['core', 'light', 'places', 'cars', 'ui', 'drive']) for (const f of readdirSync(new URL(d, next))) if (f.endsWith('.js')) { const s = readFileSync(new URL(d + '/' + f, next), 'utf8'); assert(!/(from|import\()\s*['"][^'"]*\/js\//.test(s), f + ' imports the old game'); if (d === 'drive') assert(!/['"]three/.test(s), f + ' must run without three.js'); }
 { const main = readFileSync(new URL('core/main.js', next), 'utf8'), drive = readFileSync(new URL('drive/index.js', next), 'utf8'), sent = [...main.match(/assists: \{([^}]*)\}/)[1].matchAll(/(\w+):/g)].map(m => m[1]); assert.equal(sent.length, 3); for (const k of sent) assert(drive.includes('help.' + k), 'the driving code does not know the assist ' + k); }
 console.log('core passed');
+
+// three.js draws a see-through two-sided material twice and rebuilds it every frame unless told not to: that was a hitch at every fence.
+{ const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'); assert.match(read('places/commerce-art.js'), /add\('links'.*forceSinglePass/); assert.match(read('light/effects.js'), /const ribbon = .*forceSinglePass/); }

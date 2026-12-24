@@ -36,7 +36,7 @@ export function createEffects(scene, { wet = false, light = '#ffffff' } = {}) { 
   const marks = new T.InterleavedBuffer(new Float32Array(MAX.marks * 4 * M), M).setUsage(T.DynamicDrawUsage), r = new T.BufferGeometry(), index = new Uint16Array(MAX.marks * 6), count = { value: 0 }, keep = { value: LEVELS.medium.marks };
   for (let i = 0; i < MAX.marks; i++) index.set([0, 2, 1, 1, 2, 3].map(k => i * 4 + k), i * 6);
   r.setIndex(new T.BufferAttribute(index, 1)); [['position', 3, 0], ['aMark', 3, 3]].forEach(([n, size, at]) => r.setAttribute(n, new T.InterleavedBufferAttribute(marks, size, at))); // aMark: darkness (below zero = a rut in earth), number, side
-  const ribbon = new T.Mesh(r, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uN: count, uKeep: keep, uRut: { value: new T.Color('#3a2a1e').multiply(tint) } },
+  const ribbon = new T.Mesh(r, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uN: count, uKeep: keep, uRut: { value: new T.Color('#3a2a1e').multiply(tint) } },
     vertexShader: `attribute vec3 aMark; uniform float uN,uKeep; varying vec3 vM; void main(){ vM=vec3(aMark.x*(1.-smoothstep(.75,1.,(uN-aMark.y)/max(uKeep,1.))),aMark.z,aMark.x); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `uniform vec3 uRut; varying vec3 vM; void main(){ float a=abs(vM.x)*(1.-smoothstep(.55,1.,abs(vM.y))); if(a<.01) discard; gl_FragColor=vec4(vM.z<0.?uRut:vec3(.012,.012,.014),a);
       #include <colorspace_fragment>
