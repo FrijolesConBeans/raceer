@@ -28,7 +28,9 @@ const svj = { ...base, id: 'svj', name: 'SVJ Roadster', dims: [4.88, 2.1, 1.14],
   mass: 1780, Ixx: 3330, Iyy: 3690, Izz: 670, k: [37500, 49800], bump: 2800, rebound: 4700, arb: [27000, 13000],
   torque: 720, rpm: [900, 2000, 3000, 4000, 5500, 6750, 7500, 8500, 9000], tq: [.55, .68, .78, .86, .95, 1, .97, .89, .6], // V12, 770 hp
   redline: 8500, gears: [3.909, 2.438, 1.81, 1.458, 1.185, .967], reverse: 2.929, final: 2.867, Ie: .2, front: .3,
-  push: 1, mu: [1.14, 1.27], ap: [.15, .135], brake: 1.36, bias: .52, cdA: .8 };
+  push: 1, mu: [1.14, 1.27], ap: [.15, .135], brake: 1.36, bias: .52, cdA: .8,
+  // Gus, Dec 24, 2026: in Street it should handle like the A80, a bit like Forza. It ran wide on the gas and the tail never moved. Now the rear does nearly all the driving, the nose has more grip and the slide builds instead of snapping. grip multiplies mu, front and rear.
+  own: { street: { front: .06, grip: [1.03, .97], push: .88, Iyy: 3400, ap: [.158, .145] } } };
 const a80 = { ...base, id: 'a80', name: 'A80', dims: [4.57, 1.87, 1.28], wheelbase: 2.55, track: 1.607, wf: .53, wheelRadius: .35,
   mass: 1570, Ixx: 2560, Iyy: 2820, Izz: 570, k: [40800, 36200], arb: [22500, 10000],
   torque: 441, rpm: [900, 2000, 3000, 4000, 5000, 5600, 6200, 6800, 7300], tq: [.5, .78, .93, 1, .97, .93, .87, .78, .5], // 2JZ-GTE straight six, two turbos, 325 hp

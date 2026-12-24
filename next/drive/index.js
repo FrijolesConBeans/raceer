@@ -61,8 +61,14 @@ const grip = (s, tail) => s < 1 ? 1 - (1 - s) ** 3 : 1 - tail * (1 - Math.exp((1
 const slope = s => s < 1 ? 3 * (1 - s) ** 2 : 0;
 const slipFor = share => 1 - Math.cbrt(1 - share); // inverse of the brush model
 
+// A car can have numbers of its own for one feel: spec.own[feel]. grip multiplies mu, so parts bought in the career still count.
+const owns = new WeakMap();
+export function specIn(spec, feel) {
+  const own = spec.own?.[feel]; if (!own) return spec; let all = owns.get(spec); if (!all) owns.set(spec, all = {});
+  return all[feel] ??= { ...spec, ...own, mu: spec.mu.map((m, i) => m * (own.grip?.[i] ?? 1)) };
+}
 export function step(car, inp, place, dt) {
-  const C = car.spec, T = FEELS[inp.feel] || FEELS.rally, help = inp.assists || {}, revs = C.redline / 6600, AWD = C.front * T.front;
+  const C = specIn(car.spec, inp.feel), T = FEELS[inp.feel] || FEELS.rally, help = inp.assists || {}, revs = C.redline / 6600, AWD = C.front * T.front;
   const W = car.wheels, hp = car._hp, R = car.spec.wheelRadius, m = C.mass, a = hp[0].z, b = -hp[2].z, wb = a + b;
   const thr = clamp(inp.throttle || 0, 0, 1), pedal = clamp(inp.brake || 0, 0, 1), st = clamp(inp.steer || 0, -1, 1), hb = !!inp.handbrake;
   const f0 = rot(car.quat, 0, 0, 1), l0 = rot(car.quat, 1, 0, 0), v = car.vel;
