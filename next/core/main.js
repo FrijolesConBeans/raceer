@@ -38,7 +38,7 @@ async function start(session) {
   try {
     if (game && game.placeId !== session.place) close();
     if (!game) await open(session, say);
-    game.paused = true; await prepare(session, say); begin(session);
+    game.paused = true; await prepare(session, say); begin(session); await game.world.ready?.(game.car.pos);
     await say('Warming up', .98); await game.renderer.compileAsync(game.scene, game.camera);
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
     game.car3d.cabin().then(g => { if (!game) return; game.world.dressCar(g); game.cabin = true; setView(S.view); }).catch(e => console.warn('cabin unavailable', e)); // behind the first drive
