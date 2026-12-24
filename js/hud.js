@@ -331,7 +331,7 @@ export function createHud(root, track, controls) {
       const aside = screen.querySelector('aside');
       const explain = el => { const r = rows.find(x => x.key === el?.dataset?.key); aside.querySelector('h3').textContent = r ? r.label : tabs[tab];
         aside.querySelector('p').textContent = r ? (typeof r.help === 'string' ? r.help : r.help[settings[r.key]]) : 'Keyboard and controller buttons.'; };
-      screen.addEventListener('focusin', e => explain(e.target));
+      screen.firstElementChild.addEventListener('focusin', e => explain(e.target));
       const first = (focusKey && screen.querySelector(`[data-key="${focusKey}"]`)) || screen.querySelector('.srow');
       first ? first.focus() : explain(null);
     }
@@ -341,7 +341,7 @@ export function createHud(root, track, controls) {
       else { const o = Object.keys(r.options), i = o.indexOf(String(settings[key])); const v = o[(i + dir + o.length) % o.length]; settings[key] = v === 'true' ? true : v === 'false' ? false : v; }
       draw(key);
     }
-    hud.settingsTab = dir => { tab = (tab + dir + tabs.length) % tabs.length; draw(); };
+    hud.settingsTab = dir => { if (!screen.classList.contains('settings')) return; tab = (tab + dir + tabs.length) % tabs.length; draw(); };
     hud.settingsChange = dir => { const k = document.activeElement?.dataset?.key; if (k) { change(k, dir); return true; } return false; };
     draw();
   };

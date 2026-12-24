@@ -47,6 +47,19 @@ function skidpad(id, style, road = 'tarmac') {
   return best;
 }
 
+// Trigger = acceleration (Gus): half trigger gives about half of the full-trigger pull, measured from lift-off, where tyres limit the car.
+for (const style of ['realistic', 'arcade']) for (const id of IDS) {
+  const pull = throttle => { // mean acceleration over 20 steps, leaving out gear-shift pauses
+    const { c, step } = spawn(id, 11, 'tarmac', { style }); let sum = 0, n = 0, shifts = 0;
+    for (let i = 0; i < 12; i++) step({ throttle });
+    for (let i = 0; i < 20; i++) { const v = c.vel.z; step({ throttle }); if (c._shiftT > 0) { shifts++; continue; } sum += (c.vel.z - v) / DT; n++; }
+    return { a: sum / n, shifts };
+  };
+  const off = pull(0).a, h = pull(.5), f = pull(1), half = (h.a - off) / (f.a - off);
+  console.log(`trigger ${style} ${id}: half = ${(half * 100).toFixed(0)}% (shift steps skipped: ${h.shifts}/${f.shifts})`);
+  assert(half > .35 && half < .72, `${style} ${id}: half trigger is about half the acceleration, got ${half}`);
+}
+
 const rows = [];
 for (const style of ['realistic', 'arcade']) for (const id of IDS) {
   const r = { style, id, acc: zeroTo100(id, style), brk: brake100(id, style, true).d, lat: skidpad(id, style) };

@@ -227,7 +227,9 @@ export function createAI(track, cars, makeView) {
     let plan = Infinity; for (let k = 1, end = Math.round((sp * .5 + 6) / DS); k <= end; k++) plan = Math.min(plan, a.prof[wrap(n.i + k)]);
     let tg = plan * a.skill * Math.max(.92, Math.min(1.06, 1 + (playerS - a.s) / 400 * .06));
     if (a.fin != null) tg *= .6;
-    for (const o of others) { if (o === a) continue; const d = o.s - a.s; if (d > 0 && d < 9 && Math.abs(o.lat - a.lat) < 2) tg = Math.min(tg, o.v - .5); }
+    for (const o of others) { if (o === a) continue; const d = o.s - a.s, dl = Math.abs(o.lat - a.lat);
+      if (d > 0 && d < 9 && dl < 2) tg = Math.min(tg, o.v - .5);                                        // tuck in behind
+      else if (d > 0 && d < 5 && dl < 3.2 && Math.abs(track.curv[wrap(n.i + 8)]) > .02) tg = Math.min(tg, o.v - 1); } // corner ahead: the car half a length back gives way
     const err = tg - sp;
     return { ...AI_INPUT, throttle: err > 0 ? Math.min(1, .35 + err * .35) : 0, brake: err < -.8 ? Math.min(1, -err * .3) : 0, steer };
   }
@@ -245,7 +247,7 @@ export function createAI(track, cars, makeView) {
     }
     return 0;
   }
-  let player = null;
+  const ghost = new Map();
   function step(dt, mode, pl, playerS, raceT) {
     for (const a of ais) {
       const inp = drive(a, dt, mode, ais, playerS);
@@ -253,11 +255,18 @@ export function createAI(track, cars, makeView) {
       if (!Number.isFinite(a.car.pos.x + a.car.vel.x)) resetCar(a.car, track);
       // Stuck (wall, spun round): after 3 s, put it back on the line facing the right way.
       const [fx, fz] = fwd(a.car), c = track.centerline[track.nearest(a.car.pos.x, a.car.pos.z).i];
-      a.stuck = mode === 'race' && (a.v < 1.5 || fx * c.dirX + fz * c.dirZ < -.2) ? a.stuck + dt : 0;
+      const queued = ais.some(o => o !== a && o.s - a.s > 0 && o.s - a.s < 12); // waiting behind a car is not stuck
+      a.stuck = mode === 'race' && a.fin == null && ((a.v < 1.5 && !queued) || fx * c.dirX + fz * c.dirZ < -.2) ? a.stuck + dt : 0;
       if (a.stuck > 3) { resetCar(a.car, track); a.stuck = 0; }
       if (a.fin == null && a.s >= track.finishS) a.fin = raceT;
     }
-    for (let x = 0; x < ais.length; x++) for (let y = x + 1; y < ais.length; y++) bump(ais[x].car, ais[y].car, CARS[ais[x].id].mass || 1500, CARS[ais[y].id].mass || 1500);
+    // Two AI cars locked together for over a second (wedged in a corner) stop colliding with each other for 2 s, like a real game's ghosting.
+    for (let x = 0; x < ais.length; x++) for (let y = x + 1; y < ais.length; y++) {
+      const key = x * 8 + y, g = ghost.get(key) || { t: 0, off: 0 };
+      if (g.off > 0) { g.off -= dt; ghost.set(key, g); continue; }
+      const hit = bump(ais[x].car, ais[y].car, CARS[ais[x].id].mass || 1500, CARS[ais[y].id].mass || 1500);
+      g.t = hit && ais[x].v + ais[y].v < 8 ? g.t + dt : 0; if (g.t > 1) { g.t = 0; g.off = 2; } ghost.set(key, g);
+    }
   }
   function render(applyPose) { for (const a of ais) applyPose(a.view, a.car.pos, a.car.quat, a.car); }
   function collide(car) { let hit = 0; for (const a of ais) hit |= bump(car, a.car, car.spec.mass || 1500, CARS[a.id].mass || 1500); return hit; }

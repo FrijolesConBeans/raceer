@@ -84,7 +84,19 @@ export function stepStreet(car, inp, track, dt) {
   const rpm = Math.max(1100, rs, car._g === 1 && drive > .02 ? 1100 + 2500 * drive : 0);
   // stability: cut throttle while the body slip grows past the deadband
   const cut = as.stability && vlong > 4 && !dw ? 1 - clamp((Math.abs(beta) - STREET.stm.on) / STREET.stm.cut, 0, .7) : 1;
-  let te = car._shiftT > 0 || rs > sp.redline ? 0 : drive * cut * curve(rpm) * sp.torque * S.power;
+  // Trigger = acceleration: with TCS on, full trigger asks for what the tyres (or the engine, if weaker) can use, so half gives about half.
+  let demand = drive, pull = curve(rpm) * sp.torque * S.power;
+  if (as.tcs && !rev && drive > 0) {
+    pull = curve(car._g === 1 ? Math.max(rs, 3600) : rpm) * sp.torque * S.power;
+    let room = Infinity;
+    for (const [part, i, j] of [[split, 0, 1], [1 - split, 2, 3]]) {
+      const load = W[i].load + W[j].load; if (!part || !load) continue;
+      const mu = SURF[W[i].surface].mu * C.mu * S.grip * (i ? 1 : STREET.front) * clamp(1 - T.loadSens * (load / 2 - 2800), .8, 1.1);
+      room = Math.min(room, mu * load * C.lx * S.lx * R / part);
+    }
+    demand *= Math.min(1, 1.03 * room / (ratio * .9 * pull));
+  }
+  let te = car._shiftT > 0 || rs > sp.redline ? 0 : demand * cut * pull;
   if (car._shiftT === 0) te -= S.engBrake * (1 - drive) * (25 + .012 * Math.max(rs, 0)) * clamp(rs / 300, -1, 1);
   const tw = gs * ratio * .9 * te, share = [split, 1 - split];
   car.rpm = rpm; car.gear = rev ? -1 : car._g;

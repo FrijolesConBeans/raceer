@@ -10,12 +10,13 @@ The game opens on a launcher with two modes. Work on one must not change the oth
 | Cars | 350Z, C5 | 350Z, C5, M4 GTS, SVJ Roadster |
 | Venues | Desert, Momiji Pass, Akagi Park | Downtown Houston (night, fog, sodium lights) |
 | Races | Timed stages, ghosts | 5 races drawn by Gus (js/race.js RACES, with optional start: [x, z] for where the grid goes): Houston Sprint, plus 3-lap Market Square, Downtown, Dallas Street and EaDo circuits. Drive into a flag marker and press X (or Enter) to start; a loading card shows while race cars load. 5 AI cars |
-| Handling | Rally physics as approved (physics.js at 284a70c for gt/c5) | Street physics: pavement traction control, trigger = acceleration, SVJ steering |
-| Grip / Drift | Not offered | One switch for every car, default Grip (localStorage `roamHandling`) |
+| Handling | Rally physics as approved (physics.js at 284a70c for gt/c5) | js/street-physics.js: Realistic (default) or Arcade. Trigger = acceleration in both |
+| Driving style | Not offered | Realistic / Arcade / Drift (localStorage `dr.roamStyle`). Drift is the earlier Houston drift in physics.js |
+| Assists | Not offered | Traction control, stability control, ABS (Realistic only) |
 | Brake sensitivity | C5 only, as before | Every car |
 | Loading | Never downloads Houston code or M4/SVJ models | Houston code loads by dynamic `import()` only when chosen |
 
-Physics contract: `stepCar(car, inp, ...)` reads `inp.mode` (`'rally'` or `'houston'`; undefined = rally), `inp.handling` (`'grip'` or `'drift'`, Houston only) and `inp.brakeSensitivity`. main.js sets them from the launcher. Houston-only behaviour must sit behind `inp.mode === 'houston'`.
+Physics contract: `stepCar(car, inp, ...)` reads `inp.mode` (`'rally'` or `'houston'`; undefined = rally), `inp.style` (`'realistic'`, `'arcade'` or `'drift'`, Houston only), `inp.assists` (`{tcs, stability, abs}`) and `inp.brakeSensitivity`. main.js sets them from the launcher. Houston-only behaviour must sit behind `inp.mode === 'houston'`.
 
 Guard rails:
 - `tests/modes.mjs` checks that gt and c5 in Rally match 284a70c exactly. If it fails, a Houston change leaked into Rally. Fix the gate, don't update the golden.
@@ -31,6 +32,12 @@ Done and live on hobby.stavotests.com:
 - Mode separation check: `node tools/inspect/modes.mjs`. Rally is picked by controller, and the check fails if Rally loads Houston files.
 - Commerce Street, skyline, SVJ steering (ChatGPT PRs #1 and #2)
 - 5 Houston races from Gus's drawings on the in-game map, snapped to real streets (each corner in RACES has an [x, z] hint). tests/race.mjs runs the AI on every race; geometry.mjs checks every race's barriers. Loading card while the race cars load.
+
+- Houston garage: Bay 2 of the covered parking at Gus the Barber. SVJ dashboard cockpit (models/svj-dash.glb). Settings screen with tabs (hud.showControls).
+- Race AI drives real physics cars (createAI in js/race.js), no longer cars on rails.
+
+## Being redone by Claude (check with Gus before editing)
+Free-roam physics, race AI (it takes tight corners too slowly: it follows the street centre, not a racing line), settings screen, SVJ dash, Houston garage. Keep: Rally driving, the 5 race routes, the look of the map and cars.
 
 ## Note for ChatGPT / Codex
 The game now has two modes. Before you change anything:
