@@ -27,14 +27,14 @@ const settings = back => menu.show({ title: 'Settings', onBack: back, cover: !ga
   { label: 'Back', go: back },
 ] });
 const title = () => menu.show({ title: 'Dusk Rally', note: 'The remake, first test build: the Kaze on Akagi, just after a storm.', cover: true, list: [
-  { label: 'Drive', go: () => load('akagi', 'kaze') }, { label: 'Settings', go: () => settings(title) }, { label: 'Play the current game', go: () => { location.href = '/'; } } ] });
+  { label: 'Drive', go: () => load('akagi', 'kaze') }, { label: 'Settings', go: () => settings(title) } ] });
 function pause() {
   game.paused = true;
   menu.show({ title: 'Paused', note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.', onBack: resume, list: [
     { label: 'Resume', go: resume }, { label: 'Restart', go: () => { restart(); resume(); } },
     { label: 'Camera', value: S.view, options: [['chase', 'Chase'], ['cockpit', 'Cockpit']], set: setView },
     { label: 'FPS readout', value: S.fps, options: [[false, 'Off'], [true, 'On']], set: setFps },
-    { label: 'Settings', go: () => settings(pause) }, { label: 'Play the current game', go: () => { location.href = '/'; } } ] });
+    { label: 'Settings', go: () => settings(pause) } ] });
 }
 function resume() { menu.close(); game.paused = false; game.quality.settle(); game.perf.clear(); }
 

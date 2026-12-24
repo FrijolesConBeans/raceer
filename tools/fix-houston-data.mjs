@@ -1,11 +1,11 @@
-// Reproducible fixes to js/houston-data.js (map data © OpenStreetMap contributors, ODbL 1.0).
+// Reproducible fixes to data/houston-data.js (map data © OpenStreetMap contributors, ODbL 1.0).
 // Usage: node tools/fix-houston-data.mjs   (idempotent: a second run changes nothing)
 // Fixes MAP-NOTES #5 roads through buildings, #8 overlapping footprints, #10 false dead ends,
 // #11 signals, #15 crossings without a junction node, #17 sidewalk intrusions, #18 Preston stub.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../js/houston-data.js');
+const file = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data/houston-data.js');
 const src = fs.readFileSync(file, 'utf8'), at = src.indexOf('export default ');
 const head = src.slice(0, at), data = JSON.parse(src.slice(at + 15, src.lastIndexOf('}') + 1));
 const log = (...a) => console.log(...a);

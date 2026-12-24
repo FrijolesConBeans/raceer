@@ -2,9 +2,8 @@
 import assert from 'node:assert/strict';
 import { createCar, step as stepZ } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
-import { createCircuit } from '../../js/circuit.js';
-import { CARS as OLD, createCar as oldCar } from '../../js/physics.js';
-import { stepZ as oldStep } from '../../js/z350.js';
+import { readFileSync } from 'node:fs';
+import { createAkagiLayout as createCircuit } from '../places/akagi-layout.js';
 
 const DT = 1 / 60, DEG = 180 / Math.PI, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = x => Math.atan2(Math.sin(x), Math.cos(x));
 const pad = { surfaceAt: () => 'tarmac', heightAt: () => 0 };
@@ -25,10 +24,11 @@ const stop = car(100 / 3.6); let n = 0; while (stop.speedKmh > 1 && n++ < 600) r
 console.log(`0-100 ${t.toFixed(2)} s, 100-0 ${stop.pos.z.toFixed(1)} m`);
 assert(t > 5.2 && t < 6.8, 'real 350Z acceleration'); assert(stop.pos.z > 34 && stop.pos.z < 46, 'damp-road braking');
 
-// The feel Gus approved: on flat damp tarmac the 350Z and Kaze drive exactly like js/z350.js. Never loosen this.
-for (const id of ['gt', 'kaze']) { const start = { pos: { x: 0, y: .63, z: 0 }, heading: .4 }, a = createCar(CARS[id], start), b = oldCar(OLD.gt, start); let worst = 0;
+// The feel Gus approved: on flat damp tarmac the 350Z and Kaze drive exactly like the recorded run in approved-feel.json. Never loosen or re-record this.
+const approved = JSON.parse(readFileSync(new URL('approved-feel.json', import.meta.url), 'utf8'));
+for (const id of ['gt', 'kaze']) { const start = { pos: { x: 0, y: .63, z: 0 }, heading: .4 }, a = createCar(CARS[id], start); let worst = 0;
   for (let i = 0; i < 1500; i++) { const s = i / 60, inp = { gamepad: i < 900, keyboard: i >= 900, throttle: clamp(Math.sin(s * .7) + .6, 0, 1), brake: s % 9 > 7.6 ? .8 : 0, steer: Math.sin(s * 1.3) * Math.min(1, s / 6), handbrake: s % 11 > 10.6 };
-    stepZ(a, inp, pad, DT); oldStep(b, inp, pad, DT); worst = Math.max(worst, Math.abs(a.pos.x - b.pos.x), Math.abs(a.pos.z - b.pos.z), Math.abs(a.quat.y - b.quat.y), Math.abs(a.rpm - b.rpm) / 1000); }
+    stepZ(a, inp, pad, DT); if (i % 10 === 9) { const [x, z, qy, rpm] = approved[(i - 9) / 10]; worst = Math.max(worst, Math.abs(a.pos.x - x), Math.abs(a.pos.z - z), Math.abs(a.quat.y - qy), Math.abs(a.rpm / 1000 - rpm)); } }
   console.log(id, 'matches the approved feel to', worst.toExponential(1)); assert(worst < 1e-6); }
 
 // Stick = cornering force, trigger = push: half gives about half.

@@ -1,29 +1,11 @@
 # Dusk Rally
 
-[Play Dusk Rally](https://hobby.stavotests.com/) · [Explore the interactive code map](https://hobby.stavotests.com/graphify-out/graph.html) · [Read the Graphify report](graphify-out/GRAPH_REPORT.md)
+[Play it](https://hobby.stavotests.com/) · The plan and where the work stands: [REMAKE.md](REMAKE.md)
 
-## Find your way around
+A browser racing game with no build step: plain ES modules and three.js. The game is in `next/`, Gus's car models in `models/`, map data in `data/`. The original game (Rally, Houston free roam and its 5 races) lives in the private repo FrijolesConBeans/Game-Dev, and in this repo's history at commit 6443c93.
 
-Search the map for a function and select it to see its source file and connections. Start with `frame` for the game loop or `stepCar` for handling, braking and drift. Graphify marks inferred relationships separately from those it extracted directly from code.
+- Tests: `node --test next/tests/*.mjs`
+- Drive it without a screen: `node next/tools/drive.mjs` (setup is at the top of that file)
 
-| Area | Starting points |
-| --- | --- |
-| Game loop and course selection | [main.js](js/main.js), [hud.js](js/hud.js) |
-| Controls and vehicle physics | [input.js](js/input.js), [physics.js](js/physics.js) |
-| Desert and Momiji Pass | [track.js](js/track.js), [world.js](js/world.js), [forest.js](js/forest.js) |
-| Akagi Park | [circuit.js](js/circuit.js), [park.js](js/park.js) |
-| Car models and cockpits | [cars.js](js/cars.js), [cabin.js](js/cabin.js), [c5-cabin.js](js/c5-cabin.js) |
-| Ghosts and online races | [ghost.js](js/ghost.js), [net.js](js/net.js) |
-| Driving simulations | [tests](tests/) |
-
-## Refresh the code map
-
-The repository includes a snapshot of the JavaScript modules and tests. After changing code, run these commands from the repository root in a Python virtual environment.
-
-```sh
-python -m pip install graphifyy==0.9.132
-graphify update .
-graphify explain "stepCar"
-```
-
-Review and commit the updated [graph data](graphify-out/graph.json), [interactive viewer](graphify-out/graph.html) and [report](graphify-out/GRAPH_REPORT.md) together. The viewer opens in a browser and loads vis-network from unpkg. The driving game runs independently of Graphify.
+## Credits
+Map data © OpenStreetMap contributors, [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). `data/houston-data.js` and `data/east-end.json` are derived databases under the same licence. Barlow Condensed is under the SIL Open Font License (`next/ui/fonts/LICENSE.txt`).

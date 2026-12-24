@@ -1,13 +1,13 @@
 // node next/tools/drive.mjs [laps=1]   Boots the real /next/ page without a server or a screen, drives it with a fake
-// controller, saves pictures to tools/inspect/out/next/ and prints frame cost, loading size and errors.
-// OLD=1 also times today's Akagi After Rain at the same spots, for comparison. Setup: tools/inspect/README.md.
+// controller, saves pictures to next/tools/out/ and prints frame cost, loading size and errors.
+// Setup, once: npm install --prefix next/tools --no-save --no-package-lock three@0.170.0 playwright
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../../', import.meta.url)), need = createRequire(root + 'tools/inspect/x.js'), { chromium } = need('playwright'), three = dirname(need.resolve('three'));
-const out = root + 'tools/inspect/out/next/', CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/', issues = [], SPOTS = [40, 420, 900, 1500, 2100];
+const root = fileURLToPath(new URL('../../', import.meta.url)), need = createRequire(import.meta.url), { chromium } = need('playwright'), three = dirname(need.resolve('three'));
+const out = root + 'next/tools/out/', CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/', issues = [], SPOTS = [40, 420, 900, 1500, 2100];
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json' };
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -63,9 +63,5 @@ const report = {};
   await page.evaluate(() => { for (let i = 0; i < 4; i++) __press(13); __press(0); }); await shot(page, '5-settings'); await page.evaluate(() => __press(1));
   await page.evaluate(() => { __press(1); }); if (await page.evaluate(() => __dusk.game.paused)) issues.push('B did not resume');
   if (errors.length) issues.push(...errors); await page.close();
-}
-if (process.env.OLD) {
-  const { page } = await open('/?course=akagi2'); await page.waitForFunction(() => window.__game?.G.mode === 'menu', null, { timeout: 240000 }); await page.evaluate(() => { __game.G.carId = 'kaze'; __game.start(); }); await page.waitForFunction(() => __game.G.mode === 'race', null, { timeout: 240000 }); await page.evaluate(() => { __auto = false; }); report.oldMs = {};
-  for (const s of SPOTS) { await page.evaluate(`(${putter})(__game.car, __game.track, ${s} - 11, 22, .377); for (let i = 0; i < 32; i++) __tick();`); report.oldMs[s] = await cost(page); await shot(page, `9-old-${s}`); } report.oldPixelRatio = await page.evaluate(() => __game.pixelRatio);
 }
 await browser.close(); console.log(JSON.stringify({ ...report, issues }, null, 1)); if (issues.length) process.exitCode = 1;

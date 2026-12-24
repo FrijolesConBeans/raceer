@@ -15,11 +15,13 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 | 7 | Tune on Gus's laptop, then switch over | not started |
 
 **Notes, Dec 24, 2026**
-- Test it: `node --test next/tests/*.mjs`, then `node next/tools/drive.mjs` (drives a lap, saves pictures, prints frame cost; `OLD=1` compares with Akagi After Rain).
+- **The original game is gone from this repo, at Gus's request.** It is in the private repo FrijolesConBeans/Game-Dev, and in this repo's history (`git show 6443c93:js/...`). Every `js/...` path below means that copy. The main address now opens the remake.
+- Kept here because the remake needs them: `models/`, `data/houston-data.js`, `data/houston-races.js` (his 5 routes), `data/east-end.json`, `tools/`.
+- Test it: `node --test next/tests/*.mjs`, then `node next/tools/drive.mjs` (drives a lap, saves pictures, prints frame cost).
 - Title screen is Gus's idea: the orange sunset strip over a dark ocean, only sky and water, no car, sun, road or sand (`next/ui/sea.js`). Keep that mood for the launcher in stage 6.
 - Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
 - Next for A: `next/light/`, then let the garage pick any of the five cars (only the Kaze has a look in `next/cars` so far).
-- Gus's yes, in chat, Dec 24: publish each stage by itself when it passes, and keep working without him. The old game is still only replaced after a separate yes.
+- Gus's yes, in chat, Dec 24: publish each stage by itself when it passes, and keep working without him.
 - Not checked: a real controller, a real graphics card, his other four cars on screen.
 
 ## What Gus decided (Dec 24, 2026)
@@ -41,7 +43,7 @@ How he works:
 3. "Gus checks" in each stage is a list for him to try when he can. Collect his feedback whenever it comes and fix it before new work.
 4. Don't stop to ask. Use the defaults below, write down what you chose, and keep it easy to change.
 5. Usage can run out at any moment. Commit every finished piece, push unfinished work to the branch `remake-wip`, and keep "Where we are" exact enough that a new chat can carry on from the next line.
-6. The old game at / is never touched by stages 0 to 6. **The one thing that waits for his yes is the last step of stage 7**, replacing the old game and deleting it.
+6. The old game has already been moved out (see the notes above), so stage 7 is only tuning and clean-up.
 
 | Open question | Default until Gus says otherwise |
 |---|---|
@@ -54,9 +56,8 @@ How he works:
 | No photos of the East End | Build from the map data, with plain buildings that fit the area |
 
 ## How the remake lives beside the old game
-- Build in `next/`, which is playable at hobby.stavotests.com/next/. The old game stays at / and is frozen except for urgent bugs.
-- `next/` shares `models/` but imports nothing from `js/`. Copy an idea across, then improve it.
-- At stage 7, `next/` replaces the old game and `js/` is deleted. Git keeps the history.
+- Build in `next/`, which is playable at hobby.stavotests.com. The main address sends players to /next/.
+- Nothing is imported from the old game. Copy an idea across, then improve it.
 - Still a static site with plain ES modules and three.js, with no build step, so ChatGPT and Gus can open and read it.
 
 ## The two builders
@@ -99,7 +100,7 @@ Folders: `next/core` A, `next/light` A, `next/places` see stages, `next/cars` A,
 
 **A: light kit.** Turn the shaders in `js/akagi-rain.js` into `next/light/`: sky recipe, reflections, baked sun shadows, height mist, wet and dry roads, foliage glow, night lamps. A place picks a recipe: sun, clouds, weather, wetness, colours.
 - Quality levels cut reflections, shadow detail, grass and draw distance.
-- **Gus checks:** all four of his cars plus the Kaze, all four feels, on Akagi with a controller. He already prefers `js/z350.js` to the old Rally and Drift feels, so don't change how it drives while growing it: keep its numbers in tests/z350.mjs passing for the 350Z and Kaze on flat damp tarmac. The open question is whether the other cars, hills and loose surfaces feel as good.
+- **Gus checks:** all four of his cars plus the Kaze, all four feels, on Akagi with a controller. He already prefers `js/z350.js` to the old Rally and Drift feels, so don't change how it drives while growing it: keep next/tests/drive.mjs passing for the 350Z and Kaze on flat damp tarmac. The open question is whether the other cars, hills and loose surfaces feel as good.
 
 ### Stage 2. Cars and sound
 **A: cars.** Better paint, glass, working brake, reverse and head lights, dirt and wetness, and live gauges in every cockpit (the SVJ's are a still picture and the M4 borrows the 350Z cabin today). Simpler versions of each car for rivals. Two more original cars: one rally hatch, one mid-engine.
@@ -144,7 +145,7 @@ The Navigation Boulevard and Canal Street corridor from downtown to about North 
 - Fix what his laptop shows, not what the test machine shows. If he has sent no FPS numbers yet, tune for a weak laptop and say so.
 - Records start fresh, because the driving is new.
 - Final pass on loading size, controller-only play, sound levels and credits.
-- Publish the finished remake at /next/ and ask Gus to switch over. **Only after he says yes:** `next/` becomes the game, then delete `js/`, old tests and unused models, and rewrite PLAN.md, AGENTS.md and README.md.
+- Publish the finished remake and tidy up: unused models, notes and README.md.
 
 ## Budgets
 | | Target |
@@ -182,6 +183,6 @@ Speed lessons already paid for:
 ## Starting in a new chat
 Set the chat to Opus 5.6 and paste:
 
-> Read REMAKE.md in the GitHub repo FrijolesConBeans/raceer. You are builder A, the lead. Start at the next stage that isn't done and use one Opus 5.6 agent as builder B where the plan gives B work. Publish to main after each stage that passes its checks, you have my OK for that, then go straight to the next stage. Don't stop until you're done or out of usage. Show me pictures as you go. Ask me only before replacing the old game at the end.
+> Read REMAKE.md in the GitHub repo FrijolesConBeans/raceer. You are builder A, the lead. Start at the next stage that isn't done and use one Opus 5.6 agent as builder B where the plan gives B work. Publish to main after each stage that passes its checks, you have my OK for that, then go straight to the next stage. Don't stop until you're done or out of usage. Show me pictures as you go. 
 
-First steps for A: attach the repo with push access, read this file, AGENTS.md and tools/inspect/README.md, install the inspector tools it describes, run the old tests once to confirm the setup, then start the stage. Keep "Where we are" up to date as you go: what was done, what Gus said and what is still open.
+First steps for A: attach the repo with push access, read this file and AGENTS.md, set up `next/tools/drive.mjs` (its first lines say how), run the tests once to confirm the setup, then start the stage. Keep "Where we are" up to date as you go: what was done, what Gus said and what is still open.
