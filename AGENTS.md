@@ -1,6 +1,6 @@
 # Raceer testing
 
-The game is being remade in `next/`: read REMAKE.md first, and check with Gus before starting a stage. For the current live game, read PLAN.md: the game has two separate modes (Rally and Houston free roam), and Houston changes must not touch Rally.
+The game is being remade in `next/`: read REMAKE.md first. For the current live game, read PLAN.md: the game has two separate modes (Rally and Houston free roam), and Houston changes must not touch Rally.
 
 Before edits, check the branch, git status and recent commits. Keep local changes intact.
 Use the track inspector described in tools/inspect/README.md to reproduce location-specific issues.

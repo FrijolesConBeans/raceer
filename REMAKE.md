@@ -22,10 +22,28 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 - **Keep:** the 5 Houston race routes he drew (`RACES` in js/race.js).
 
 How he works:
-- Ask him about open decisions instead of guessing. Ask few questions, in plain words. He is not a programmer.
-- Pushing to main deploys live. Push only after he says yes.
+- **Publish after every stage and keep going** (his words, Dec 24: "after each stage publish but dont stop keep going until your out of usage or done"). See "Working without stopping".
+- Use plain words. He is not a programmer.
 - Small, finished steps. Save usage: no extra agents beyond the one builder, no long reports.
 - He tests on a controller and a Windows laptop. He has complained about lag, so speed is a feature.
+
+## Working without stopping
+1. Finish a stage, run its checks, fix what fails, then publish to main and check /next/ on the live site. Post a short note with pictures, and start the next stage in the same turn. Don't wait for an answer.
+2. Publish only what passes. If a stage can't pass, publish the parts that do, write down what is broken, and go on.
+3. "Gus checks" in each stage is a list for him to try when he can. Collect his feedback whenever it comes and fix it before new work.
+4. Don't stop to ask. Use the defaults below, write down what you chose, and keep it easy to change.
+5. Usage can run out at any moment. Commit every finished piece, push unfinished work to the branch `remake-wip`, and keep "Where we are" exact enough that a new chat can carry on from the next line.
+6. The old game at / is never touched by stages 0 to 6. **The one thing that waits for his yes is the last step of stage 7**, replacing the old game and deleting it.
+
+| Open question | Default until Gus says otherwise |
+|---|---|
+| Which train at stage 5 | All of it: trains run over the Navigation underpass and across Runnels, which are the same line. Canal gets a crossing with no train |
+| Rally layouts | Keep today's layouts |
+| Original Akagi | Not in the remake. Still in the old game |
+| Traffic in Houston | None |
+| Online racing and leaderboards | Leave out. Keep ghosts and local records |
+| Old personal bests | Start fresh |
+| No photos of the East End | Build from the map data, with plain buildings that fit the area |
 
 ## How the remake lives beside the old game
 - Build in `next/`, which is playable at hobby.stavotests.com/next/. The old game stays at / and is frozen except for urgent bugs.
@@ -41,8 +59,8 @@ Rules:
 1. Each file has one owner. If you need a change in the other's file, ask in your report.
 2. They meet only at the contracts below. A changes a contract, tells B, and updates this file in the same commit.
 3. B hands in small finished pieces. A reads the diff, runs the checks, looks at the pictures, then merges.
-4. A failed piece goes back once with the exact problem. After three failures, stop and ask Gus.
-5. Every stage ends with something Gus can drive, and the next stage waits for his OK.
+4. A failed piece goes back once with the exact problem. After three failures, A does it another way or leaves it out, and writes it down.
+5. Every stage ends published, with something Gus can drive.
 
 ## Contracts
 Folders: `next/core` A, `next/light` A, `next/places` see stages, `next/cars` A, `next/ui` A, `next/drive` B, `next/sound` B, `next/race` B, `next/career` B.
@@ -81,9 +99,9 @@ Folders: `next/core` A, `next/light` A, `next/places` see stages, `next/cars` A,
 - **Gus checks:** walk round each car in the garage, then drive each with headphones.
 
 ### Stage 3. Rally places
-- **A: Desert** (golden hour, dust storm on the horizon) and the final Akagi: After Rain becomes the only Akagi. Ask Gus before dropping the original.
+- **A: Desert** (golden hour, dust storm on the horizon) and the final Akagi: After Rain becomes the only Akagi. 
 - **B: Momiji Pass** (cold morning, mist in the valley, red maples) using A's light kit, with the timing rules, ghosts, splits and medals for every rally place.
-- New routes may keep today's layouts (`js/track.js`, `js/circuit.js`). Ask Gus if he wants them changed.
+- Keep today's layouts (`js/track.js`, `js/circuit.js`).
 - **Gus checks:** a clean run on each place, and which corner he hates most.
 
 ### Stage 4. Houston
@@ -91,7 +109,7 @@ Folders: `next/core` A, `next/light` A, `next/places` see stages, `next/cars` A,
 **B: the city's rules.** Solid buildings, open streets, the map and minimap, race markers, the 5 races.
 - New race AI: a real racing line using the full street width (today's AI follows the street centre and takes 90 degree corners at about 20 km/h), overtaking, mistakes, contact that looks right, difficulty levels.
 - Write the driver so its target is a parameter: a racing line now, the player's car later. That is the room left for cops.
-- Light traffic only if the frame budget allows. Ask Gus first.
+- No traffic.
 - **Gus checks:** all 5 races, and ramming a rival.
 
 ### Stage 5. East End extension
@@ -102,24 +120,23 @@ The Navigation Boulevard and Canal Street corridor from downtown to about North 
   - The Union Pacific main line crosses Navigation at about (790, 40), and Navigation goes *under* it. Build a real underpass with trains passing over. So this place needs `heightAt`, unlike flat downtown.
   - The same line crosses Runnels at street level near (927, -285).
   - Canal has a level crossing at (1781, 513).
-  - Ask Gus which of these is the train he means.
   - The school building is on North Milby near (2314, 670).
   - Only 225 of about 4,800 buildings have a height, so the rest need sensible guesses by type.
-- **Eyes on the road.** Map data has streets and outlines, not what buildings look like. Ask Gus for photos, or a video filmed by a passenger. Never copy images from map services into the game.
+- **Eyes on the road.** Map data has streets and outlines, not what buildings look like. Use photos or a passenger's video if Gus has sent any. Never copy images from map services into the game.
 - B: data, joining streets, train and crossing logic, collisions. A: streets, buildings, landmarks, light.
 - **Gus checks:** drive it end to end and list what is wrong or missing.
 
 ### Stage 6. Career, garage, menus
 **B: career rules.** Money from races, medals and clean driving. Buy cars and upgrades (engine, tyres, brakes, weight) that change the car spec for real. Events with entry rules. A test plays the whole career with a simulated average player so prices are fair and nothing gets stuck. Play money only: nothing to buy with real money.
 **A: everything on screen.** Launcher, garage, upgrade shop, event map, settings, HUD, results, one design language that works on controller, keyboard and small laptop screens (check 1363 x 617).
-- **Online:** racing and leaderboards do nothing on the live site today, because `js/net.js` needs a backend that is only there inside a Claude artifact. Ask Gus: drop online, or pick a real backend.
+- **Online:** racing and leaderboards do nothing on the live site today, because `js/net.js` needs a backend that is only there inside a Claude artifact. Leave them out unless Gus picks a real backend.
 - **Gus checks:** start a new career and play until he buys his second car.
 
 ### Stage 7. Tune and switch over
-- Fix what his laptop shows, not what the test machine shows.
-- Move old personal bests across only if the layouts did not change. The physics is new, so ask Gus whether to start records fresh.
+- Fix what his laptop shows, not what the test machine shows. If he has sent no FPS numbers yet, tune for a weak laptop and say so.
+- Records start fresh, because the driving is new.
 - Final pass on loading size, controller-only play, sound levels and credits.
-- After Gus says yes: `next/` becomes the game, then delete `js/`, old tests and unused models, and rewrite PLAN.md, AGENTS.md and README.md.
+- Publish the finished remake at /next/ and ask Gus to switch over. **Only after he says yes:** `next/` becomes the game, then delete `js/`, old tests and unused models, and rewrite PLAN.md, AGENTS.md and README.md.
 
 ## Budgets
 | | Target |
@@ -157,6 +174,6 @@ Speed lessons already paid for:
 ## Starting in a new chat
 Set the chat to Opus 5.6 and paste:
 
-> Read REMAKE.md in the GitHub repo FrijolesConBeans/raceer. You are builder A, the lead. Do the next stage that isn't done. Use one Opus 5.6 agent as builder B where the stage gives B work. Ask me before you guess, show me pictures as you go, and don't push until I say yes.
+> Read REMAKE.md in the GitHub repo FrijolesConBeans/raceer. You are builder A, the lead. Start at the next stage that isn't done and use one Opus 5.6 agent as builder B where the plan gives B work. Publish to main after each stage that passes its checks, you have my OK for that, then go straight to the next stage. Don't stop until you're done or out of usage. Show me pictures as you go. Ask me only before replacing the old game at the end.
 
-First steps for A: attach the repo with push access, read this file, AGENTS.md and tools/inspect/README.md, install the inspector tools it describes, run the old tests once to confirm the setup, then start the stage. Do one stage per chat, and finish by updating "Where we are" with what was done, what Gus said and what is still open.
+First steps for A: attach the repo with push access, read this file, AGENTS.md and tools/inspect/README.md, install the inspector tools it describes, run the old tests once to confirm the setup, then start the stage. Keep "Where we are" up to date as you go: what was done, what Gus said and what is still open.
