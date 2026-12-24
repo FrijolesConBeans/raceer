@@ -49,7 +49,7 @@ export const CARS = {
   // Lamborghini Aventador SVJ Roadster: 1575 kg, 720 Nm V12, rear-biased AWD, 2.70 m wheelbase, first six ISR ratios.
   svj: { id: 'svj', name: 'SVJ Roadster', mass: 1575, drive: 'awd', split: .15, wheelbase: 2.7, track: 1.695, wf: .43, dims: [4.88, 2.1, 1.14],
     wheelRadius: .353, torque: 720, redline: 8500, gears: [3.91, 2.44, 1.81, 1.46, 1.19, .97], final: 2.87, reverse: 2.92,
-    brakeF: 2600, brakeR: 1500, grip: 1.28, gripF: 1, gripR: 1.03, arbF: 26000, arbR: 18000, cdA: .7 },
+    brakeF: 2600, brakeR: 1500, grip: 1.28, gripF: 1.10, gripR: 1.06, arbF: 26000, arbR: 18000, cdA: .7 },
   gt: { id: 'gt', name: 'Dusk GT', mass: 1300, drive: 'awd', split: 0.45, wheelbase: 2.486, track: 1.67, wf: 0.536, dims: [4.3, 2.1, 1.4],
     wheelRadius: 0.377, torque: 340, redline: 7600, gears: [3.4, 2.3, 1.7, 1.3, 1.05, 0.86], final: 6.3, reverse: 3.2,
     brakeF: 1800, brakeR: 1050, grip: 1.15, gripF: 1.0, gripR: 0.95, arbF: 18000, arbR: 11000, cdA: 0.7 },
@@ -104,7 +104,7 @@ export function stepCar(car, inp, track, dt) {
   const vlong = car.vel.x * fwd[0] + car.vel.y * fwd[1] + car.vel.z * fwd[2], vlatB = car.vel.x * left[0] + car.vel.y * left[1] + car.vel.z * left[2];
   const speed = Math.hypot(car.vel.x, car.vel.y, car.vel.z);
 
-  const c5 = sp.id === 'c5';
+  const c5 = sp.id === 'c5', svj = sp.id === 'svj';
   // 350Z and C5 on a controller: rear-drive rally cars. Tyres and weight transfer make the slide, only light countersteer help.
   const sim = (sp.id === 'gt' || c5 || sp.id === 'm4' || sp.id === 'svj') && !!inp.gamepad;
   // M4 'race' handling on a controller (default): traction control, more yaw damping and countersteer help, so it grips instead of drifting.
@@ -141,20 +141,23 @@ export function stepCar(car, inp, track, dt) {
   const load = sim ? 0 : car._rotation * (1-release) * (loose ? .54+.36*sand : 1);
 
   // steering (rotation about +Y, + = left): speed-sensitive lock, countersteer help, rate limit
-  const lock = steerLock(speed) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
-  // Open the line at road speeds. Preserve low-speed lock, handbrake
-  // turns and the opposite steering used to catch a slide.
-  const widening = hb || car._rev ? 0 : clamp((vlong-7)/9,0,1)
+  const lock = steerLock(speed) * (svj ? 1 + .18 * (1-clamp(speed/32,0,1)) : 1) * (hb ? 1.3 : 1); // handbrake: extra lock to initiate the turn
+  // Open the line at road speeds on the rally cars, but not the SVJ.
+  // Preserve low-speed lock, handbrake turns and slide-catching opposite lock.
+  const widening = svj || hb || car._rev ? 0 : clamp((vlong-7)/9,0,1)
     * clamp(1 + st*beta*12,0,1);
   const cornerScale = sim ? 1 : 1 - .05*widening*Math.min(1,Math.abs(st)*4);
   // 350Z pad: opposite lock grows with the slide (up to full rack lock) so a stick can catch it without overcorrecting.
-  const lockUse = sim && -st*vlatB > 0 ? Math.min(T.lockLow, lock + Math.abs(beta)) : lock;
+  const lockUse = sim && -st*vlatB > 0 ? Math.min((svj ? Math.max(T.lockLow, lock) : T.lockLow), lock + Math.abs(beta)) : lock;
   let target = -st * lockUse * (1-.045*widening);
   if (vlong > 3 && !hb) { const b = Math.atan2(vlatB, vlong); const cs = race ? 1.2 : sim ? .6 : 1; target += clamp(T.csGain * cs * (b - clamp(b, -T.csDead, T.csDead)), -T.csMax * cs, T.csMax * cs); }
-  // SVJ on a controller: full stick steers the fronts to their grip peak, not past it (past it they scrub and plough).
-  if (sp.id === 'svj' && inp.gamepad && !hb && vlong > 5) {
-    const tf = Math.atan2(vlatB + sp.wheelbase * (1 - sp.wf) * car.angVel.y, vlong), cap = SURF[W[0].surface].ap * 1.1;
-    target = clamp(target, tf - cap, tf + cap);
+  // SVJ: progressively limit front tyre scrub at road speeds on either input device.
+  // Full low-speed rack travel remains available for tight corners and U-turns.
+  if (svj && !hb && vlong > 5) {
+    const tf = Math.atan2(vlatB + sp.wheelbase * (1 - sp.wf) * car.angVel.y, vlong), cap = SURF[W[0].surface].ap * 1.15;
+    const limited = clamp(target, tf - cap, tf + cap);
+    const blend = clamp((vlong - 5) / 7, 0, 1);
+    target += (limited - target) * blend;
   }
   // Positive sideslip means the nose points right of the direction of travel.
   // Keep the stick more responsive than a binary key during transitions.
@@ -177,7 +180,8 @@ export function stepCar(car, inp, track, dt) {
     target += (wheel-target)*blend;
   }
   target = clamp(target, -lockUse - T.csMax, lockUse + T.csMax);
-  car.steerAngle += clamp(target - car.steerAngle, -T.steerRate * dt, T.steerRate * dt);
+  const steerRate = T.steerRate * (svj ? 1.2 : 1);
+  car.steerAngle += clamp(target - car.steerAngle, -steerRate * dt, steerRate * dt);
   W[0].steer = W[1].steer = car.steerAngle;
 
   // reverse logic: brake while (nearly) stopped -> reverse; throttle there -> forward again
@@ -397,3 +401,4 @@ function collide(car, obs) {
     }
   }
 }
+
