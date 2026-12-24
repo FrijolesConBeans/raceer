@@ -38,16 +38,16 @@ export const FEELS = {
   rally: {},
   street: { grip: [1.06, 1.08], push: 1.08, help: { from: .08, damp: 2.6, calm: 2, far: .45, back: 9 }, esc: .1 },
   arcade: { grip: [1.3, 1.36], push: 1.14, power: 1.2, slick: .3, hands: 6.5, help: { from: .1, damp: 2.4, calm: 2.2, far: .6, back: 9 }, esc: .16 },
-  // Drift: once the car is sliding the stick asks for an ANGLE and the trigger for a LINE. The front wheels do the work, as a good driver's
+  // drift2, on trial: once the car is sliding the stick asks for an ANGLE and the trigger for a LINE. The front wheels do the work, as a good driver's
   // hands would: from what the rear tyres push right now, step() finds the front tyre force that swings the car to that angle, and the
   // steering angle that makes that force. On top there is only light damping, and a push back far past the biggest angle.
   // reach = angle at full stick, keep = angle the trigger holds with the stick let go, most = the biggest it asks for (rad); quick = how fast it
   // goes there (1/s); spin = share of the rear grip the trigger may use for wheelspin once sideways; kick = extra push from stabbing the trigger.
   // boost = extra engine, loose = rear grip given up, bite = front grip gained while sideways: how a drift car is built.
-  drift: { grip: [1.07, 1.04], tail: .06, power: 1.15, push: 1.3, front: .15, castor: .8, castorKeys: .9, hands: 16, help: { from: .05, damp: 1, calm: 1.6, far: 1.05, back: 10 }, esc: .6,
+  drift2: { grip: [1.07, 1.04], tail: .06, power: 1.15, push: 1.3, front: .15, castor: .8, castorKeys: .9, hands: 16, help: { from: .05, damp: 1, calm: 1.6, far: 1.05, back: 10 }, esc: .6,
     slide: { reach: .66, keep: .34, most: .92, quick: 3.4, stiff: 10, spin: .93, kick: .55, lock: .98, boost: .7, loose: .12, bite: .26 } },
-  // The drifting before Dec 24, 2026, kept so Gus can compare. Same as it was.
-  drift1: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6 },
+  // The drifting Gus knows. He tried drift2 on Dec 24, 2026 and did not like it.
+  drift: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6 },
 };
 for (const k in FEELS) FEELS[k] = { grip: [1, 1], power: 1, slick: 0, front: 1, esc: .2, slide: null, ...T, ...FEELS[k] };
 // mu = grip against damp tarmac, rr = rolling drag, soft = how much more slip the tyre needs, tail = how sharply it lets go past the peak.

@@ -4,7 +4,7 @@ import { EVENTS, PARTS, CAR_PRICES, classOf, rating } from '../career/index.js';
 import { medalTimes } from '../race/timing.js';
 
 export const CARS = [['kaze', 'Kaze'], ['suzume', 'Suzume'], ['tsubame', 'Tsubame'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']], carName = id => CARS.find(c => c[0] === id)?.[1] || id;
-const LEVEL = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], FEELS = [['rally', 'Rally'], ['street', 'Street'], ['arcade', 'Arcade'], ['drift', 'Drift'], ['drift1', 'Drift (old)']], ON = [[false, 'Off'], [true, 'On']], VIEWS = [['chase', 'Chase'], ['cockpit', 'Cockpit']];
+const LEVEL = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], FEELS = [['rally', 'Rally'], ['street', 'Street'], ['arcade', 'Arcade'], ['drift', 'Drift'], ['drift2', 'Drift (test)']], ON = [[false, 'Off'], [true, 'On']], VIEWS = [['chase', 'Chase'], ['cockpit', 'Cockpit']];
 export const RACES = [['sprint', 'Houston Sprint'], ['market', 'Market Square'], ['circuit', 'Downtown Circuit'], ['dallas', 'Dallas Street'], ['eado', 'EaDo Circuit']];
 const RIVALS = ['c5', 'm4', 'gt', 'kaze', 'c5'], money = n => '$' + Math.round(n).toLocaleString('en-US'), starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n), cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -56,7 +56,7 @@ export function createScreens(app) {
   const volume = back => show('Sound', [slide('Volume', 'volume', app.volumes), slide('Engine', 'engine', app.volumes), slide('Tyres and hits', 'effects', app.volumes), slide('Surroundings', 'ambience', app.volumes), { label: 'Back', go: back }], { onBack: back });
   function pause() {
     const g = app.game, roam = g.base.roam && g.route && !g.session.event;
-    show('Paused', [{ label: 'Resume', go: app.resume }, ...(g.course && !g.route ? [{ label: 'Map', tag: 'Plot a course', go: app.openMap }] : []), ...(g.route ? [{ label: 'Restart', go: app.again }] : []), ...(roam ? [{ label: 'Free roam', go: () => app.start({ place: g.placeId, route: null, car: g.session.car }) }] : []), { label: 'Camera', value: S.view, options: VIEWS, set: app.setView }, { label: 'Settings', go: () => settings(pause) }, { label: g.session.event ? 'Leave the event' : 'Leave', go: out }],
+    show('Paused', [{ label: 'Resume', go: app.resume }, ...(g.course && !g.route ? [{ label: 'Map', tag: 'Plot a course', go: app.openMap }] : []), ...(g.route ? [{ label: 'Restart', go: app.again }] : []), ...(roam ? [{ label: 'Free roam', go: () => app.start({ place: g.placeId, route: null, car: g.session.car }) }] : []), { label: 'Save my drive', tag: 'For Claude', go: app.saveDrive }, { label: 'Camera', value: S.view, options: VIEWS, set: app.setView }, { label: 'Settings', go: () => settings(pause) }, { label: g.session.event ? 'Leave the event' : 'Leave', go: out }],
       { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets, D-pad up map. Keyboard: WASD or arrows, Space, C, R, M map. F3 shows FPS.' + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume, start: 0 });
   }
   const out = () => { const e = app.game?.session.event; app.leave(); e ? list(EVENTS.findIndex(x => x.id === e)) : (ways || title)(); };

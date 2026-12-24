@@ -33,6 +33,7 @@ export function createInput(target = window) {
   return {
     steering: 50, get device() { return device; },
     poll(dt) { pollPad(find(), dt); const out = { taps: new Set(taps), moves: new Set(moves) }; taps.clear(); moves.clear(); return out; },
+    raw() { const gp = find(); return gp ? { x: gp.axes[0] || 0, gas: gp.buttons[7]?.value || 0, brake: gp.buttons[6]?.value || 0 } : { x: 0, gas: 0, brake: 0 }; }, // straight from the controller, for the recorder
     stick() { // what is held right now, for moving over the big map
       const gp = find(), v = i => gp?.buttons[i]?.value || 0, a = i => { const x = gp?.axes[i] || 0; return Math.abs(x) < .14 ? 0 : x * Math.abs(x); }, x = a(0) || a(2), y = a(1) || a(3), zoom = v(7) - v(6);
       if (x || y || Math.abs(zoom) > .05) return { gamepad: true, x, y, zoom }; const k = n => down[n] ? 1 : 0; return { gamepad: false, x: k('right') - k('left'), y: k('down') - k('up'), zoom: k('near') - k('far') };

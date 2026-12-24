@@ -6,6 +6,7 @@ import { createInput } from './input.js';
 import { createMenu } from '../ui/menu.js';
 import { createScreens } from '../ui/screens.js';
 import { createSea } from '../ui/sea.js';
+import { createRecorder } from './recorder.js';
 import { createSound } from '../sound/index.js';
 import { createCareer } from '../career/index.js';
 
@@ -13,10 +14,10 @@ const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
 const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
-let sea = createSea($('sea')), room = null, game = null; // room: the garage behind the menus. game: everything that exists only while a place is loaded
+const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null; // room: the garage behind the menus. game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
-const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, openMap, setView, showcase,
+const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);
@@ -86,7 +87,7 @@ function leave() { if (game) close(); sea ??= createSea($('sea')); screens.title
 
 // ---- a run
 function begin(session) {
-  const g = game, { place, route } = g, at = session.at || place.start; g.session = session; g.count = route ? 3.4 : 0; g.shown = null; g.acc = 0; g.air = 0; g.done = 0; g.spot = null;
+  tape.mark('start'); const g = game, { place, route } = g, at = session.at || place.start; g.session = session; g.count = route ? 3.4 : 0; g.shown = null; g.acc = 0; g.air = 0; g.done = 0; g.spot = null;
   g.race = null; g.run = route && g.timing.createTiming(place, { route: session.race ? { ...route, laps: route.laps ? session.race.laps || route.laps : false } : route, car: session.car, feel: g.feel, events, best: save.best(g.key) });
   if (session.race) { const player = { car: null, run: g.run }; const make = car => { player.car = car; return g.createRace(place, { route, cars: session.race.cars, level: session.race.level, feel: 'street', seed: 1 + Math.floor(Math.random() * 900), player, laps: g.run.laps === Infinity ? true : route.laps ? g.run.laps : false }); };
     const probe = g.drive.createCar(g.spec, place.start); g.race = make(probe); const slot = g.race.grid(session.race.cars.length); g.car = g.drive.createCar(g.spec, slot); player.car = g.car; g.car.s = slot.s; }
@@ -102,7 +103,7 @@ function step() {
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); g.race?.step(DT, false); keep(g.b); return;
   }
   if (g.done) Object.assign(inp, { throttle: 0, brake: .5, steer: inp.steer }); // past the flag: roll to a stop
-  const gear = car.gear; g.drive.step(car, inp, place, DT); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
+  const gear = car.gear; g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { recover(); return; } // never lose the car
   if (car.gear !== gear) events.emit('shift', { from: gear, to: car.gear });
   if (car.airborne) g.air += DT; else { if (g.air > .15) events.emit('land', { air: g.air }); g.air = 0; }
@@ -118,7 +119,7 @@ function finish() {
   g.outcome = { t: run.total, best: run.best?.t, medal: run.medal, table, place, clean: run.clean, session, pay: session.event ? career.finish(session.event, { place, medal: run.medal, clean: run.clean }) : null };
 }
 events.on('finish', e => { if (game) game.outcomeOld = e.old; });
-function recover() { const g = game; g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
+function recover() { const g = game; tape.mark('reset'); g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
 
 let last = null;
 const tools = { draw: true, get game() { return game; }, menu, input, save, events, start, screens, career };
@@ -153,7 +154,7 @@ function frame(now) {
   if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.map.update(g);
   g.renderer.render(g.scene, g.camera);
-  if (!g.paused) { g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
+  if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
 }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start());
 addEventListener('blur', () => { if (game && !game.paused && !menu.open && game.count <= 0 && !game.done && !tools.stay) pause(); });
