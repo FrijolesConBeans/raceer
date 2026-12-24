@@ -95,9 +95,16 @@ Folders: `next/core` A, `next/light` A, `next/places` see stages, `next/cars` A,
 - **Gus checks:** all 5 races, and ramming a rival.
 
 ### Stage 5. East End extension
-The Navigation Boulevard and Canal Street corridor from downtown to about North Milby Street, joined to the existing map by its real streets. Includes the rail line with a moving train and crossing, and the outside of East Early College High School, 220 N Milby St. Buildings only: no students, no inside.
-- **Map data first.** The school is near 29.7520, -95.3336, about 2.3 km east and 0.7 km south of the map's origin (29.758, -95.3575). Today's map ends 820 m east. Export roughly west -95.350, south 29.743, east -95.327, north 29.766 and check it against Gus's drawing before building.
-- The builders' workspace could not reach OpenStreetMap when this was written. Either Gus exports the area from openstreetmap.org (Export tab) and attaches the file, or he allows the site in his settings.
+The Navigation Boulevard and Canal Street corridor from downtown to about North Milby Street, joined to the existing map by its real streets. Includes the rail line with moving trains, and the outside of East Early College High School, 220 N Milby St. Buildings only: no students, no inside.
+- **Map data: done.** Gus exported it on Dec 24, 2026. `data/east-end.json` (1.4 MB) holds roads, rail, buildings, parks, water, signals and trees, packed by `tools/pack-osm.py` on the same origin as the old map (29.758, -95.3575), in whole centimetres, x east and z south. It overlaps the old map (which ends at x = 820 m) from x = -270 m. Clean it the way `tools/fix-houston-data.mjs` does. It is OpenStreetMap data: keep the ODbL credit.
+- Load it in tiles. Never ship this file to players whole: cut it to the area being built first.
+- **What the data shows** (metres east, south of the origin):
+  - The Union Pacific main line crosses Navigation at about (790, 40), and Navigation goes *under* it. Build a real underpass with trains passing over. So this place needs `heightAt`, unlike flat downtown.
+  - The same line crosses Runnels at street level near (927, -285).
+  - Canal has a level crossing at (1781, 513).
+  - Ask Gus which of these is the train he means.
+  - The school building is on North Milby near (2314, 670).
+  - Only 225 of about 4,800 buildings have a height, so the rest need sensible guesses by type.
 - **Eyes on the road.** Map data has streets and outlines, not what buildings look like. Ask Gus for photos, or a video filmed by a passenger. Never copy images from map services into the game.
 - B: data, joining streets, train and crossing logic, collisions. A: streets, buildings, landmarks, light.
 - **Gus checks:** drive it end to end and list what is wrong or missing.
