@@ -1,0 +1,15 @@
+// What each engine sounds like. The note is one full engine cycle (two turns of the crank) as a set of harmonics: number
+// `cyl` is the cylinders firing, half of that is one bank against the other, and the rest is roughness.
+// fall = how fast harmonics fade (low = bright and hard), bank = V-engine beat, rough = unevenness, body = [Hz, width, dB] where the car rings.
+const v6 = { cyl: 6, fall: 1.15, bank: .26, rough: .09, body: [[170, 1.1, 3.5], [430, 1.6, 5], [1150, 1.4, 4]], bright: 4600, breath: 900, level: .62, pops: .22 };
+export const ENGINES = {
+  gt: v6, kaze: { ...v6, fall: 1.05, bank: .2, body: [[205, 1.2, 4], [540, 1.6, 6], [1500, 1.2, 4]], bright: 5600, breath: 1300, pops: .16 },
+  c5: { cyl: 8, fall: 1.3, bank: .5, rough: .14, body: [[92, 1.1, 5], [250, 1.4, 6], [680, 1.4, 3]], bright: 3600, breath: 520, level: .72, pops: .3 }, // cross-plane V8: the uneven banks make the burble
+  m4: { cyl: 6, fall: 1, bank: .12, rough: .06, body: [[140, 1.2, 5], [480, 1.8, 6], [1650, 1.3, 5]], bright: 5000, breath: 1500, level: .6, pops: .3, turbo: true }, // straight six: smooth, then raspy
+  svj: { cyl: 12, fall: .9, bank: .2, rough: .05, body: [[240, 1.2, 2], [820, 1.5, 6], [2300, 1.2, 5]], bright: 7600, breath: 1900, level: .56, pops: .34 },
+};
+export function wave(ctx, E, dull) { // the browser keeps it band-limited at every pitch
+  const n = E.cyl * 10, re = new Float32Array(n + 1), im = new Float32Array(n + 1); let seed = E.cyl * 7 + 3; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  for (let k = 1; k <= n; k++) { const o = k / E.cyl, level = Number.isInteger(o) ? 1 : k % (E.cyl / 2) === 0 ? E.bank : E.rough * (.4 + rnd()), a = level / Math.max(o, .5) ** (E.fall + dull), phase = rnd() * 6.283; re[k] = a * Math.cos(phase); im[k] = a * Math.sin(phase); }
+  return ctx.createPeriodicWave(re, im);
+}
