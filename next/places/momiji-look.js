@@ -36,8 +36,8 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
     mist: { density: .0034, fall: .0115, base: 14, cold: [.50, .55, .67], warm: [.98, .74, .47], burst: [1, .66, .32] }, eye: [120, 60, 262], bake: fitBake(pts, SUN, 60, 24, [4096, 3072]) });
   const { rnd, span, scatter, tint, join, M, flat, cube, dress, lambert, cards, cedar, glow } = K, H = layout.heightAt, B = layout.built, pick = a => a[Math.floor(rnd() * a.length)], roadOff = (x, z) => layout.nearest(x, z).dist;
   await say('Cutting the pass', .15);
-  buildLand(K, layout, { land: LAND, road: ROAD, reach: 260, step: 4, far: mat => { // the mountain goes on: valley floor in front, high forest behind
-    const g = new T.PlaneGeometry(5200, 5200, 104, 104).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 200, z = p.getZ(i) + 430, out = Math.max(0, Math.abs(x - 200) - 500, z - 1100, -230 - z), y = ridgeY(x, z); p.setXYZ(i, x, Math.max(-95 + 12 * Math.sin(x * .004) * Math.cos(z * .005), Math.min(y, 205 + 40 * Math.sin(x * .005))) - 7 - 9 * (1 - K.smooth(0, 260, out)), z); } g.computeVertexNormals(); K.add(g, mat, 2).name = 'terrain'; } });
+  buildLand(K, layout, { land: LAND, road: ROAD, reach: 260, step: 4, far: (mat, hole) => { // the mountain goes on: valley floor in front, high forest behind
+    const g = new T.PlaneGeometry(5200, 5200, 104, 104).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 200, z = p.getZ(i) + 430, out = Math.max(0, Math.abs(x - 200) - 500, z - 1100, -230 - z), y = ridgeY(x, z); p.setXYZ(i, x, Math.max(-95 + 12 * Math.sin(x * .004) * Math.cos(z * .005), Math.min(y, 205 + 40 * Math.sin(x * .005))) - 7 - 9 * (1 - K.smooth(0, 260, out)), z); } g.computeVertexNormals(); K.add(hole(g), mat, 2).name = 'terrain'; } });
 
   await say('Planting the maples', .4);
   // ---- maples: a leaning trunk that forks, and flat clouds of leaves. Cedars are the dark between them.

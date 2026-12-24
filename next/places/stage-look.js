@@ -27,7 +27,9 @@ export function buildLand(K, layout, { land, road, tarmac, reach = 420, far = nu
   const near = [], blocks = new Map(), show = g => { K.add(g, groundMat, 2, true).name = 'terrain'; };
   for (let x = Math.floor((minX - reach) / S) * S; x < maxX + reach; x += S) for (let z = Math.floor((minZ - reach) / S) * S; z < maxZ + reach; z += S) { const d = away(x + S / 2, z + S / 2); if (d > reach + S) continue; const g = square(x, z, S, d < S * .82 ? step : d < 220 ? 8 : 16, d < S * .82), k = Math.floor(x / 384) + ',' + Math.floor(z / 384); if (d < S * .82) show(g); else (blocks.get(k) || blocks.set(k, []).get(k)).push(g); near.push([x, z]); }
   for (const list of blocks.values()) show(mergeGeometries(list)); // far squares share draws
-  if (far) far(groundMat);
+  if (far) far(groundMat, g => { // cut the hole where the fine ground is, so the distant land never covers the road
+    const p = g.attributes.position, close = Uint8Array.from({ length: p.count }, (_, i) => away(p.getX(i), p.getZ(i)) < reach - 20), idx = []; for (let i = 0; i < g.index.count; i += 3) { const t = [0, 1, 2].map(k => g.index.getX(i + k)); if (!t.every(k => close[k])) idx.push(...t); } g.setIndex(idx); return g;
+  });
 
   // The road and its shoulders, drawn on the very heights the tyres feel.
   const cols = []; for (let o = -hw - 5.5; o <= hw + 5.51; o += (2 * hw + 11) / 14) cols.push(o); const nc = cols.length, pos = [], nor = [], at = [], idx = [], chunks = [];
