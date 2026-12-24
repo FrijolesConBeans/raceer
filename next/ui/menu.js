@@ -14,7 +14,7 @@ export function createMenu(root) {
     get open() { return !root.hidden; }, get loads() { return !root.hidden && !rows.length; }, // loads: only the loading screen is up
     close() { root.hidden = true; root.replaceChildren(); rows = []; back = null; document.activeElement?.blur?.(); },
     show({ title, note, list, onBack, cover, start }) {
-      name = title; start = Math.min(start ?? seen[title] ?? 0, list.length - 1);
+      const same = title === name && rows[at] ? list.findIndex(r => r.label === rows[at].label) : -1; name = title; start = Math.min(start ?? (same >= 0 ? same : seen[title] ?? 0), list.length - 1); // drawn again with other rows: stay on the one you were on
       root.hidden = false; root.className = cover ? 'cover' : ''; back = onBack;
       const box = document.createElement('div'), h = document.createElement('h1'), ul = document.createElement('div'); box.className = 'panel'; h.textContent = title; ul.className = 'rows'; box.append(h);
       if (note) { const p = document.createElement('p'); p.textContent = note; box.append(p); }

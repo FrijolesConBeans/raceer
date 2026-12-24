@@ -40,3 +40,10 @@ export async function connect(code, on) {
     fast(b) { const all = ready(); for (let k = Math.min(COPIES, all.length); k--;) { const c = all[turn++ % all.length]; if (c.bufferedAmount < 1) c.send(b); } }, // old news is not worth queueing for
     close() { const m = peer && !away && words.send({ k: '~bye' }, { target: peer }).catch(() => {}); closed = true; Promise.race([m, new Promise(r => setTimeout(r, 200))]).then(() => { drop(); room.leave().catch(() => {}); }); } };
 }
+
+// The lobby where open rooms are listed (lobby.js): the same way of meeting, with everybody in it.
+export async function enterLobby(on) {
+  const { joinRoom } = await import('../vendor/trystero.js'), room = joinRoom({ appId: 'dusk-rally-lobby-1', identity: 'none' }, 'houston'), words = room.makeAction('rooms');
+  words.onMessage((data, { peerId }) => on.message(data, peerId)); room.onPeerJoin(({ peerId }) => on.came(peerId)); room.onPeerLeave(({ peerId }) => on.went(peerId)); room.onError(() => {});
+  return { say(m, to) { words.send(m, to ? { target: to } : undefined).catch(() => {}); }, close() { room.leave().catch(() => {}); } };
+}

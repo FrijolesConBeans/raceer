@@ -14,11 +14,12 @@ const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
 const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
-const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null, pals = null, heard = null; // pals: the room shared with a friend (next/net), once opened. heard: the last we know of their car
+const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null, pals = null, lobby = null, heard = null; // lobby: the list of open rooms.
+// pals: the room shared with a friend (next/net), once opened. heard: the last we know of their car
 const REACH_OUT = .3; // room: the garage behind the menus. game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
-const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
+const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, listed, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);
@@ -43,16 +44,21 @@ function resume() { menu.close(); game.paused = false; game.quality.settle(); ga
 
 // ---- a friend. Loaded the first time somebody opens that screen, or a link with ?join=
 async function together() {
-  if (pals) return pals; const [t, { connect }] = await Promise.all([import('../net/together.js'), import('../net/link.js'), import('../net/wire.js')]);
+  if (pals) return pals; const [t, { connect, enterLobby }, , { createLobby }] = await Promise.all([import('../net/together.js'), import('../net/link.js'), import('../net/wire.js'), import('../net/lobby.js')]);
+  lobby ??= createLobby({ enter: enterLobby, on: () => screens.friendly('rooms') });
   return pals ??= t.createTogether({ connect, on: news, me: () => ({ name: S.name || 'Player', car: game?.carId || S.car }), cars: Object.keys(LOOKS), routes: RACES.map(r => r[0]) });
 }
+// What the list says about our room: it is there as long as one of the two is in it.
+function listed() { lobby?.host(pals?.open && S.listed ? { code: pals.code, name: S.name || 'Player', players: pals.here ? 2 : 1, racing: !!game?.route } : null); }
 function news(what, data) {
+  if (what !== 'state' && what !== 'bump') listed();
   const g = game, name = data?.name || pals.friend?.name || 'Your friend', call = (text, kind = '') => g && !menu.open && g.hud.call(text, kind, 2600);
   if (what === 'state') { heard = data; g?.friend?.puppet.take(data.s, data.at, pals.now); if (g?.duel && data.s.racing) g.race.rivals[0].progress = data.s.progress; return; }
   if (what === 'bump') { if (g?.friend && !g.route && !g.paused && pals.now - g.bumped > 250) { g.bumped = pals.now; g.car.vel.x += data.x; g.car.vel.z += data.z; g.car.angVel.y += data.a; events.emit('hit', { strength: Math.hypot(data.x, data.z) * 2 }); } return; }
   if (what === 'here' || what === 'friend' || what === 'left') { if (what === 'left') heard = null; meet().catch(e => console.warn('no car for the friend', e)); if (what !== 'friend') { call(what === 'here' ? `${name} is here` : `${name} left`, what === 'here' ? 'up' : ''); sound.click(what === 'here' ? 'go' : 'back'); } }
   if (what === 'asking') sound.click('count'); if (what === 'asked') call(`Asked ${name}`); if (what === 'declined') call(`${name}: not now`); if (what === 'quit') call(`${name} left the race`);
   if (what === 'race') { start({ place: 'houston', route: data.route, car: g?.carId || S.car, race: { friend: true, laps: null } }); return; }
+  if (what === 'change' && pals.note && g && !menu.open) g.hud.call('No connection yet. Pause for more', '', 4000);
   screens.friendly(what);
 }
 // The friend's car in this world: built when they arrive or change cars, gone when they leave.
@@ -82,7 +88,7 @@ async function load(session) {
     game.paused = true; await prepare(session, say); begin(session); await game.world.ready?.(game.car.pos);
     await say('Warming up', .98); const { renderer, scene, camera, world, car3d } = game;
     if (!game.cabin) await car3d.cabin().then(c => { world.dressCar(c); game.cabin = true; car3d.setInside(true); return renderer.compileAsync(scene, camera); }).catch(e => console.warn('cabin unavailable', e)); // its lamps change every shader, so those are made ready too
-    car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view); if (game.duel) pals.ready(); pals?.hello();
+    car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view); if (game.duel) pals.ready(); pals?.hello(); listed();
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
 }
@@ -126,7 +132,7 @@ function close() {
   const g = game; game = null; removeEventListener('resize', g.fit); g.hud.off.forEach(f => f()); g.effects.dispose(); g.world.dispose(); g.renderer.dispose(); g.renderer.forceContextLoss();
   g.chart?.hide(); $('view').replaceChildren(); $('hud').hidden = true; $('perf').textContent = ''; g.map.clear(); sound.update(0, null, { paused: true });
 }
-function leave() { if (game) close(); sea ??= createSea($('sea')); screens.title(); }
+function leave() { pals?.leave(); if (game) close(); sea ??= createSea($('sea')); screens.title(); }
 
 // ---- a run
 function begin(session) {
@@ -173,7 +179,7 @@ function meetOnRoad(g, dt, night, when) { // when: the moment our own car is dra
 }
 
 let last = null;
-const tools = { draw: true, get game() { return game; }, menu, input, save, events, start, screens, career, get pals() { return pals; }, together };
+const tools = { draw: true, get game() { return game; }, menu, input, save, events, start, screens, career, get pals() { return pals; }, get lobby() { return lobby; }, together };
 function frame(now) {
   requestAnimationFrame(frame);
   last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
@@ -213,5 +219,5 @@ function frame(now) {
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start());
 addEventListener('blur', () => { if (game && !game.duel && !game.paused && !menu.open && game.count <= 0 && !game.done && !tools.stay) pause(); });
 window.__dusk = tools; // for next/tools/drive.mjs
-addEventListener('pagehide', () => pals?.leave());
+addEventListener('pagehide', () => { pals?.leave(); lobby?.leave(); });
 const invited = app.which === 'roam' && new URLSearchParams(location.search).get('join'); invited ? screens.friend(invited) : screens.title(); requestAnimationFrame(frame);
