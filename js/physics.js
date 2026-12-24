@@ -200,8 +200,19 @@ export function stepCar(car, inp, track, dt) {
   const ratio = (rev ? sp.reverse : sp.gears[car._g - 1]) * sp.final;
   rs = wd * gs * ratio * 30 / PI;
   const rpm = Math.max(1100, rs, car._g === 1 && drive > 0.02 ? 1100 + 2500 * drive : 0); // clutch slip in 1st
-  let te = car._shiftT > 0 || rs > sp.redline ? 0 : drive * curve(rpm) * sp.torque;
-  if (car._shiftT === 0) te -= (1 - drive) * (15 + 0.009 * Math.max(rs, 0)) * clamp(rs / 300, -1, 1);
+  // Controller on pavement: the trigger asks for acceleration, not raw torque. 100% = the most the tyres (or the engine)
+  // can use, 0% = coast, linear between once drag and rolling resistance are covered, so 50% trigger is ~50% acceleration.
+  let want = drive; const mapped = inp.gamepad && !rev && drive > 0 && drv.every(i => W[i].surface === 'tarmac');
+  if (mapped) {
+    const force = r => curve(r) * sp.torque * ratio * .9 / sp.wheelRadius, eng = force(rpm), res = .6 * sp.cdA * speed * speed + .012 * sp.mass * 9.81;
+    const full = force(Math.max(1100, rs, car._g === 1 ? 3600 : 0)); // what 100% trigger gets (1st-gear clutch slip runs higher revs)
+    const ax = (a, b, g) => (W[a].load + W[b].load) * sp.grip * g * 1.3; // weight moves rearward under power: estimate high
+    const grip = awd ? Math.min(ax(0, 1, sp.gripF) / Math.max(sp.split, .05), ax(2, 3, sp.gripR) / (1 - sp.split)) : ax(2, 3, sp.gripR);
+    const use = Math.max(Math.min(full, grip), res); // AWD: the axle that runs out of grip first sets the limit
+    want = clamp((res + drive * (use - res)) / eng, 0, 1);
+  }
+  let te = car._shiftT > 0 || rs > sp.redline ? 0 : want * curve(rpm) * sp.torque;
+  if (car._shiftT === 0 && !mapped) te -= (1 - want) * (15 + 0.009 * Math.max(rs, 0)) * clamp(rs / 300, -1, 1); // engine braking: off throttle only when mapped
   const tw = gs * ratio * 0.9 * te; // total wheel torque
   const share = awd ? [sp.split-.15*load, 1-sp.split+.15*load] : [0, 1];
   car.rpm = rpm; car.gear = rev ? -1 : car._g;
