@@ -1,0 +1,6 @@
+// A plain test house, lantern row and post, for navigation.mjs and for `TRY=next/tests/navigation-entry.js node next/tools/nav.mjs`. Not in the game.
+export const THINGS = [
+  { cross: 'North Paige Street', side: 'south', east: 14, width: 16, depth: 9, back: 3, height: 5, finish: 'brick', wall: '#b09080', sides: '#907868', trim: '#c8c0b0', parts: [{ window: 3, x: 1, y: .8, w: 6, h: 2 }, { box: '#5a2a20', x: 8, w: 1.2, h: 2.2 }, { awning: '#8a2020', stripe: '#b8b0a0', x: .5, y: 3.4, w: 15 }, { sign: 'TEST HOUSE', x: 4, y: 3.7, w: 8, h: 1, bg: '#20304a', fg: '#ffe0a0' }, { lamp: 3, x: 9, y: 2.8 }, { window: 1, face: 'right', x: 2, y: 1, w: 2, h: 1.5 }] },
+  { cross: 'North Delano Street', side: 'middle', east: 20, solid: .4, parts: [{ box: '#4060a0', x: -.3, w: .6, h: 3, at: -.3, out: .6 }] },
+  { cross: 'Hamilton Street', street: 'Commerce Street', side: 'north', east: 6, kerb: 1, solid: .2, parts: [{ box: '#808080', x: -.1, w: .2, h: 2, out: .2 }] }];
+export const STRETCHES = [{ from: 'North Paige Street', to: 'North Ennis Street', strip: '#8a7a6a', pavement: '#907060', without: ['lamps', 'trees'], rows: [{ on: 'middle', every: 15, lamp: { height: 4.5 } }, { on: 'middle', every: 15, start: 11, oak: 5 }, { on: 'north', every: 20, kerb: 1.5, solid: .6, parts: [{ box: '#a05030', x: -.6, w: 1.2, h: .7, at: -.6, out: 1.2 }] }] }];
