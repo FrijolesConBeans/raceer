@@ -49,15 +49,15 @@ export function createScreens(app) {
   function pause() {
     const g = app.game, roam = g.base.roam && g.route;
     show('Paused', [{ label: 'Resume', go: app.resume }, ...(g.route ? [{ label: 'Restart', go: app.again }] : []), ...(roam ? [{ label: 'Free drive', go: () => app.start({ place: g.placeId, route: null, car: g.session.car }) }] : []), { label: 'Camera', value: S.view, options: VIEWS, set: app.setView }, { label: 'Settings', go: () => settings(pause) }, { label: g.session.event ? 'Leave the event' : 'Leave', go: out }],
-      { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.' + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume });
+      { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.' + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume, start: 0 });
   }
   const out = () => { const e = app.game?.session.event; app.leave(); e ? list(EVENTS.findIndex(x => x.id === e)) : quick(); };
   function results(o) {
     const { session, place, pay, medal, table } = o, medals = session.race ? null : medalTimes(`${app.game.placeId}/${app.game.route.id}`, session.car, app.game.feel), old = app.game.outcomeOld;
     const lines = [table ? table.map((r, i) => `${i + 1}  ${r.me ? 'You' : r.name}, ${carName(r.id)}${r.time ? '  ' + clock(r.time) : ''}`).join('\n') : medal ? `${cap(medal)} medal.` : medals ? `Bronze is ${clock(medals.bronze)}.` : '', !table && (!old ? 'Your first time here. That is the one to beat.' : o.t < old ? `A new best, ${(old - o.t).toFixed(2)} s faster.` : `${(o.t - old).toFixed(2)} s off your best of ${clock(old)}.`), o.clean && 'Clean driving.', pay && pay.lines.map(l => `${l.label}  ${money(l.amount)}`).join('\n')].filter(Boolean).join('\n');
-    show(table ? ['1st', '2nd', '3rd'][place - 1] || place + 'th' : clock(o.t), [{ label: 'Go again', go: app.again }, { label: session.event ? 'Back to events' : app.game.base.roam ? 'Free drive' : 'Change car or place', go: () => !session.event && app.game.base.roam ? app.start({ place: app.game.placeId, route: null, car: session.car, at: app.game.place.recovery?.(app.game.car) && null }) : out() }], { note: lines });
+    show(table ? ['1st', '2nd', '3rd'][place - 1] || place + 'th' : clock(o.t), [{ label: 'Go again', go: app.again }, { label: session.event ? 'Back to events' : app.game.base.roam ? 'Free drive' : 'Change car or place', go: () => !session.event && app.game.base.roam ? app.start({ place: app.game.placeId, route: null, car: session.car, at: app.game.place.recovery?.(app.game.car) && null }) : out() }], { note: lines, start: 0 });
   }
-  const spot = s => { app.game.paused = true; show(s.name, [{ label: 'Race', go: () => app.start({ place: app.game.placeId, route: s.id, car: app.game.session.car, race: { cars: RIVALS, level: S.level, laps: null } }) }, pick('Rivals', 'level', LEVEL), { label: 'Keep driving', go: app.resume }], { onBack: app.resume }); };
+  const spot = s => { app.game.paused = true; show(s.name, [{ label: 'Race', go: () => app.start({ place: app.game.placeId, route: s.id, car: app.game.session.car, race: { cars: RIVALS, level: S.level, laps: null } }) }, pick('Rivals', 'level', LEVEL), { label: 'Keep driving', go: app.resume }], { onBack: app.resume, start: 0 }); };
   const failed = session => show('Could not load', [{ label: 'Try again', go: () => app.start(session) }, { label: 'Back', go: title }], { note: 'Check the connection and try again.', cover: true });
   return { title, quick, home, pause, results, spot, failed };
 }

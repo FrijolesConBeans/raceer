@@ -46,19 +46,19 @@ async function start(session) {
 }
 async function open({ place: id }, say) {
   await say('Fetching the place', .03);
-  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js')]);
+  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js')]);
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   const world = await base.build({ scene, renderer, say }), effects = fx.createEffects(scene, { wet: base.wet, light: base.daylight }), hud3 = hud.createHud($('hud'), events);
   const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); effects.setQuality(q.level); fit(); }, devicePixelRatio);
   addEventListener('resize', fit); quality.choose(S.quality);
-  game = { T, renderer, scene, camera, base, place: base, placeId: id, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light), hud: hud3, map: map.createMap($('map')),
+  game = { T, dirt, renderer, scene, camera, base, place: base, placeId: id, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light), hud: hud3, map: map.createMap($('map')),
     rivals: [], frame3, contacts: [0, 1, 2, 3].map(() => new T.Vector3()), pose: frame3(), a: frame3(), b: frame3(), acc: 0, paused: true, cabin: false };
 }
 // The cars and rules of one session.
 async function prepare(session, say) {
-  const g = game, { T } = g, look = async (id, o) => { const v = g.kit.mount(await (await LOOKS[id]()).build(o), g.specs[id]); g.scene.add(v.holder); g.world.dressCar(v.group); return v; }, drop = v => { if (!v) return; g.scene.remove(v.holder); v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); };
+  const g = game, { T } = g, look = async (id, o) => { const v = g.kit.mount(await (await LOOKS[id]()).build(o), g.specs[id]); v.dirt = g.dirt.createDirt(v.holder, g.specs[id]); v.ground = -v.group.position.y; g.scene.add(v.holder); g.world.dressCar(v.group); return v; }, drop = v => { if (!v) return; g.scene.remove(v.holder); v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); };
   await say('Rolling the car out', .92);
   if (g.carId !== session.car) { drop(g.car3d); g.cabin = false; g.car3d = await look(session.car); g.carId = session.car; }
   g.spec = session.event ? career.spec(session.car) : g.specs[session.car]; g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
@@ -83,7 +83,7 @@ function begin(session) {
     const probe = g.drive.createCar(g.spec, place.start); g.race = make(probe); const slot = g.race.grid(session.race.cars.length); g.car = g.drive.createCar(g.spec, slot); player.car = g.car; g.car.s = slot.s; }
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs
-  g.tape = route && !session.race ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear();
+  g.tape = route && !session.race ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear();
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
 function step() {
@@ -132,8 +132,8 @@ function frame(now) {
   if (!g.paused) { g.acc += dt; while (g.acc >= DT && !g.paused) { g.acc -= DT; step(); } }
   if (!tools.draw) return;
   const k = g.paused ? 1 : g.acc / DT, mix = (f, a, b) => { f.pos.lerpVectors(a.pos, b.pos, k); f.quat.slerpQuaternions(a.quat, b.quat, k); }, move = g.paused ? 0 : dt, night = !!g.place.night; mix(g.pose, g.a, g.b);
-  g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake });
-  for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }
+  g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
+  for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); r.view.dirt.update(move, v.car, g.base.wet, r.view.ground); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }
   if (g.ghostCar) { const f = g.best && g.count <= 0 && g.run && !g.run.finished ? g.ghost.sample(g.best, g.run.t) : null, h = g.ghostCar.holder; h.visible = !!f && !f.done && g.pose.pos.distanceToSquared(f.pos) > 9; if (f) { h.position.copy(f.pos); h.quaternion.copy(f.quat); } }
   g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));

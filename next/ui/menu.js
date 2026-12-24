@@ -1,8 +1,8 @@
 // One menu for everything: a title, a note and a column of rows. Works the same on mouse, keyboard and controller.
 // Rows: { label, tag, dim, go() } a button · { label, options: [[value, text]], value, set(v) } a choice · { label, min, max, step, value, set(v) } a slider. Any row can have see(), called when it is picked out.
 export function createMenu(root) {
-  let rows = [], at = 0, back = null;
-  const focus = i => { at = (i + rows.length) % rows.length; rows.forEach((r, k) => r.el.classList.toggle('on', k === at)); rows[at].el.focus({ preventScroll: true }); rows[at].el.scrollIntoView({ block: 'nearest' }); rows[at].see?.(); };
+  let rows = [], at = 0, back = null, name = ''; const seen = {}; // seen: where you were on each screen, so going back lands there
+  const focus = i => { at = seen[name] = (i + rows.length) % rows.length; rows.forEach((r, k) => r.el.classList.toggle('on', k === at)); rows[at].el.focus({ preventScroll: true }); rows[at].el.scrollIntoView({ block: 'nearest' }); rows[at].see?.(); };
   const turn = (r, d) => {
     if (r.go) return;
     if (r.options) { const n = r.options.length, i = r.options.findIndex(o => o[0] === r.value); r.value = r.options[(i + d + n) % n][0]; } else r.value = Math.min(r.max, Math.max(r.min, r.value + d * r.step));
@@ -12,7 +12,8 @@ export function createMenu(root) {
   return {
     get open() { return !root.hidden; },
     close() { root.hidden = true; root.replaceChildren(); rows = []; back = null; document.activeElement?.blur?.(); },
-    show({ title, note, list, onBack, cover, start = 0 }) {
+    show({ title, note, list, onBack, cover, start }) {
+      name = title; start = Math.min(start ?? seen[title] ?? 0, list.length - 1);
       root.hidden = false; root.className = cover ? 'cover' : ''; back = onBack;
       const box = document.createElement('div'), h = document.createElement('h1'), ul = document.createElement('div'); box.className = 'panel'; h.textContent = title; ul.className = 'rows'; box.append(h);
       if (note) { const p = document.createElement('p'); p.textContent = note; box.append(p); }

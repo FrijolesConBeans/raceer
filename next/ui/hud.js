@@ -18,7 +18,7 @@ export function createHud(root, events) {
     update({ car, run, race }, units) {
       put('kmh', String(Math.round(Math.abs(car.speedKmh) * (units === 'mph' ? .62137 : 1)))); put('unit', units); put('gear', car.gear < 0 ? 'R' : String(car.gear)); const r = Math.min(1, car.rpm / (car.spec.redline || 7000)); $.revs.style.transform = `scaleX(${r.toFixed(3)})`; $.revs.className = r > .94 ? 'hot' : '';
       if (!run) return; put('now', clock(race ? run.total : run.t)); put('best', clock(run.best?.t)); put('last', clock(run.last));
-      if (race && !run.finished) put('place', `${1 + race.rivals.filter(x => x.run.finished || x.run.progress > run.progress).length} / ${race.rivals.length + 1}`); if (run.laps !== Infinity && run.laps > 1) put('lap', `Lap ${Math.min(run.lap, run.laps)} of ${run.laps}`);
+      if (race) put('place', `${1 + race.standings().findIndex(x => x.me)} / ${race.rivals.length + 1}`); if (run.laps !== Infinity && run.laps > 1) put('lap', `Lap ${Math.min(run.lap, run.laps)} of ${run.laps}`);
     },
   };
 }

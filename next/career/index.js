@@ -38,7 +38,7 @@ export function createCareer({ events, store } = {}) { // store: { get() -> obje
     // After a race or run. result: { place } or { medal }, and clean (from the timing). Returns what was paid, line by line.
     finish(event, { place = 99, medal = null, clean = false } = {}) {
       const e = EVENTS.find(x => x.id === event), at = e.kind === 'race' ? place - 1 : { gold: 0, silver: 1, bronze: 2 }[medal] ?? 3, won = Math.max(0, 3 - at), before = S.stars[event] || 0, had = C.stars, lines = [], line = (label, amount) => { amount = tidy(amount); if (amount) { lines.push({ label, amount }); pay(amount, label); } };
-      const prize = e.pay[Math.min(at, e.pay.length - 1)]; line(e.kind === 'race' ? `Finished ${place}` : medal ? `${medal[0].toUpperCase()}${medal.slice(1)} medal` : 'Finished', prize * (won > before || !before ? 1 : .75)); // a result you already had pays three quarters
+      const prize = e.pay[Math.min(at, e.pay.length - 1)]; line(e.kind === 'race' ? `Finished ${['1st', '2nd', '3rd'][place - 1] || place + 'th'}` : medal ? `${medal[0].toUpperCase()}${medal.slice(1)} medal` : 'Finished', prize * (won > before || !before ? 1 : .75)); // a result you already had pays three quarters
       if (clean) line('Clean driving', prize * .1); S.stars[event] = Math.max(before, won); S.races++; const stars = C.stars, open = n => had < n && stars >= n;
       for (const x of EVENTS) if (open(x.stars)) tell('unlock', { kind: 'event', id: x.id, name: x.name }); for (const id in SHOWROOM) if (open(SHOWROOM[id])) tell('unlock', { kind: 'dealer', id, name: CARS[id].name }); save();
       return { lines, total: lines.reduce((s, l) => s + l.amount, 0), stars: won, better: won > before };
