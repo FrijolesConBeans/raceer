@@ -5,7 +5,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 ## Where we are
 | Stage | What Gus gets | Status |
 |---|---|---|
-| 0 | Foundation, one car on one track at /next/ | built and passing on `remake-wip`, waiting for Gus's OK to publish and his FPS |
+| 0 | Foundation, one car on one track at /next/ | published, waiting for Gus's FPS number |
 | 1 | The new driving and the light kit | B's driving is done (all 5 cars, 4 feels, assists, hills, loose surfaces) and merged. A's light kit not started |
 | 2 | Cars and sound | not started |
 | 3 | Desert, Momiji Pass and Akagi | not started |
@@ -19,6 +19,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 - Title screen is Gus's idea: the orange sunset strip over a dark ocean, only sky and water, no car, sun, road or sand (`next/ui/sea.js`). Keep that mood for the launcher in stage 6.
 - Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
 - Next for A: `next/light/`, then let the garage pick any of the five cars (only the Kaze has a look in `next/cars` so far).
+- Gus's yes, in chat, Dec 24: publish each stage by itself when it passes, and keep working without him. The old game is still only replaced after a separate yes.
 - Not checked: a real controller, a real graphics card, his other four cars on screen.
 
 ## What Gus decided (Dec 24, 2026)
