@@ -22,6 +22,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 - Gravel roads must return `dirt` from `surfaceAt`; `gravel` is the run-off trap.
 - Next for A: `next/light/`, then let the garage pick any of the five cars (only the Kaze has a look in `next/cars` so far).
 - Gus's yes, in chat, Dec 24: publish each stage by itself when it passes, and keep working without him.
+- **Black cars (fixed Dec 24):** on Gus's graphics card the car and cockpit were solid black. A shader made one broken pixel (`normalize` of a zero vector, looking straight down), it spread through the reflection map, and only cars use that. Rules for every place: never `normalize`, divide or `pow` something that can be zero or negative, clamp what you read from a cube map, and build car reflections through the filter and read-back in akagi-look.js. The test machine hides this kind of fault. F3 shows `reflections: ok` or `backup sky`.
 - Not checked: a real controller, a real graphics card, his other four cars on screen.
 
 ## What Gus decided (Dec 24, 2026)

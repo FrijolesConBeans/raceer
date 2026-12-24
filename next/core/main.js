@@ -50,7 +50,7 @@ async function load(placeId, carId) {
     const spec = specs.CARS[carId], car3d = kit.mount(await look.build(), spec); scene.add(car3d.holder); world.dressCar(car3d.group);
     const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
     const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); fit(); }, devicePixelRatio);
-    game = { T, renderer, scene, camera, place, world, spec, car3d, drive, quality, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer), hud: hud.createHud($('hud'), events), spray: spray.createDust(scene), cabin: false, paused: false, key: `${placeId}/${place.routes[0].id}/${carId}`,
+    game = { T, renderer, scene, camera, place, world, spec, car3d, drive, quality, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light), hud: hud.createHud($('hud'), events), spray: spray.createDust(scene), cabin: false, paused: false, key: `${placeId}/${place.routes[0].id}/${carId}`,
       pose: { pos: new T.Vector3(), quat: new T.Quaternion() }, a: { pos: new T.Vector3(), quat: new T.Quaternion() }, b: { pos: new T.Vector3(), quat: new T.Quaternion() }, acc: 0 };
     addEventListener('resize', fit); quality.choose(S.quality); restart(); setView(S.view);
     await say('Warming up', .98); await renderer.compileAsync(scene, camera);

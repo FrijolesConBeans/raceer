@@ -55,13 +55,14 @@ const report = {};
   }, +(process.argv[2] || 1));
   if (!report.laps.times.length) issues.push('no lap finished');
   report.ms = {}; report.draws = {}; const go = s => page.evaluate(`(${putter})(__dusk.game.car, __dusk.game.place, ${s}, 22, __dusk.game.spec.wheelRadius); __dusk.game.rig.snap(); for (let i = 0; i < 6; i++) __tick();`);
-  for (const s of SPOTS) { await go(s); await shot(page, `1-chase-${s}`); report.ms[s] = await cost(page); report.draws[s] = await page.evaluate(() => { const r = __dusk.game.renderer.info.render; return [r.calls, Math.round(r.triangles / 1000) + 'k']; }); }
+  for (const s of SPOTS) { await go(s); await shot(page, `1-chase-${s}`); if (await page.evaluate(() => { const c = document.querySelector('#view canvas'), gl = c.getContext('webgl2'), w = c.width * .04 | 0, h = c.height * .08 | 0, px = new Uint8Array(w * h * 4); __tick(); gl.readPixels((c.width - w) / 2 | 0, c.height * .24 | 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return px.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0) / (w * h * 3) < 8; })) issues.push('the car is black at ' + s); report.ms[s] = await cost(page); report.draws[s] = await page.evaluate(() => { const r = __dusk.game.renderer.info.render; return [r.calls, Math.round(r.triangles / 1000) + 'k']; }); }
   await page.evaluate(() => __press(3)); for (const s of [40, 900]) { await go(s); await shot(page, `2-cockpit-${s}`); } report.cockpitMs = await cost(page);
   await page.evaluate(() => { __press(3); for (const _ of '12345') __tick(); }); report.levels = {};
   for (const q of ['low', 'medium', 'high']) { await page.evaluate(q => { __dusk.game.quality.choose(q); }, q); await go(900); await shot(page, `3-${q}`); report.levels[q] = await cost(page); }
   await page.evaluate(() => { __press(9); }); await shot(page, '4-pause'); if (!await page.evaluate(() => __dusk.menu.open && __dusk.game.paused)) issues.push('pause did not open');
   await page.evaluate(() => { for (let i = 0; i < 4; i++) __press(13); __press(0); }); await shot(page, '5-settings'); await page.evaluate(() => __press(1));
   await page.evaluate(() => { __press(1); }); if (await page.evaluate(() => __dusk.game.paused)) issues.push('B did not resume');
+  report.light = await page.evaluate(() => __dusk.game.world.light); if (!/ok$/.test(report.light)) issues.push(report.light);
   if (errors.length) issues.push(...errors); await page.close();
 }
 await browser.close(); console.log(JSON.stringify({ ...report, issues }, null, 1)); if (issues.length) process.exitCode = 1;

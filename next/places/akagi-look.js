@@ -28,7 +28,7 @@ float h2(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return frac
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y); }
 float cl(vec2 p){ float a=.5,s=0.; for(int i=0;i<6;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.1; a*=.5; } return s; }
 vec3 sky(vec3 d,vec3 sun){
-  float up=max(d.y,0.),s=max(dot(d,sun),0.),toward=pow(.5+.5*dot(normalize(d.xz),normalize(sun.xz)),1.6);
+  float up=max(d.y,0.),s=max(dot(d,sun),0.),toward=pow(clamp(.5+.5*dot(d.xz/max(length(d.xz),1e-4),normalize(sun.xz)),0.,1.),1.6); // no direction straight up or down: never divide by it
   // the clear strip under the storm: molten near the sun, cold jade away from it
   vec3 low=mix(vec3(.30,.41,.50),vec3(1.02,.36,.085),toward),high=mix(vec3(.15,.27,.42),vec3(.42,.30,.25),toward);
   vec3 c=mix(low,high,smoothstep(.0,.27,up)); c+=vec3(1.4,.58,.15)*pow(s,40.)*.75+vec3(.9,.34,.08)*pow(s,6.)*.22;
@@ -85,7 +85,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, uSky: { value: null }, baked: { value: 0 } },
     vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww; gl_Position.z*=.999999; }',
     fragmentShader: `varying vec3 v; uniform vec3 sun; uniform float baked; uniform samplerCube uSky; ${SKY}
-      void main(){ vec3 d=normalize(v); vec3 c=baked>.5?textureCube(uSky,d).rgb:sky(d,sun); if(baked>.5)c+=vec3(14.,8.,3.4)*smoothstep(.99968,.99984,dot(d,sun))+vec3(1.3,.62,.2)*pow(max(dot(d,sun),0.),700.); gl_FragColor=vec4(c,1.);
+      void main(){ vec3 d=normalize(v); vec3 c=min(max(baked>.5?textureCube(uSky,d).rgb:sky(d,sun),0.),60.); if(baked>.5)c+=vec3(14.,8.,3.4)*smoothstep(.99968,.99984,dot(d,sun))+vec3(1.3,.62,.2)*pow(max(dot(d,sun),0.),700.); gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
@@ -125,7 +125,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   // Wet surfaces mirror the sky cube, more at shallow angles; lanterns smear into long warm streaks.
   const WET = `
     vec3 shine(vec3 P,vec2 tilt,float blur){ vec3 V=normalize(cameraPosition-P),n=normalize(vec3(tilt.x,1.,tilt.y)),R=reflect(-V,n); R.y=abs(R.y)+.012; R=normalize(R);
-      vec3 c=textureCube(uSky,R,blur).rgb; float s=max(dot(R,uSun),0.); c+=vec3(1.,.55,.22)*(pow(s,900.)*16.+pow(s,90.)*1.5)*sunAt(P+vec3(0.,.05,0.));
+      vec3 c=min(max(textureCube(uSky,R,blur).rgb,0.),60.); float s=max(dot(R,uSun),0.); c+=vec3(1.,.55,.22)*(pow(s,900.)*16.+pow(s,90.)*1.5)*sunAt(P+vec3(0.,.05,0.));
       for(int i=0;i<6;i++){ vec3 L=uL[i].xyz-P; float d=length(L); L/=d; float side=dot(L.xz,normalize(vec2(-R.z,R.x))),tall=L.y-R.y; c+=vec3(1.,.47,.15)*uL[i].w*exp(-side*side*(900.+d*30.)-tall*tall*9.)*2.6*step(0.,dot(L.xz,R.xz)); }
       return c; }
     float fresnel(vec3 P){ float f=1.-max(normalize(cameraPosition-P).y,0.); return .025+.975*f*f*f*f*f; }
@@ -228,9 +228,10 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
     box(-26, 5.7, z, 9, 3.4, 10.96, 0x4a2d1d); lamp(-21.44, 5.7, z, .1, 2.3, 9.4, warm); for (let k = 0; k < 11; k++) box(-21.28, 5.7, z - 4.9 + k * .98, .16, 2.9, .2, 0x7a4a2a); box(-20.4, 4.05, z, 2.8, .16, 10.96, 0x6b4227); box(-19.1, 4.75, z, .08, .08, 10.96, INK);
     box(-23.4, 7.95, z, 11.5, .24, 11, 0x20252c, 0, .13); box(-30.6, 8.05, z, 6, .24, 11, 0x20252c, 0, -.3); box(-19.05, 2.05, z + 5.4, .22, 4, .22, 0x6b4227); }
   for (let j = 0; j < 4; j++) { const s = 7.4 - j * .7; box(-27, 11.2 + j * 3.4, 98, s, 2.5, s, 0x4a2d1d); lamp(-27, 11.3 + j * 3.4, 98, s + .05, 1.25, s + .05, 0xffb866); box(-27, 12.75 + j * 3.4, 98, s + 3.4, .28, s + 3.4, 0x20252c); } box(-27, 5, 98, 8, 10, 8, 0x3b3a38); box(-27, 26, 98, .16, 5, .16, INK);
-  const crowd = [], brolly = [], shades2 = [0xc8402b, 0xf0e4cc, 0x2d5b78, 0xe2a53a, 0x31383f, 0x7c9a86, 0xd77f86];
-  for (let r = 0; r < 3; r++) { box(19.6 + r * 2, .12 + r * .32, -8, 2, .5 + r * .64, 118, 0x59503c); for (let i = 0; i < 46; i++) { if (rnd() < .3) continue; const x = 19.6 + r * 2 + span(-.4, .4), z = -64 + i * 2.45 + span(-.6, .6), y = .4 + r * .64, h = span(1.5, 1.82); crowd.push([x, y + h * .43, z, .44, h * .86, .34, span(-.4, .4), [0x2b2f3a, 0x4b3a35, 0x5d6470, 0x23313a][i % 4]]); if (rnd() < .72) brolly.push([x - .1, y + h + .28, z, 1.15, .42, 1.15, rnd() * 6, shades2[Math.floor(rnd() * 7)], span(-.16, .16)]); } }
-  scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y > .34 ? [2.4, 1.9, 1.6] : [1, 1, 1]), flat, crowd);
+  const crowd = [], heads = [], brolly = [], shades2 = [0xc8402b, 0xf0e4cc, 0x2d5b78, 0xe2a53a, 0x31383f, 0x7c9a86, 0xd77f86];
+  for (let r = 0; r < 3; r++) { box(19.6 + r * 2, .12 + r * .32, -8, 2, .5 + r * .64, 118, 0x59503c); for (let i = 0; i < 46; i++) { if (rnd() < .3) continue; const x = 19.6 + r * 2 + span(-.4, .4), z = -64 + i * 2.45 + span(-.6, .6), y = .4 + r * .64, h = span(1.5, 1.82); crowd.push([x, y + h * .42, z, .46, h * .82, .32, span(-.4, .4), [0x7d8fb0, 0xa5705c, 0xa9b0bb, 0x5f8f8a, 0xc79a54, 0x8a4a4a][Math.floor(rnd() * 6)]]); heads.push([x, y + h * .93, z, .25, .29, .25, 0, [0xc99a78, 0x9a6b4c, 0xe0b594][i % 3]]); if (rnd() < .72) brolly.push([x - .1, y + h + .28, z, 1.15, .42, 1.15, rnd() * 6, shades2[Math.floor(rnd() * 7)], span(-.16, .16)]); } }
+  const people = dress('people', lambert(), { e: glow('.5') });
+  scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y < -.05 ? [.35, .37, .42] : [1, 1, 1]), people, crowd); scatter(tint(new T.SphereGeometry(.5, 8, 6), (x, y) => y > .12 ? [.22, .18, .16] : [1, 1, 1]), people, heads);
   scatter(tint(new T.ConeGeometry(.5, 1, 8, 1, true), (x, y) => y > 0 ? [1.1, 1.1, 1.1] : [.82, .82, .82]), dress('brolly', lambert({ side: T.DoubleSide, flatShading: true }), { e: glow('1.6') }), brolly);
   // Banners ripple in the wind; a white mountain on each.
   const flag = tint(new T.PlaneGeometry(.8, 3.3, 3, 9).translate(.42, 3.1, 0), () => [1, 1, 1]), emblem = canvas(64, 256, c => { c.fillStyle = '#fff'; c.fillRect(0, 0, 64, 256); c.fillStyle = '#1c2026'; c.fillRect(0, 0, 64, 10); c.beginPath(); c.moveTo(8, 92); c.lineTo(32, 46); c.lineTo(56, 92); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(25, 60); c.lineTo(32, 46); c.lineTo(39, 60); c.lineTo(32, 66); c.fill(); c.fillStyle = '#1c2026'; for (const y of [120, 136, 152, 200]) c.fillRect(24, y, 16, 6); c.beginPath(); c.arc(32, 178, 9, 0, 7); c.fill(); });
@@ -265,7 +266,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
 
   await say('Painting the sky', 0.88);
   // ---- paint the sky, bake the sun, then photograph the valley for reflections. Once, at load.
-  let env = null; const junk = [U.uN.value, white];
+  let env = null, light = 'reflections: ok'; const junk = [U.uN.value, white];
   if (live) {
     const keep = [renderer.getRenderTarget(), renderer.toneMapping, renderer.shadowMap.autoUpdate], shot = (size, hide) => { const rt = new T.WebGLCubeRenderTarget(size, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), cam = new T.CubeCamera(1, 4000, rt); cam.position.set(60, 7, 120); const off = hide ? scene.children.filter(o => o !== dome && !o.isLight && o.visible) : []; off.forEach(o => o.visible = false); cam.update(renderer, scene); off.forEach(o => o.visible = true); return rt; };
     renderer.toneMapping = T.NoToneMapping; renderer.shadowMap.autoUpdate = false;
@@ -275,8 +276,13 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
     const bg = scene.background; scene.background = null; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); scene.background = bg;
     U.uBakeM.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uBake.value = rt.depthTexture;
     renderer.setRenderTarget(null); const valley = shot(512, false); U.uSky.value = valley.texture;
-    const pm = new T.PMREMGenerator(renderer); env = pm.fromCubemap(valley.texture).texture; pm.dispose();
-    junk.push(sky, rt, valley, env);
+    // Car reflections. A graphics card can turn one bad pixel into a black car, so the valley is copied through a filter that
+    // drops anything that isn't a sane number, and the result is read back. If it is still bad, a plain sky is used instead.
+    const pm = new T.PMREMGenerator(renderer), copy = new T.Scene(), ball = tex => { copy.clear(); copy.add(new T.Mesh(new T.SphereGeometry(10, 48, 24), new T.ShaderMaterial({ side: T.BackSide, uniforms: { tex: { value: tex }, on: { value: tex ? 1 : 0 } }, vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec3 v; uniform samplerCube tex; uniform float on; void main(){ vec3 d=normalize(v),plain=mix(vec3(.07,.07,.07),mix(vec3(.62,.42,.28),vec3(.16,.20,.27),smoothstep(0.,.5,d.y)),smoothstep(-.05,.05,d.y)),c=plain; if(on>.5){ c=textureCube(tex,d,1.).rgb; bool ok=c.r>=0.&&c.r<=60.&&c.g>=0.&&c.g<=60.&&c.b>=0.&&c.b<=60.; c=ok?c:plain; } gl_FragColor=vec4(min(max(c,0.),20.),1.); }' }))); return pm.fromScene(copy, 0, .1, 100); };
+    const sane = target => { try { const h = target.height, px = new Uint16Array(target.width * h * 4); renderer.readRenderTargetPixels(target, 0, 0, target.width, h, px); let lit = 0; for (let i = 0; i < px.length; i += 4) { if ((px[i] & 0x7c00) === 0x7c00 || (px[i + 1] & 0x7c00) === 0x7c00 || (px[i + 2] & 0x7c00) === 0x7c00) return false; if (px[i] > 0x2800) lit++; } return lit > px.length / 4 * .2; } catch { return true; } };
+    let good = ball(valley.texture); if (!sane(good)) { good.dispose(); good = ball(null); light = 'reflections: backup sky'; } env = good.texture; junk.push(good); pm.dispose();
+    junk.push(sky, rt, valley);
     renderer.setRenderTarget(keep[0]); renderer.toneMapping = keep[1]; renderer.shadowMap.autoUpdate = keep[2];
   }
 
@@ -285,6 +291,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
     // Cars take on this place's light: they reflect its sky and go dark in the shade of the trees.
     dressCar(group) { group.traverse(o => { const m = o.material; if (!o.isMesh || !m || m.isShaderMaterial || m.userData.rain) return; m.userData.rain = true; if (m.isMeshBasicMaterial) return; if (env && 'envMap' in m) { m.envMap = env; m.envMapIntensity = (m.envMapIntensity ?? 1) * 1.15; }
       const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)' }); }; m.customProgramCacheKey = () => 'rain-car' + (own ? before.toString() : ''); m.needsUpdate = true; }); },
+    get light() { return light; },
     setQuality(q) { grassTo = q.grass; if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
     dispose() { scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
     update(dt, p) {
