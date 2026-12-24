@@ -1,0 +1,69 @@
+// Gus's own car models. Each file has hundreds of small parts; here they are merged by material, so a car takes a few dozen
+// draws, and the materials get names the game understands: paint, glass, and lamps that work.
+import * as T from 'three';
+import { model, underShadow } from './kit.js';
+
+const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
+  gt: { file: 'car.glb', length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
+  c5: { file: 'c5.glb', length: 4.57, r: .34, hubs: [[.782, .331, 1.35], [-.782, .331, 1.35], [.786, .346, -1.3055], [-.786, .346, -1.3055]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /Windshield|Side.glass|roof.seal/i, hood: /Sculpted.hood/i },
+  m4: { file: 'm4.glb', length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'z', eye: [.382, 1.17, -.26], hideInside: /cushion|restraint|Belt|age hoop|brace|Harness|cage stay|bucket|binnacle|Steering wheel|Rearview|Central screen|Wheel pad|LCD|Mirror foot|Swept track|Charcoal suede|Anthracite|Body Matte black/i }, // borrows the 350Z cockpit, as Gus asked
+  svj: { file: 'svj.glb', length: 4.88, r: .353, hubs: [[.849, .343, 1.35], [-.849, .343, 1.35], [.846, .363, -1.35], [-.846, .363, -1.35]], cabin: 'svj', eye: [.398, .97, -.26], hideInside: /SVJ.\|.Cabin/ },
+};
+const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
+const TAIL = /Tail light|ruby|garnet|Cherry lens|Tail ribbon|Rosso diode|LED optic|^Reflector/i, HEAD = /Angel eyes|LED ivory/i, CRYSTAL = /Reverse crystal/i;
+
+// Copy a mesh's triangles into plain numbers in the space of `into`. The files are quantized, so read through the accessors.
+function bake(mesh, into, keepUv) {
+  const g = mesh.geometry, p = g.attributes.position, n = g.attributes.normal, t = keepUv && g.attributes.uv, m = new T.Matrix4().multiplyMatrices(into, mesh.matrixWorld), nm = new T.Matrix3().getNormalMatrix(m), v = new T.Vector3();
+  const pos = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3), uv = t ? new Float32Array(p.count * 2) : null, idx = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m).toArray(pos, i * 3); v.fromBufferAttribute(n, i).applyMatrix3(nm); v.multiplyScalar(1 / (v.length() || 1)).toArray(nor, i * 3); if (uv) { uv[i * 2] = t.getX(i); uv[i * 2 + 1] = t.getY(i); } }
+  if (m.determinant() < 0) for (let i = 0; i < idx.length; i += 3) [idx[i], idx[i + 1]] = [idx[i + 1], idx[i]]; // mirrored parts
+  return { pos, nor, uv, idx };
+}
+function merge(list) {
+  const g = new T.BufferGeometry(); for (const [name, key, size] of [['position', 'pos', 3], ['normal', 'nor', 3], ['uv', 'uv', 2]]) { if (list.some(x => !x[key])) continue; const a = new Float32Array(list.reduce((s, x) => s + x[key].length, 0)); let o = 0; for (const x of list) { a.set(x[key], o); o += x[key].length; } g.setAttribute(name, new T.BufferAttribute(a, size)); }
+  const idx = new Uint32Array(list.reduce((s, x) => s + x.idx.length, 0)); let o = 0, base = 0; for (const x of list) { for (let i = 0; i < x.idx.length; i++) idx[o + i] = x.idx[i] + base; o += x.idx.length; base += x.pos.length / 3; } g.setIndex(new T.BufferAttribute(idx, 1)); return g;
+}
+
+export async function build(id, { lite = false } = {}) {
+  const C = CARS[id], source = await model(C.file), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
+  const mats = new Map(), sides = new Map(), lamps = { tail: [], head: [], reverse: [] }, hidden = [], hood = { value: false };
+  function material(src, role) {
+    const key = src.name + role; if (mats.has(key)) return mats.get(key); const name = src.name.replace(/\.\d+$/, ''), paint = PAINT.test(name) && !lite;
+    const o = { name, color: src.color, map: src.map, roughness: src.roughness, metalness: src.metalness, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, emissive: src.emissive.clone(), transparent: src.transparent, opacity: src.opacity, side: src.side, envMapIntensity: 1 };
+    if (paint) Object.assign(o, { clearcoat: 1, clearcoatRoughness: .03, metalness: Math.min(o.metalness, .55), roughness: Math.max(o.roughness, .3) });
+    if (GLASS.test(name)) Object.assign(o, { roughness: Math.min(o.roughness, .08), envMapIntensity: 1.25 });
+    const m = new (paint ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o);
+    if (role === ':tail') { m.emissive.setRGB(1, .035, .02); lamps.tail.push(m); } else if (role === ':head') { m.emissive.setRGB(.95, .97, 1); lamps.head.push(m); } else if (role === ':reverse') { m.emissive.setRGB(1, .96, .88); lamps.reverse.push(m); }
+    if (role === ':hood') m.onBeforeCompile = sh => { sh.uniforms.inside = hood; sh.vertexShader = 'varying float zBody;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nzBody=position.z;'); sh.fragmentShader = 'varying float zBody; uniform bool inside;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(inside && zBody<.82) discard;'); };
+    sides.set(m, m.side); mats.set(key, m); return m;
+  }
+  const role = (name, z) => TAIL.test(name) ? ':tail' : HEAD.test(name) ? ':head' : CRYSTAL.test(name) ? (z > 0 ? ':head' : ':reverse') : '';
+
+  // Wheels first: every "10 spoke" node belongs to the nearest hub. Calipers steer but don't spin.
+  const wheelOf = new Map(), wheels = [], hubs = []; source.traverse(o => { if (/10[ _]spoke/i.test(o.name) && !wheelOf.has(o.parent)) { o.getWorldPosition(v); wheelOf.set(o, C.hubs.reduce((b, h, i) => Math.hypot(h[0] - v.x, h[2] - v.z) < Math.hypot(C.hubs[b][0] - v.x, C.hubs[b][2] - v.z) ? i : b, 0)); } });
+  const bins = new Map(), put = (key, make, data) => { (bins.get(key) || bins.set(key, { make, list: [] }).get(key)).list.push(data); }, seat = C.hubs.map(h => new T.Matrix4().makeTranslation(-h[0], -h[1], -h[2]));
+  for (let i = 0; i < 4; i++) { const w = new T.Group(), h = new T.Group(); w.rotation.order = 'YXZ'; w.position.set(...C.hubs[i]); h.position.copy(w.position); wheels.push(w); hubs.push(h); group.add(w, h); }
+  source.traverse(o => {
+    if (!o.isMesh) return; let at = -1; for (let p = o; p; p = p.parent) if (wheelOf.has(p)) at = wheelOf.get(p);
+    size.setFromObject(o); size.getSize(v); const big = Math.max(v.x, v.y, v.z) >= .3, z = (size.min.z + size.max.z) / 2, inner = C.hideInside?.test(o.name) || C.hideInside?.test(o.parent?.name || ''), isHood = C.hood && (C.hood.test(o.name) || C.hood.test(o.parent?.name || ''));
+    if (at >= 0) { const still = STILL.test(o.material.name) || /caliper/i.test(o.name); if (lite && !big && still) return; put([at, still, o.material.name].join(), () => [material(o.material, ''), still ? hubs[at] : wheels[at], big, false], bake(o, seat[at], !!o.material.map)); return; }
+    if (lite && !big && !role(o.material.name, z)) return; const r = isHood ? ':hood' : role(o.material.name, z);
+    put(['body', o.material.name, r, inner, big].join(), () => [material(o.material, r), body, big, inner], bake(o, I, !!o.material.map));
+  });
+  for (const { make, list } of bins.values()) { const [m, into, big, inner] = make(), mesh = new T.Mesh(merge(list), m); mesh.castShadow = big && !lite; mesh.receiveShadow = !lite; mesh.name = m.name; if (inner) hidden.push(mesh); into.add(mesh); }
+
+  // Where the lamps are, for their glow: the left and right middle of everything that shines at each end.
+  const ends = { tail: [], head: [] }; body.traverse(o => { if (o.isMesh) for (const k of ['tail', 'head']) if (lamps[k].includes(o.material)) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) ends[k].push([Math.abs(p.getX(i)), p.getY(i), p.getZ(i)]); } });
+  const spot = list => { if (!list.length) return null; const m = [0, 1, 2].map(k => list.reduce((s, p) => s + p[k], 0) / list.length), end = list.reduce((s, p) => Math.abs(p[2]) > Math.abs(s) ? p[2] : s, 0); return new T.Vector3(m[0], m[1], end); };
+  const steeringWheel = new T.Group(); let cabin = null, inside = false;
+  const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = inside ? T.FrontSide : side; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };
+  return { id, group, wheels, hubs, steeringWheel, eye: new T.Vector3(...C.eye), lamps: { ...lamps, tailAt: spot(ends.tail) || new T.Vector3(.62, .75, -C.length / 2 + .1), headAt: spot(ends.head) || new T.Vector3(.62, .62, C.length / 2 - .25) },
+    cabin: async () => {
+      if (C.cabin === 'z') { const [s, c] = await Promise.all([model('cabin.glb'), import('./cabin-350z.js')]); cabin = c.buildCabin(s, null); }
+      else if (C.cabin === 'c5') { const [s, c] = await Promise.all([model('c5-interior.glb'), import('./cabin-c5.js')]); const b = c.buildC5Cabin(s, null); cabin = { group: b.group, update: (dt, car, info) => { b.steeringWheel.rotation.z = info.wheel; b.update(dt, car, info); } }; }
+      else { const [s, c] = await Promise.all([model('svj-dash.glb'), import('./cabin-svj.js')]); cabin = c.buildSvjCabin(s); }
+      group.add(cabin.group); show(); return cabin.group;
+    },
+    setInside(on) { inside = on; show(); }, gauges(dt, car, info) { if (inside) cabin?.update(dt, car, { ...info, wheel: steeringWheel.rotation.z }); } };
+}

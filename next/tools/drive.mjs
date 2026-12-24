@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const CAR = process.env.CAR || 'kaze';
 const root = fileURLToPath(new URL('../../', import.meta.url)), need = createRequire(import.meta.url), { chromium } = need('playwright'), three = dirname(need.resolve('three'));
 const out = root + 'next/tools/out/', CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/', issues = [], SPOTS = [40, 420, 900, 1500, 2100];
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json' };
@@ -39,7 +40,7 @@ const putter = `(car, place, s, v, R) => { const p = place.centerline[Math.round
 const report = {};
 {
   const { page, errors, size } = await open('/next/'); await page.waitForSelector('.rows button'); await page.waitForTimeout(400); await shot(page, '0-title'); report.firstScreenMB = size();
-  const t0 = Date.now(); await page.evaluate(() => { window.__press(0); }); await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open, null, { timeout: 240000 }); report.loadSeconds = (Date.now() - t0) / 1000;
+  const t0 = Date.now(); await page.evaluate(car => { window.__dusk.save.set('car', car); window.__press(0); }, CAR); await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open, null, { timeout: 240000 }); report.loadSeconds = (Date.now() - t0) / 1000;
   await page.waitForFunction(() => window.__dusk.game.cabin, null, { timeout: 60000 }); report.totalMB = size();
   await page.evaluate(() => { window.__auto = false; window.__dusk.stay = true; window.__dusk.game.quality.choose('medium'); });
   // Drive with the stick and triggers: aim a little ahead, brake for what is coming.

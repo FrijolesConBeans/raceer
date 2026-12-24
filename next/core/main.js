@@ -7,7 +7,8 @@ import { createSea } from '../ui/sea.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings;
-const PLACES = { akagi: () => import('../places/akagi.js') }, LOOKS = { kaze: () => import('../cars/kaze.js') };
+const PLACES = { akagi: () => import('../places/akagi.js') }, own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: () => import('../cars/kaze.js'), gt: own('gt'), c5: own('c5'), m4: own('m4'), svj: own('svj') };
+const GARAGE = [['kaze', 'Kaze'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']];
 const sea = createSea($('sea')); let game = null; // everything that exists only once a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
@@ -26,8 +27,8 @@ const settings = back => menu.show({ title: 'Settings', onBack: back, cover: !ga
   { label: 'Brake response', value: S.brakes, min: 0, max: 100, step: 5, set: v => save.set('brakes', v) },
   { label: 'Back', go: back },
 ] });
-const title = () => menu.show({ title: 'Dusk Rally', note: 'The remake, first test build: the Kaze on Akagi, just after a storm.', cover: true, list: [
-  { label: 'Drive', go: () => load('akagi', 'kaze') }, { label: 'Settings', go: () => settings(title) } ] });
+const title = () => menu.show({ title: 'Dusk Rally', note: 'The remake, first test build: Akagi, just after a storm.', cover: true, list: [
+  { label: 'Drive', go: () => load('akagi', S.car) }, { label: 'Car', value: S.car, options: GARAGE, set: v => save.set('car', v) }, { label: 'Settings', go: () => settings(title) } ] });
 function pause() {
   game.paused = true;
   menu.show({ title: 'Paused', note: 'Controller: triggers for gas and brake, A handbrake, Y camera, View resets. Keyboard: WASD or arrows, Space, C, R. F3 shows FPS.', onBack: resume, list: [
@@ -68,6 +69,7 @@ function restart() {
 function keep(k) { k.pos.copy(game.car.pos); k.quat.copy(game.car.quat); }
 function step() {
   const g = game, { car, place } = g, inp = { ...input.drive(DT), brakeSensitivity: S.brakes, feel: S.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a);
+  g.input = inp;
   if (g.count > 0) {
     g.count -= DT; const n = Math.ceil(g.count); if (n !== g.shown && n <= 3) { g.shown = n; n > 0 ? g.hud.call(String(n), 'count') : g.hud.call('Go', 'count', 800); }
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); keep(g.b); return;
@@ -113,7 +115,7 @@ function frame(now) {
   if (!g.paused) { g.acc += dt; while (g.acc >= DT) { g.acc -= DT; step(); } }
   if (!tools.draw) return;
   const k = g.paused ? 1 : g.acc / DT; g.pose.pos.lerpVectors(g.a.pos, g.b.pos, k); g.pose.quat.slerpQuaternions(g.a.quat, g.b.quat, k);
-  const move = g.paused ? 0 : dt; g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move);
+  const move = g.paused ? 0 : dt; g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night: g.place.night, units: S.units, time: g.t, dist: g.s, handbrake: g.input?.handbrake });
   g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
   if (move) spray(move); g.world.update(move, g.pose.pos); g.spray.update(move, g.camera);
   g.hud.update(g.car, g.t, save.best(g.key)?.t, g.last, S.units);

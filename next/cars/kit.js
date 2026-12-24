@@ -6,6 +6,8 @@ const files = {};
 export const model = name => files[name] ||= Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')])
   .then(([g, m]) => new g.GLTFLoader().setMeshoptDecoder(m.MeshoptDecoder).loadAsync(new URL('../../models/' + name, import.meta.url).href)).then(g => g.scene).catch(e => { delete files[name]; throw e; });
 
+let haloMap = null;
+const halo = () => haloMap ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 1, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.2, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
 export function underShadow(length) {
   const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(32, 64, 4, 32, 64, 62);
   g.addColorStop(0, 'rgba(0,0,0,.75)'); g.addColorStop(.55, 'rgba(0,0,0,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 128);
@@ -18,10 +20,17 @@ export function underShadow(length) {
 export function mount(look, spec) {
   const holder = new T.Group(), rest = [0, 1, 2, 3].map(i => wheelLocal(spec, i)), at = look.wheels.map(w => w.position.clone());
   look.group.position.set(0, rest[0].y - at[0].y, (rest[0].z + rest[2].z - at[0].z - at[2].z) / 2); holder.add(look.group);
+  // Lamps: the lenses light up, and a soft glow sits in front of each so they read from a distance.
+  const L = look.lamps, glow = (p, x, color, size) => { const s = new T.Sprite(new T.SpriteMaterial({ map: halo(), color, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); s.position.set(p.x * x, p.y, p.z + Math.sign(p.z) * .05); s.scale.setScalar(size); look.group.add(s); return s; };
+  const tails = [1, -1].map(x => glow(L.tailAt, x, 0xff2010, .9)), heads = [1, -1].map(x => glow(L.headAt, x, 0xfff0d8, .8)); let brake = 0;
+  function lights(car, { brakes = 0, night = false }) {
+    brake += ((brakes > .04 ? 1 : 0) - brake) * .45; for (const m of L.tail) m.emissiveIntensity = (night ? 1.1 : .55) + brake * 2.6; for (const m of L.reverse) m.emissiveIntensity = car.gear < 0 ? 2.4 : 0; for (const m of L.head) m.emissiveIntensity = night ? 3 : 1.3;
+    for (const s of tails) { s.material.opacity = brake * .85 + (night ? .3 : .06); } for (const s of heads) s.material.opacity = night ? .8 : .25;
+  }
   return { ...look, holder, eye: look.eye.clone().add(look.group.position),
-    pose(pos, quat, car, dt) {
+    pose(pos, quat, car, dt, info = {}) {
       holder.position.copy(pos); holder.quaternion.copy(quat);
-      car.wheels.forEach((w, i) => { const v = look.wheels[i]; v.rotation.x = w.spin; if (i < 2) v.rotation.y = w.steer; v.position.y = at[i].y + w.y - rest[0].y; });
-      look.steeringWheel.rotation.z = -car.steerAngle * 4; look.gauges(dt, car);
+      car.wheels.forEach((w, i) => { const v = look.wheels[i]; v.rotation.x = w.spin; if (i < 2) v.rotation.y = w.steer; v.position.y = at[i].y + w.y - rest[0].y; const h = look.hubs?.[i]; if (h) { h.rotation.y = v.rotation.y; h.position.y = v.position.y; } });
+      look.steeringWheel.rotation.z = -car.steerAngle * 4; look.gauges(dt, car, info); lights(car, info);
     } };
 }
