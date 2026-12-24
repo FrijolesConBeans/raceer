@@ -8,10 +8,10 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 | 0 | Foundation, one car on one track at /next/ | published, waiting for Gus's FPS number |
 | 1 | The new driving and the light kit | published. `next/light/kit.js` is the kit, Akagi uses it |
 | 2 | Cars and sound | published: his 4 cars and the Kaze, lamps, live gauges, sound, tyre effects. Left: lighter cars for rivals, two more original cars, dirt on the body |
-| 3 | Desert, Momiji Pass and Akagi | not started |
-| 4 | Houston, its 5 races and new race AI | not started |
+| 3 | Desert, Momiji Pass and Akagi | Akagi and Desert published. Momiji's look: B is on it |
+| 4 | Houston, its 5 races and new race AI | B's city streets, routes and race AI are done and tested. A's city look is next |
 | 5 | East End extension | not started |
-| 6 | Career, garage, menus and HUD | not started |
+| 6 | Career, garage, menus and HUD | first version published: career rules, events, garage, dealer, quick drive, small map. Houston events open when Houston does |
 | 7 | Tune on Gus's laptop, then switch over | not started |
 
 **Notes, Dec 24, 2026**
