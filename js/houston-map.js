@@ -1,3 +1,4 @@
+import { places } from './commerce.js';
 addEventListener('keydown',e=>{
   if(e.code==='KeyM'&&!e.repeat&&!e.target?.closest?.('input,textarea')){
     const el=document.querySelector('.dr-race.free:not(.hide):not([inert]) .route');
@@ -12,7 +13,7 @@ export function cityMap(track,map,button){
     full=!full;last=-1;button.classList.toggle('full',full);button.setAttribute('aria-pressed',String(full));
     map.width=full?1360:500;map.height=full?1360:272;button.blur();
   };
-  const marks=[[213,84,'Daikin Park'],[-204,532,'Discovery Green'],[-467,-508,'Market Square'],[-150,-668,"Allen’s Landing"],[505,653,'Shell Energy'],[-22,674,'Convention Center'],[-627,-269,'Chase Tower'],[470,199,'I-69']];
+  const marks=[...places,[213,84,'Daikin Park'],[-204,532,'Discovery Green'],[-467,-508,'Market Square'],[-150,-668,"Allen’s Landing"],[505,653,'Shell Energy'],[-22,674,'Convention Center'],[-627,-269,'Chase Tower'],[470,199,'I-69']];
   return car=>{
     const now=performance.now();if(now-last<65&&last>=0)return;last=now;
     const q=car.quat,angle=Math.atan2(2*(q.x*q.z+q.w*q.y),-(1-2*(q.x*q.x+q.y*q.y)));
@@ -53,4 +54,3 @@ export function cityMap(track,map,button){
     ctx.strokeStyle='#09121c';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#44ffda';ctx.fill();ctx.restore();
   };
 }
-

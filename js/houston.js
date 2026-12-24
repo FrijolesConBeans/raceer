@@ -1,5 +1,7 @@
 // Local tangent plane. The map is north-up. +x east, +z south. 1 unit = 1 m.
-import data from './houston-data.js';
+import source from './houston-data.js';
+import { commerceData, driveway, solids } from './commerce.js';
+const data=commerceData(source);
 export function createHouston(){
   const junctions=new Map(),grid=new Map(),key=(x,z)=>Math.floor(x/40)*4096+Math.floor(z/40);
   const roads=data.roads.map(([a,b,name,w,lanes,one],i)=>{
@@ -43,7 +45,7 @@ export function createHouston(){
   // Free roam: drive anywhere on the ground. Solid: building footprints, water off the bridges, trees and poles
   // (props, registered by the night builder as it places them) and a wall at the map edge.
   const R=.95,CELL=24,ck=(x,z)=>Math.floor(x/CELL)*65536+Math.floor(z/CELL),polyGrid=new Map(),props=[],propGrid=new Map();
-  const polys=data.buildings.map(b=>({pts:b[0]})).concat(data.water.map(pts=>({pts,water:true})));
+  const polys=data.buildings.map(b=>({pts:b[0]})).concat(solids.map(pts=>({pts}))).concat(data.water.map(pts=>({pts,water:true})));
   for(const P of polys){
     let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const [x,z] of P.pts){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z)}
     if(x1-x0>3000)continue; // the far-scenery water sheet is not a wall
@@ -102,7 +104,5 @@ export function createHouston(){
     return {x,z,y:0,dirX:r.dx*dir,dirZ:r.dz*dir};
   }
   return {id:'houston',name:'Downtown Houston',roam:true,data,start,roads,ends,crossings,junctions,centerline,nearest,contain,recovery,props,
-    surfaceAt:(x,z)=>nearest(x,z,true).edge<.2?'tarmac':'verge',heightAt:()=>0,progressAt:()=>0,finishS:1,checkpoints:[],obstacles:[]};
+    surfaceAt:(x,z)=>nearest(x,z,true).edge<.2||driveway(x,z)?'tarmac':'verge',heightAt:()=>0,progressAt:()=>0,finishS:1,checkpoints:[],obstacles:[]};
 }
-
-
