@@ -41,9 +41,12 @@ export const FEELS = {
   // The drift Gus chose on Dec 24, 2026 ("this is it great!"). lock, catch, land and settle came from his own drive: steering all the way against a big slide
   // he sat on the steering stop for 1.3 to 2.4 s and lost half his speed. Now, only while he steers hard against it, the wheel turns further (lock, rad) and
   // follows the slide fully (catch), and the last part is calmer so it doesn't swing past (land). A wall no longer leaves it spinning (settle, s).
-  drift: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, flow: { rate: 1.6, arm: .2, keep: .9, from: 1, full: .3, past: .1, out: .5, quick: 6 }, settle: .6 },
+  // The same day, after another recording: a bit more rear grip (.97 -> 1.03) and smaller slides (far .75 -> .65), and a slower swing from side to side below 75 km/h (flow.slow).
+  drift: { grip: [1.08, 1.03], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .65, back: 9 }, esc: .6, lock: .96, catch: 1, land: 3, flow: { rate: 1.6, slow: .5, arm: .2, keep: .9, from: 1, full: .3, past: .1, out: .5, quick: 6 }, settle: .6 },
+  // The drift from before Dec 24, 2026, back in the menu because Gus asked for it. Leave every number alone.
+  driftold: { grip: [1.08, .97], push: 1.42, slick: .1, front: .2, castor: .8, castorKeys: .9, hands: 7, help: { from: .1, damp: 1.8, calm: 2.2, far: .75, back: 9 }, esc: .6 },
 };
-for (const k in FEELS) FEELS[k] = { grip: [1, 1], power: 1, slick: 0, front: 1, esc: .2, lock: 0, catch: 1, land: 0, flow: { rate: 0 }, settle: 0, ...T, ...FEELS[k] };
+for (const k in FEELS) FEELS[k] = { grip: [1, 1], power: 1, slick: 0, front: 1, esc: .2, lock: 0, catch: 1, land: 0, flow: { rate: 0, slow: 1 }, settle: 0, ...T, ...FEELS[k] };
 // mu = grip against damp tarmac, rr = rolling drag, soft = how much more slip the tyre needs, tail = how sharply it lets go past the peak.
 export const SURFACES = {
   tarmac: { mu: 1, rr: .013, soft: 1, tail: 1 }, dry: { mu: 1.08, rr: .013, soft: 1, tail: 1 }, wet: { mu: .82, rr: .016, soft: 1.05, tail: 1.2 },
@@ -118,7 +121,7 @@ export function step(car, inp, place, dt) {
   if (T.land) { const hard = clamp(Math.abs(st) * 2, 0, 1), left = -Math.sign(st) * beta, ease = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }; // left = slide still to go (rad), below 0 on the other side
     car._swing = Math.max(left > 0 ? hard * ease(T.flow.arm, T.flow.arm + .2, left) : 0, (car._swing || 0) - dt / T.flow.keep);
     car._calm = (car._calm || 0) + (car._swing * hard * (left > 0 ? 1 - ease(T.flow.full, T.flow.from, left) : 1 - ease(T.flow.past, T.flow.out, -left)) - (car._calm || 0)) * Math.min(1, dt * T.flow.quick); }
-  const land = T.land ? car._calm : 0; // 0 to 1: how much the swing is held to T.flow.rate (rad/s at full stick)
+  const land = T.land ? car._calm : 0, swing = T.flow.rate * (T.flow.slow + (1 - T.flow.slow) * clamp((speed - 9) / 12, 0, 1)); // land: 0 to 1, how much the swing is held to `swing` (rad/s at full stick; less below 75 km/h)
   const plate = (x, z) => { const n = place.normalAt?.(x, z, car.pos.y) || UP; return { x, y: place.heightAt?.(x, z, car.pos.y) || 0, z, n }; }; // the car's height says which level it is on, where one road runs under another
   const under = W.map((w, i) => { const r = rot(car.quat, hp[i].x, hp[i].y - L0, hp[i].z), x = car.pos.x + r[0], z = car.pos.z + r[2]; w.surface = place.surfaceAt(x, z); return plate(x, z); }), mid = plate(car.pos.x, car.pos.z), N = mid.n;
   for (let n = 0; n < SUB; n++) {
@@ -156,7 +159,7 @@ export function step(car, inp, place, dt) {
     const t = rot(q, tx, ty, tz, -1), o = rot(q, wv.x, wv.y, wv.z, -1), H = T.help;
     if (ground && vx > 4 && !hb) { // light help, only once it is sliding
       const over = clamp((Math.abs(beta) - H.from * (1 - calm)) / .15, 0, 1) * (1 + H.calm * calm), course = (fx * v.z - fz * v.x) / m / Math.max(9, speed * speed);
-      t[1] += C.Iyy * (Math.max(over, land) * H.damp * (1 + T.land * land) * (course - st * land * T.flow.rate - o[1]) + H.back * (beta - clamp(beta, -H.far, H.far)) + swerve * 6 * (course - o[1] + (beta - Math.sign(beta) * T.esc) * 1.5));
+      t[1] += C.Iyy * (Math.max(over, land) * H.damp * (1 + T.land * land) * (course - st * land * swing - o[1]) + H.back * (beta - clamp(beta, -H.far, H.far)) + swerve * 6 * (course - o[1] + (beta - Math.sign(beta) * T.esc) * 1.5));
     }
     if (T.settle && car._hurt && ground) t[1] -= C.Iyy * 5 * o[1];
     if (!ground) { t[0] -= C.Ixx * 1.6 * o[0]; t[1] -= C.Iyy * .5 * o[1]; t[2] -= C.Izz * 1.6 * o[2]; } // in the air it settles instead of tumbling
