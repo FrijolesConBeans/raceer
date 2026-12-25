@@ -8,6 +8,27 @@ import { createCourse } from '../core/course.js';
 const RANGE = 100, LIMIT = 60 * .44704, PIN_SPEED = 10 * .44704, BACKUP = [0, 1, 2, 4, 6, 8];
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
+// Cops get a share of a tuned car's extra power and grip, so a fast car can still be caught and a stock one is not swamped.
+// 0 = a stock 350Z or slower, about 1 = a fully tuned SVJ.
+const punch = spec => spec.torque / spec.mass;
+const edgeOf = spec => Math.max(0, Math.min(1.5, punch(spec) / punch(CARS.gt) - 1));
+const boost = (spec, torque, grip) => ({ ...spec, torque: spec.torque * torque, mu: spec.mu.map(m => m * grip), brake: spec.brake * grip });
+
+// Out of the player's sight: too far to be drawn, well behind him, or far off with a building in the way.
+function unseen(city, player, p) {
+  const d = distance(p, player.pos);
+  if (d > 330) return true; // core/main.js draws patrols closer than this
+  const h = headingOf(player.quat), front = (p.x - player.pos.x) * Math.sin(h) + (p.z - player.pos.z) * Math.cos(h);
+  if (front < 0) return d > 60;
+  return d > 120 && blocked(city, player.pos, p);
+}
+// The straight line between two points leaves the streets: there is a building there.
+function blocked(city, a, b) {
+  const n = Math.ceil(distance(a, b) / 6);
+  for (let i = 1; i < n; i++) if (city.nearest(a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n).edge > 4) return true;
+  return false;
+}
+
 // Test the same oriented car bodies as hitCars, after it has separated them.
 // A stationary bumper touching another bumper produces no impact impulse.
 export function touching(a, b) {
@@ -66,19 +87,42 @@ function beats(city, nav) {
   });
 }
 
+// Where each pursuer wants to be, as [seconds ahead of the player, metres to his side]: one on his tail, one cutting him
+// off, two on the parallel streets, then the same again further out. They turn on him once close or once they are there.
+const ROLES = [[0, 0], [5, 0], [4, 90], [4, -90], [0, 0], [9, 0], [7, 90], [7, -90]];
+function goalFor(unit, player, nav) {
+  const [seconds, side] = ROLES[unit.role], v = Math.hypot(player.vel.x, player.vel.z);
+  if (!seconds || unit.dist < 45 || v < 8) return null;
+  const dx = player.vel.x / v, dz = player.vel.z / v, far = Math.min(260, Math.max(60, v * seconds));
+  const goal = nav.snap(player.pos.x + dx * far + dz * side, player.pos.z + dz * far - dx * side);
+  return distance(unit.car.pos, goal) < 40 ? null : goal;
+}
+
 // Pick a point down the street, braking ahead of sharp turns, keeping to the right on patrol.
-function steer(unit, player, nav, dt, level) {
+function steer(unit, city, player, nav, dt, level, edge, plans) {
   const { car, path, pursuing, dist } = unit, p = car.pos, v = Math.hypot(car.vel.x, car.vel.z);
-  let cap = pursuing ? 36 + 4 * level : 13;
-  if (pursuing && dist < 28) {
+  let cap = pursuing ? 36 + 4 * level + 10 * edge : 13;
+  if (!pursuing && !path) { unit.aim = p; unit.cap = 0; return; } // a backup SVJ waiting to be out of sight
+  // Straight at him when close, but not through a building.
+  if (pursuing && dist < 28 && !blocked(city, p, player.pos)) {
+    const theirs = Math.hypot(player.vel.x, player.vel.z), h = headingOf(car.quat), x = player.vel.x / theirs, z = player.vel.z / theirs;
     unit.aim = player.pos;
-    unit.cap = Math.min(cap, Math.hypot(player.vel.x, player.vel.z) + .65 + Math.max(0, dist - 4) * .65);
+    unit.cap = Math.min(cap, theirs + .65 + Math.max(0, dist - 4) * .65);
+    // From three stars, a cop that has got in front going the same way slows and moves across him.
+    if (level >= 3 && theirs > 4 && (p.x - player.pos.x) * x + (p.z - player.pos.z) * z > 4 && Math.sin(h) * x + Math.cos(h) * z > .5) {
+      const off = (p.x - player.pos.x) * z - (p.z - player.pos.z) * x; // metres to the side of his path
+      unit.aim = { x: p.x + x * 10 - z * off * .7, z: p.z + z * 10 + x * off * .7 };
+      unit.cap = Math.max(3, theirs - 5);
+    }
     return;
   }
   if (pursuing || unit.returning) {
     // A shared A* street graph. Retarget several times a second, never change the player's GPS.
-    if ((unit.wait -= dt) <= 0) {
-      const goal = pursuing ? player.pos : path[unit.index];
+    // Only two units plan in one step, so eight cars joining at once don't drop a frame.
+    if ((unit.wait -= dt) <= 0 && plans.left > 0) {
+      plans.left--;
+      unit.goal = pursuing ? goalFor(unit, player, nav) : null;
+      const goal = unit.goal || (pursuing ? player.pos : path[unit.index]);
       unit.line = [nav.snap(p.x, p.z)];
       unit.line.push(...nav.way(unit.line[0], nav.snap(goal.x, goal.z)));
       unit.wait = .4 + unit.id * .025;
@@ -86,6 +130,7 @@ function steer(unit, player, nav, dt, level) {
     if (!pursuing && distance(p, path[unit.index]) < 12) unit.returning = false;
   }
   const line = pursuing || unit.returning ? unit.line : path, loop = line === path;
+  if (!line) { unit.aim = player.pos; unit.cap = cap; return; } // waiting its turn to plan
   let i = loop ? unit.index : 0, best = Infinity, along = 0;
   const at = k => line[k % line.length];
   for (let j = i; j < (loop ? unit.index + 5 : line.length - 1); j++) {
@@ -117,7 +162,7 @@ function steer(unit, player, nav, dt, level) {
 
 function driver(id, spec, pos, heading, player) {
   const car = createCar(spec, { pos: { ...pos }, heading });
-  const u = { id, car, pursuing: false, returning: false, contact: false, wait: 0, dist: distance(pos, player.pos), anchor: pos };
+  const u = { id, car, role: 0, goal: null, line: null, sent: -Infinity, pursuing: false, returning: false, contact: false, wait: 0, dist: distance(pos, player.pos), anchor: pos };
   const target = chase(() => u.aim, () => u.cap);
   // While turning back, commit to one direction even if the GPS snaps to a cross street.
   let turn = 0;
@@ -143,40 +188,56 @@ function driver(id, spec, pos, heading, player) {
   return u;
 }
 
-// Five stars calls in two SVJs. Find clear, wide street segments behind and across from the player.
-function backup(city, player, units) {
-  const h = headingOf(player.quat), x = Math.sin(h), z = Math.cos(h);
-  const choices = [];
+// Places a cop can be called in from: points along the wide streets, away from the rails.
+function spots(city) {
+  const list = [];
   for (const r of city.streets) {
     if (r.w < 10.65 || r.len < 24) continue;
     for (let t = 12; t <= r.len - 12; t += 24) {
       const p = { x: r.a[0] + t * r.dx, z: r.a[1] + t * r.dz };
-      if (distance(p, player.pos) < 75 || units.some(u => distance(u.car.pos, p) < 15)) continue;
-      if (city.railCrossings.some(c => distance(p, c) < 18)) continue;
-      choices.push({ p, r });
+      if (!city.railCrossings.some(c => distance(p, c) < 18)) list.push({ x: p.x, z: p.z, r });
     }
   }
-  for (const [back, side] of [[105, 0], [65, 110]]) {
-    const target = { x: player.pos.x - back * x + side * z, z: player.pos.z - back * z - side * x };
-    let best = Infinity, spawn;
-    for (const c of choices) {
-      const d = distance(target, c.p);
-      if (d < best && units.every(u => distance(u.car.pos, c.p) > 15)) { best = d; spawn = c; }
-    }
-    if (!spawn) break;
-    const { p, r } = spawn, sign = (player.pos.x - p.x) * r.dx + (player.pos.z - p.z) * r.dz < 0 ? -1 : 1;
-    p.y = city.roadHeight(r, p.x, p.z) + .55;
-    units.push(driver(units.length, CARS.svj, p, Math.atan2(sign * r.dx, sign * r.dz), player));
+  return list;
+}
+
+// The hidden spot nearest to [ahead, side] metres from the player, at least 110 m away so it cannot undo an escape on arrival.
+function findSpot(city, list, player, units, [ahead, side]) {
+  const h = headingOf(player.quat), x = Math.sin(h), z = Math.cos(h);
+  const target = { x: player.pos.x + ahead * x + side * z, z: player.pos.z + ahead * z - side * x };
+  // Only spots near the target are sorted: sorting the whole city cost up to 11 ms in one step.
+  return list.filter(s => distance(s, target) < 90 && distance(s, player.pos) > 110)
+    .sort((a, b) => distance(a, target) - distance(b, target))
+    .find(s => units.every(u => distance(u.car.pos, s) > 15) && unseen(city, player, s));
+}
+// Stand a car on a spot, facing the player.
+function facing(city, player, { x, z, r }) {
+  const sign = (player.pos.x - x) * r.dx + (player.pos.z - z) * r.dz < 0 ? -1 : 1;
+  return { pos: { x, y: city.roadHeight(r, x, z) + .55, z }, heading: Math.atan2(sign * r.dx, sign * r.dz) };
+}
+
+// Five stars calls in two SVJs, behind and across from the player.
+function backup(city, list, player, units, spec) {
+  for (const from of [[-130, 0], [-70, 130]]) {
+    const spot = findSpot(city, list, player, units, from);
+    if (!spot) break;
+    const { pos, heading } = facing(city, player, spot);
+    units.push(driver(units.length, spec, pos, heading, player));
   }
 }
 
+// Where a far responder of each role is called in: [metres ahead of the player, metres to his side].
+const ENTRY = [[-150, 0], [200, 0], [120, 130], [120, -130], [-150, 80], [240, 0], [200, 130], [200, -130]];
+
 export function createPolice(city, player) {
-  const nav = createCourse(city.streets), heat = createHeat();
+  const nav = createCourse(city.streets), heat = createHeat(), list = spots(city), edge = edgeOf(player.spec);
+  const patrol = boost(CARS.kaze, 1 + .35 * edge, 1 + .07 * edge), svj = boost(CARS.svj, 1, 1 + .07 * edge);
+  let called = 0;
   const units = beats(city, nav).map(({ path, index }, id) => {
     if (distance(path[index], player.pos) < 40) index = (index + Math.floor(path.length / 3)) % path.length;
     const a = path[index], b = path[(index + 1) % path.length], heading = Math.atan2(b.x - a.x, b.z - a.z);
     const pos = { x: a.x, y: city.heightAt(a.x, a.z) + .55, z: a.z };
-    return Object.assign(driver(id, CARS.kaze, pos, heading, player), { path, index });
+    return Object.assign(driver(id, patrol, pos, heading, player), { path, index });
   });
   const police = { units, heat, range: RANGE, nearest: Infinity, message: '', time: 0,
     step(dt) {
@@ -185,9 +246,10 @@ export function createPolice(city, player) {
       police.time += dt;
       let hurt = 0, hit = false;
       const speed = Math.hypot(player.vel.x, player.vel.z);
+      const plans = { left: 2 };
       for (const u of units) {
         const { car, driver } = u;
-        steer(u, player, nav, dt, heat.level);
+        steer(u, city, player, nav, dt, heat.level, edge, plans);
         // Leave space for another patrol or a civilian stopped in this lane.
         const yaw = headingOf(car.quat), dx = Math.sin(yaw), dz = Math.cos(yaw);
         function avoid(other) {
@@ -195,23 +257,30 @@ export function createPolice(city, player) {
           if (ahead > 0 && ahead < 35 && Math.abs(x * dz - z * dx) < 2.25)
             u.cap = Math.min(u.cap, Math.sqrt(10 * Math.max(0, ahead - 6)));
         }
-        if (!u.pursuing) {
-          if (speed < 2 && u.dist < 27) {
-            const x = player.pos.x - car.pos.x, z = player.pos.z - car.pos.z;
-            const side = x * dz - z * dx;
-            if (x * dx + z * dz > 0 && Math.abs(side) < 3) {
-              const shift = side - Math.sign(side || 1) * 3.3;
-              u.aim = { x: car.pos.x + dx * 9 + dz * shift, z: car.pos.z + dz * 9 - dx * shift };
-              u.cap = Math.min(u.cap, 7);
-            }
-          } else avoid(player);
+        // Pull out round something stopped just ahead.
+        function goRound(other) {
+          const x = other.pos.x - car.pos.x, z = other.pos.z - car.pos.z, side = x * dz - z * dx;
+          if (x * dx + z * dz <= 0 || Math.abs(side) >= 3) return false;
+          const shift = side - Math.sign(side || 1) * 3.3;
+          u.aim = { x: car.pos.x + dx * 9 + dz * shift, z: car.pos.z + dz * 9 - dx * shift };
+          u.cap = Math.min(u.cap, 7);
+          return true;
         }
-        for (const other of units) if (u !== other) avoid(other.car);
+        if (!u.pursuing) {
+          if (speed < 2 && u.dist < 27) goRound(player);
+          else avoid(player);
+        }
+        // A cop stopped or coming the other way is driven round: two waiting for each other would wait for ever.
+        for (const other of units) {
+          if (u === other) continue;
+          const v = other.car.vel, still = Math.hypot(v.x, v.z) < 3 || v.x * dx + v.z * dz < 0;
+          if (!(still && distance(car.pos, other.car.pos) < 14 && goRound(other.car))) avoid(other.car);
+        }
         u.input = u.cap < .5 && car.speedKmh < 5 ? { handbrake: true } : driver.drive(city, dt);
         step(car, u.input, city, dt);
         city.contain(car);
         if (distance(car.pos, u.anchor) > 12) { u.anchor = { ...car.pos }; driver.recovered(); }
-        if (driver.lost && u.dist > 15) {
+        if (driver.lost && unseen(city, player, car.pos)) { // never a jump the player can see
           resetCar(car, city);
           driver.recovered();
           u.wait = 0;
@@ -230,19 +299,37 @@ export function createPolice(city, player) {
       const contact = units.some(u => touching(u.car, player));
       police.message = heat.update(dt, speed, police.nearest, hit, contact);
       // Keep the same responders unless another patrol is substantially closer.
-      if (heat.level === 5 && units.length === 6) backup(city, player, units);
-      if (!heat.level) units.length = 6;
-      const order = [...units].sort((a, b) => a.dist - b.dist - 35 * (a.pursuing - b.pursuing));
+      if (heat.level === 5 && units.length === 6) backup(city, list, player, units, svj);
+      // Once the chase is over the SVJs leave, as soon as nobody is looking.
+      if (!heat.level) while (units.length > 6 && unseen(city, player, units.at(-1).car.pos)) units.pop();
+      const order = [...units].sort((a, b) => (heat.level < 5 && !a.path) - (heat.level < 5 && !b.path) || a.dist - b.dist - 35 * (a.pursuing - b.pursuing));
       order.forEach((u, i) => {
-        const active = i < BACKUP[heat.level];
+        const active = i < BACKUP[heat.level] && (!!u.path || heat.level === 5); // no path = an SVJ
         if (u.pursuing === active) return;
-        u.pursuing = active; u.wait = 0;
-        u.returning = !active;
-        if (!active) {
+        u.pursuing = active; u.wait = 0; u.goal = null;
+        u.returning = !active && !!u.path;
+        if (active) {
+          const taken = units.filter(c => c !== u && c.pursuing).map(c => c.role);
+          u.role = ROLES.findIndex((_, r) => !taken.includes(r));
+        } else if (u.path) {
           const d = p => distance(p, u.car.pos);
           u.index = u.path.reduce((best, p, k) => d(p) < d(u.path[best]) ? k : best, 0);
         }
       });
+      // The patrols are spread over town, so call in responders that are too far off to matter, one every few seconds and
+      // only where nobody can see them leave or arrive. Never after the player has broken away from all of them.
+      if (heat.level && !heat.away && police.time - called > 2) {
+        const u = units.find(u => u.pursuing && u.dist > 260 && police.time - u.sent > 8 && unseen(city, player, u.car.pos));
+        if (u) u.sent = called = police.time; // spot or no spot: don't search again at once, and let the next unit try
+        const spot = u && (findSpot(city, list, player, units, ENTRY[u.role]) || findSpot(city, list, player, units, ENTRY[0]));
+        if (spot) {
+          const { pos, heading } = facing(city, player, spot);
+          resetCar(u.car, { recovery: () => ({ x: pos.x, y: pos.y - .55, z: pos.z, dirX: Math.sin(heading), dirZ: Math.cos(heading) }) });
+          u.driver.recovered();
+          u.anchor = pos; u.line = null; u.wait = 0;
+          u.dist = distance(pos, player.pos);
+        }
+      }
       return hurt;
     },
   };

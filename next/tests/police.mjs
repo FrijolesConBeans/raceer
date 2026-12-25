@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { createHeat, createPolice, touching } from '../race/police.js';
 import { createPlace } from '../places/houston.js';
 import { createCar, step } from '../drive/index.js';
+import { tuned } from '../career/street.js';
 import { CARS } from '../drive/cars.js';
 import { headingOf } from '../drive/contact.js';
 
@@ -117,4 +118,152 @@ test('car contact, escalating backup, two SVJs only at five stars, cleanup on es
   assert.equal(cops.units.length, 6);
   assert(cops.units.every(u => !u.pursuing));
   cops.step(dt);
+});
+
+// ---- what the lab found (next/tools/police-lab.mjs)
+
+// A straight piece of Lamar to stage things on: the player at a point on it, heading along it.
+const road = city.streets.filter(r => /Lamar/.test(r.name) && r.len > 40).sort((a, b) => b.len - a.len)[0];
+const along = t => ({ x: road.a[0] + road.dx * t, y: .63, z: road.a[1] + road.dz * t });
+const east = Math.atan2(road.dx, road.dz);
+function stage(spec = CARS.gt, speed = 0) {
+  city.time = 0;
+  const player = createCar(spec, { pos: along(10), heading: east });
+  player.vel.x = road.dx * speed; player.vel.z = road.dz * speed;
+  return { player, cops: createPolice(city, player) };
+}
+function put(car, p, heading, speed = 0) {
+  Object.assign(car.pos, p, { y: .55 });
+  car.quat = { x: 0, y: Math.sin(heading / 2), z: 0, w: Math.cos(heading / 2) };
+  Object.assign(car.vel, { x: Math.sin(heading) * speed, y: 0, z: Math.cos(heading) * speed });
+}
+const inView = (player, p) => {
+  const h = headingOf(player.quat), x = p.x - player.pos.x, z = p.z - player.pos.z;
+  return Math.hypot(x, z) < 120 && x * Math.sin(h) + z * Math.cos(h) > 0;
+};
+
+test('cops get a stronger engine and tyres for a fast car, and none for a stock one', () => {
+  const slow = stage(CARS.kaze).cops.units[0].car.spec;
+  assert.equal(slow.torque, CARS.kaze.torque);
+  const all = { engine: 3, turbo: 3, gearbox: 3, tyres: 3, brakes: 3, suspension: 3, weight: 3 };
+  const fast = stage(tuned('svj', all)).cops.units[0].car.spec;
+  assert(fast.torque > slow.torque * 1.25 && fast.torque < slow.torque * 1.6);
+  assert(fast.mu[0] > slow.mu[0] && fast.mu[0] < slow.mu[0] * 1.15);
+  assert.equal(fast.id, 'kaze');
+});
+
+// The player keeps driving back and forth past one patrol, so the chase stays live.
+function hold(cops, player, seconds, each) {
+  const u = cops.units[0];
+  for (let i = 0; i < seconds * 60; i++) {
+    put(player, along(10), east, 15);
+    put(u.car, along(80), east);
+    const was = cops.units.map(c => ({ ...c.car.pos }));
+    cops.step(dt);
+    each?.(was);
+  }
+}
+
+test('far responders are called in where nobody can see them arrive', () => {
+  const { player, cops } = stage();
+  cops.heat.level = 4;
+  hold(cops, player, 8, was => cops.units.forEach((u, i) => {
+    if (was[i] && Math.hypot(u.car.pos.x - was[i].x, u.car.pos.z - was[i].z) > 4) {
+      assert(!inView(player, was[i]) && !inView(player, u.car.pos));
+      assert(u.dist > 110, 'landed ' + u.dist.toFixed(0) + ' m away');
+    }
+  }));
+  const near = cops.units.filter(u => u.pursuing && u.dist < 320).length;
+  assert(near >= 4, near + ' of 6 responders are near');
+});
+
+test('once every cop is shaken off, no new one is dropped on the player', () => {
+  const { player, cops } = stage();
+  cops.heat.level = 4;
+  put(player, { x: 2490, y: .63, z: 950 }, east);
+  for (let i = 0; i < 300; i++) {
+    const was = cops.units.map(c => ({ ...c.car.pos }));
+    cops.step(dt);
+    cops.units.forEach((u, j) => assert(Math.hypot(u.car.pos.x - was[j].x, u.car.pos.z - was[j].z) < 4));
+  }
+});
+
+test('a wedged cop in view is left to drive out, not teleported', () => {
+  const { player, cops } = stage(), u = cops.units[0];
+  cops.heat.level = 1;
+  put(u.car, along(60), east + Math.PI / 2); // sideways in the road: a reset would swing him to face along it
+  Object.defineProperty(u.driver, 'lost', { get: () => true, set() {} });
+  cops.step(dt);
+  assert(Math.abs(headingOf(u.car.quat) - east - Math.PI / 2) < .2);
+});
+
+test('extra units head for points ahead of the player instead of queueing behind', () => {
+  const { player, cops } = stage();
+  cops.heat.level = 3;
+  hold(cops, player, 2);
+  const front = p => (p.x - player.pos.x) * road.dx + (p.z - player.pos.z) * road.dz;
+  const ahead = cops.units.filter(u => u.pursuing && u.goal && front(u.goal) > 30);
+  assert(ahead.length >= 2, ahead.length + ' units aim ahead');
+});
+
+test('at three stars a cop that gets in front slows down to box the player in', () => {
+  const { player, cops } = stage(), u = cops.units[0];
+  cops.heat.level = 3;
+  put(player, along(10), east, 25);
+  for (let i = 0; i < 2; i++) { // the first step puts him on the chase
+    put(player, along(10), east, 25);
+    put(u.car, along(22), east, 25);
+    cops.step(dt);
+  }
+  assert(u.cap < 23, 'cap ' + u.cap);
+});
+
+test('a chase start does not plan every route in the same step', () => {
+  const { player, cops } = stage();
+  cops.heat.level = 5;
+  for (let i = 0; i < 30; i++) {
+    const lines = cops.units.map(u => u.line);
+    put(player, along(10), east, 15);
+    cops.step(dt);
+    const planned = cops.units.filter((u, j) => u.line !== lines[j]).length;
+    assert(planned <= 2, planned + ' routes planned at once');
+  }
+});
+
+test('SVJ backup never appears where the player is looking', () => {
+  for (let k = 0; k < 40; k++) {
+    const r = city.streets[(k * 131) % city.streets.length];
+    const player = createCar(CARS.gt, { pos: { x: r.a[0], y: .63, z: r.a[1] }, heading: k });
+    const cops = createPolice(city, player);
+    cops.heat.level = 5;
+    cops.step(dt);
+    for (const u of cops.units.slice(6)) assert(!inView(player, u.car.pos) && u.dist > 100, 'pose ' + k + ', ' + u.dist.toFixed(0) + ' m');
+  }
+});
+
+test('two cops nose to nose get round each other instead of waiting for ever', () => {
+  const { player, cops } = stage(), [a, b] = cops.units;
+  cops.heat.level = 2;
+  put(player, along(10), east, 0);
+  put(a.car, along(60), east + Math.PI); // coming back towards the player
+  put(b.car, along(52), east);           // going away from him, in the same lane
+  for (let i = 0; i < 900; i++) {
+    put(player, along(10), east, 0);
+    cops.step(dt);
+  }
+  assert(a.dist < 30 && b.dist < 30, a.dist.toFixed(0) + ' and ' + b.dist.toFixed(0) + ' m away');
+});
+
+test('an SVJ still in sight after an escape never joins a smaller chase', () => {
+  const { player, cops } = stage();
+  cops.heat.level = 5;
+  hold(cops, player, .1);
+  const svj = cops.units[6];
+  cops.heat.level = 0;
+  put(player, along(10), east);
+  put(svj.car, along(80), east);
+  cops.step(dt); // he is looking at it, so it stays
+  cops.heat.level = 4;
+  cops.step(dt);
+  assert(cops.units.slice(6).every(u => !u.pursuing));
 });
