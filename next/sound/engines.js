@@ -5,7 +5,7 @@ const v6 = { cyl: 6, fall: 1.15, bank: .26, rough: .09, body: [[170, 1.1, 3.5], 
 export const ENGINES = {
   gt: v6, kaze: { ...v6, fall: 1.05, bank: .2, body: [[205, 1.2, 4], [540, 1.6, 6], [1500, 1.2, 4]], bright: 5600, breath: 1300, pops: .16 },
   c5: { cyl: 8, fall: 1.3, bank: .5, rough: .14, body: [[92, 1.1, 5], [250, 1.4, 6], [680, 1.4, 3]], bright: 3600, breath: 520, level: .68, pops: .3 }, // cross-plane V8: the uneven banks make the burble
-  bayou: { cyl: 8, fall: 1.18, bank: .68, rough: .2, body: [[74, 1.1, 7], [205, 1.4, 7], [560, 1.5, 4]], bright: 3300, breath: 700, level: .72, pops: .4, turbo: true, belt: true }, // big V8 with a lumpy idle; the whistle on top is the supercharger, which runs off a belt and never sighs like a turbo
+  bayou: { cyl: 8, fall: 1.18, bank: .68, rough: .2, body: [[74, 1.1, 7], [205, 1.4, 7], [560, 1.5, 4]], bright: 3300, breath: 700, level: .63, pops: .4, turbo: true, belt: true }, // big V8 with a lumpy idle; the whistle on top is the supercharger, which runs off a belt and never sighs like a turbo
   m4: { cyl: 6, fall: 1, bank: .12, rough: .06, body: [[140, 1.2, 5], [480, 1.8, 6], [1650, 1.3, 5]], bright: 5000, breath: 1500, level: .6, pops: .3, turbo: true }, // straight six: smooth, then raspy
   a80: { cyl: 6, fall: 1.1, bank: .1, rough: .07, body: [[120, 1.2, 6], [390, 1.7, 6], [1250, 1.3, 5]], bright: 4700, breath: 1700, level: .55, pops: .36, turbo: true }, // big straight six, deeper than the M4, with a lot of turbo
   suzume: { cyl: 4, fall: 1.05, bank: .3, rough: .13, body: [[160, 1.2, 5], [520, 1.7, 6], [1500, 1.3, 5]], bright: 4800, breath: 1500, level: .78, pops: .42, turbo: true }, // small turbo four: gruff, and it spits on the overrun
