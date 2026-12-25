@@ -6,6 +6,13 @@ const COL = { ground: '#161d25', park: '#24382f', water: '#1d3a4c', rail: '#5a4a
 const short = n => n.replace(' Street', ' St').replace(' Avenue', ' Ave').replace(' Boulevard', ' Blvd').replace(' Drive', ' Dr');
 export function pin(c, x, y, r, text) { c.fillStyle = COL.ink; c.beginPath(); c.arc(x, y, r + 2.5, 0, 7); c.fill(); c.fillStyle = COL.course; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.fillStyle = COL.ink; c.font = `700 ${r * 1.4}px Barlow,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y + r * .08); }
 
+// The career's buildings: a square with G, D or P, kept upright (turn = how far the small map is turned).
+export function shopPin(c, { x, z, y = z, id, color }, r, turn = null) {
+  c.save(); c.translate(x, y); if (turn !== null) c.rotate(-Math.PI - turn);
+  c.fillStyle = COL.ink; c.fillRect(-r - 3, -r - 3, 2 * r + 6, 2 * r + 6); c.fillStyle = color; c.fillRect(-r, -r, 2 * r, 2 * r);
+  c.fillStyle = COL.ink; c.font = `700 ${r * 1.7}px Barlow,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText({ garage: 'G', dealer: 'D', parts: 'P' }[id], 0, r * .1); c.restore();
+}
+
 export function patrolPin(c, x, y, r, active) {
   c.save(); c.translate(x, y); c.rotate(Math.PI / 4);
   c.strokeStyle = '#10151b'; c.lineWidth = r * .5;
@@ -17,7 +24,7 @@ export function patrolPin(c, x, y, r, active) {
 
 export function createBigMap(root, place, course, { units, sound, close, patrols }) {
   root.innerHTML = '<canvas aria-label="Map of Houston"></canvas><div class="bar"><b></b><span></span></div><div class="keys"></div>'; const cv = root.firstChild, c = cv.getContext('2d'), [title, note] = root.querySelectorAll('.bar *'), keys = root.querySelector('.keys');
-  const D = place.data, streets = place.streets, [x0, z0, x1, z1] = D.box, marks = [...place.spots, ...(place.landmarks || []).map(s => ({ ...s, color: COL.paper }))];
+  const D = place.data, streets = place.streets, [x0, z0, x1, z1] = D.box, marks = [...place.spots, ...(place.shops || []).map(s => Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(s), label: { value: s.name } })), ...(place.landmarks || []).map(s => ({ ...s, color: COL.paper }))];
   const names = [...Map.groupBy(streets.filter(r => r.name && r.name !== 'Link'), r => r.name)].flatMap(([name, list]) => { const pick = []; for (const r of list.sort((a, b) => b.len - a.len)) { const x = (r.a[0] + r.b[0]) / 2, z = (r.a[1] + r.b[1]) / 2; if (r.len > 40 && pick.every(p => Math.hypot(p.x - x, p.z - z) > 520)) { const a = Math.atan2(r.dz, r.dx); pick.push({ name: short(name), x, z, len: r.len, a: Math.abs(a) > Math.PI / 2 ? a + Math.PI : a }); } } return pick; }).sort((a, b) => b.len - a.len);
   const poly = (list, color) => { c.fillStyle = color; c.beginPath(); for (const p of list) { const q = Array.isArray(p[0][0]) ? p[0] : p; q.forEach((v, i) => i ? c.lineTo(...v) : c.moveTo(...v)); c.closePath(); } c.fill(); }, lines = (list, w, color) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); for (const l of list) l.forEach((v, i) => i ? c.lineTo(...v) : c.moveTo(...v)); c.stroke(); };
   let car = { x: 0, z: 0, h: 0 }, at = { x: 0, z: 0 }, zoom = 1, W = 1, H = 1, dpr = 1, dirty = true, drag = null, device = 'keyboard', hot = null, open = false;
@@ -35,7 +42,7 @@ export function createBigMap(root, place, course, { units, sound, close, patrols
     // names, the long streets first, never on top of each other
     const used = []; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 14px Barlow,sans-serif'; c.lineJoin = 'round'; for (const n of names) { const [x, y] = P(n), w = c.measureText(n.name).width; if (x < 0 || y < 0 || x > W || y > H || w > n.len * zoom * 1.9 + 14 || used.some(u => Math.abs(u[0] - x) < (u[2] + w) / 2 + 6 && Math.abs(u[1] - y) < 26)) continue; used.push([x, y, w]); c.save(); c.translate(x, y); c.rotate(n.a); c.strokeStyle = COL.ground; c.lineWidth = 4; c.strokeText(n.name, 0, 0); c.fillStyle = COL.name; c.fillText(n.name, 0, 0); c.restore(); }
     c.save(); c.translate(W / 2, H / 2); c.scale(zoom, zoom); c.translate(-at.x, -at.z); c.lineCap = c.lineJoin = 'round'; if (course.line.length) { const l = [course.line.map(p => [p.x, p.z])]; lines(l, Math.max(20, 9 / zoom), COL.ink); lines(l, Math.max(12, 5 / zoom), COL.course); } c.restore(); // over the names, so it reads as one line
-    for (const m of marks) { if (m.hidden) continue; const [x, y] = P(m), color = MARK[m.status]?.color || m.color || COL.gold, label = m.label || m.name; c.fillStyle = COL.ink; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill(); c.fillStyle = color; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.fill(); if (zoom > .5 || m === over) { c.font = '700 16px Barlow,sans-serif'; c.textAlign = 'left'; c.strokeStyle = COL.ink; c.lineWidth = 5; c.strokeText(label, x + 14, y); c.fillStyle = color; c.fillText(label, x + 14, y); } }
+    for (const m of marks) { if (m.hidden) continue; const [x, y] = P(m), color = MARK[m.status]?.color || m.color || COL.gold, label = m.label || m.name; if (m.shop) shopPin(c, { x, y, id: m.id, color }, 8); else { c.fillStyle = COL.ink; c.beginPath(); c.arc(x, y, 9, 0, 7); c.fill(); c.fillStyle = color; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.fill(); } if (zoom > .5 || m === over) { c.font = '700 16px Barlow,sans-serif'; c.textAlign = 'left'; c.strokeStyle = COL.ink; c.lineWidth = 5; c.strokeText(label, x + 14, y); c.fillStyle = color; c.fillText(label, x + 14, y); } }
     for (const u of patrols?.() || []) patrolPin(c, ...P(u.car.pos), 6, u.pursuing);
     course.stops.forEach((s, i) => pin(c, ...P(s), 12, String(i + 1)));
     { const [x, y] = P(car); c.save(); c.translate(x, y); c.rotate(Math.PI - car.h); c.fillStyle = '#fff'; c.strokeStyle = COL.ink; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -14); c.lineTo(9, 10); c.lineTo(0, 5); c.lineTo(-9, 10); c.closePath(); c.stroke(); c.fill(); c.restore(); }

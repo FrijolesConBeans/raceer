@@ -3,6 +3,9 @@
 import * as T from 'three';
 import { mount } from '../cars/kit.js';
 import { CARS } from '../drive/cars.js';
+import { dealerRoom, partsRoom } from './rooms.js';
+import { dressUp } from '../cars/custom.js';
+import { DEFAULT_LOOK } from '../cars/custom-options.js';
 
 const paint = (w, h, f, repeat) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...repeat); } return t; };
 const random = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -31,20 +34,28 @@ function room() {
   return g;
 }
 
-export function createShowroom(root, LOOKS) {
+// kind: which room. The garage is Gus the Barber; the dealer and the parts shop belong to the Houston career.
+const ROOMS = {
+  garage: () => ({ group: room(), sky: 0x0b0d10, exposure: 1.3, floor: 'rgba(38,38,40,.86)', lights: [[-3, 3.9, 1, 0xffdcb0, 26, 12], [3, 3.9, 1, 0xffdcb0, 26, 12], [2.5, 2.9, -3.9, 0xffa860, 12, 7], [7.4, 2.2, -.5, 0xff8a40, 30, 11]] }),
+  dealer: dealerRoom, parts: partsRoom,
+};
+
+export function createShowroom(root, LOOKS, kind = 'garage') {
   const canvas = document.createElement('canvas'), renderer = new T.WebGLRenderer({ canvas, antialias: true }), scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, .1, 60), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.3; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.info.autoReset = true; canvas.style.opacity = 0; root.replaceChildren(canvas);
-  const above = room(), below = above.clone(), spin = new T.Group(), under = new T.Group(); below.scale.y = under.scale.y = -1; scene.add(above, below, spin, under, new T.HemisphereLight(0xffe2c0, 0x1b1d22, .5)); scene.background = new T.Color(0x0b0d10);
-  for (const [x, y, z, c, i, d] of [[-3, 3.9, 1, 0xffdcb0, 26, 12], [3, 3.9, 1, 0xffdcb0, 26, 12], [2.5, 2.9, -3.9, 0xffa860, 12, 7], [7.4, 2.2, -.5, 0xff8a40, 30, 11]]) { const p = new T.PointLight(c, i, d); p.position.set(x, y, z); scene.add(p); }
+  renderer.toneMapping = T.ACESFilmicToneMapping; const place = ROOMS[kind](); renderer.toneMappingExposure = place.exposure; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.info.autoReset = true; canvas.style.opacity = 0; root.replaceChildren(canvas);
+  const above = place.group, below = above.clone(), spin = new T.Group(), under = new T.Group(); below.scale.y = under.scale.y = -1; scene.add(above, below, spin, under, new T.HemisphereLight(0xffe2c0, 0x1b1d22, .5)); scene.background = new T.Color(place.sky);
+  for (const [x, y, z, c, i, d] of place.lights) { const p = new T.PointLight(c, i, d); p.position.set(x, y, z); scene.add(p); }
   const pmrem = new T.PMREMGenerator(renderer), envAt = pmrem.fromScene(scene, .006, .1, 40, ); scene.environment = envAt.texture; scene.environmentIntensity = 1.9; pmrem.dispose();
   // the wet floor is glass over the room turned upside down
-  const rnd = random(9), wet = paint(1024, 1024, (x, w, h) => { x.fillStyle = 'rgba(38,38,40,.86)'; x.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { const a = rnd() * w, b = rnd() * h, r = 60 + rnd() * 170, s = x.createRadialGradient(a, b, 0, a, b, r); s.addColorStop(0, 'rgba(0,0,0,.30)'); s.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = i % 2 ? 'destination-out' : 'source-over'; x.fillStyle = s; x.fillRect(0, 0, w, h); } x.globalCompositeOperation = 'source-over'; for (let i = 0; i < 16000; i++) { x.fillStyle = rnd() > .5 ? 'rgba(255,240,220,.05)' : 'rgba(0,0,0,.12)'; x.fillRect(rnd() * w, rnd() * h, 2, 2); } x.fillStyle = 'rgba(10,10,12,.8)'; for (const k of [.33, .66]) { x.fillRect(k * w, 0, 3, h); x.fillRect(0, k * h, w, 3); } });
+  const rnd = random(9), wet = paint(1024, 1024, (x, w, h) => { x.fillStyle = place.floor; x.fillRect(0, 0, w, h); for (let i = 0; i < 60; i++) { const a = rnd() * w, b = rnd() * h, r = 60 + rnd() * 170, s = x.createRadialGradient(a, b, 0, a, b, r); s.addColorStop(0, 'rgba(0,0,0,.30)'); s.addColorStop(1, 'rgba(0,0,0,0)'); x.globalCompositeOperation = i % 2 ? 'destination-out' : 'source-over'; x.fillStyle = s; x.fillRect(0, 0, w, h); } x.globalCompositeOperation = 'source-over'; for (let i = 0; i < 16000; i++) { x.fillStyle = rnd() > .5 ? 'rgba(255,240,220,.05)' : 'rgba(0,0,0,.12)'; x.fillRect(rnd() * w, rnd() * h, 2, 2); } x.fillStyle = 'rgba(10,10,12,.8)'; for (const k of [.33, .66]) { x.fillRect(k * w, 0, 3, h); x.fillRect(0, k * h, w, 3); } });
   const floor = new T.Mesh(new T.PlaneGeometry(26, 20), new T.MeshStandardMaterial({ map: wet, transparent: true, roughness: .55, envMapIntensity: .12 })); floor.rotation.x = -Math.PI / 2; floor.renderOrder = 0; scene.add(floor);
   let want = null, shown = null, cars = [], next = 0, last = 0, on = true, turn = -.62, dead = false;
 
   const drop = () => { for (const c of cars) { c.holder.removeFromParent(); c.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); } cars = []; };
   const seat = async (id, into, o) => { const c = mount(await (await LOOKS[id]()).build(o), CARS[id]); c.holder.position.y = -c.group.position.y; if (into === under) c.holder.traverse(m => { if (m.isSprite || m.material?.isMeshBasicMaterial) m.visible = false; }); for (const m of c.lamps.head) m.emissiveIntensity = 1.6; for (const m of c.lamps.tail) m.emissiveIntensity = .9; c.holder.traverse(m => { if (m.isSprite) m.material.opacity = .22; }); return c; };
-  async function show(id) { want = id; on = true; if (id === shown) { canvas.style.opacity = 1; requestAnimationFrame(frame); return; } const pair = await Promise.all([seat(id, spin), seat(id, under, { lite: true })]); if (dead || want !== id) return; drop(); shown = id; cars = pair; spin.add(pair[0].holder); under.add(pair[1].holder); draw(performance.now()); canvas.style.opacity = 1; requestAnimationFrame(frame); }
+  // style: the looks fitted to this car, or nothing for the car as it comes. Changing only the style keeps the car where it is.
+  let style = DEFAULT_LOOK; const wear = s => { style = s || DEFAULT_LOOK; for (const c of cars) dressUp(c, style); };
+  async function show(id, s) { want = id; on = true; if (id === shown) { wear(s); canvas.style.opacity = 1; requestAnimationFrame(frame); return; } const pair = await Promise.all([seat(id, spin), seat(id, under, { lite: true })]); if (dead || want !== id) return; drop(); shown = id; cars = pair; wear(s); spin.add(pair[0].holder); under.add(pair[1].holder); draw(performance.now()); canvas.style.opacity = 1; requestAnimationFrame(frame); }
   function fit() { const w = innerWidth, h = innerHeight, tall = w < h * .9, wide = w / h; renderer.setSize(w, h, false); camera.aspect = wide; camera.position.set(-1.6, 1.35, tall ? 15 : Math.max(9.2, 15.5 / wide)); camera.lookAt(0, tall ? .2 : .78, 0); camera.setViewOffset(w, h, tall ? 0 : -w * .19, tall ? -h * .24 : 0, w, h); camera.updateProjectionMatrix(); if (shown) renderer.render(scene, camera); }
   function draw(now) { const dt = Math.min(.1, (now - last) / 1000); last = now; if (!still) turn += dt * .16; spin.rotation.y = under.rotation.y = turn; renderer.render(scene, camera); }
   let queued = false; function frame(now) { if (dead || !on || !shown) return; if (!queued) { queued = true; requestAnimationFrame(t => { queued = false; frame(t); }); } if (now < next) return; next = now + 32; draw(now); }

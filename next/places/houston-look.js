@@ -4,6 +4,7 @@ import * as T from 'three';
 import { createLight } from '../light/kit.js';
 import { clearFrontage } from './commerce-layout.js';
 import { commerceArt, commerceMaterials } from './commerce-art.js';
+import { shopArt, shopMaterials } from './shops-art.js';
 import { landmarks, crown } from './houston-landmarks.js';
 import { franklinCorner, trees as CORNER, bushes } from './franklin-corner.js';
 import downtown from '../../data/houston-data.js';
@@ -65,8 +66,9 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     if(best<${underpass.half.toFixed(2)}&&(along<${underpass.deck[0].toFixed(2)}||along>${underpass.deck[1].toFixed(2)})) discard; } }` + STREET, STREET_SHINE);
   const white = paper(4, 4); white.fillStyle = '#fff'; white.fillRect(0, 0, 4, 4); const blank = texture(white); for (const k of ['glass', 'brick', 'stone', 'shop', 'office', ...Object.keys(EAST_KINDS)]) add(k, plain(k, WALL(k, LOOK.windows, LOOK.warm), {}, { map: blank })); add('garage', plain('garage', GARAGE, {}, { map: blank }));
   // Textured pieces of the shop keep their own pictures and take the street's light.
-  const basic = map => new T.MeshBasicMaterial({ map, vertexColors: true, side }); commerceMaterials({ canvas: paper, texture, basic, add });
-  for (const k of ['masonry', 'links', 'stall']) dress('c-' + k, batches.get(k).mat, { sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=night(vW);' }); dress('c-logo', batches.get('gusLogo').mat, { sun: 0, c: 'diffuseColor.rgb*=1.1;' });
+  const basic = map => new T.MeshBasicMaterial({ map, vertexColors: true, side }); commerceMaterials({ canvas: paper, texture, basic, add }); shopMaterials({ canvas: paper, texture, basic, add });
+  for (const k of ['masonry', 'links', 'stall']) dress('c-' + k, batches.get(k).mat, { sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=night(vW);' }); for (const k of ['dealerSign', 'partsSign', 'showroomGlass', 'partsGlass']) dress('c-' + k, batches.get(k).mat, { sun: 0, c: `diffuseColor.rgb*=${/Glass/.test(k) ? '.85' : '1.25'};` });
+  dress('c-logo', batches.get('gusLogo').mat, { sun: 0, c: 'diffuseColor.rgb*=1.1;' });
   function quad(k, a, b, c, d, color, w = 1, h = 1, u = 0, v = 0) { if (quiet) return; const m = into.get(k), i = m.p.length / 3, cc = rgb(color); m.p.push(...a, ...b, ...c, ...d); m.idx.push(i, i + 1, i + 2, i, i + 2, i + 3); m.c.push(...cc, ...cc, ...cc, ...cc); m.uv.push(u, v, u + w, v, u + w, v + h, u, v + h); }
   function fill(p, y, color, k = 'street') { if (quiet) return; const pts = p.map(([x, z]) => new T.Vector2(x, z)), m = into.get(k), base = m.p.length / 3; for (const a of pts) { m.p.push(a.x, y, a.y); m.c.push(...rgb(color)); m.uv.push(0, 0); } for (const f of T.ShapeUtils.triangulateShape(pts, [])) m.idx.push(f[0] + base, f[1] + base, f[2] + base); }
   function strip(a, b, w, y, c, offset = 0, k = 'street', ext = 0) { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); if (l < .001) return; const pt = (p, o, s) => [p[0] + (dx * s - dz * o) / l, y, p[1] + (dz * s + dx * o) / l]; quad(k, pt(a, offset - w / 2, -ext), pt(b, offset - w / 2, ext), pt(b, offset + w / 2, ext), pt(a, offset + w / 2, -ext), c); }
@@ -127,7 +129,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
       if (L > 5) { wall(a, b, h, h + .52, park ? 0xa66c50 : 0x525264); if (shop) strip(a, b, 1.3, base + .04, 0x242033, 0, 'solid'); if ((h > 76 && h <= 100) || grb || park) wall(a, b, h + .52, h + .91, grb ? 0x40aeff : park ? 0xffbb73 : 0x7ddaf6); } }
     if (h > 100) crown(pts, h, name, { wall, box, glow }); if (h > 73) { const [x, z] = pts[0]; box(x, z, h + .6, .4, .4, .8, 0xff4040); glow(x, z, h + 1.4, 0xff3f37, 6); }
   } quiet = false;
-  landmarks(api); commerceArt(api); franklinCorner(api, data.buildings);
+  landmarks(api); commerceArt(api); shopArt(api); franklinCorner(api, data.buildings);
 
   await say('Planting the trees', .60);
   const crowns = [], tree = (x, z) => { if (clearFrontage(x, z) || nearest(x, z).edge < 1.25 || x < bx0 - 130 || x > bx1 + 130 || Math.abs(z) > 940 || (x > -229 && x < -199 && z > 424 && z < 437)) return; const s = 4.6 + rnd() * 3.8, yaw = rnd() * 6; crowns.push([x, -.15, z, s, s, s, yaw, [0x4c6a3c, 0x5c7644, 0x43603a][Math.floor(rnd() * 3)]]); box(x, z, -.15, .3, .3, s * .62, 0x4a3a30); city.props.push([x, z, .4]); };
@@ -181,7 +183,8 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     return { beam, ring: new T.MeshBasicMaterial({ color, transparent: true, blending: T.AdditiveBlending, depthWrite: false }) };
   }
   const drift = lights(0xc79aff, [.6, .25, 1]), fresh = lights(0xff7a2a, [1, .45, .12]), wonLights = lights(0x62ed99, [.12, 1, .35]), retry = lights(0xff4539, [1, .06, .03]);
-  const starts = city.spots.map(spot => {
+  const shopLights = Object.fromEntries((city.shops || []).map(s => [s.id, lights(new T.Color(s.color), new T.Color(s.color).toArray())]));
+  const starts = [...city.spots, ...(city.shops || [])].map(spot => {
     const p = new T.Mesh(pillar, fresh.beam), o = new T.Mesh(circle, fresh.ring);
     p.position.set(spot.x, 23, spot.z); o.position.set(spot.x, .12, spot.z); o.rotation.x = -Math.PI / 2;
     p.renderOrder = o.renderOrder = 5; markers.add(p, o);
@@ -190,8 +193,8 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   scene.add(markers);
   function refreshMarkers() {
     for (const { spot, p, o } of starts) {
-      p.visible = o.visible = !spot.hidden;
-      const pair = spot.drift ? drift : spot.status === 'done' ? wonLights : spot.status === 'retry' ? retry : fresh;
+      p.visible = o.visible = !spot.hidden && spot.status !== 'locked';
+      const pair = spot.shop ? shopLights[spot.id] : spot.drift ? drift : spot.status === 'done' ? wonLights : spot.status === 'retry' ? retry : fresh;
       p.material = pair.beam; o.material = pair.ring;
     }
   }

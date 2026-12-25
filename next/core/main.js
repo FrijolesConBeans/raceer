@@ -13,9 +13,11 @@ import { createSea } from '../ui/sea.js';
 import { createRecorder } from './recorder.js';
 import { createSound } from '../sound/index.js';
 import { createCareer } from '../career/index.js';
+import { createStreetCareer, tuned as withParts } from '../career/street.js';
+import { DEFAULT_LOOK } from '../cars/custom-options.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
-const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), sound = createSound(events, save);
+const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), street = createStreetCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
 const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), gt: own('gt'), c5: own('c5'), a80: own('a80'), m4: own('m4'), svj: own('svj') };
 const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null, pals = null, lobby = null, heard = null; // lobby: the list of open rooms.
@@ -24,8 +26,11 @@ const REACH_OUT = .3; // room: the garage behind the menus. game: everything tha
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
 const phone = isPhone(), tilt = phone ? createTilt() : null, mobile = phone ? createMobile(input, () => save.set('mobile', 'touch'), tilt, () => S.tilt) : null;
-const streetStatus = id => pals?.open ? pals.streetStatus(id) : save.streetStatus(id);
-const app = { phone, tilt, menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
+// In the career a starting line shows that career's own state: something still to win there, all won, or not open yet.
+let atCareer = false;
+const careerStatus = id => { const here = street.events().filter(e => e.route === id); return ready = here.filter(e => e.level <= street.level); return !ready.length ? 'locked' : ready.every(e => e.done) ? 'done' : undefined; };
+const streetStatus = id => atCareer ? careerStatus(id) : pals?.open ? pals.streetStatus(id) : save.streetStatus(id);
+const app = { phone, tilt, menu, save, S, events, input, sound, career, street, pause, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here, start, leave, resume, toStreet, backToStreet, enter: enterEvent, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   continueNearby() {
     const g = game;
@@ -36,7 +41,9 @@ const app = { phone, tilt, menu, save, S, events, input, sound, career, which: d
 app.volumes(); const screens = createScreens(app);
 
 // The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
-async function showcase(id) { if (game) return; if (!id) { room?.then(r => r?.hide()); return; } room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id).catch(e => console.warn('no car in the garage', e)); }
+// The career has two more rooms, the dealership and the parts shop, and can open them over a paused drive (shopping).
+let roomKind = null, shopping = false;
+async function showcase(id, { room: kind = 'garage', style } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style).catch(e => console.warn('no car in the garage', e)); }
 function empty() { const r = room; room = null; r?.then(x => x?.stop()); }
 
 function setView(v) {
@@ -51,7 +58,23 @@ function guide(g, dt) { // the plotted course, while driving
   const got = g.course.update(dt, g.pose.pos.x, g.pose.pos.z); if (got) { g.hud.call(got === 'done' ? 'You made it' : 'Stop reached', 'up', 2200); sound.click('go'); }
   g.line.follow(g.course, g.base, g.spec, g.feel); const t = g.course.turn(); g.hud.turn(!g.course.stops.length ? '' : t && t.dist < 260 ? `${t.side === 'left' ? 'Left' : 'Right'}${t.name && t.name !== 'Link' ? ' on ' + t.name : ''}, ${g.far(t.dist, S.units)}` : `${g.far(g.course.next(), S.units)} to stop`);
 }
-function resume() { menu.close(); game.paused = false; game.quality.settle(); game.perf.clear(); }
+function resume() { shopping = false; room?.then(r => r?.hide()); menu.close(); game.paused = false; game.quality.settle(); game.perf.clear(); }
+
+// ---- the Houston career: driving round in your own car, and its events
+const careerDrive = o => ({ place: 'houston', route: null, race: null, career: true, car: street.car, ...o });
+const toStreet = o => { menu.close(); return start(careerDrive(o)); };
+// Out of a shop: the same drive if nothing about the car changed, else the car as it is now, on the same spot.
+function backToStreet() { if (game.car3d && game.carId === street.car && game.fitted === fittedNow()) resume(); else toStreet({ at: here() }); }
+const fittedNow = () => JSON.stringify([street.spec(), street.look()]);
+const here = () => onRoad(game.base, game.car);
+function enterEvent(e) {
+  if (e.kind === 'pursuit') return toStreet({ job: e.id, at: game && game.base.roam && !game.route ? here() : null });
+  menu.close();
+  return start({ ...careerDrive(), job: e.id, route: e.route, ...(e.kind === 'drift' ? { drift: true, feel: 'drift' } : { race: { cars: e.rivals.map(r => withParts(r.car, r.parts)), level: e.skill, laps: e.laps > 1 ? e.laps : null } }) });
+}
+function jobDone(result) { // an event is over: pay for it and show it
+  const g = game, event = street.events().find(e => e.id === g.session.job), pay = street.finish(event.id, result.score); g.outcome = { event, pay, ...result }; return g.outcome;
+}
 
 // ---- a friend. Loaded the first time somebody opens that screen, or a link with ?join=
 async function together() {
@@ -93,7 +116,7 @@ const timeOf = place => place === 'houston' ? S.time : 'night'; // the time of d
 let busy = null, wish = null;
 function start(session) { if (busy) { wish = session; return busy; } return busy = load(session).finally(() => { busy = null; if (wish) { const s = wish; wish = null; return start(s); } }); }
 async function load(session) {
-  lobby?.look(false); if (!session.race?.friend) { pals?.quit(); pals?.cancel(); }
+  shopping = false; atCareer = !!session.career; lobby?.look(false); if (!session.race?.friend) { pals?.quit(); pals?.cancel(); }
   const say = menu.loading(PLACE_LIST.find(p => p[0] === session.place)[1]); room?.then(r => r?.rest());
   try {
     if (game && (game.placeId !== session.place || game.time !== timeOf(session.place))) close();
@@ -102,7 +125,7 @@ async function load(session) {
     await say('Warming up', .98); const { renderer, scene, camera, world, car3d } = game;
     if (!game.cabin) await car3d.cabin().then(c => { world.dressCar(c); game.cabin = true; car3d.setInside(true); return renderer.compileAsync(scene, camera); }).catch(e => console.warn('cabin unavailable', e)); // its lamps change every shader, so those are made ready too
     car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view); if (game.duel) pals.ready(); pals?.hello(); listed();
-    if (app.which === 'roam' && session.race && !session.race.friend && !session.event) save.markStreet(session.route);
+    if (app.which === 'roam' && session.race && !session.race.friend && !session.event && !session.career) save.markStreet(session.route);
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
 }
@@ -115,7 +138,7 @@ const plotting = () => Promise.all([import('./course.js'), import('../ui/bigmap.
 const parts = () => [import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js'), plotting(), import('../drive/contact.js'), import('../light/line.js')];
 async function open({ place: id }, say) { const time = timeOf(id);
   await say('Fetching the place', .03);
-  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact, liner] = await Promise.all([import('three'), PLACES[id]().then(m => id === 'houston' ? m.createPlace({ streetStatus, online: () => !!pals?.open }) : m.createPlace()), ...parts()]);
+  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact, liner] = await Promise.all([import('three'), PLACES[id]().then(m => id === 'houston' ? m.createPlace({ streetStatus, online: () => !!pals?.open, career: () => atCareer }) : m.createPlace()), ...parts()]);
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   if (time === 'sunset') Object.assign(base, { wet: false, daylight: '#a88468' }); // a dry road: no spray, and the tyres sound like it. The grip is the same
@@ -134,11 +157,12 @@ async function prepare(session, say) {
   const g = game, { T } = g;
   await say('Rolling the car out', .92);
   if (g.carId !== session.car) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car); g.carId = session.car; }
-  g.spec = session.event ? career.spec(session.car) : g.specs[session.car]; g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
-  g.feel = session.feel || S.feel; g.key = g.route && `${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
+  g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
+  if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, session.career ? street.look(session.car) : DEFAULT_LOOK); } g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
+  g.feel = session.feel || S.feel; g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
   g.rivals.forEach(r => drop(r.view)); g.rivals = []; g.createRace = null;
   if (pals?.here) await meet(); if (session.race?.friend) { const { createDuel } = await import('../net/together.js'); g.createRace = (place, me) => createDuel(place, g.route, pals, me, g.friend?.car || g.drive.createCar(g.specs[pals.friend?.car || 'kaze'], place.start)); }
-  else if (session.race) { await say('Calling the rivals', .95); g.createRace = (await import('../race/ai.js')).createRace; for (const id of session.race.cars) g.rivals.push({ id, view: await look(g, id, { lite: true }), a: g.frame3(), b: g.frame3() }); }
+  else if (session.race) { await say('Calling the rivals', .95); g.createRace = (await import('../race/ai.js')).createRace; for (const car of session.race.cars) g.rivals.push({ id: car.id || car, view: await look(g, car.id || car, { lite: true }), a: g.frame3(), b: g.frame3() }); }
   drop(g.ghostCar); g.ghostCar = null; g.best = g.route && !session.race && !session.drift ? g.ghosts.get(g.key) : null;
   if (g.best && S.ghost) { const v = g.ghostCar = await look(g, session.car, { lite: true }); v.holder.traverse(o => { if (o.isSprite) o.visible = false; if (!o.isMesh) return; o.castShadow = false; o.material = new T.MeshBasicMaterial({ color: 0x9fc4e0, transparent: true, opacity: .16, depthWrite: false }); o.renderOrder = 4; }); }
   if (app.which === 'roam' && g.base.roam && !g.route && !g.fleet) {
@@ -158,7 +182,7 @@ function close() {
   const g = game; game = null; removeEventListener('resize', g.fit); g.hud.off.forEach(f => f()); g.effects.dispose(); g.world.dispose(); g.renderer.dispose(); g.renderer.forceContextLoss();
   g.chart?.hide(); $('view').replaceChildren(); $('hud').hidden = true; $('perf').textContent = ''; g.map.clear(); sound.update(0, null, { paused: true });
 }
-function leave() { pals?.leave(); if (game) close(); sea ??= createSea($('sea')); screens.title(); }
+function leave() { if (game?.bounty && game.police?.heat.level) game.bounty.busted(); /* quitting in a chase is no way out */ pals?.leave(); if (game) close(); sea ??= createSea($('sea')); screens.title(); }
 
 // A room can open or close in the pause menu without reloading Houston.
 function patrols(g) {
@@ -172,7 +196,8 @@ function patrols(g) {
 // ---- a run
 function begin(session) {
   tape.mark('start'); const g = game, { place, route } = g, at = session.at || !route && !heard?.s.racing && beside() || place.start; g.session = session; g.count = route ? 3.4 : 0; g.shown = null; g.acc = 0; g.air = 0; g.done = 0; g.spot = null; g.outcome = null; g.apart = false; g.duel = session.race?.friend ? pals.duel : null;
-  g.drift = session.drift ? createDrift(save.driftBest(session.route), score => save.setDriftBest(session.route, score)) : null;
+  g.job = session.career && !route && session.job ? { event: street.events().find(e => e.id === session.job), stars: 0 } : null; street.bounty.clear(); g.bounty = session.career && !route ? street.bounty : null;
+  g.drift = !session.drift ? null : session.career ? createDrift(street.events().find(e => e.id === session.job).best || 0, () => {}) : createDrift(save.driftBest(session.route), score => save.setDriftBest(session.route, score));
   g.race = null; g.run = route && g.timing.createTiming(place, { route: session.race ? { ...route, laps: route.laps ? session.race.laps || route.laps : false } : route, car: session.car, feel: g.feel, events, best: save.best(g.key) });
   if (g.duel) { const me = { car: g.drive.createCar(g.spec, place.start), run: g.run }; g.race = g.createRace(place, me); const slot = g.race.grid(g.duel.first ? 1 : 0); g.car = me.car = g.drive.createCar(g.spec, slot); g.car.s = slot.s; }
   else if (session.race) { const player = { car: null, run: g.run }; const make = car => { player.car = car; return g.createRace(place, { route, cars: session.race.cars, level: session.race.level, feel: 'street', seed: 1 + Math.floor(Math.random() * 900), player, laps: g.run.laps === Infinity ? true : route.laps ? g.run.laps : false }); };
@@ -180,7 +205,7 @@ function begin(session) {
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs
   g.police = null; patrols(g);
-  g.tape = route && !session.race && !session.drift ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear(); if (g.duel) g.hud.call(`Waiting for ${g.race.rivals[0].name}`);
+  g.tape = route && !session.race && !session.drift ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear(); if (g.job) g.hud.call(`Reach ${g.job.event.target} ${g.job.event.target > 1 ? 'stars' : 'star'}, then get away`, '', 5000); if (g.duel) g.hud.call(`Waiting for ${g.race.rivals[0].name}`);
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
 function step() {
@@ -190,13 +215,19 @@ function step() {
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); g.race?.step(DT, false); keep(g.b); return;
   }
   if (g.done) Object.assign(inp, { throttle: 0, brake: .5, steer: inp.steer }); // past the flag: roll to a stop
-  const gear = car.gear; g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0, knock(g), g.police?.step(DT) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
+  const gear = car.gear; let chase = 0; g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0, knock(g), chase = g.police?.step(DT) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { recover(); return; } // never lose the car
+  if (g.bounty && g.police) {
+    const { heat, nearest } = g.police;
+    g.bounty.update(DT, { level: heat.level, hit: chase > 0, speed: Math.hypot(car.vel.x, car.vel.z), near: nearest });
+    if (g.job) g.job.stars = Math.max(g.job.stars, heat.level);
+  }
   if (g.police?.message) {
     if (g.police.heat.busted) {
-      keep(g.b); g.paused = true; screens.busted(); return;
+      keep(g.b); g.paused = true; screens.busted(g.bounty?.busted()); return;
     }
-    g.hud.call(g.police.message, g.police.heat.level ? 'down' : 'up', 1600);
+    if (g.bounty && g.police.message === 'Escaped') { escaped(g); if (g.paused) return; }
+    else g.hud.call(g.police.message, g.police.heat.level ? 'down' : 'up', 1600);
   }
   if (car.gear !== gear) events.emit('shift', { from: gear, to: car.gear });
   if (car.airborne) g.air += DT; else { if (g.air > .15) events.emit('land', { air: g.air }); g.air = 0; }
@@ -212,12 +243,20 @@ function step() {
   }
   keep(g.b); if (g.done && (g.done += DT) > 2.4) { g.done = 0; g.paused = true; screens.results(g.outcome); }
 }
+// Away from the police in the career: the bounty is yours, and a pursuit job may be finished.
+function escaped(g) {
+  const got = g.bounty.escaped(), up = got.levelUp ? `\nLevel ${got.levelUp.level}` : ''; g.hud.call(`Got away   +$${got.amount.toLocaleString('en-US')}${up}`, 'up', 4000);
+  if (!g.job) return; const { event, stars } = g.job;
+  if (stars < event.target) { g.job.stars = 0; g.hud.call(`Got away   +$${got.amount.toLocaleString('en-US')}\nThe job needs ${event.target} stars`, 'up', 4500); return; }
+  keep(g.b); g.paused = true; const o = jobDone({ escaped: stars, score: { escaped: stars } }); screens.results(o);
+}
 // A lap or stage is over: keep it if it is the best, with its ghost.
 function record() {
   const g = game, t = g.run.last, old = save.best(g.key); if (!old || t < old.t) { save.setBest(g.key, g.run.best); if (g.tape) { const ghost = g.tape.finish(t); g.ghosts.set(g.key, ghost); if (g.ghostCar || !g.best) g.best = ghost; } } if (g.tape) g.tape = g.ghost.createRecorder(g.carId);
 }
 function finish() {
   const g = game, { run, session } = g; if (g.duel) pals.finish(); const table = g.race?.standings(), place = table && table.findIndex(r => r.me) + 1; g.done = DT; g.hud.call(place ? ['1st', '2nd', '3rd'][place - 1] || place + 'th' : 'Finish', 'count', 2300);
+  if (session.job) { jobDone({ table, place, drift: g.drift, score: { place, score: g.drift?.total, clean: run.clean } }); return; }
   if (app.which === 'roam' && place === 1 && session.race && !session.race.friend && !session.event) save.markStreet(session.route, true);
   g.outcome = { t: run.total, best: run.best?.t, medal: run.medal, table, place, clean: run.clean, session, pay: session.event ? career.finish(session.event, { place, medal: run.medal, clean: run.clean }) : null };
 }
@@ -232,7 +271,7 @@ function meetOnRoad(g, dt, night, when) { // when: the moment our own car is dra
 }
 
 let last = null;
-const tools = { draw: true, get game() { return game; }, menu, input, save, events, start, screens, career, get pals() { return pals; }, get lobby() { return lobby; }, together };
+const tools = { draw: true, get game() { return game; }, menu, input, save, events, start, screens, career, street, enterEvent, toStreet, get pals() { return pals; }, get lobby() { return lobby; }, together };
 function frame(now) {
   requestAnimationFrame(frame);
   last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
@@ -252,6 +291,7 @@ function frame(now) {
     if (taps.has('action') && game.spot) { game.spot.go(); return; }
   }
   const g = game; if (!g) return;
+  if (shopping) { sound.update(dt, g.car, { paused: true, place: g.place, throttle: 0 }); return; } // the room covers the street: don't draw both
   if (!g.paused) { g.acc += dt; while (g.acc >= DT && !g.paused) { g.acc -= DT; step(); } }
   if (pals?.here && g.base.roam) pals.beat(g.car, { throttle: g.input?.throttle, brake: g.input?.brake, still: g.paused, racing: !!g.route, progress: g.run?.progress || 0 }, now - g.acc * 1000);
   if (!tools.draw) return;
@@ -272,9 +312,9 @@ function frame(now) {
   sound.update(dt, g.car, { inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
   const action = mobile?.active ? 'Tap Join' : 'Enter or X';
   const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : 'Enter or X to join'}`); }
-  else if (g.base.spots && !g.route) { const s = g.base.spots.find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }
+  else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }
   if (g.course && !g.route && move) guide(g, move);
-  g.hud.update(g, S.units); g.map.update(g);
+  g.hud.update(g, S.units); g.hud.career(g.session.career && !g.route ? street : null, g.bounty?.amount); g.map.update(g);
   g.renderer.render(g.scene, g.camera);
   if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
 }
