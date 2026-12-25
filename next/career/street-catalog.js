@@ -25,7 +25,7 @@ export const PART_LIST = {
 };
 // What a tier changes, per step (tier 3 = three steps).
 export const STEPS = { engine: .05, turboTop: .055, turboLow: .012, gearShort: .005, gearEff: .018, tyres: .025, brakes: .07, arb: .14, damping: .09, weight: .03 };
-export const NITROUS = [null, { tank: 2, push: .15, refill: 30 }, { tank: 3, push: .22, refill: 25 }, { tank: 4, push: .3, refill: 20 }];
+export const NITROUS = [null, { tank: 2.5, push: .3, refill: 30 }, { tank: 3.5, push: .45, refill: 25 }, { tank: 5, push: .6, refill: 20 }];
 
 // Police. All by stars, index 0 to 5.
 export const BOUNTY = {

@@ -183,7 +183,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     return { beam, ring: new T.MeshBasicMaterial({ color, transparent: true, blending: T.AdditiveBlending, depthWrite: false }) };
   }
   const drift = lights(0xc79aff, [.6, .25, 1]), fresh = lights(0xff7a2a, [1, .45, .12]), wonLights = lights(0x62ed99, [.12, 1, .35]), retry = lights(0xff4539, [1, .06, .03]);
-  const shopLights = Object.fromEntries((city.shops || []).map(s => [s.id, lights(new T.Color(s.color), new T.Color(s.color).toArray())]));
+  const shopLights = Object.fromEntries((city.shops || []).map(s => [s.id, lights(new T.Color(s.color), new T.Color(s.color).toArray().map(v => v * .3))])); // fainter than a starting line: you stop inside it
   const starts = [...city.spots, ...(city.shops || [])].map(spot => {
     const p = new T.Mesh(pillar, fresh.beam), o = new T.Mesh(circle, fresh.ring);
     p.position.set(spot.x, 23, spot.z); o.position.set(spot.x, .12, spot.z); o.rotation.x = -Math.PI / 2;

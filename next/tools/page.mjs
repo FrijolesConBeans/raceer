@@ -36,9 +36,9 @@ export async function openGame(url, { width = 1363, height = 617, storage = {}, 
   await page.goto('http://127.0.0.1' + url); await page.waitForSelector('.rows button').catch(e => { console.error('the page did not start', errors); throw e; });
   const game = {
     page, errors, out,
-    async shot(name) { await writeFile(out + name + '.jpg', await page.screenshot({ type: 'jpeg', quality: 86 })); },
+    async shot(name) { await writeFile(out + name + '.jpg', await page.screenshot({ type: 'jpeg', quality: 86, timeout: 180000 })); },
     // Wait until the road is on screen, then stop the clock.
-    async loaded() { await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open || /Could not/.test(document.body.textContent), null, { timeout: 180000 }); await page.evaluate(() => { window.__auto = false; __dusk.stay = true; __dusk.game.quality.choose('medium'); }); },
+    async loaded() { await page.waitForFunction(() => window.__dusk.game && !window.__dusk.menu.open || /Could not/.test(document.body.textContent), null, { timeout: 180000 }); if (!await page.evaluate(() => !!__dusk.game)) throw new Error('did not load: ' + errors.join('\n').slice(0, 3000)); await page.evaluate(() => { window.__auto = false; __dusk.stay = true; __dusk.game.quality.choose('medium'); }); },
     async start(session) { await page.evaluate(o => { window.__auto = true; __dusk.start(o); }, session); await game.loaded(); },
     // Put the car somewhere, heading along (dx, dz), and let it settle.
     put: (x, z, dx, dz, v = 0) => page.evaluate(([x, z, dx, dz, v]) => { const g = __dusk.game, c = g.car, h = Math.atan2(dx, dz); Object.assign(c.pos, { x, y: g.base.heightAt(x, z) + .6, z }); c.quat = { x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; c.vel = { x: dx * v, y: 0, z: dz * v }; c.angVel = { x: 0, y: 0, z: 0 }; g.count = 0; g.rig.snap(); for (let i = 0; i < 8; i++) __tick(); }, [x, z, dx, dz, v]),

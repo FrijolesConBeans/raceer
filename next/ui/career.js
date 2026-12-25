@@ -11,7 +11,7 @@ const TIER = ['Stock', 'Street', 'Sport', 'Race'], place = n => ['1st', '2nd', '
 const PAINTS = ['paint', 'finish', 'rimColor', 'tint', 'glow'], BOLT_ON = ['rims', 'spoiler', 'splitter', 'skirts', 'diffuser'];
 const WARN = { note: 'This clears your cash, level, cars, parts and wins in the Houston career. Free drive, street race results, drift scores and the Rally career stay.' };
 
-export function createCareerScreens(app, { show, title, settings, carName, without = () => [] }) {
+export function createCareerScreens(app, { show, title, carName, feel, without = () => [] }) {
   const C = app.street, deny = () => app.sound.click('deny'), buySound = r => app.sound.click(r.ok ? 'go' : 'deny');
   const stats = id => C.stats(C.spec(id)), factory = id => C.stats(CARS[id]), // as fitted, and as it leaves the dealer
     routeName = id => (STREET_RACES[id] || DRIFTS[id])?.name;
@@ -28,7 +28,7 @@ export function createCareerScreens(app, { show, title, settings, carName, witho
     show('Career', [
       { label: 'Drive', tag: 'Houston', go: () => app.toStreet() }, { label: 'Events', tag: `${done}/${C.events().length} won`, go: () => events() },
       { label: 'Garage', tag: carName(C.car), go: () => garage() }, { label: 'Dealership', go: () => dealer() }, { label: 'Parts shop', go: () => parts() },
-      { label: 'Start over', go: startOver }, { label: 'Back', go: title },
+      feel(), { label: 'Start over', go: startOver }, { label: 'Back', go: title },
     ], inRoom('garage', { note: say(`Win races, get away from the cops, build the car.`), onBack: title, car: C.car, style: C.look(), side: sheet(C) }));
   }
   function starter() {
@@ -112,7 +112,7 @@ export function createCareerScreens(app, { show, title, settings, carName, witho
     const id = C.car, now = stats(id), style = C.look(id), back = i => () => garage(i), card = sheet(C, { title: carName(id), cls: now.cls, stats: now }), paints = slots(PAINTS);
     show('Garage', [{ label: 'Car', value: id, options: C.cars.map(c => [c, carName(c)]), set: v => { C.choose(v); garage(0); } },
       ...paints.map((slot, i) => ({ label: LOOKS_FOR_SALE[slot].name, swatch: lookOption(slot, style[slot])?.color, tag: lookOption(slot, style[slot])?.name, go: () => looks(slot, 'garage', back(i + 1)) })),
-      { label: 'Plate', tag: style.plate || 'Factory', go: () => { plate = style.plate; plates(back(paints.length + 1)); } }, { label: 'Take parts off or put them back', go: () => fit(back(paints.length + 2)) },
+      ...(paints.length ? [{ label: 'Plate', tag: style.plate || 'Factory', go: () => { plate = style.plate; plates(back(paints.length + 1)); } }] : []), { label: 'Take parts off or put them back', go: () => fit(back(paints.length + 2)) },
       { label: app.game ? 'Back to the street' : 'Back', go: outside }], inRoom('garage', { note: say(''), onBack: outside, start: at, car: id, style, side: card }));
   }
   function plates(back) {

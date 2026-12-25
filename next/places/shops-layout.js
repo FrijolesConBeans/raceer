@@ -19,7 +19,7 @@ export const keepClear = (x, z) => built.some(b => { const [u, v] = b.local(x, z
 export function shopSpots(gus) {
   const [gx, gz] = gus.at(-7, -5.6);
   return [
-    { id: 'garage', name: 'Garage', label: 'Enter garage', x: gx, z: gz },
+    { id: 'garage', name: 'Garage at Gus the Barber', label: 'Enter garage', x: gx, z: gz },
     ...built.map(b => { const [x, z] = b.at(0, -5.4); return { id: b.id, name: b.name, label: b.action, x, z }; }),
   ].map(s => ({ ...s, shop: true, color: { garage: '#ffb35c', dealer: '#7fd0ff', parts: '#ff7d5c' }[s.id] }));
 }

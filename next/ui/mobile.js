@@ -17,6 +17,7 @@ export function createMobile(input, useTouch, tilt, sensitivity = () => 50) {
       <button data-hold="right" aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="M8 3l9 9-9 9"/></svg></button>
     </div>
     <div class="pedals">
+      <button data-hold="boost" hidden>Nitrous</button>
       <button data-hold="hand">Handbrake</button>
       <button data-hold="down">Brake</button>
       <button data-hold="up">Gas</button>
@@ -33,7 +34,7 @@ export function createMobile(input, useTouch, tilt, sensitivity = () => 50) {
   document.body.append(root);
   const press = key => key === 'center' ? tilt.center() : input.tap(key), note = root.querySelector('.connect span');
   addEventListener('click', e => { if (choice === 'tilt' && !e.target.closest?.('.connect button')) tilt.ask(); }, true); // any tap will do: iPhones have to ask
-  const map = root.querySelector('.drive-tools [data-tap=map]'), join = root.querySelector('[data-tap=action]');
+  const map = root.querySelector('.drive-tools [data-tap=map]'), join = root.querySelector('[data-tap=action]'), nitrous = root.querySelector('[data-hold=boost]');
   const fingers = new Map();
   function release(e) {
     const button = fingers.get(e.pointerId);
@@ -128,6 +129,8 @@ export function createMobile(input, useTouch, tilt, sensitivity = () => 50) {
       const hideMap = !game.course || !!game.route;
       if (map.hidden !== hideMap) map.hidden = hideMap;
       if (join.hidden !== !game.spot) join.hidden = !game.spot;
+      const word = game.spot?.shop ? 'Enter' : 'Join'; if (join.textContent !== word) join.textContent = word;
+      if (nitrous.hidden !== !game.nitrous) nitrous.hidden = !game.nitrous;
     }
   };
 }

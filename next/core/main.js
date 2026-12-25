@@ -1,6 +1,7 @@
 // The game loop of both games: /roam/ and /rally/ load this same file (app.which), the launcher at / picks one. Screens choose a session { place, route, car, race, event }, this file loads it and runs it.
 // Physics at 60 Hz, drawing at whatever the screen does.
 import { createDrift } from '../race/drift.js';
+import { createNitrous } from '../race/nitrous.js';
 import { createEvents } from './events.js';
 import { createSave } from './save.js';
 import { isPhone } from './phone.js';
@@ -28,7 +29,7 @@ input.steering = S.steering; $('perf').hidden = !S.fps;
 const phone = isPhone(), tilt = phone ? createTilt() : null, mobile = phone ? createMobile(input, () => save.set('mobile', 'touch'), tilt, () => S.tilt) : null;
 // In the career a starting line shows that career's own state: something still to win there, all won, or not open yet.
 let atCareer = false;
-const careerStatus = id => { const here = street.events().filter(e => e.route === id); return ready = here.filter(e => e.level <= street.level); return !ready.length ? 'locked' : ready.every(e => e.done) ? 'done' : undefined; };
+const careerStatus = id => { const here = street.events().filter(e => e.route === id), ready = here.filter(e => e.level <= street.level); return !ready.length ? 'locked' : ready.every(e => e.done) ? 'done' : undefined; };
 const streetStatus = id => atCareer ? careerStatus(id) : pals?.open ? pals.streetStatus(id) : save.streetStatus(id);
 const app = { phone, tilt, menu, save, S, events, input, sound, career, street, pause, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here, start, leave, resume, toStreet, backToStreet, enter: enterEvent, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
@@ -204,7 +205,7 @@ function begin(session) {
     const probe = g.drive.createCar(g.spec, place.start); g.race = make(probe); const slot = g.race.grid(session.race.cars.length); g.car = g.drive.createCar(g.spec, slot); player.car = g.car; g.car.s = slot.s; }
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs
-  g.police = null; patrols(g);
+  g.nitrous = createNitrous(g.car); g.police = null; patrols(g);
   g.tape = route && !session.race && !session.drift ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear(); if (g.job) g.hud.call(`Reach ${g.job.event.target} ${g.job.event.target > 1 ? 'stars' : 'star'}, then get away`, '', 5000); if (g.duel) g.hud.call(`Waiting for ${g.race.rivals[0].name}`);
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
@@ -215,7 +216,7 @@ function step() {
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); g.race?.step(DT, false); keep(g.b); return;
   }
   if (g.done) Object.assign(inp, { throttle: 0, brake: .5, steer: inp.steer }); // past the flag: roll to a stop
-  const gear = car.gear; let chase = 0; g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0, knock(g), chase = g.police?.step(DT) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
+  const gear = car.gear; let chase = 0; g.nitrous?.update(DT, !menu.open && input.boost(), inp.throttle); g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0, knock(g), chase = g.police?.step(DT) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { recover(); return; } // never lose the car
   if (g.bounty && g.police) {
     const { heat, nearest } = g.police;
@@ -263,6 +264,15 @@ function finish() {
 events.on('finish', e => { if (game) game.outcomeOld = e.old; });
 function recover() { const g = game; g.drift?.cancel(); tape.mark('reset'); g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
 
+// Nitrous: blue flames at the back, and the view opens up a little.
+function flames(g, dt) {
+  if (!g.nitrous) { if (g.flames) g.flames.visible = false; g.rig.rush = 0; return; }
+  const { T } = g, on = g.nitrous.active; g.rig.rush = on ? 1 : 0;
+  if (!g.flames) { g.flames = new T.Group(); for (const x of [-1, 1]) for (const [size, color] of [[.75, 0x3f7dff], [.32, 0xd8ecff]]) { const s = new T.Sprite(new T.SpriteMaterial({ map: g.kit.halo(), color, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); s.userData = { x, size }; g.flames.add(s); } g.scene.add(g.flames); }
+  g.flames.visible = on; if (!on || !dt) return; const back = g.spec.dims[0] / 2 + .1; g.flames.position.copy(g.pose.pos); g.flames.quaternion.copy(g.pose.quat);
+  for (const s of g.flames.children) { s.position.set(s.userData.x * .48, -.28, -back - Math.random() * .12); s.scale.setScalar(s.userData.size * (.75 + Math.random() * .5)); }
+}
+
 // The friend's car, this frame: where it is, its lamps, its smoke, its engine and the name over it.
 function meetOnRoad(g, dt, night, when) { // when: the moment our own car is drawn at, one step back
   const { view, puppet, car } = g.friend, s = puppet.state, h = view.holder; h.visible = !!s && puppet.silent(pals.now) < 8000; if (!h.visible) { g.hud.tag(''); return; } puppet.move(dt, when); view.pose(car.pos, car.quat, car, dt, { brakes: s.brake, night }); view.dirt.update(dt, car, g.base.wet, view.ground);
@@ -309,12 +319,12 @@ function frame(now) {
   g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   if (g.friend) { const s = g.friend.puppet.state, d = g.friend.at, side = d ? Math.max(-1, Math.min(1, d.z < 1 ? d.x : -d.x)) : 0; sound.friend(dt, s && !s.still ? g.friend.car : null, { throttle: s?.throttle, away: g.friend.away, side }); } else sound.friend(dt, null);
-  sound.update(dt, g.car, { inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
-  const action = mobile?.active ? 'Tap Join' : 'Enter or X';
-  const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : 'Enter or X to join'}`); }
+  flames(g, move); sound.update(dt, g.car, { boost: !!g.nitrous?.active && !g.paused, inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
+  const action = mobile?.active ? 'Tap ' + (g.base.shops?.some(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5) ? 'Enter' : 'Join') : input.device === 'gamepad' ? 'Press X' : 'Press Enter';
+  const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : action + ' to join'}`); }
   else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }
   if (g.course && !g.route && move) guide(g, move);
-  g.hud.update(g, S.units); g.hud.career(g.session.career && !g.route ? street : null, g.bounty?.amount); g.map.update(g);
+  g.hud.update(g, S.units); g.hud.nitro(g.nitrous ? g.nitrous.share : null); g.hud.career(g.session.career && !g.route ? street : null, g.bounty?.amount); g.map.update(g);
   g.renderer.render(g.scene, g.camera);
   if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
 }

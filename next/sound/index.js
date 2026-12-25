@@ -62,10 +62,12 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
       stop() { set(mix.gain, 0, .05); for (const s of src) s.stop(ctx.currentTime + .4); high.onended = () => parts.forEach(p => p.disconnect()); } };
   }
 
-  function update(dt, car, { inside = false, paused = false, place, throttle = 0, siren = Infinity } = {}) {
+  function update(dt, car, { inside = false, paused = false, place, throttle = 0, siren = Infinity, boost = false } = {}) {
     if (!ctx || dead) return; const t = ctx.currentTime, live = car && !paused, id = place?.id || place;
     world.gain.cancelScheduledValues(t); world.gain.setTargetAtTime(live ? 1 : 0, t, live ? .08 : .03); if (!live) return;
     world.gain.setTargetAtTime(0, t + .6, .08); // if the game stops calling, the sound fades by itself
+    if (boost && !loops.jet) { loops.jet = gain(0, body); noise('white', filter('bandpass', 2600, .7, loops.jet)); noise('pink', filter('lowpass', 260, .7, loops.jet), .7); } // nitrous, made the first time it is used
+    if (loops.jet) set(loops.jet.gain, boost ? .16 : 0, boost ? .05 : .12);
     // One distance-attenuated wail for the nearest pursuing car, on the existing effects bus.
     if (siren < 180 && !loops.wail) {
       const amp = gain(0, body), osc = ctx.createOscillator(), sweep = ctx.createOscillator();
