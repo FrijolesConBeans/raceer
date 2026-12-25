@@ -16,3 +16,21 @@
 #mobile-choice button{min-width:44px;min-height:44px;border:none;background:transparent;color:var(--paper);border-radius:7px;padding:0 10px;font:600 17px Barlow,sans-serif;touch-action:manipulation}
 #mobile-choice button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
 @media(max-width:480px){#mobile-choice{top:calc(5vmin + 34px);left:6vmin;right:auto}}
+
+#install,#install-help button{font:600 17px Barlow,sans-serif;min-height:44px;cursor:pointer;touch-action:manipulation;border-radius:10px}
+#install{position:absolute;z-index:1;top:calc(4vmin + 60px);right:5vmin;display:flex;align-items:center;gap:7px;padding:0 12px;background:#10151bea;color:var(--paper);border:1px solid #f6ecd860}
+#install svg,#install-help strong{color:var(--gold)}
+#install-help{box-sizing:border-box;width:min(355px,92vw);max-height:90dvh;margin:auto;background:var(--ink);color:var(--paper);border:1px solid #f6ecd840;border-radius:18px;padding:22px;font:600 18px/1.35 Barlow,sans-serif}
+#install-help::backdrop{background:#05090ec9}
+#install-help h2{margin:0;font:italic 700 28px/1.1 Barlow,sans-serif}
+#install-help ol{padding-left:1.3em;margin:18px 0}
+#install-help li+li{margin-top:10px}
+#install-help button{width:100%;border:none;background:var(--gold);color:var(--ink)}
+@media(max-width:480px){
+  #install{right:4vmin;top:calc(5vmin - 10px);padding:0 9px;font-size:16px}
+  #mobile-choice{top:calc(5vmin + 43px)}
+}
+@media(max-width:350px){
+  #install{gap:4px;font-size:15px;padding:0 6px}
+  #launcher h1{left:4vmin;font-size:22px}
+}
