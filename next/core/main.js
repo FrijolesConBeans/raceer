@@ -80,13 +80,14 @@ function knock(g) {
 }
 
 // ---- loading. The same place with another route or car reuses the world. One at a time: a second wish waits for the first.
+const timeOf = place => place === 'houston' ? S.time : 'night'; // the time of day is chosen in Free Roam's menus and belongs to this computer: a friend can have another one
 let busy = null, wish = null;
 function start(session) { if (busy) { wish = session; return busy; } return busy = load(session).finally(() => { busy = null; if (wish) { const s = wish; wish = null; return start(s); } }); }
 async function load(session) {
   lobby?.look(false); if (!session.race?.friend) { pals?.quit(); pals?.cancel(); }
   const say = menu.loading(PLACE_LIST.find(p => p[0] === session.place)[1]); room?.then(r => r?.rest());
   try {
-    if (game && game.placeId !== session.place) close();
+    if (game && (game.placeId !== session.place || game.time !== timeOf(session.place))) close();
     if (!game) await open(session, say);
     game.paused = true; await prepare(session, say); begin(session); await game.world.ready?.(game.car.pos);
     await say('Warming up', .98); const { renderer, scene, camera, world, car3d } = game;
@@ -102,17 +103,18 @@ function preload({ scene, renderer, camera, world, fit }) {
 }
 const plotting = () => Promise.all([import('./course.js'), import('../ui/bigmap.js')]);
 const parts = () => [import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js'), plotting(), import('../drive/contact.js'), import('../light/line.js')];
-async function open({ place: id }, say) {
+async function open({ place: id }, say) { const time = timeOf(id);
   await say('Fetching the place', .03);
   const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact, liner] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), ...parts()]);
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-  const world = await base.build({ scene, renderer, say }), effects = fx.createEffects(scene, { wet: base.wet, light: base.daylight }), hud3 = hud.createHud($('hud'), events);
+  if (time === 'sunset') Object.assign(base, { wet: false, daylight: '#a88468' }); // a dry road: no spray, and the tyres sound like it. The grip is the same
+  const world = await base.build({ scene, renderer, say, time }), effects = fx.createEffects(scene, { wet: base.wet, light: base.daylight }), hud3 = hud.createHud($('hud'), events);
   const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); effects.setQuality(q.level); fit(); }, devicePixelRatio);
   addEventListener('resize', fit); quality.choose(S.quality);
   const line = liner.createLine(scene); line.mode(S.line); const course = base.roam ? plot[0].createCourse(base.streets) : null, chart = course && plot[1].createBigMap($('chart'), base, course, { units: () => S.units, sound: k => sound.click(k), close: closeMap });
-  game = { T, dirt, line, plan: liner.plan, course, chart, far: plot[1].far, renderer, scene, camera, base, place: base, placeId: id, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light + (pals?.here && game.friend ? `\nfriend: ${Math.round((pals.trip ?? 0) / 2)} ms away, ${Math.round(game.friend.puppet.lost * 100)}% lost, ${pals.lanes} lanes` : '')), hud: hud3, map: map.createMap($('map')),
+  game = { T, dirt, line, plan: liner.plan, course, chart, far: plot[1].far, renderer, scene, camera, base, place: base, placeId: id, time, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light + (pals?.here && game.friend ? `\nfriend: ${Math.round((pals.trip ?? 0) / 2)} ms away, ${Math.round(game.friend.puppet.lost * 100)}% lost, ${pals.lanes} lanes` : '')), hud: hud3, map: map.createMap($('map')),
     rivals: [], friend: null, duel: null, bumped: -1e9, apart: false, hitCars: contact.hitCars, frame3, contacts: [0, 1, 2, 3].map(() => new T.Vector3()), pose: frame3(), a: frame3(), b: frame3(), acc: 0, paused: true, cabin: false };
 }
 async function look(g, id, o) { const v = g.kit.mount(await (await LOOKS[id]()).build(o), g.specs[id]); v.dirt = g.dirt.createDirt(v.holder, g.specs[id]); v.ground = -v.group.position.y; g.scene.add(v.holder); g.world.dressCar(v.group); return v; }

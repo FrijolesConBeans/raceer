@@ -11,45 +11,39 @@ import { OLD } from './east-end-data.js';
 import { buildings } from './commerce-layout.js';
 import { dive, underpass } from './east-end-city.js';
 import { eastEnd, EAST_KINDS, EAST_MAP } from './east-end-look.js';
+import { TIMES } from './houston-times.js';
 
-const MOON = [-.66, .36, -.60];
-const SKY = `
-vec3 sky(vec3 d,vec3 sun){
-  float up=max(d.y,0.),s=max(dot(d,sun),0.); vec3 c=mix(vec3(.105,.074,.066),vec3(.014,.018,.034),smoothstep(0.,.60,up)); c+=vec3(.17,.088,.036)*exp(-up*6.);
-  vec2 u=d.xz/max(up,.02)*170.; float star=h2(floor(u)); c+=vec3(.55,.6,.75)*step(.9965,star)*smoothstep(.16,.5,up)*(1.-smoothstep(.05,.30,length(fract(u)-.5)));
-  c+=vec3(.20,.24,.32)*pow(s,24.)+vec3(.5,.6,.75)*pow(s,420.)*.8;
-  vec2 p=d.xz/(up+.14)*.9; vec2 w=vec2(cl(p*.6+3.),cl(p*.6+9.)); float k=cl(p+w*1.4),k2=cl(p+w*1.4+normalize(sun.xz)*.25),den=smoothstep(.44,.68,k)*smoothstep(.02,.16,up),lit=clamp((k-k2)*3.+.35,0.,1.);
-  vec3 cloud=mix(vec3(.075,.046,.032),vec3(.030,.028,.036),smoothstep(.05,.7,up)); cloud+=vec3(.16,.080,.034)*exp(-up*3.2)*(.4+.6*(1.-lit))+vec3(.13,.16,.21)*pow(s,5.)*lit; return mix(c,cloud,den*.93); }
-`;
-// What everything in the city is lit by: the lamp map, the player's headlights, and a little sky.
-const CITY = `
+// What everything in the city is lit by: the lamp map, the player's headlights, and a little sky (night() is in houston-times.js).
+const FIELD = `
 uniform sampler2D uField,uField2; uniform vec4 uHead,uMap,uMap2;
 vec3 field(vec2 p){ return p.x<920.?textureLod(uField,(p-uMap.xy)/uMap.zw,0.).rgb:textureLod(uField2,(p-uMap2.xy)/uMap2.zw,0.).rgb; } // downtown's map, then the East End's
 float beam(vec3 p){ vec2 o=p.xz-uHead.xy; float f=dot(o,uHead.zw),side=abs(dot(o,vec2(uHead.w,-uHead.z))); return smoothstep(1.6,4.,f)*(1.-smoothstep(9.,58.,f))*(1.-smoothstep(.45,1.,side/(1.4+max(f,0.)*.40)))*(1.-smoothstep(.6,3.2,p.y-f*.03)); }
 vec3 flatN(){ vec3 n=cross(dFdx(vW),dFdy(vW)); return n/max(length(n),1e-9); }
-vec3 night(vec3 p){ vec3 f=field(p.xz); return vec3(.200,.170,.185)+f*3.1*exp(-max(p.y-2.,0.)*.075)+vec3(.16,.085,.04)*exp(-p.y*.03)+vec3(2.1,2.0,1.85)*beam(p); }
 `;
 const STREET = `{ vec3 base=diffuseColor.rgb; float grass=step(base.r*1.5,base.g)*step(base.b,base.g),paint=step(.34,base.g)*(1.-grass),asphalt=step(base.r,.062)*(1.-grass);
   vec4 A=texture2D(uN,vW.xz*.019),B=texture2D(uN,vW.xz*.11+.4); float g=texture2D(uN,vW.xz*1.7).a,m=B.r*.55+B.g*.3+B.b*.15,patchy=A.r*.6+A.g*.4;
-  pool=asphalt*smoothstep(.56,.68,m*.72+patchy*.34); wet=mix(mix(.55,.20,1.-asphalt),1.,pool)*(1.-grass)*(.72+.5*patchy);
-  vec3 a=base; a=mix(a,vec3(.052,.051,.055)*(.70+.5*g)*(.75+.5*patchy),asphalt); a=mix(a,a*(.62+.55*g),1.-asphalt); a=mix(a,mix(a*(.45+1.15*g)*(.6+.8*patchy),vec3(.085,.066,.045)*(.6+.7*g),smoothstep(.56,.70,m)*.7),grass*step(860.,vW.x)); float seam=smoothstep(.006,.0,abs(texture2D(uN,vW.xz*.045).g-.5)); a*=1.-.30*seam*asphalt; a*=1.-.35*pool;
+  pool=DAMP*asphalt*smoothstep(.56,.68,m*.72+patchy*.34); wet=mix(mix(.55,.20,1.-asphalt),1.,pool)*(1.-grass)*(.72+.5*patchy)*DAMP;
+  vec3 a=base; a=mix(a,vec3(.052,.051,.055)*(.70+.5*g)*(.75+.5*patchy),asphalt); a=mix(a,a*(.62+.55*g),1.-asphalt); a=mix(a,mix(a*(.45+1.15*g)*(.6+.8*patchy),vec3(.085,.066,.045)*(.6+.7*g),smoothstep(.56,.70,m)*.7),grass*step(860.,vW.x)); float seam=smoothstep(.006,.0,abs(texture2D(uN,vW.xz*.045).g-.5)); a*=1.-.30*seam*asphalt; a*=1.-.35*pool; a*=mix(vec3(1.),mix(vec3(.62,.60,.54),vec3(1.95,1.80,1.50),asphalt),(1.-DAMP)*(1.-paint)); // a dry road is lighter than a wet one
+
   float slab=max(step(.965,fract(vW.x*.55+vW.z*.38)),step(.965,fract(vW.z*.55-vW.x*.38))); a*=1.-.22*slab*(1.-asphalt)*(1.-grass)*(1.-paint); a=mix(a,a*(.35+.65*g),paint*.6); diffuseColor.rgb=a*night(vW); }`;
-const WALL = kind => { const [w, h, on, warm] = { glass: [.93, .82, .40, .45], brick: [.46, .60, .30, .78], stone: [.54, .60, .33, .68], shop: [.90, .70, .74, .72], office: [.94, .84, .50, .74], ...EAST_KINDS }[kind] || [1, 1, 0, 0], tall = kind === 'office' || kind === 'glass'; return `{ vec2 g=vMapUv*16.,id=floor(g),f=fract(g); vec2 fw=fwidth(g); float blur=clamp(max(fw.x,fw.y)*1.3-.25,0.,1.); vec3 tone=diffuseColor.rgb,L=night(vW);
-  float r=h3(id),r2=h3(id+37.),floorR=h3(vec2(floor(id.x/5.),id.y)),lit=step(1.-${on.toFixed(2)}*mix(.35,1.55,floorR),r); vec2 e=abs(f-vec2(.5,${kind === 'shop' ? '.44' : '.50'})),half2=vec2(${(w / 2).toFixed(3)},${(h / 2).toFixed(3)}),aa=fw*.7+.004; float win=(1.-smoothstep(half2.x-aa.x,half2.x+aa.x,e.x))*(1.-smoothstep(half2.y-aa.y,half2.y+aa.y,e.y));
+const WALL = (kind, share, cool) => { // share: how many of the usual windows are lit, cool: how many of the cool white ones
+   const [w, h, on, warm] = { glass: [.93, .82, .40, .45], brick: [.46, .60, .30, .78], stone: [.54, .60, .33, .68], shop: [.90, .70, .74, .72], office: [.94, .84, .50, .74], ...EAST_KINDS }[kind] || [1, 1, 0, 0], tall = kind === 'office' || kind === 'glass'; return `{ vec2 g=vMapUv*16.,id=floor(g),f=fract(g); vec2 fw=fwidth(g); float blur=clamp(max(fw.x,fw.y)*1.3-.25,0.,1.); vec3 tone=diffuseColor.rgb,L=night(vW);
+  float r=h3(id),r2=h3(id+37.),floorR=h3(vec2(floor(id.x/5.),id.y)),lit=step(1.-${(on * share).toFixed(3)}*mix(.35,1.55,floorR),r); vec2 e=abs(f-vec2(.5,${kind === 'shop' ? '.44' : '.50'})),half2=vec2(${(w / 2).toFixed(3)},${(h / 2).toFixed(3)}),aa=fw*.7+.004; float win=(1.-smoothstep(half2.x-aa.x,half2.x+aa.x,e.x))*(1.-smoothstep(half2.y-aa.y,half2.y+aa.y,e.y));
   vec3 wall=${kind === 'wood' ? 'vec3(.165)*(1.-.42*smoothstep(.70,1.,fract(vMapUv.y*16.*13.))*(1.-blur))' : kind === 'brick' || kind === 'works' ? 'mix(vec3(.105,.052,.040),vec3(.150,.080,.058),h3(floor(vec2(vMapUv.x*16.*14.+step(.5,fract(vMapUv.y*16.*13.))*.5,vMapUv.y*16.*26.)))*(1.-blur))' : tall ? 'vec3(.030,.034,.044)' : 'vec3(.115,.108,.112)'}*tone*1.2; wall*=(.82+.36*fb(vW.xz*.06+vW.y*.09)); wall*=1.-.35*smoothstep(.93,.99,f.y)*(1.-blur); vec3 c=wall*(L*1.25+vec3(.05,.028,.016));
-  vec3 lamp=mix(vec3(.62,.80,1.),mix(vec3(1.,.72,.40),vec3(1.,.86,.62),r2),step(1.-${warm.toFixed(2)},h3(vec2(id.y,floor(id.x/7.))+5.))); float up=clamp((f.y-.5)/max(half2.y,.01)*.5+.5,0.,1.),blind=step(1.-up,h3(id+11.)*.55),desk=step(up,.30)*step(.5,h3(vec2(floor(f.x*7.),id.x+id.y*3.)));
+  vec3 lamp=mix(vec3(.62,.80,1.),mix(vec3(1.,.72,.40),vec3(1.,.86,.62),r2),step(${((1 - warm) * (.15 + .85 * cool)).toFixed(4)},h3(vec2(id.y,floor(id.x/7.))+5.))); float up=clamp((f.y-.5)/max(half2.y,.01)*.5+.5,0.,1.),blind=step(1.-up,h3(id+11.)*.55),desk=step(up,.30)*step(.5,h3(vec2(floor(f.x*7.),id.x+id.y*3.)));
   vec3 inside=lamp*(.34+.95*up*up)*(.55+.75*r2)*mix(1.,.42,blind)*mix(1.,.30,desk); inside+=lamp*smoothstep(.90,.96,up)*.9;${kind === 'shop' ? ' inside*=.55+.45*step(.42,fract(up*3.+r))*step(.2,h3(vec2(floor(f.x*9.),floor(up*3.+r)+id.x*7.))); inside*=1.-.75*max(step(abs(f.x-.5),.012),step(abs(up-.76),.012));' : ' inside*=1.-.7*max(step(abs(f.x-.5),.02),step(abs(up-.62),.014));'}
   vec3 V=normalize(vW-cameraPosition),n=flatN(),R=reflect(V,n); float fr=.05+.6*pow(clamp(1.-abs(dot(V,n)),0.,1.),4.); vec3 sky2=min(max(textureCube(uSky,R,1.5).rgb,0.),6.); vec3 dark=vec3(.006,.009,.015)+sky2*(fr+${tall ? '.16' : '.05'});
-  vec3 pane=mix(dark,inside*${kind === 'shop' ? '1.15' : tall ? '1.0' : '.95'}+sky2*fr*.5,lit); vec3 avg=mix(c,mix(dark,lamp*.50,${(on * .95).toFixed(3)}*mix(.35,1.55,floorR)),${(w * h).toFixed(3)}); diffuseColor.rgb=mix(mix(c,pane,win),avg,blur); }`; };
+  vec3 pane=mix(dark,inside*${kind === 'shop' ? '1.15' : tall ? '1.0' : '.95'}+sky2*fr*.5,lit); vec3 avg=mix(c,mix(dark,lamp*.50,${(on * share * .95).toFixed(3)}*mix(.35,1.55,floorR)),${(w * h).toFixed(3)}); diffuseColor.rgb=mix(mix(c,pane,win),avg,blur); }`; };
 const GARAGE = `{ vec2 g=vMapUv*16.,f=fract(g),id=floor(g); float blur=clamp(max(fwidth(g).x,fwidth(g).y)*1.3-.2,0.,1.); vec3 L=night(vW),slab=vec3(.13,.125,.13)*diffuseColor.rgb*(.8+.4*fb(vW.xz*.1+vW.y*.2))*L; float open=step(.30,f.y)*step(f.y,.93)*step(.04,f.x),on=step(.25,h3(id)); vec3 deep=mix(vec3(.012,.012,.016),vec3(.42,.47,.40)*(.25+.75*f.y),on*.8)+vec3(1.,1.05,.9)*on*step(.84,f.y)*step(abs(f.x-.5),.22)*.9; diffuseColor.rgb=mix(mix(slab,deep,open),mix(slab,vec3(.17,.19,.165),.5),blur); }`;
-const HASH = 'float h3(vec2 p){ p=fract(p*vec2(.1031,.1030)+.137); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.31); }\n';
+const HASH = damp => `#define DAMP ${damp.toFixed(2)}\n` + 'float h3(vec2 p){ p=fract(p*vec2(.1031,.1030)+.137); p+=dot(p,p.yx+33.33); return fract((p.x+p.y)*p.x*7.31); }\n';
 
-export async function buildHouston(scene, renderer, city, say = async () => {}) {
+export async function buildHouston(scene, renderer, city, say = async () => {}, time = 'night') {
+  const LOOK = TIMES[time] || TIMES.night, CITY = FIELD + LOOK.lit + '\n', damp = HASH(LOOK.wet);
   const { nearest } = city, data = { ...downtown, buildings: buildings(downtown) }, [bx0, bz0, bx1, bz1] = data.box, byEnds = new Map(city.roads.map(r => [r.a.join() + ';' + r.b.join(), r])), east = city.roads.slice(-city.eastRoads), crossings = city.crossings.filter(c => c.p[0] <= bx1),
     roads = data.roads.map(([a, b], i) => ({ r: byEnds.get(a.join() + ';' + b.join()), i })).filter(q => q.r && !(dive((q.r.a[0] + q.r.b[0]) / 2, (q.r.a[1] + q.r.b[1]) / 2)?.deep > 0 && /^Navigation/.test(q.r.name))).map(q => ({ ...q.r, i: q.i })),
     FX = bx0 - 220, FZ = bz0 - 220, FW = Math.max(bx1 - bx0, bz1 - bz0) + 440, FP = 2048, px = FP / FW;
-  const K = createLight(scene, renderer, { id: 'houston', seed: 279, sky: SKY, sun: MOON, sunColor: 0xa9c0ea, sunPower: .75, hemi: [0xa89cc0, 0x9a6a48, 1.9], back: 0x1a1518, disc: [3.2, 3.8, 4.6], discSize: 9, aura: [.4, .5, .65], glint: [.30, .36, .46], lamp: [1, .52, .19], leafGlow: [.3, .3, .3], lampReach: 5200,
-    mist: { density: .0019, fall: .017, base: 0, cold: [.128, .080, .056], warm: [.140, .100, .082], burst: [.05, .06, .08] }, eye: [-470, 5, -30], minLight: .04, carShine: 2.6, bake: { at: [0, 0, 0], half: [900, 200], depth: 2400, size: [64, 64] } });
+  const K = createLight(scene, renderer, { id: 'houston', seed: 279, sky: LOOK.sky, minLight: .04, ...LOOK.light, lampReach: 5200,
+    eye: [-470, 5, -30], bake: { at: [0, 0, 0], half: [900, 200], depth: 2400, size: [64, 64] } });
   const { rnd, dress, WET, U } = K, rgbOf = new Map(), rgb = c => rgbOf.get(c) || rgbOf.set(c, new T.Color(c).toArray()).get(c);
   U.uField = { value: null }; U.uField2 = { value: null }; U.uMap2 = { value: new T.Vector4(...EAST_MAP) }; U.uHead = { value: new T.Vector4(0, 0, 0, 1) }; U.uMap = { value: new T.Vector4(FX, FZ, FW, FW) };
   const paper = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
@@ -62,14 +56,14 @@ export async function buildHouston(scene, renderer, city, say = async () => {}) 
 
   // ---- triangles are collected by material, then cut into tiles
   const batches = new Map(), add = (k, mat) => batches.set(k, { mat, p: [], uv: [], c: [], idx: [] }); let into = batches, quiet = false; // into: where triangles go. quiet: throw them away
-  const side = T.DoubleSide, plain = (key, c, o = {}, p = {}) => dress(key, new T.MeshBasicMaterial({ vertexColors: true, side, ...p }), { sun: 0, fHead: HASH + CITY + (o.head || ''), c, ...o });
+  const side = T.DoubleSide, plain = (key, c, o = {}, p = {}) => dress(key, new T.MeshBasicMaterial({ vertexColors: true, side, ...p }), { sun: 0, fHead: damp + CITY + (o.head || ''), c, ...o });
   const SOLID = '{ float m=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)),e=smoothstep(.55,.95,m); vec3 n=flatN(); diffuseColor.rgb*=mix(night(vW)*(.62+.38*abs(n.y))*(.8+.4*fb(vW.xz*.13+vW.y*.17)),vec3(1.15),e); }';
   add('solid', plain('solid', SOLID));
   const STREET_SHINE = { head: WET + 'float wet,pool;', f: 'if(wet>.02){ vec2 r=(texture2D(uN,vW.xz*.62+uT*.003).ba-.5)*.06*(1.-pool)+(texture2D(uN,vW.xz*.21+uT*.011).rg-.5)*.010; gl_FragColor.rgb=mix(gl_FragColor.rgb,shine(vW,r,mix(2.8,.6,pool)),clamp(fresnel(vW)*1.25,0.,.92)*wet); }' }; add('street', plain('street', STREET, STREET_SHINE));
   // Round the underpass the flat ground is cut away where the ramp goes down.
   const DIVE = underpass.line, cutMat = plain('cut', `{ if(vW.x>${(DIVE[0][0] + .2).toFixed(1)}&&vW.x<${(DIVE.at(-1)[0] - .4).toFixed(1)}){ float best=1e9,along=0.; ${DIVE.slice(1).map((b, i) => { const a = DIVE[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), from = DIVE.slice(1, i + 1).reduce((t, q, k) => t + Math.hypot(q[0] - DIVE[k][0], q[1] - DIVE[k][1]), 0); return `{ vec2 o=vW.xz-vec2(${a.map(x => x.toFixed(2))}),d=vec2(${((b[0] - a[0]) / L).toFixed(5)},${((b[1] - a[1]) / L).toFixed(5)}); float u=clamp(dot(o,d),0.,${L.toFixed(2)}),r=length(o-d*u); if(r<best){ best=r; along=${from.toFixed(2)}+u; } }`; }).join(' ')}
     if(best<${underpass.half.toFixed(2)}&&(along<${underpass.deck[0].toFixed(2)}||along>${underpass.deck[1].toFixed(2)})) discard; } }` + STREET, STREET_SHINE);
-  const white = paper(4, 4); white.fillStyle = '#fff'; white.fillRect(0, 0, 4, 4); const blank = texture(white); for (const k of ['glass', 'brick', 'stone', 'shop', 'office', ...Object.keys(EAST_KINDS)]) add(k, plain(k, WALL(k), {}, { map: blank })); add('garage', plain('garage', GARAGE, {}, { map: blank }));
+  const white = paper(4, 4); white.fillStyle = '#fff'; white.fillRect(0, 0, 4, 4); const blank = texture(white); for (const k of ['glass', 'brick', 'stone', 'shop', 'office', ...Object.keys(EAST_KINDS)]) add(k, plain(k, WALL(k, LOOK.windows, LOOK.warm), {}, { map: blank })); add('garage', plain('garage', GARAGE, {}, { map: blank }));
   // Textured pieces of the shop keep their own pictures and take the street's light.
   const basic = map => new T.MeshBasicMaterial({ map, vertexColors: true, side }); commerceMaterials({ canvas: paper, texture, basic, add });
   for (const k of ['masonry', 'links', 'stall']) dress('c-' + k, batches.get(k).mat, { sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=night(vW);' }); dress('c-logo', batches.get('gusLogo').mat, { sun: 0, c: 'diffuseColor.rgb*=1.1;' });
@@ -139,7 +133,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}) 
   const crowns = [], tree = (x, z) => { if (clearFrontage(x, z) || nearest(x, z).edge < 1.25 || x < bx0 - 130 || x > bx1 + 130 || Math.abs(z) > 940 || (x > -229 && x < -199 && z > 424 && z < 437)) return; const s = 4.6 + rnd() * 3.8, yaw = rnd() * 6; crowns.push([x, -.15, z, s, s, s, yaw, [0x4c6a3c, 0x5c7644, 0x43603a][Math.floor(rnd() * 3)]]); box(x, z, -.15, .3, .3, s * .62, 0x4a3a30); city.props.push([x, z, .4]); };
   for (const p of [...data.trees, ...CORNER]) tree(...p); for (const [i, [x, z, s]] of bushes.entries()) crowns.push([x, -.25 - s * .3, z, s, s, s, i * 1.7, [0x4c6a3c, 0x5c7644, 0x3a5434][i % 3]]); for (const p of data.parks) for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], L = len(a, b); for (let j = 3; j < L; j += 10) tree(a[0] + (b[0] - a[0]) * j / L, a[1] + (b[1] - a[1]) * j / L); }
   for (const r of roads) if (r.len > 55 && rnd() < .56) { const P = local(r); for (let j = 17; j < r.len - 12; j += 14) tree(...P(j, r.w / 2 + 2.24)); }
-  K.scatter(K.cards(15, .30, .72, .40), dress('leaves', new T.MeshBasicMaterial({ vertexColors: true, map: K.M.leaf.map, alphaTest: .42, side }), { ...K.sway('.014'), sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=(night(vW)*1.5+field(vW.xz)*exp(-abs(vW.y-5.)*.25)*1.6)*(.55+.45*smoothstep(1.5,5.,vW.y));' }), crowns, false);
+  K.scatter(K.cards(15, .30, .72, .40), dress('leaves', new T.MeshBasicMaterial({ vertexColors: true, map: K.M.leaf.map, alphaTest: .42, side }), { ...K.sway('.014'), sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=(night(vW)*1.5+field(vW.xz)*exp(-abs(vW.y-5.)*.25)*1.6)*(.55+.45*smoothstep(1.5,5.,vW.y))*' + LOOK.leaves.toFixed(2) + ';' }), crowns, false);
 
   // ---- hand the triangles to the graphics card: 250 m tiles, so blocks out of view cost nothing
   const inCut = (X, Z) => Math.max(...X) > CUT[0] && Math.min(...X) < CUT[2] && Math.max(...Z) > CUT[1] && Math.min(...Z) < CUT[3], shown = []; add('cut', cutMat);
@@ -152,16 +146,16 @@ export async function buildHouston(scene, renderer, city, say = async () => {}) 
   const mats = new Map([...batches].map(([k, b]) => [k, b.mat])); batches.clear();
 
   // Lamps seen from afar are points of light with a halo; close by, a cone of lit drizzle hangs under each.
-  const haloMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uScale: { value: 700 } }, vertexShader: 'attribute vec3 tint; attribute float size; uniform float uScale; varying vec3 c; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); float d=max(1.,-p.z); gl_Position=projectionMatrix*p; gl_Position.z-=.0005; gl_PointSize=clamp(size*uScale/d,1.5,190.); c=tint*(1.-smoothstep(260.,900.,d)); }', fragmentShader: 'varying vec3 c; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c,(.36*exp(-4.*r)+.95*exp(-22.*r))*(1.-smoothstep(.78,1.,r))); }' });
+  const haloMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { uScale: { value: 700 } }, vertexShader: 'attribute vec3 tint; attribute float size; uniform float uScale; varying vec3 c; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); float d=max(1.,-p.z); gl_Position=projectionMatrix*p; gl_Position.z-=.0005; gl_PointSize=clamp(size*uScale/d,1.5,190.); c=tint*(1.-smoothstep(260.,900.,d)); }', fragmentShader: 'varying vec3 c; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c,(.36*exp(-4.*r)+.95*exp(-22.*r))*(1.-smoothstep(.78,1.,r))*'+LOOK.halo.toFixed(2)+'); }' });
   function pointsOf(list, to = scene) { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(list.flatMap(q => q.slice(0, 3)), 3)); g.setAttribute('tint', new T.Float32BufferAttribute(list.flatMap(q => q.slice(3, 6)), 3)); g.setAttribute('size', new T.Float32BufferAttribute(list.map(q => q[6]), 1)); const o = new T.Points(g, haloMat); o.renderOrder = 5; to.add(o); return o; }
-  const coneGeo = new T.ConeGeometry(3.6, 7.6, 18, 1, true).translate(0, 3.97, 0), coneMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: 'varying float h,face,fade; void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); vec3 e=cameraPosition-w.xyz; float d=max(length(e),.01); h=uv.y; fade=smoothstep(3.,9.,d)*(1.-smoothstep(70.,150.,d)); vec3 n=mat3(modelMatrix*instanceMatrix)*normal; face=abs(dot(n/max(length(n),.001),e/d)); gl_Position=fade>0.?projectionMatrix*viewMatrix*w:vec4(2.,2.,2.,1.); }', fragmentShader: 'varying float h,face,fade; void main(){ float k=max(h,0.); gl_FragColor=vec4(vec3(1.,.50,.17)*.42*fade*face*face*k*sqrt(k),1.); }' }), one = new T.Object3D();
+  const coneGeo = new T.ConeGeometry(3.6, 7.6, 18, 1, true).translate(0, 3.97, 0), coneMat = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, vertexShader: 'varying float h,face,fade; void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(position,1.); vec3 e=cameraPosition-w.xyz; float d=max(length(e),.01); h=uv.y; fade=smoothstep(3.,9.,d)*(1.-smoothstep(70.,150.,d)); vec3 n=mat3(modelMatrix*instanceMatrix)*normal; face=abs(dot(n/max(length(n),.001),e/d)); gl_Position=fade>0.?projectionMatrix*viewMatrix*w:vec4(2.,2.,2.,1.); }', fragmentShader: `varying float h,face,fade; void main(){ float k=max(h,0.); gl_FragColor=vec4(vec3(1.,.50,.17)*${LOOK.cones.toFixed(2)}*fade*face*face*k*sqrt(k),1.); }` }), one = new T.Object3D();
   function conesOf(list, to = scene, y = 0) { const m = new T.InstancedMesh(coneGeo, coneMat, list.length); list.forEach(([x, z], i) => { one.position.set(x, y, z); one.updateMatrix(); m.setMatrixAt(i, one.matrix); }); m.computeBoundingSphere(); m.renderOrder = 5; to.add(m); return m; }
   pointsOf(glows).frustumCulled = false; { const groups = new Map(); for (const c of cones) { const k = cellOf(500, c[0], c[1]); (groups.get(k) || groups.set(k, []).get(k)).push(c); } for (const list of groups.values()) conesOf(list); }
 
 
   const greenery = scene.children.filter(o => o.isInstancedMesh); // downtown's trees and light cones
   // ---- the East End: planned now, built later in slices
-  const kit = { T, K, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool,
+  const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool,
     swap(o) { const was = { into, glows, cones }; into = o.into; glows = o.glows; cones = o.cones; return was; } }, EE = await eastEnd(kit, say);
   const map = new T.CanvasTexture(lamps.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; U.uField.value = map;
 
@@ -189,6 +183,6 @@ export async function buildHouston(scene, renderer, city, say = async () => {}) 
     streaming: p => EE.waiting(p), sentAll: () => EE.sentAll(), ready: p => EE.ready(p), // ready: build the East End round a starting point before the first frame
     update(dt, p, q) {
       if (Math.hypot(p.x - seen.x, p.z - seen.z) > 12) { seen.copy(p); K.setLamps(lit.filter(l => Math.abs(l.x - p.x) < 130 && Math.abs(l.z - p.z) < 130)); const town = p.x < 700; for (const m of greenery) m.visible = Math.hypot(m.boundingSphere.center.x - p.x, m.boundingSphere.center.z - p.z) - m.boundingSphere.radius < (m.geometry === coneGeo ? 170 : town ? 700 : 320); for (const [m, key] of shown) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius < (town ? { street: 900, shop: 700, sign: 420, links: 280, solid: 760 }[key] ?? 9999 : REACH[key] ?? 900); } } // in the mist this far off nothing is missed. From the East End only the towers are left of downtown
-      EE.update(dt, p); base(dt, p); if (q) U.uHead.value.set(p.x, p.z, 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); let power = 0; near.set(0, 0, 0); for (const l of U.uL.value) { const d = Math.hypot(l.x - p.x, l.z - p.z), w = Math.exp(-d * d / 160); power += w; near.x += l.x * w; near.z += l.z * w; } if (power > 1e-4) key.position.set(near.x / power, 6.4, near.z / power); key.intensity = Math.min(1, power) * 170; },
+      EE.update(dt, p); base(dt, p); if (q) U.uHead.value.set(p.x, p.z, 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); let power = 0; near.set(0, 0, 0); for (const l of U.uL.value) { const d = Math.hypot(l.x - p.x, l.z - p.z), w = Math.exp(-d * d / 160); power += w; near.x += l.x * w; near.z += l.z * w; } if (power > 1e-4) key.position.set(near.x / power, 6.4, near.z / power); key.intensity = Math.min(1, power) * LOOK.key; },
   });
 }
