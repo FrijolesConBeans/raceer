@@ -1,5 +1,5 @@
 // Real chases without a browser: the real city, the real police and a computer-driven player on real street routes.
-//   node next/tools/police-lab.mjs [runs|levels|all] [seeds per cell]
+//   node next/tools/police-lab.mjs [runs|levels|parked|all] [seeds per cell]
 // "In sight" = under 120 m and ahead of the player. A normal driver is the medium computer driver: it swerves round cars
 // but does not plan an escape, so read the escape shares as a floor for what a person can do.
 import { createPolice, touching } from '../race/police.js';
@@ -64,7 +64,7 @@ export function chaseRun({ seed = 1, car = 'kaze', level = 'medium', seconds = 2
 
   const r = {
     stars, outcome: 'free', end: seconds, first: null, max: 0, chase: 0, pack: 0, near: [], ahead: 0, close: 0, threat: 0,
-    stuck: 0, resets: 0, seen: 0, walls: 0, bumps: 0, off: 0, offTime: 0, spawns: 0, spawnSeen: 0, spawnClose: Infinity,
+    stuck: 0, resets: 0, seen: 0, walls: 0, bumps: 0, off: 0, offTime: 0, spawns: 0, spawnSeen: 0, spawnClose: Infinity, near2: 0, turning: 0,
     costs: [], playerResets: 0, rams: 0, topMph: 0,
   };
   const was = new Map(), touches = new Set(), stuckFor = new Map(), rammed = new Set();
@@ -115,6 +115,12 @@ export function chaseRun({ seed = 1, car = 'kaze', level = 'medium', seconds = 2
       const s = u.pursuing && speed < 1 && u.dist > 12 ? (stuckFor.get(u.id) || 0) + dt : 0;
       if (s >= 3 && s - dt < 3) r.stuck++;
       stuckFor.set(u.id, s);
+      // turning round: a nearby pursuer pointing away from the player
+      if (u.pursuing && u.dist < 150) {
+        const yaw = headingOf(u.car.quat);
+        r.near2 += dt;
+        if ((player.pos.x - p.x) * Math.sin(yaw) + (player.pos.z - p.z) * Math.cos(yaw) < -.6 * d) r.turning += dt;
+      }
       const contact = touching(u.car, player);
       if (contact && !rammed.has(u.id) && heat) r.rams++;
       contact ? rammed.add(u.id) : rammed.delete(u.id);
@@ -159,14 +165,44 @@ export const RUNS = [
 ];
 
 function runs(all) {
-  console.log('run             | end      s | stars | 1st s | near med m | ahead% | boxed% | stuck | resets(seen) | walls | cop bumps | off road% | rams | spawns(seen,min m) | top mph');
+  console.log('run             | end      s | stars | 1st s | near med m | ahead% | boxed% | stuck | resets(seen) | walls | cop bumps | off road% | rams | spawns(seen,min m) | top mph | faces away%');
   for (const [name, o] of RUNS) {
     const r = chaseRun({ seed: 3, stars: 3, ...o });
     all.push(...r.costs);
     console.log([name.padEnd(15), (r.outcome.padEnd(7) + n(r.end).padStart(4)), String(r.max).padStart(5), n(r.first, 1).padStart(5), n(median(r.near)).padStart(10),
       n(100 * r.ahead / r.threat).padStart(6), n(100 * r.close / r.threat).padStart(6), String(r.stuck).padStart(5), `${r.resets}(${r.seen})`.padStart(12), String(r.walls).padStart(5),
-      String(r.bumps).padStart(9), n(100 * r.off / r.offTime, 1).padStart(9), String(r.rams).padStart(4), `${r.spawns}(${r.spawnSeen},${n(r.spawnClose)})`.padStart(18), n(r.topMph).padStart(7)].join(' | '));
+      String(r.bumps).padStart(9), n(100 * r.off / r.offTime, 1).padStart(9), String(r.rams).padStart(4), `${r.spawns}(${r.spawnSeen},${n(r.spawnClose)})`.padStart(18), n(r.topMph).padStart(7), n(100 * r.turning / r.near2).padStart(5)].join(' | '));
   }
+}
+
+// Parked off the street behind something, where a cop may not reach: does the chase ever end?
+function parked(seeds) {
+  const rnd = random(99), tally = {};
+  for (let k = 0; k < seeds; k++) {
+    let p;
+    do { p = somewhere(rnd, AREAS.downtown); p = [p[0] + 40 * rnd() - 20, p[1] + 40 * rnd() - 20]; } while (city.nearest(...p).edge < 3);
+    const player = createCar(CARS.kaze, { pos: { x: p[0], y: city.heightAt(...p) + .63, z: p[1] }, heading: rnd() * 6 });
+    city.contain(player); // out of any building, as the game would
+    const cops = createPolice(city, player);
+    cops.heat.level = 1;
+    let end = 'still chasing at 180 s';
+    for (let i = 0; i < 180 * 60; i++) {
+      city.update(dt); step(player, { handbrake: true, feel: 'street' }, city, dt); city.contain(player); cops.step(dt);
+      if (cops.heat.busted) { end = 'busted'; break; }
+      if (!cops.heat.level) { end = 'escaped'; break; }
+    }
+    tally[end] = (tally[end] || 0) + 1;
+  }
+  console.log('\nparked off the street:', JSON.stringify(tally));
+}
+
+// Step cost with all eight cars on the chase.
+function cost() {
+  const list = [];
+  for (let s = 1; s <= 6; s++) list.push(...chaseRun({ seed: s, stars: 5, level: 'hard', area: 'all', seconds: 120 }).costs.slice(120));
+  list.sort((a, b) => a - b);
+  const at = q => list[Math.floor(q * (list.length - 1))].toFixed(2);
+  console.log(`\n5 stars, 8 cars, ms a step: mean ${(list.reduce((a, b) => a + b, 0) / list.length).toFixed(2)}, 99% ${at(.99)}, 99.9% ${at(.999)}, worst ${at(1)} (${list.length} steps)`);
 }
 
 function levels(seeds, all) {
@@ -187,8 +223,10 @@ function levels(seeds, all) {
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const what = process.argv[2] || 'all', seeds = +process.argv[3] || 8, costs = [];
-  if (what !== 'levels') runs(costs);
-  if (what !== 'runs') levels(seeds, costs);
+  if (what === 'all' || what === 'runs') runs(costs);
+  if (what === 'all' || what === 'levels') levels(seeds, costs);
+  if (what === 'all' || what === 'parked') { parked(30); cost(); }
+  if (!costs.length) process.exit();
   costs.sort((a, b) => a - b);
   const at = q => costs[Math.floor(q * (costs.length - 1))].toFixed(2);
   console.log(`\npolice step ms: p99.99 ${at(.9999)}, mean ${(costs.reduce((a, b) => a + b, 0) / costs.length).toFixed(2)}, 99.9% ${at(.999)}, worst ${at(1)} (${costs.length} steps)`);
