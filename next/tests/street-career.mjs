@@ -46,6 +46,11 @@ for (const id in CARS) {
     for (let t = 1; t <= 3; t++) { const now = measure[key](tuned(id, { [key]: t })); assert(now < last, `${id} ${key} tier ${t}: ${last} -> ${now}`); last = now; }
   }
   const full = tuned(id, all(3)), a = corner(stock), b = corner(full);
+  for (const key of KEYS) { // no single part makes it hard to drive
+    const one = tuned(id, { [key]: 3 });
+    assert(sprint(one) < sprint(stock) + .1 && stop(one, 1) < stop(stock, 1) + .5, `${id} ${key}: no slower and stops as well`);
+    assert(corner(one).slip < .3 && corner(one).g > a.g * .97 && Math.abs(ride(one) - ride(stock)) < .012, `${id} ${key}: holds a corner and sits level`);
+  }
   assert(sprint(full) < sprint(stock) * .9, id + ' fully built is quicker');
   assert(stop(full, 1) < stop(stock, 1) * .96, id + ' fully built stops shorter');
   assert(b.g > a.g * 1.04 && b.slip < .3, `${id} fully built corners: ${a.g} -> ${b.g}, slip ${b.slip}`);
