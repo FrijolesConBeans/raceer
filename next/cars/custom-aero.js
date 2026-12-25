@@ -66,28 +66,30 @@ function diffuser(kind, S, F, black) {
 
 // ---- Spoilers
 function lip(kind, S, F, paint) {
-  const H = SHAPE[S.id], duck = kind === 'duck', span = H.deck, tall = (duck ? .078 : .032) * (H.edge ? .55 : 1), toe = duck ? .17 : .085, over = (duck ? .045 : .014) + (H.over || 0) * (duck ? 1.25 : .8), rings = [];
-  for (let i = 0; i <= 40; i++) { const x = mix(-span, span, i / 40), k = Math.abs(x) / span, fade = 1 - k ** 6, E = F.edge(x), h = tall * fade, o = over * (1 - .5 * k ** 4), at = z => F.top(x, z), z1 = E + toe, y1 = at(E);
-    const up = t => mix(at(mix(z1, E, t)), y1, t) + h * t ** 1.7 - .0035 * (1 - t); // the top sweeps up from flush with the boot
-    rings.push([[x, at(z1) - .020, z1], [x, up(0), z1], [x, up(.35), mix(z1, E, .35)], [x, up(.7), mix(z1, E, .7)], [x, up(1), E], [x, y1 + h * (1 + o / toe * .9) + .002, E - o], [x, y1 + h * (1 + o / toe * .9) - .011 * (.4 + .6 * fade), E - o + .002], [x, y1 + h * .25 - .016, E - o * .25 + .004], [x, y1 - .030, E + .022]]); }
+  const H = SHAPE[S.id], duck = kind === 'duck', span = H.deck, tall = (duck ? .078 : .032) * (H.edge ? .55 : 1), toe = duck ? .17 : .085, over = (duck ? .045 : .014) + (H.over || 0) * (duck ? 1.25 : .45), rings = [];
+  const N = 20, T5 = [0, .25, .5, .75, 1], line = T5.map(t => F.even(x => F.top(x, F.edge(x) + toe * (1 - t)), span, N)); // the boot under it, from its front edge to its back
+  for (let i = -N; i <= N; i++) { const j = Math.abs(i), x = i / N * span, k = j / N, fade = 1 - k ** 6, E = F.edge(x), h = tall * fade, o = over * (1 - .5 * k ** 4), y1 = line[4][j], rise = h * (1 + o / toe * .9);
+    const up = T5.map((t, n) => [x, line[n][j] + h * t ** 1.7 - .006 * (1 - t) - (1 - fade) * .006, E + toe * (1 - t)]); // the top sweeps up from flush with the boot
+    rings.push([[x, line[0][j] - .024, E + toe], ...up, [x, y1 + rise + .002, E - o], [x, y1 + rise - .011 * (.4 + .6 * fade), E - o + .002], [x, y1 + h * .25 - .016, E - o * .25 + .004], [x, y1 - .034, E + .022]]); }
   paint.add(loft(rings.reverse()), S.stockPaint, { crease: 40 });
 }
 
 function wing(kind, S, F, paint, black) {
-  const H = SHAPE[S.id], big = kind === 'gt', E = F.edge(0), roof = !!H.edge, half = (big ? Math.min(.80, H.half * .88) : Math.min(.70, H.deck * .93)) * (roof ? .84 : 1), chord = big ? .265 : .185, rise = big ? (roof ? .19 : .255) : (roof ? .09 : .125), pitch = (big ? 9 : 6) * Math.PI / 180;
+  const H = SHAPE[S.id], big = kind === 'gt', E = F.edge(0), roof = !!H.edge, half = (big ? Math.min(.80, H.half * .88) : Math.min(.70, H.deck * .93)) * (roof ? .84 : 1), chord = big ? .265 : .205, fat = big ? .62 : .80, rise = big ? (roof ? .19 : .255) : (roof ? .105 : .15), pitch = (big ? 9 : 6) * Math.PI / 180;
   const sx = big ? half * .52 : half * .66, base = F.top(sx, E + .08), y0 = Math.max(base, F.top(0, E + .08)) + rise, zMid = E + (big ? .035 : .055) - (roof ? .045 : 0), droop = x => (big ? 0 : -.030 * (Math.abs(x) / half) ** 4);
   // The blade: upside-down aerofoil, back edge up. u runs from the front edge (0) to the back (1).
-  const foil = (x, scale) => { const c = chord * scale, N = 9, up = [], low = []; for (let i = 0; i <= N; i++) { const u = i / N, th = 5 * .115 * c * (.2969 * Math.sqrt(u) - .126 * u - .3516 * u * u + .2843 * u ** 3 - .1015 * u ** 4) * .62 + .0012, camber = -.055 * c * 4 * u * (1 - u); up.push([u, camber + th]); if (i && i < N) low.unshift([u, camber - th]); }
+  const foil = (x, scale) => { const c = chord * scale, N = 9, up = [], low = []; for (let i = 0; i <= N; i++) { const u = i / N, th = 5 * .115 * c * fat / .62 * (.2969 * Math.sqrt(u) - .126 * u - .3516 * u * u + .2843 * u ** 3 - .1015 * u ** 4) * .62 + .0012, camber = -.055 * c * 4 * u * (1 - u); up.push([u, camber + th]); if (i && i < N) low.unshift([u, camber - th]); }
     return [...up, ...low].map(([u, y]) => { const z = (.5 - u) * c; return [x, y0 + droop(x) + y * Math.cos(pitch) + (u - .5) * c * Math.sin(pitch), zMid + z * Math.cos(pitch) - y * Math.sin(pitch)]; }); };
   const xs = big ? [-1, 1] : [-1, -.97, -.9, -.75, -.5, -.25, 0, .25, .5, .75, .9, .97, 1], blade = loft(xs.map(k => foil(k * half, big ? 1 : 1 - .30 * Math.abs(k) ** 9)).reverse());
   (big ? black : paint).add(blade, big ? CARBON : S.stockPaint, { crease: 40 });
   const under = z => y0 + (zMid - z) * Math.tan(pitch) - .010;
   for (const e of [-1, 1]) {
-    const x = sx * e, t = big ? .009 : .016, z1 = E + (big ? .165 : .135) - (roof ? .02 : 0), z0 = E + (big ? .045 : .055) - (roof ? .01 : 0), sit = z => F.top(x, z);
-    const ring = (f, wide = t) => { const q = ease(f), a = mix(z1, zMid + chord * .20, q), b = mix(z0, zMid - chord * .16, q); return [[-wide / 2, a], [wide / 2, a], [wide / 2, b], [-wide / 2, b]].map(([d, z]) => [x + d, f < 1 ? mix(sit(z) - .014, under(z), f) : under(z) + .004 + (chord * .012), z]); };
+    const x = sx * e, t = big ? .009 : .016, e0 = Math.max(E, F.edge(x)), z1 = e0 + (big ? .165 : .140) - (roof ? .02 : 0), z0 = e0 + (big ? .050 : .055) - (roof ? .01 : 0), sit = z => F.top(x, z);
+    const ring = (f, wide = t) => { const q = ease(f), a = mix(z1, zMid + chord * .20, q), b = mix(z0, zMid - chord * .16, q); return [[-wide / 2, a], [wide / 2, a], [wide / 2, b], [-wide / 2, b]].map(([d, z]) => [x + d, f < 1 ? mix(sit(z) - .014, under(z), f) : under(z) - (big ? 0 : .003), z]); };
     black.add(loft([0, .2, .4, .6, .8, 1].map(f => ring(f))), big ? CARBON : GLOSS);
     const pad = (z, d, h) => [x + d, sit(z) + h, z], P = [[-.024, z1 + .018], [.024, z1 + .018], [.024, z0 - .014], [-.024, z0 - .014]]; black.add(loft([P.map(([d, z]) => pad(z, d, -.014)), P.map(([d, z]) => pad(z, d * .92, .006))]), GLOSS); // the foot, bolted flat on the body
     if (big) for (const z of [z1 + .004, z0]) black.add(rod([x + .016 * e, sit(z) - .004, z], [x + .016 * e, sit(z) + .011, z], .0055, .0048, 8), METAL);
+    if (!big) { const X = half * e, y = y0 + droop(half), c = chord * .74; black.add(fin([[zMid + c * .54, y - .026], [zMid + c * .56, y + .006], [zMid + c * .30, y + .022], [zMid - c * .50, y + .036], [zMid - c * .60, y + .030], [zMid - c * .58, y - .030]], X, .007), GLOSS); }
     if (big) { const X = half * e, c = chord; black.add(fin([[zMid + c * .58, y0 - .055], [zMid + c * .60, y0 + .012], [zMid + c * .42, y0 + .034], [zMid - c * .52, y0 + .068], [zMid - c * .60, y0 + .060], [zMid - c * .60, y0 - .085], [zMid - c * .20, y0 - .095]], X, .007), CARBON); }
   }
   if (big) { const z = zMid - chord * .485, y = under(z) + .020; black.add(box(half * 2 - .006, .017, .0035, [0, y, z]), GLOSS); } // a small upright strip along the back edge

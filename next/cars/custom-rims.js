@@ -56,7 +56,7 @@ function build(kind, colour, { R, face, room }, lite) {
     if (!lite) every(20, a => put(turned([[.0048, 0], [.0048, .005], [0, .006]], 6).map(([q, y, z]) => [q + deep - .002, y + Math.cos(a) * R * .785, z + Math.sin(a) * R * .785]), BOLT));
   } else swanga();
   function swanga() { // Houston's: a cone of wire spokes that pokes out of the wheel to a drum with a knock-off cap
-    const poke = R * .50, end = X + poke, drum = R * .30, n = lite ? 15 : 30; barrel(X - .03); lip(.90, X - .034, main, .004);
+    const poke = R * .58, end = X + poke, drum = R * .30, n = lite ? 15 : 30; barrel(X - .03); lip(.90, X - .034, main, .004);
     put(turned([[drum * .92, room], [drum * .92, end - .030], [drum * 1.16, end - .024], [drum * 1.16, end - .006], [drum * 1.02, end]], lite ? 16 : 32)); put(turned([[drum * 1.02, end], [drum * .62, end + .003], [drum * .58, end + .020], [drum * .40, end + .030], [0, end + .032]], lite ? 16 : 32));
     const wire = (a0, r0, x0, a1, r1, x1, w) => spoke(t => ({ r: mix(r0, r1, t), a: mix(a0, a1, t), w, x: mix(x0, x1, t) + w / 2, d: w }), 1, .5), step = Math.PI * 2 / n;
     for (let k = 0; k < n; k++) { const a = k * step; // thick outer spokes from the lip to the end of the drum, thin ones behind them down to its root

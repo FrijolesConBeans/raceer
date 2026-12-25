@@ -7,12 +7,12 @@ import { loose, partsOf } from './custom-parts.js';
 export const SHAPE = {
   kaze: { front: [.190, 1.60], rear: [.300, -1.77], sill: [.135, .70, -.88], deck: .74, out: [.62, .300] },
   suzume: { front: [.215, 1.45], rear: [.300, -1.83], sill: [.150, .62, -1.02], deck: .56, out: [.60, .235], edge: -1.52, over: .13 },
-  tsubame: { front: [.165, 1.90], rear: [.300, -1.50], sill: [.120, 1.09, -.68], deck: .76, out: [.62, .300] },
+  tsubame: { front: [.165, 1.90], rear: [.300, -1.50], sill: [.120, 1.09, -.68], deck: .70, out: [.62, .300] },
   gt: { front: [.155, 1.62], rear: [.190, -1.79], sill: [.130, .73, -.93], deck: .74, out: [.37, .185] },
   c5: { front: [.150, 1.76], rear: [.185, -1.74], sill: [.140, .93, -.92], deck: .80, out: [.66, .150] },
-  a80: { front: [.130, 1.62], rear: [.185, -1.76], sill: [.130, .82, -.90], deck: .78, out: [.53, .185] },
+  a80: { front: [.130, 1.62], rear: [.185, -1.76], sill: [.130, .82, -.90], deck: .74, out: [.53, .185] },
   m4: { front: [.150, 1.82], rear: [.190, -1.76], sill: [.135, 1.00, -.99], deck: .74, out: [.60, .195] },
-  svj: { front: [.135, 1.76], rear: [.190, -1.80], sill: [.135, .94, -.93], deck: .86, out: [.76, .200] },
+  svj: { front: [.135, 1.76], rear: [.190, -1.80], sill: [.135, .94, -.93], deck: .78, out: [.76, .200] },
 };
 for (const [id, front, back, half] of [['kaze', 2.2, -2.2, .90], ['suzume', 1.95, -2.0, .88], ['tsubame', 2.2, -2.15, .92], ['gt', 2.13, -2.13, .95], ['c5', 2.28, -2.22, .88], ['a80', 2.25, -2.23, .90], ['m4', 2.35, -2.3, .90], ['svj', 2.4, -2.33, .98]])
   Object.assign(SHAPE[id], { front0: front, back0: back, half, tube: [half - .10, SHAPE[id].sill[0] + .012, SHAPE[id].sill[2] + .05, SHAPE[id].sill[1] - .05] });
@@ -70,9 +70,11 @@ export function shape(S) {
   const outline = (list, zc, dir) => smooth(list, 3).slice(0, -1).map((r, i) => { const a = i / BINS * Math.PI / 2; return [Math.sin(a) * r, zc + dir * Math.cos(a) * r]; });
   // Height of the body at (x, z). Past the edge of the boot it carries on from the last place that had one.
   const top = (x, z) => { const u = Math.min(GX - 1.001, Math.abs(x) / .05), v = Math.min(GZ - 1.001, Math.max(0, (z - z0) / .015)), i = Math.floor(u), at = (q, w) => { let j = Math.floor(w), f = w - j; const read = k => { while (k < GZ - 1 && deck[q * GZ + k] < 0) k++; return deck[q * GZ + k]; }; return read(j) * (1 - f) + read(Math.min(GZ - 1, j + 1)) * f; }; return at(i, v) * (1 - u + i) + at(i + 1, v) * (u - i); };
-  // The edge of the boot: going backwards, the last place before the body falls away.
-  const edge = smooth(Array.from({ length: 21 }, (_, i) => { const x = i / 20 * H.deck; if (H.edge) return H.edge + .10 * (x / H.deck) ** 2; let z = H.back0 + .42; for (; z > H.back0 - .05; z -= .01) if (top(x, z) - top(x, z - .02) > .015 || deck[Math.round(x / .05) * GZ + Math.max(0, Math.round((z - .015 - z0) / .015))] < 0) break; return z + .006; }), 3);
-  const out = { nose: outline(nose, fz, 1), tail: outline(tail, rz, -1), chin: outline(chin, fz, 1), sill: smooth(sill, 2).map((x, i) => [x, s0 + (s1 - s0) * i / 40]), top, edge: x => { const u = Math.min(19.999, Math.abs(x) / H.deck * 20), i = Math.floor(u); return edge[i] * (1 - u + i) + edge[i + 1] * (u - i); } };
+  // The edge of the boot: coming from behind, the first place near the top of the tail that lies flat for a while.
+  const lid = Math.max(...[0, .2, .4].map(x => top(x, H.back0 + .22))) - .16, flat = (x, z) => { const y = top(x, z); return deck[Math.round(x / .05) * GZ + Math.max(0, Math.round((z - z0) / .015))] > lid && top(x, z + .03) - y < .017 && top(x, z + .06) - y < .034; };
+  const edge = smooth(Array.from({ length: 21 }, (_, i) => { const x = i / 20 * H.deck; if (H.edge) return H.edge + .10 * (x / H.deck) ** 2; let z = H.back0 - .06; while (z < H.back0 + .5 && !flat(x, z)) z += .008; return z; }), 8);
+  const even = (f, half, n) => { const a = Array.from({ length: n + 1 }, (_, i) => f(i / n * half)), m = [a[2], a[1], ...a]; return smooth(m, 6).slice(2); }; // a height along the car's width, without the small steps of the grid
+  const out = { even, nose: outline(nose, fz, 1), tail: outline(tail, rz, -1), chin: outline(chin, fz, 1), sill: smooth(sill, 2).map((x, i) => [x, s0 + (s1 - s0) * i / 40]), top, edge: x => { const u = Math.min(19.999, Math.abs(x) / H.deck * 20), i = Math.floor(u); return edge[i] * (1 - u + i) + edge[i + 1] * (u - i); } };
   seen.set(key, out); return out;
 }
 export { partsOf };
