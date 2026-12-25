@@ -10,6 +10,7 @@ export const built = [dealer, parts];
 const rect = (b, u, v, w, d) => [b.at(u, v), b.at(u + w, v), b.at(u + w, v + d), b.at(u, v + d)];
 
 export const footprints = built.map(b => [rect(b, -b.w / 2, 0, b.w, b.d), b.h, 'custom', b.name]);
+export const posts = [rect(dealer, dealer.w / 2 - 1.37, -7.77, .34, .34), rect(parts, -parts.w / 2 + 1.24, -1.56, .72, .72)]; // the pole sign, and the tyres by the door
 // Concrete you can drive on, from the street to the doors. Kept free of trees and poles.
 const apron = (b, x, z, more) => { const [u, v] = b.local(x, z); return Math.abs(u) < b.w / 2 + more && v > -b.front - 1 - more && v < more; };
 export const onApron = (x, z) => built.some(b => apron(b, x, z, 0));

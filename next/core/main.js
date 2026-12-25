@@ -63,7 +63,7 @@ function guide(g, dt) { // the plotted course, while driving
 // Shops and the events list can be left in several ways (Back, Start, the map): if the career car changed in there, drive the new one.
 function resume() {
   if (game.session?.career && !game.route && (game.carId !== street.car || game.fitted !== fittedNow())) { toStreet({ at: here() }); return; }
-  shopping = false; room?.then(r => r?.hide()); menu.close(); game.paused = false; game.quality.settle(); game.perf.clear();
+  shopping = false; if (phone) empty(); else room?.then(r => r?.hide()); /* a phone has no memory to spare for a room nobody is in */ menu.close(); game.paused = false; game.quality.settle(); game.perf.clear();
 }
 
 // ---- the Houston career: driving round in your own car, and its events
@@ -157,7 +157,8 @@ async function open({ place: id }, say) { const time = timeOf(id);
     rivals: [], friend: null, duel: null, bumped: -1e9, apart: false, hitCars: contact.hitCars, frame3, contacts: [0, 1, 2, 3].map(() => new T.Vector3()), pose: frame3(), a: frame3(), b: frame3(), acc: 0, paused: true, cabin: false };
 }
 async function look(g, id, o) { const v = g.kit.mount(await (await LOOKS[id]()).build(o), g.specs[id]); v.dirt = g.dirt.createDirt(v.holder, g.specs[id]); v.ground = -v.group.position.y; g.scene.add(v.holder); g.world.dressCar(v.group); return v; }
-function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) m?.dispose?.(); }); return null; }
+// gauges, shadow and plate are drawn for each car; pictures from the model files are shared and stay
+function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { if (m?.map?.isCanvasTexture) m.map.dispose(); if (m?.emissiveMap?.isCanvasTexture) m.emissiveMap.dispose(); m?.dispose?.(); } }); return null; }
 // The cars and rules of one session.
 async function prepare(session, say) {
   const g = game, { T } = g;

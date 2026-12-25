@@ -172,3 +172,18 @@ body:has(#menu.shop:not([hidden])) :is(#hud,#map,#touch){visibility:hidden}
 body:not(.mobile) .hint{bottom:5vh}
 #menu.shop p{white-space:pre-wrap}#menu.shop .rows{align-content:start;min-height:0}
 .purse{padding:.35em .7em .5em;background:#10151bd9}
+/* On a phone only the list scrolls: the cash, the card and the title stay on screen. Upright, the car stands between the card and the list. */
+@media(max-width:960px){
+ #menu.shop{grid-template-rows:minmax(0,1fr);overflow:hidden}
+ #menu.shop .panel{display:flex;flex-direction:column;max-height:100%}
+ #menu.shop .rows{max-height:none;min-height:96px}
+}
+@media(max-width:820px){
+ #menu.shop{grid-template-rows:auto minmax(0,1fr)}
+ #menu.shop .panel{align-self:end}
+ #menu.shop .rows{max-height:36vh}
+}
+.hint{white-space:pre-wrap}
+body:has(#menu:not([hidden])) .heat{visibility:hidden} /* or it shows through the word Paused */
+@media(max-width:560px){.mobile .purse{top:132px}} /* upright, the speed has the corner */
+body:has(.purse:not([hidden]),.wallet) #perf{top:calc(3vmin + 104px)} /* F3 goes under the cash, not over it */
