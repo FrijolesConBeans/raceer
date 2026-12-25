@@ -44,6 +44,12 @@ p{margin:0 0 1.2em;max-width:38ch;white-space:pre-line;font-size:1.1em;color:#f6
 #perf{position:fixed;right:3vmin;top:3vmin;margin:0;padding:.6em .8em;background:#10151bd9;font:600 14px/1.45 ui-monospace,Consolas,monospace;pointer-events:none;z-index:5}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
+/* A long press can start between the buttons and select the speed or gear on iOS. */
+body.mobile,body.mobile :is(#view,#hud,#map,#chart,#touch,#perf),body.mobile :is(#view,#hud,#chart,#touch) *{
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-user-drag:none
+}
+body.mobile,body.mobile #view,body.mobile #view canvas,body.mobile #touch,body.mobile #chart{touch-action:none;overscroll-behavior:none}
+
 /* Mobile is opt-in. Leave the centre of the road open between the two thumbs. */
 #touch{--size:clamp(54px,17vmin,88px);--edge:clamp(10px,4vmin,24px);--bottom:max(var(--edge),env(safe-area-inset-bottom));position:fixed;inset:0;z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #touch>div{position:absolute;display:flex;gap:8px}

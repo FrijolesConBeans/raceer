@@ -70,6 +70,33 @@ export function createMobile(input, useTouch) {
   document.addEventListener('visibilitychange', clear);
 
   let state = '';
+  const playing = () => state === 'drive' || state === 'map';
+  // Safari may interpret two thumbs on separate buttons as a page gesture.
+  // Drive and map actions use pointer events, so prevent only browser gestures.
+  let lastLift = -Infinity;
+  function blockZoom(e) {
+    if (!playing() || !e.cancelable) return;
+    if (e.type === 'touchmove' && e.touches.length < 2) return;
+    if (e.type === 'touchend') {
+      const elapsed = e.timeStamp - lastLift;
+      lastLift = e.timeStamp;
+      if (elapsed > 350) return;
+    }
+    e.preventDefault();
+  }
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend', 'touchmove', 'touchend']) {
+    document.addEventListener(type, blockZoom, { passive: false });
+  }
+
+  function clearSelection() {
+    if (!playing()) return;
+    const selection = document.getSelection();
+    if (selection && !selection.isCollapsed) selection.removeAllRanges();
+  }
+  document.addEventListener('selectstart', e => { if (playing()) e.preventDefault(); });
+  document.addEventListener('selectionchange', clearSelection);
+  document.addEventListener('contextmenu', e => { if (state === 'drive') e.preventDefault(); });
+
   return {
     get active() { return state === 'drive'; },
     update(mode, game) {
@@ -81,8 +108,10 @@ export function createMobile(input, useTouch) {
       if (state !== next) {
         clear();
         state = next;
+        lastLift = -Infinity;
         root.hidden = !state;
         root.dataset.mode = state;
+        clearSelection();
         document.body.classList.toggle('mobile', mode === 'touch' && !!state);
       }
       if (state !== 'drive') return;
