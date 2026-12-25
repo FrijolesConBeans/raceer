@@ -63,7 +63,7 @@ export async function build(id, { lite = false, police = false } = {}) {
   const spot = list => { if (!list.length) return null; const m = [0, 1, 2].map(k => list.reduce((s, p) => s + p[k], 0) / list.length), end = list.reduce((s, p) => Math.abs(p[2]) > Math.abs(s) ? p[2] : s, 0); return new T.Vector3(m[0], m[1], end); };
   const steeringWheel = new T.Group(); let cabin = null, inside = false;
   const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = inside && !(C.trim && !m.transparent) ? T.FrontSide : side; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };
-  return { id, group, wheels, hubs, steeringWheel, eye: new T.Vector3(...C.eye), lamps: { ...lamps, tailAt: spot(ends.tail) || new T.Vector3(.62, .75, -C.length / 2 + .1), headAt: spot(ends.head) || new T.Vector3(.62, .62, C.length / 2 - .25) },
+  return { id, group, wheels, hubs, steeringWheel, sides, eye: new T.Vector3(...C.eye), lamps: { ...lamps, tailAt: spot(ends.tail) || new T.Vector3(.62, .75, -C.length / 2 + .1), headAt: spot(ends.head) || new T.Vector3(.62, .62, C.length / 2 - .25) },
     cabin: async () => {
       if (C.cabin === 'z') { const [s, c] = await Promise.all([model('cabin.glb'), import('./cabin-350z.js')]); cabin = c.buildCabin(s, null); }
       else if (C.cabin === 'c5') { const [s, c] = await Promise.all([model('c5-interior.glb'), import('./cabin-c5.js')]); const b = c.buildC5Cabin(s, null); cabin = { group: b.group, update: (dt, car, info) => { b.steeringWheel.rotation.z = info.wheel; b.update(dt, car, info); } }; }

@@ -19,8 +19,8 @@ export async function build(id, { lite = false, police = false } = {}) {
   const wheels = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, z]) => { const w = body.children.find(o => /spoke/.test(o.name) && Math.sign(o.position.x) === x && Math.sign(o.position.z) === z); w.rotation.order = 'YXZ'; return w; });
   const pick = k => { const out = []; body.traverse(o => { if (o.isMesh && k.test(o.name.split('|')[1] || '') && !out.includes(o.material)) out.push(o.material); }); return out; };
   const sides = new Map([...mats].map(m => [m, m.side])); let cabin = null, inside = false;
-  const show = () => { if (cabin) cabin.group.visible = inside; for (const m of mats) { const side = inside ? T.FrontSide : sides.get(m); if (m.side !== side) { m.side = side; m.needsUpdate = true; } } }; // one-sided shell: see-through from the seat
-  return { id, group, wheels, steeringWheel, eye: new T.Vector3(.382, 1.17, -.26).add(shift), lamps: { tail: pick(/red/), head: pick(/white/), reverse: [], tailAt: new T.Vector3(...C.tail), headAt: new T.Vector3(...C.head) },
+  const show = () => { if (cabin) cabin.group.visible = inside; for (const [m, out] of sides) { const side = inside ? T.FrontSide : out; if (m.side !== side) { m.side = side; m.needsUpdate = true; } } }; // one-sided shell: see-through from the seat
+  return { id, group, wheels, steeringWheel, sides, eye: new T.Vector3(.382, 1.17, -.26).add(shift), lamps: { tail: pick(/red/), head: pick(/white/), reverse: [], tailAt: new T.Vector3(...C.tail), headAt: new T.Vector3(...C.head) },
     // Resolves with the cabin group once it is in the car, so the place can light it.
     cabin: () => Promise.all([model('cabin.glb'), import('./cabin-350z.js')]).then(([scene, c]) => { cabin = c.buildCabin(scene, null); cabin.group.position.copy(shift); group.add(cabin.group); show(); return cabin.group; }),
     setInside(on) { inside = on; show(); },
