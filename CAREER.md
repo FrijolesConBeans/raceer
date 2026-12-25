@@ -1,0 +1,65 @@
+# Houston career: the plan
+
+Need for Speed style career inside Free Roam: cash, reputation, cars you buy, parts, looks, cops with a bounty. Read REMAKE.md and AGENTS.md first.
+
+## What Gus chose (Dec 25, 2026)
+- Drive up to the buildings, or use the menu. A building shows "Enter dealership"; X opens its menu. No shopkeeper, no walking inside.
+- Performance parts, paint and finishes, wheels, tint, underglow, plates, spoilers and body parts.
+- Cops work like NFS Heat: a chase builds a bounty. Escape and it is yours. Get busted and it is gone, plus a fine.
+- Career sits next to Drive, Street race, Drift trials and rooms, which stay exactly as they are with every car unlocked.
+- Own cash and garage. Rally's career (`next/career/index.js`) is left alone.
+- Pick a cheap starter. Slow climb: fast cars take real work.
+- Publish each piece to main when its checks pass.
+
+## Who owns what
+| | Files |
+|---|---|
+| Lead (Opus) | `core/`, `ui/`, `places/`, `CAREER.md`, merging, publishing |
+| Sonnet | `career/street.js`, `career/street-catalog.js`, `tests/street-career.mjs` |
+| Opus builder | `cars/custom.js`, `cars/custom-*.js`, `tests/custom.mjs`, `tools/custom-look.mjs`; then `race/police.js` |
+
+`next/cars/custom-options.js` is the shared list of looks (ids, names, prices). Plain data, lead owns it.
+Never touch `tests/approved-feel.json`, `drive/`, Rally's career, or Gus's models. No new dependencies, no build step. Code style: readable, normal line length, short comments that say why.
+
+## Contract 1: the rules, `next/career/street.js`
+Plain JS, no DOM, no three.js. `createStreetCareer({ events, store })`, storage key `dusk.street`, same store shape as `career/index.js`. Every action returns `{ ok: true, ... }` or `{ ok: false, why }` where `why` is a short sentence for the screen. Bad or old saves never crash: fall back field by field, and never lose a good save.
+```
+C.started, C.begin(starterId)            STARTERS = ['kaze','gt','suzume']; until begin() everything else refuses
+C.money, C.rep, C.level, C.progress      progress = { from, to, share } inside the level (level 1 to 20)
+C.car, C.owns(id), C.choose(id), C.cars  cars you own, in the order bought
+C.stock()                                [{ id, price, level, owned, ok, why }] every car, cheapest first
+C.buyCar(id), C.sellPrice(id), C.sellCar(id)   not the last car. Selling returns 55% of car and performance parts
+C.spec(id = C.car)                       car spec with fitted parts, for createCar
+C.stats(spec)                            { topSpeed (mph), zero60 (s), power (hp), weight (lb), grip, braking, rating, cls } bars and numbers
+C.parts(id)                              [{ key, name, about, tier (fitted), owned (tiers owned), tiers: [{ tier, name, price, level, ok, why, spec }] }]
+                                         spec = the car with that tier fitted, so the screen can show before and after
+C.buyPart(key, tier, id), C.fitPart(key, tier, id)   buying fits. Any tier can be bought directly. 0 = stock, always owned
+C.look(id)                               the fitted look (all keys of DEFAULT_LOOK)
+C.lookPrice(slot, value, id), C.ownsLook(slot, value, id)
+C.buyLook(slot, value, id)               pays if not owned, then fits. Free to refit what you own. Plate text is one flat price per change
+C.events()                               [{ ...event, open, why, best, done }], C.canEnter(eventId, carId)
+C.finish(eventId, { place, clean, score, escaped }) -> { lines: [{ label, amount, rep }], total, rep, levelUp: null | { level, unlocks: [text] }, better }
+C.bounty                                 createBounty() below, live while driving
+C.reset()
+```
+Performance parts, tiers 0 Stock, 1 Street, 2 Sport, 3 Race: `engine, turbo, gearbox, tyres, brakes, suspension, weight, nitrous`. Every tier must change how the car drives, measured in a test like `tests/career.mjs` does. Nitrous only sets `spec.nitrous = { tank (s), push (share of extra torque), refill (s from empty) }`. A stock spec has none.
+
+`createBounty()`: `{ amount, rep, update(dt, { level, hit, speed, near }), escaped() -> { amount, rep }, busted() -> { lost, fine, rep }, clear() }`. Grows only while `level > 0`, faster with more stars and when close to a cop at speed, with a bonus per new star. The fine is a share of the cash you hold, by stars, capped, and never takes you below $0. Standing still or crawling must not earn.
+
+Events: the 15 street races, some of them again later in a harder version, the 3 drift trials (targets in points), and pursuit jobs ("escape 3 stars"). `kind: 'race' | 'drift' | 'pursuit'`, `route`, `level` (needed), `rivals: [{ car, parts }]`, `skill`, `laps`, `pay: { cash: [...], rep: [...] }`, `rules: { most, least }` by class, `target`. Repeat wins pay less but never nothing, so nobody gets stuck.
+
+Pace: an average player buys the second car after 10 to 13 events, the SVJ is the last thing they reach, and the whole ladder is 90 to 140 events. A test plays whole careers and proves it, the way `tests/career.mjs` does.
+
+## Contract 2: the look, `next/cars/custom.js`
+`dressUp(look3d, style)`. `look3d` is what `LOOKS[id]().build()` returns, before or after `mount`. Can be called again and again as someone scrolls through options: it changes only what is different, disposes what it replaces and leaks nothing. `style` is `DEFAULT_LOOK` with changes. Must work for all 8 cars, full and `lite`, from chase view, garage and cockpit, and must leave lamps, dirt, glass and stock looks intact. `DEFAULT_LOOK` gives exactly today's car.
+Budget: at most 12 extra draws and 15,000 extra triangles for a fully dressed car.
+
+## Order
+1. Career core: rules, start, dealership, garage, races that pay. Publish.
+2. Shops on the map, HUD cash and rep, bounty and fines. Publish.
+3. Looks: paint, wheels, tint, glow, plates, body parts. Publish.
+4. Police review, nitrous, pursuit jobs, balance. Publish.
+5. Whatever the last review finds.
+
+## Where we are
+Started Dec 25, 2026.
