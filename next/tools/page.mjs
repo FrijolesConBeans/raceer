@@ -33,7 +33,7 @@ export async function openGame(url, { width = 1363, height = 617, storage = {}, 
     if (!file) return route.abort();
     try { await route.fulfill({ body: await readFile(file), contentType: types[extname(file)] || 'application/octet-stream' }); } catch { errors.push('missing ' + path); await route.fulfill({ status: 404, body: '' }); }
   });
-  await page.goto('http://127.0.0.1' + url); await page.waitForSelector('.rows button');
+  await page.goto('http://127.0.0.1' + url); await page.waitForSelector('.rows button').catch(e => { console.error('the page did not start', errors); throw e; });
   const game = {
     page, errors, out,
     async shot(name) { await writeFile(out + name + '.jpg', await page.screenshot({ type: 'jpeg', quality: 86 })); },

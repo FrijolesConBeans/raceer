@@ -43,7 +43,7 @@ app.volumes(); const screens = createScreens(app);
 // The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
 // The career has two more rooms, the dealership and the parts shop, and can open them over a paused drive (shopping).
 let roomKind = null, shopping = false;
-async function showcase(id, { room: kind = 'garage', style } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style).catch(e => console.warn('no car in the garage', e)); }
+async function showcase(id, { room: kind = 'garage', style, middle } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style, middle).catch(e => console.warn('no car in the garage', e)); }
 function empty() { const r = room; room = null; r?.then(x => x?.stop()); }
 
 function setView(v) {
@@ -61,12 +61,12 @@ function guide(g, dt) { // the plotted course, while driving
 function resume() { shopping = false; room?.then(r => r?.hide()); menu.close(); game.paused = false; game.quality.settle(); game.perf.clear(); }
 
 // ---- the Houston career: driving round in your own car, and its events
-const careerDrive = o => ({ place: 'houston', route: null, race: null, career: true, car: street.car, ...o });
-const toStreet = o => { menu.close(); return start(careerDrive(o)); };
+function careerDrive(o) { return { place: 'houston', route: null, race: null, career: true, car: street.car, ...o }; }
+function toStreet(o) { menu.close(); return start(careerDrive(o)); }
 // Out of a shop: the same drive if nothing about the car changed, else the car as it is now, on the same spot.
 function backToStreet() { if (game.car3d && game.carId === street.car && game.fitted === fittedNow()) resume(); else toStreet({ at: here() }); }
 const fittedNow = () => JSON.stringify([street.spec(), street.look()]);
-const here = () => onRoad(game.base, game.car);
+function here() { return onRoad(game.base, game.car); }
 function enterEvent(e) {
   if (e.kind === 'pursuit') return toStreet({ job: e.id, at: game && game.base.roam && !game.route ? here() : null });
   menu.close();

@@ -34,7 +34,7 @@ export function createCareerScreens(app, { show, title, settings, carName, witho
   function starter() {
     const list = STARTERS, card = id => sheet(C, { title: carName(id), cls: factory(id).cls, stats: factory(id) });
     const pick = id => show(`Start with the ${carName(id)}?`, [{ label: 'Take it', go: () => { const r = C.begin(id); buySound(r); message = r.ok ? 'The city is yours to climb. Races are marked on the map.' : r.why; home(); } }, { label: 'Look again', go: starter }], inRoom('dealer', { onBack: starter, car: id, side: card(id), start: 0, note: 'You can buy the others later.' }));
-    show('Pick your first car', [...list.map(id => ({ label: carName(id), go: () => pick(id), see: () => { app.showcase(id, { room: 'dealer' }); app.menu.side(card(id)); } })), { label: 'Back', go: title }],
+    show('Pick your first car', [...list.map(id => ({ label: carName(id), go: () => pick(id), see: () => { app.showcase(id, { middle: true, room: 'dealer' }); app.menu.side(card(id)); } })), { label: 'Back', go: title }],
       inRoom('dealer', { note: 'One of these is yours. Everything after it you earn.', onBack: title, car: list[0], side: card(list[0]) }));
   }
   const startOver = () => show('Start over?', [{ label: 'Cancel', go: home }, { label: 'Clear the career', go: () => { C.reset(); home(); } }], { ...WARN, onBack: home, start: 0 });
@@ -68,16 +68,16 @@ export function createCareerScreens(app, { show, title, settings, carName, witho
   function dealer(at) {
     const stock = C.stock(), card = s => sheet(C, { title: carName(s.id), cls: factory(s.id).cls, stats: factory(s.id), against: stats(C.car), versus: s.id === C.car ? '' : `Compared with your ${carName(C.car)} as it stands`, price: s.owned ? '' : money(s.price), status: s.owned ? 'In your garage' : s.ok ? 'You can afford it' : s.why, good: s.owned || s.ok });
     const first = at ?? Math.max(0, stock.findIndex(s => !s.owned));
-    show('Dusk Motors', [...stock.map((s, i) => ({ label: carName(s.id), dim: !s.owned && !s.ok, tag: s.owned ? 'Owned' : C.level < s.level ? `Level ${s.level}` : money(s.price), see: () => { app.showcase(s.id, { room: 'dealer' }); app.menu.side(card(s)); }, go: () => s.owned ? deny() : s.ok ? buy(s, i) : deny() })),
+    show('Dusk Motors', [...stock.map((s, i) => ({ label: carName(s.id), dim: !s.owned && !s.ok, tag: s.owned ? 'Owned' : C.level < s.level ? `Level ${s.level}` : money(s.price), see: () => { app.showcase(s.id, { middle: true, room: 'dealer' }); app.menu.side(card(s)); }, go: () => s.owned ? deny() : s.ok ? buy(s, i) : deny() })),
       { label: 'Sell a car', dim: C.cars.length < 2, go: () => C.cars.length < 2 ? deny() : sell() }, { label: app.game ? 'Back to the street' : 'Back', go: outside }],
-    inRoom('dealer', { note: say('Every car on the floor drives like it looks.'), onBack: outside, start: first, car: stock[first]?.id, side: card(stock[first] || stock[0]) }));
+    inRoom('dealer', { note: say(''), onBack: outside, start: first, car: stock[first]?.id, side: card(stock[first] || stock[0]) }));
   }
   const buy = (s, i) => show(`Buy the ${carName(s.id)}?`, [{ label: 'Buy it', tag: money(s.price), go: () => { const r = C.buyCar(s.id); buySound(r); message = r.ok ? `The ${carName(s.id)} is yours, and you are driving it.` : r.why; r.ok ? garage() : dealer(i); } }, { label: 'Not yet', go: () => dealer(i) }],
     inRoom('dealer', { note: `Leaves you ${money(C.money - s.price)}.`, onBack: () => dealer(i), start: 0, car: s.id, side: sheet(C, { title: carName(s.id), cls: factory(s.id).cls, stats: factory(s.id), against: stats(C.car) }) }));
   function sell() {
     const card = id => sheet(C, { title: carName(id), cls: stats(id).cls, stats: stats(id), price: money(C.sellPrice(id)), status: 'Parts included. Paint is not' });
     const sure = id => show(`Sell the ${carName(id)}?`, [{ label: 'Keep it', go: sell }, { label: 'Sell it', tag: money(C.sellPrice(id)), go: () => { const r = C.sellCar(id); buySound(r); message = r.ok ? `Sold the ${carName(id)}.` : r.why; dealer(); } }], inRoom('dealer', { onBack: sell, start: 0, car: id, style: C.look(id), side: card(id) }));
-    show('Sell a car', [...C.cars.map(id => ({ label: carName(id), tag: money(C.sellPrice(id)), go: () => sure(id), see: () => { app.showcase(id, { room: 'dealer', style: C.look(id) }); app.menu.side(card(id)); } })), { label: 'Back', go: () => dealer() }], inRoom('dealer', { onBack: () => dealer(), car: C.cars[0], style: C.look(C.cars[0]), side: card(C.cars[0]), start: 0 }));
+    show('Sell a car', [...C.cars.map(id => ({ label: carName(id), tag: money(C.sellPrice(id)), go: () => sure(id), see: () => { app.showcase(id, { middle: true, room: 'dealer', style: C.look(id) }); app.menu.side(card(id)); } })), { label: 'Back', go: () => dealer() }], inRoom('dealer', { onBack: () => dealer(), car: C.cars[0], style: C.look(C.cars[0]), side: card(C.cars[0]), start: 0 }));
   }
 
   // ---- Dusk Performance: parts that change the driving, and pieces that bolt on
@@ -102,7 +102,7 @@ export function createCareerScreens(app, { show, title, settings, carName, witho
     const id = C.car, fitted = C.look(id), group = LOOKS_FOR_SALE[slot], options = group.options.filter(o => !without(id, slot).includes(o.id)), owns = o => C.ownsLook(slot, o.id, id), price = o => C.lookPrice(slot, o.id, id), locked = o => !owns(o) && C.level < o.level;
     const card = o => sheet(C, { title: o.name, price: owns(o) ? '' : money(price(o)), status: fitted[slot] === o.id ? 'On the car' : owns(o) ? 'You own it' : locked(o) ? `Opens at level ${o.level}` : C.money < price(o) ? `${money(price(o) - C.money)} short` : 'Ready to fit', good: owns(o) || (!locked(o) && C.money >= price(o)) });
     const go = o => { if (fitted[slot] === o.id) return deny(); const r = C.buyLook(slot, o.id, id); buySound(r); if (r.ok) looks(slot, room, back); }, at = Math.max(0, options.findIndex(o => o.id === fitted[slot]));
-    show(group.name, [...options.map(o => ({ label: o.name, swatch: o.color, dim: locked(o) || (!owns(o) && C.money < price(o)), tag: fitted[slot] === o.id ? 'Fitted' : owns(o) ? 'Owned' : locked(o) ? `Level ${o.level}` : money(price(o)), see: () => { app.showcase(id, { room, style: { ...fitted, [slot]: o.id } }); app.menu.side(card(o)); }, go: () => go(o) })), { label: 'Back', go: back, see: () => { app.showcase(id, { room, style: fitted }); app.menu.side(sheet(C)); } }],
+    show(group.name, [...options.map(o => ({ label: o.name, swatch: o.color, dim: locked(o) || (!owns(o) && C.money < price(o)), tag: fitted[slot] === o.id ? 'Fitted' : owns(o) ? 'Owned' : locked(o) ? `Level ${o.level}` : money(price(o)), see: () => { app.showcase(id, { middle: true, room, style: { ...fitted, [slot]: o.id } }); app.menu.side(card(o)); }, go: () => go(o) })), { label: 'Back', go: back, see: () => { app.showcase(id, { middle: true, room, style: fitted }); app.menu.side(sheet(C)); } }],
       inRoom(room, { onBack: back, start: at, car: id, style: fitted, side: card(options[at]) }));
   }
 
@@ -118,7 +118,7 @@ export function createCareerScreens(app, { show, title, settings, carName, witho
   function plates(back) {
     const id = C.car, clean = s => s.toUpperCase().replace(/[^A-Z0-9 ]/g, '').slice(0, PLATE_MAX), on = C.look(id).plate, cost = () => plate.trim() === on ? '' : money(C.lookPrice('plate', plate.trim(), id));
     const go = () => { const r = C.buyLook('plate', plate.trim(), id); buySound(r); if (r.ok) { message = plate.trim() ? `${plate.trim()} is on the car.` : 'Factory plate back on.'; back(); } else { message = r.why; plates(back); } };
-    show('Plate', [{ label: 'Text', text: true, max: PLATE_MAX, value: plate, hint: 'DUSK 01', set: v => { plate = clean(v); app.showcase(id, { room: 'garage', style: { ...C.look(id), plate: plate.trim() } }); }, enter: go }, { label: 'Fit this plate', tag: cost(), go }, { label: 'Back', go: back }],
+    show('Plate', [{ label: 'Text', text: true, max: PLATE_MAX, value: plate, hint: 'DUSK 01', set: v => { plate = clean(v); app.showcase(id, { middle: true, room: 'garage', style: { ...C.look(id), plate: plate.trim() } }); }, enter: go }, { label: 'Fit this plate', tag: cost(), go }, { label: 'Back', go: back }],
       inRoom('garage', { note: say(`Up to ${PLATE_MAX} letters and numbers. Each new plate is ${money(C.lookPrice('plate', 'NEW', id))}.`), onBack: back, start: 0, car: id, style: C.look(id), side: sheet(C) }));
   }
   function fit(back, at = 0) { // free: to get under an event's class limit

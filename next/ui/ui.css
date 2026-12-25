@@ -133,8 +133,9 @@ body.mobile,body.mobile #view,body.mobile #view canvas,body.mobile #touch,body.m
 @media(prefers-reduced-motion:reduce){#map{transition:none}}
 
 /* The Houston career: rows on the left, the car's card on the right, cash and level always in the corner. */
-#menu.shop{grid-template-columns:minmax(0,25em) minmax(0,1fr);gap:4vmin;background:linear-gradient(90deg,#0a0e13d9,#0a0e1380 34%,transparent 58%)}
-#menu.shop h1{font-size:clamp(38px,8.4vmin,88px)}
+#menu.shop{grid-template-columns:minmax(0,23em) minmax(0,1fr);align-content:stretch;gap:4vmin;background:linear-gradient(90deg,#0a0e13d9,#0a0e1380 34%,transparent 58%)}
+#menu.shop .panel{align-self:center}
+#menu.shop h1{margin-bottom:.28em;font-size:clamp(38px,8.4vmin,88px)}
 .side{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-end;gap:2vmin;pointer-events:none;min-width:0}
 .wallet{display:grid;grid-template-columns:auto auto;align-items:baseline;column-gap:.9em;padding:.4em .9em .55em;background:#10151bd9;font-variant-numeric:tabular-nums}
 .wallet b{font:italic 700 1.9em/1 Barlow,"Arial Narrow",sans-serif;color:var(--gold)}
@@ -143,7 +144,7 @@ body.mobile,body.mobile #view,body.mobile #view canvas,body.mobile #touch,body.m
 .track i{position:absolute;inset:0 auto 0 0;background:var(--paper)}
 .wallet .track i{background:var(--gold)}
 .track .more{background:var(--green)}.track .less{background:#ff8377}
-.sheet{width:min(100%,21em);padding:.8em 1em .9em;background:#10151be0;border-left:4px solid var(--red);margin-top:auto}
+.sheet{width:min(100%,19em);padding:.8em 1em .9em;background:#10151be0;border-left:4px solid var(--red);margin-top:auto}
 .sheet header{display:flex;justify-content:space-between;align-items:center;gap:.6em;margin-bottom:.45em}
 .sheet h2{margin:0;font:italic 700 1.75em/1 Barlow,"Arial Narrow",sans-serif;text-wrap:balance}
 .sheet .class{padding:.12em .5em;background:var(--paper);color:var(--ink);font:italic 700 1.25em/1.1 Barlow,"Arial Narrow",sans-serif;white-space:nowrap}
