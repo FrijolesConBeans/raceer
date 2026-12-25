@@ -1,7 +1,7 @@
 // Downtown Houston without the look: streets, solid buildings, water, and the 5 races Gus drew. Plain JS, metres, x east, z south, flat.
 // Map data © OpenStreetMap contributors, ODbL 1.0 (keep the credit on screen).
 import source from '../../data/houston-data.js';
-import { RACES } from '../../data/houston-races.js';
+import { RACES, STREET_RACES } from '../../data/houston-races.js';
 import { buildings, solids, driveway } from './commerce-layout.js';
 import { corners, hitCircle, push, touch } from '../drive/contact.js';
 const STEP = 2, KEY = 65536, UP = { x: 0, y: 1, z: 0 }, name = p => p.join();
@@ -12,7 +12,7 @@ function closest(p, x, z) { // nearest point on the outline, and how far
   return [X, Z, Math.sqrt(best)];
 }
 
-export function createCity(more = null) { // more: extra streets and buildings, as east-end-city.js adds
+export function createCity(more = null, races = RACES) { // more: extra streets and buildings, as east-end-city.js adds
   const data = { ...source, ...more, buildings: buildings({ buildings: more?.buildings || source.buildings }) }, junctions = new Map(), streets = new Map(), [x0, z0, x1, z1] = data.box;
   const roads = data.roads.map(([a, b, title, w, lanes, one], i) => {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), r = { a, b, name: title, w, lanes, one, i, len, dx: (b[0] - a[0]) / len, dz: (b[1] - a[1]) / len };
@@ -56,7 +56,7 @@ export function createCity(more = null) { // more: extra streets and buildings, 
   const city = { id: 'houston', name: 'Downtown Houston', feel: 'street', roam: true, wet: true, data, start, roads, ends, crossings, junctions, nearest, contain, recovery, props, heightAt: () => 0, normalAt: () => UP,
     centerline: roads.map(r => ({ x: r.a[0], y: 0, z: r.a[1], dirX: r.dx, dirZ: r.dz, s: 0 })), surfaceAt: (x, z) => nearest(x, z).edge < .2 || driveway(x, z) ? 'tarmac' : 'verge',
     route: id => made[id] ||= createRoute(city, id) }, made = {};
-  city.routes = Object.entries(RACES).map(([id, r]) => ({ id, name: r.name, laps: r.open ? false : r.laps })); return city;
+  city.routes = Object.entries(races).map(([id, r]) => ({ id, name: r.name, laps: r.open ? false : r.laps })); return city;
 }
 
 // Shortest way over the streets between the corners Gus drew. Returns the points, each with the street that leads to it.
@@ -72,7 +72,7 @@ export function plan(city, { via, open }) {
 }
 
 // One race as a Place: the same streets and walls, with a route through them.
-export function createRoute(city, id, R = RACES[id]) {
+export function createRoute(city, id, R = STREET_RACES[id]) {
   const open = R.open, path = plan(city, R), raw = []; let left = 0;
   for (let i = 1; i < path.length; i++) { const [ax, az] = path[i - 1].p, { p: [bx, bz], r } = path[i], len = Math.hypot(bx - ax, bz - az); let d = left; for (; d < len; d += STEP) raw.push({ x: ax + (bx - ax) * d / len, z: az + (bz - az) * d / len, halfWidth: r.w / 2, street: r.name, y: city.roadHeight?.(r, ax + (bx - ax) * d / len, az + (bz - az) * d / len) || 0 }); left = d - len; }
   if (!open) { const near = p => Math.hypot(p.x - R.start[0], p.z - R.start[1]), k = raw.reduce((b, p, i) => near(p) < near(raw[b]) ? i : b, 0); raw.push(...raw.splice(0, k)); } // the start line is where Gus drew it

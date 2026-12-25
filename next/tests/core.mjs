@@ -24,3 +24,21 @@ console.log('core passed');
 { const read = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'); assert.match(read('places/commerce-art.js'), /add\('links'.*forceSinglePass/); assert.match(read('light/effects.js'), /const ribbon = .*forceSinglePass/); }
 // Houston's times of day: every one has every setting, so a new one can't leave a hole in the city's shaders.
 { const { TIMES } = await import('../places/houston-times.js'), keys = o => Object.keys(o).sort().join(), { default: assert } = await import('node:assert/strict'); for (const k in TIMES) { assert.equal(keys(TIMES[k]), keys(TIMES.night), k); assert(/vec3 sky\(vec3 d,vec3 sun\)/.test(TIMES[k].sky) && /vec3 night\(vec3 p\)/.test(TIMES[k].lit), k); } }
+
+// A partial race is a retry even after closing the game. Only a win changes that, until a solo reset.
+{
+  let data = JSON.stringify({ v: 1, settings: { car: 'c5' }, best: { 'houston/sprint/c5/street': { t: 82 } } });
+  const disk = { getItem: () => data, setItem: (_, s) => { data = s; } }, saved = () => createSave(disk);
+  assert.equal(saved().streetStatus('sprint'), undefined);
+  saved().markStreet('sprint');
+  assert.equal(saved().streetStatus('sprint'), 'retry');
+  saved().markStreet('sprint', true);
+  saved().markStreet('sprint');
+  saved().markStreet('milby');
+  assert.equal(saved().streetStatus('sprint'), 'done');
+  saved().resetStreets();
+  assert.equal(saved().streetStatus('sprint'), undefined);
+  assert.equal(saved().streetStatus('milby'), undefined);
+  assert.equal(saved().settings.car, 'c5');
+  assert.equal(saved().best('houston/sprint/c5/street').t, 82);
+}

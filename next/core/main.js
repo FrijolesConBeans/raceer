@@ -1,5 +1,6 @@
 // The game loop of both games: /roam/ and /rally/ load this same file (app.which), the launcher at / picks one. Screens choose a session { place, route, car, race, event }, this file loads it and runs it.
 // Physics at 60 Hz, drawing at whatever the screen does.
+import { createDrift } from '../race/drift.js';
 import { createEvents } from './events.js';
 import { createSave } from './save.js';
 import { isPhone } from './phone.js';
@@ -23,6 +24,7 @@ const REACH_OUT = .3; // room: the garage behind the menus. game: everything tha
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
 const phone = isPhone(), tilt = phone ? createTilt() : null, mobile = phone ? createMobile(input, () => save.set('mobile', 'touch'), tilt, () => S.tilt) : null;
+const streetStatus = id => pals?.open ? pals.streetStatus(id) : save.streetStatus(id);
 const app = { phone, tilt, menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
@@ -56,6 +58,7 @@ async function together() {
 function listed() { lobby?.host(pals?.open && S.listed ? { code: pals.code, name: S.name || 'Player', players: pals.here ? 2 : 1, racing: !!game?.route } : null); }
 function news(what, data) {
   if (what !== 'state' && what !== 'bump') listed();
+  if (what === 'change' && !game?.route) game?.world.refreshMarkers?.();
   const g = game, name = data?.name || pals.friend?.name || 'Your friend', call = (text, kind = '') => g && !menu.open && g.hud.call(text, kind, 2600);
   if (what === 'state') { heard = data; g?.friend?.puppet.take(data.s, data.at, pals.now); if (g?.duel && data.s.racing) g.race.rivals[0].progress = data.s.progress; return; }
   if (what === 'bump') { if (g?.friend && !g.route && !g.paused && pals.now - g.bumped > 250) { g.bumped = pals.now; g.car.vel.x += data.x; g.car.vel.z += data.z; g.car.angVel.y += data.a; events.emit('hit', { strength: Math.hypot(data.x, data.z) * 2 }); } return; }
@@ -94,6 +97,7 @@ async function load(session) {
     await say('Warming up', .98); const { renderer, scene, camera, world, car3d } = game;
     if (!game.cabin) await car3d.cabin().then(c => { world.dressCar(c); game.cabin = true; car3d.setInside(true); return renderer.compileAsync(scene, camera); }).catch(e => console.warn('cabin unavailable', e)); // its lamps change every shader, so those are made ready too
     car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view); if (game.duel) pals.ready(); pals?.hello(); listed();
+    if (app.which === 'roam' && session.race && !session.race.friend && !session.event) save.markStreet(session.route);
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
 }
@@ -106,7 +110,7 @@ const plotting = () => Promise.all([import('./course.js'), import('../ui/bigmap.
 const parts = () => [import('../drive/index.js'), import('../drive/cars.js'), import('./camera.js'), import('./quality.js'), import('./perf.js'), import('../cars/kit.js'), import('../ui/hud.js'), import('../light/effects.js'), import('../race/timing.js'), import('../race/ghost.js'), import('../ui/map.js'), import('../cars/dirt.js'), plotting(), import('../drive/contact.js'), import('../light/line.js')];
 async function open({ place: id }, say) { const time = timeOf(id);
   await say('Fetching the place', .03);
-  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact, liner] = await Promise.all([import('three'), PLACES[id]().then(m => m.createPlace()), ...parts()]);
+  const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact, liner] = await Promise.all([import('three'), PLACES[id]().then(m => id === 'houston' ? m.createPlace({ streetStatus, online: () => !!pals?.open }) : m.createPlace()), ...parts()]);
   const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   if (time === 'sunset') Object.assign(base, { wet: false, daylight: '#a88468' }); // a dry road: no spray, and the tyres sound like it. The grip is the same
@@ -130,7 +134,7 @@ async function prepare(session, say) {
   g.rivals.forEach(r => drop(r.view)); g.rivals = []; g.createRace = null;
   if (pals?.here) await meet(); if (session.race?.friend) { const { createDuel } = await import('../net/together.js'); g.createRace = (place, me) => createDuel(place, g.route, pals, me, g.friend?.car || g.drive.createCar(g.specs[pals.friend?.car || 'kaze'], place.start)); }
   else if (session.race) { await say('Calling the rivals', .95); g.createRace = (await import('../race/ai.js')).createRace; for (const id of session.race.cars) g.rivals.push({ id, view: await look(g, id, { lite: true }), a: g.frame3(), b: g.frame3() }); }
-  drop(g.ghostCar); g.ghostCar = null; g.best = g.route && !session.race ? g.ghosts.get(g.key) : null;
+  drop(g.ghostCar); g.ghostCar = null; g.best = g.route && !session.race && !session.drift ? g.ghosts.get(g.key) : null;
   if (g.best && S.ghost) { const v = g.ghostCar = await look(g, session.car, { lite: true }); v.holder.traverse(o => { if (o.isSprite) o.visible = false; if (!o.isMesh) return; o.castShadow = false; o.material = new T.MeshBasicMaterial({ color: 0x9fc4e0, transparent: true, opacity: .16, depthWrite: false }); o.renderOrder = 4; }); }
   g.line.clear(); if (g.route) { await say('Finding the racing line', .97); const L = (await import('../race/line.js')).racingLine(g.place, !!g.route.laps); g.line.set(L, g.plan(L, g.spec, g.feel)); }
   g.world.setRoute?.(session.route || null); g.map.set(g.place, g.route); setView(S.view);
@@ -144,13 +148,14 @@ function leave() { pals?.leave(); if (game) close(); sea ??= createSea($('sea'))
 // ---- a run
 function begin(session) {
   tape.mark('start'); const g = game, { place, route } = g, at = session.at || !route && !heard?.s.racing && beside() || place.start; g.session = session; g.count = route ? 3.4 : 0; g.shown = null; g.acc = 0; g.air = 0; g.done = 0; g.spot = null; g.outcome = null; g.apart = false; g.duel = session.race?.friend ? pals.duel : null;
+  g.drift = session.drift ? createDrift(save.driftBest(session.route), score => save.setDriftBest(session.route, score)) : null;
   g.race = null; g.run = route && g.timing.createTiming(place, { route: session.race ? { ...route, laps: route.laps ? session.race.laps || route.laps : false } : route, car: session.car, feel: g.feel, events, best: save.best(g.key) });
   if (g.duel) { const me = { car: g.drive.createCar(g.spec, place.start), run: g.run }; g.race = g.createRace(place, me); const slot = g.race.grid(g.duel.first ? 1 : 0); g.car = me.car = g.drive.createCar(g.spec, slot); g.car.s = slot.s; }
   else if (session.race) { const player = { car: null, run: g.run }; const make = car => { player.car = car; return g.createRace(place, { route, cars: session.race.cars, level: session.race.level, feel: 'street', seed: 1 + Math.floor(Math.random() * 900), player, laps: g.run.laps === Infinity ? true : route.laps ? g.run.laps : false }); };
     const probe = g.drive.createCar(g.spec, place.start); g.race = make(probe); const slot = g.race.grid(session.race.cars.length); g.car = g.drive.createCar(g.spec, slot); player.car = g.car; g.car.s = slot.s; }
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs
-  g.tape = route && !session.race ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear(); if (g.duel) g.hud.call(`Waiting for ${g.race.rivals[0].name}`);
+  g.tape = route && !session.race && !session.drift ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear(); if (g.duel) g.hud.call(`Waiting for ${g.race.rivals[0].name}`);
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
 function step() {
@@ -164,7 +169,16 @@ function step() {
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { recover(); return; } // never lose the car
   if (car.gear !== gear) events.emit('shift', { from: gear, to: car.gear });
   if (car.airborne) g.air += DT; else { if (g.air > .15) events.emit('land', { air: g.air }); g.air = 0; }
-  if (run && !run.finished) { const lap = run.lap; g.tape?.push(run.t, car); run.update(DT, car); if (run.lap !== lap || run.finished) record(); if (run.finished) finish(); }
+  if (run && !run.finished) {
+    const lap = run.lap;
+    g.tape?.push(run.t, car);
+    run.update(DT, car);
+    if (g.drift) {
+      g.drift.update(DT, car, hit, run);
+      if (run.finished) g.drift.bank();
+    } else if (run.lap !== lap || run.finished) record();
+    if (run.finished) finish();
+  }
   keep(g.b); if (g.done && (g.done += DT) > 2.4) { g.done = 0; g.paused = true; screens.results(g.outcome); }
 }
 // A lap or stage is over: keep it if it is the best, with its ghost.
@@ -173,10 +187,11 @@ function record() {
 }
 function finish() {
   const g = game, { run, session } = g; if (g.duel) pals.finish(); const table = g.race?.standings(), place = table && table.findIndex(r => r.me) + 1; g.done = DT; g.hud.call(place ? ['1st', '2nd', '3rd'][place - 1] || place + 'th' : 'Finish', 'count', 2300);
+  if (app.which === 'roam' && place === 1 && session.race && !session.race.friend && !session.event) save.markStreet(session.route, true);
   g.outcome = { t: run.total, best: run.best?.t, medal: run.medal, table, place, clean: run.clean, session, pay: session.event ? career.finish(session.event, { place, medal: run.medal, clean: run.clean }) : null };
 }
 events.on('finish', e => { if (game) game.outcomeOld = e.old; });
-function recover() { const g = game; tape.mark('reset'); g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
+function recover() { const g = game; g.drift?.cancel(); tape.mark('reset'); g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
 
 // The friend's car, this frame: where it is, its lamps, its smoke, its engine and the name over it.
 function meetOnRoad(g, dt, night, when) { // when: the moment our own car is drawn at, one step back
@@ -219,7 +234,7 @@ function frame(now) {
   sound.update(dt, g.car, { inside: g.rig.view === 'cockpit', paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
   const action = mobile?.active ? 'Tap Join' : 'Enter or X';
   const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : 'Enter or X to join'}`); }
-  else if (g.base.spots && !g.route) { const s = g.base.spots.find(s => Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.name}   ${action}` : ''); }
+  else if (g.base.spots && !g.route) { const s = g.base.spots.find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }
   if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.map.update(g);
   g.renderer.render(g.scene, g.camera);

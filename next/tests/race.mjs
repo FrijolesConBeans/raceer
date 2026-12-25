@@ -1,4 +1,4 @@
-// The city without its look, the 5 races and the computer drivers: everyone finishes, corners are taken properly, nobody drives through anybody.
+// The city without its look, the street races and the computer drivers: everyone finishes, corners are taken properly, nobody drives through anybody.
 import assert from 'node:assert/strict';
 import { createEastEnd } from '../places/east-end-city.js';
 import { createRace, createDriver, chase, LEVELS } from '../race/ai.js';

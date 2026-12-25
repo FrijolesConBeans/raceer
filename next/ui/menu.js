@@ -20,6 +20,7 @@ export function createMenu(root) {
       if (note) { const p = document.createElement('p'); p.textContent = note; box.append(p); }
       rows = list.map((r, i) => {
         r = { ...r }; const el = r.el = document.createElement(r.text ? 'label' : 'button'); if (!r.text) el.type = 'button'; el.className = r.text ? 'write' : r.go ? 'go' + (r.dim ? ' dim' : '') : r.options ? 'pick' : 'slide'; el.append(Object.assign(document.createElement('span'), { textContent: r.label }));
+        if (r.status) el.dataset.status = r.status;
         if (r.go && r.tag) el.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: r.tag }));
         if (r.text) { const box = r.type = document.createElement('input'); Object.assign(box, { type: 'text', value: r.value || '', maxLength: r.max || 14, placeholder: r.hint || '', spellcheck: false, autocomplete: 'off' }); box.oninput = () => r.set(r.value = box.value); box.onkeydown = e => { if (!['ArrowUp', 'ArrowDown', 'Enter', 'NumpadEnter', 'Escape', 'F3'].includes(e.code)) e.stopPropagation(); }; el.append(box); } // while typing, W and A are letters
         else if (!r.go) { const side = document.createElement('span'); side.className = 'set'; for (const [d, t] of [[-1, '‹'], [0, ''], [1, '›']]) { const s = document.createElement('span'); s.className = d ? 'arrow' : 'value'; s.textContent = t; if (d) s.onclick = e => { e.stopPropagation(); focus(i); turn(r, d); }; side.append(s); } el.append(side); }

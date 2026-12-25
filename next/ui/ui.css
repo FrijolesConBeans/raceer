@@ -22,11 +22,24 @@ p{margin:0 0 1.2em;max-width:38ch;white-space:pre-line;font-size:1.1em;color:#f6
 .rows .on{background:var(--paper);color:var(--ink);border-left-color:var(--red)}
 .set{display:flex;align-items:center;gap:.2em}.value{min-width:4.2em;text-align:center}.arrow{padding:0 .45em;font-size:1.3em;line-height:1}
 .go.dim{opacity:.62}.tag{font-size:.86em;color:var(--gold);white-space:nowrap}.on .tag{color:var(--red)}
+.rows [data-status=done]{--mark:var(--green);--selected:#126037}
+.rows [data-status=retry]{--mark:#ff8377;--selected:#a72418}
+.rows [data-status]{color:var(--mark);border-left-color:currentColor}
+.rows [data-status].on{color:var(--selected)}
+.rows [data-status] .tag{color:inherit}
 .slide .value{background:linear-gradient(90deg,var(--gold) calc(var(--fill)*100%),#8886 0);color:var(--paper);text-shadow:0 0 3px #000,0 0 3px #000}
 .load i{display:block;height:5px;background:linear-gradient(90deg,var(--paper) calc(var(--fill,0)*100%),#10151b99 0)}
 
 #hud{position:fixed;inset:0;pointer-events:none;font-variant-numeric:tabular-nums;text-shadow:0 1px 5px #000b}
 #hud b,#hud strong{font:italic 700 1em/1 Barlow,"Arial Narrow",sans-serif}
+.drift-score{position:absolute;left:3vmin;top:3vmin;display:grid;min-width:10em;padding:.45em .8em;background:#10151bd9;border-left:3px solid #c79aff;font-variant-numeric:tabular-nums}
+.drift-score strong{float:right;color:#d6baff;font-size:1.45em!important}
+.drift-score b{font-size:2.2em!important}
+.drift-score em{position:absolute;top:100%;left:0;color:var(--green);font-style:normal;white-space:nowrap}
+.drift-score .lost{color:#ff8377}
+.chain{height:4px;margin:.35em 0;background:#ffffff30}
+.chain i{display:block;height:100%;background:#c79aff;transform-origin:left}
+.mobile .drift-score{font-size:12px}
 .time{position:absolute;left:3vmin;top:3vmin;display:grid;gap:.15em}.time b{font-size:2.8em!important}.time em{font-style:normal}
 .call{position:absolute;left:0;right:0;top:17vh;text-align:center;font:italic 700 3.4em/1 Barlow,"Arial Narrow",sans-serif;white-space:pre}.call.up{color:var(--green)}.call.down{color:var(--gold)}.call.count{font-size:8em}
 .speed{position:absolute;right:3vmin;bottom:3vmin;display:grid;grid-template-columns:auto auto;align-items:baseline;justify-content:end;column-gap:.35em;min-width:11em}

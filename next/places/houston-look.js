@@ -173,13 +173,33 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     const title = new T.Mesh(new T.PlaneGeometry(W * 2 - 1, 1.2), dress('gantry', new T.MeshBasicMaterial({ map: K.canvas(1024, 96, (c, w, h) => { c.fillStyle = '#0c0e12'; c.fillRect(0, 0, w, h); c.fillStyle = '#ffb347'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'italic 700 78px Barlow,"Arial Narrow",sans-serif'; c.fillText(r.name.toUpperCase(), w / 2, h * .55, w * .94); }) }), { sun: 0, c: 'diffuseColor.rgb*=1.3;' })); title.position.set(line.x - line.dirX * .2, 6.4, line.z - line.dirZ * .2); title.rotation.y = yaw + Math.PI; g.add(title); scene.add(g); return g;
   }
   // Free drive: a pillar of light where each race starts.
-  const markers = new T.Group(); { const beam = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: U.uT }, vertexShader: 'varying float h; void main(){ h=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform float t; varying float h; void main(){ float k=max(1.-h,0.); gl_FragColor=vec4(vec3(1.,.45,.12)*(.34+.10*sin(t*3.))*k*sqrt(k),1.); }' }), ring = new T.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
-    for (const s of city.spots) { const p = new T.Mesh(new T.CylinderGeometry(4.6, 4.6, 46, 32, 1, true), beam), o = new T.Mesh(new T.TorusGeometry(5, .2, 8, 48), ring); p.position.set(s.x, 23, s.z); o.position.set(s.x, .12, s.z); o.rotation.x = -Math.PI / 2; p.renderOrder = o.renderOrder = 5; markers.add(p, o); } scene.add(markers); }
-
+  const markers = new T.Group(), pillar = new T.CylinderGeometry(4.6, 4.6, 46, 32, 1, true), circle = new T.TorusGeometry(5, .2, 8, 48);
+  function lights(color, tint) {
+    const beam = new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: U.uT, tint: { value: new T.Vector3(...tint) } },
+      vertexShader: 'varying float h; void main(){ h=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'uniform float t; uniform vec3 tint; varying float h; void main(){ float k=max(1.-h,0.); gl_FragColor=vec4(tint*(.34+.10*sin(t*3.))*k*sqrt(k),1.); }' });
+    return { beam, ring: new T.MeshBasicMaterial({ color, transparent: true, blending: T.AdditiveBlending, depthWrite: false }) };
+  }
+  const drift = lights(0xc79aff, [.6, .25, 1]), fresh = lights(0xff7a2a, [1, .45, .12]), wonLights = lights(0x62ed99, [.12, 1, .35]), retry = lights(0xff4539, [1, .06, .03]);
+  const starts = city.spots.map(spot => {
+    const p = new T.Mesh(pillar, fresh.beam), o = new T.Mesh(circle, fresh.ring);
+    p.position.set(spot.x, 23, spot.z); o.position.set(spot.x, .12, spot.z); o.rotation.x = -Math.PI / 2;
+    p.renderOrder = o.renderOrder = 5; markers.add(p, o);
+    return { spot, p, o };
+  });
+  scene.add(markers);
+  function refreshMarkers() {
+    for (const { spot, p, o } of starts) {
+      p.visible = o.visible = !spot.hidden;
+      const pair = spot.drift ? drift : spot.status === 'done' ? wonLights : spot.status === 'retry' ? retry : fresh;
+      p.material = pair.beam; o.material = pair.ring;
+    }
+  }
   await say('Painting the sky', .86);
   markers.visible = false; K.finish(); markers.visible = true; const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
   return Object.assign(view, {
-    setRoute(id) { markers.visible = !id; if (id && !sets.has(id)) sets.set(id, dressRoute(id)); for (const [k, g] of sets) g.visible = k === id; },
+    refreshMarkers,
+    setRoute(id) { markers.visible = !id; if (!id) refreshMarkers(); if (id && !sets.has(id)) sets.set(id, dressRoute(id)); for (const [k, g] of sets) g.visible = k === id; },
     streaming: p => EE.waiting(p), sentAll: () => EE.sentAll(), ready: p => EE.ready(p), // ready: build the East End round a starting point before the first frame
     update(dt, p, q) {
       if (Math.hypot(p.x - seen.x, p.z - seen.z) > 12) { seen.copy(p); K.setLamps(lit.filter(l => Math.abs(l.x - p.x) < 130 && Math.abs(l.z - p.z) < 130)); const town = p.x < 700; for (const m of greenery) m.visible = Math.hypot(m.boundingSphere.center.x - p.x, m.boundingSphere.center.z - p.z) - m.boundingSphere.radius < (m.geometry === coneGeo ? 170 : town ? 700 : 320); for (const [m, key] of shown) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius < (town ? { street: 900, shop: 700, sign: 420, links: 280, solid: 760 }[key] ?? 9999 : REACH[key] ?? 900); } } // in the mist this far off nothing is missed. From the East End only the towers are left of downtown

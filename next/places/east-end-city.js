@@ -1,6 +1,7 @@
 // Downtown plus the East End, as one place without a look: Navigation and Canal out to North Milby, the dive under the railway, the
 // crossings and the trains. Same contract as houston-city.js. Map data © OpenStreetMap contributors, ODbL 1.0.
 import downtown from '../../data/houston-data.js';
+import { STREET_RACES } from '../../data/houston-races.js';
 import east, { DROPPED, OLD } from './east-end-data.js';
 import { createCity, createRoute } from './houston-city.js';
 import { createTrains } from './trains.js';
@@ -25,7 +26,7 @@ const onDeck = (d, y) => d.s > DECK[0] - 2 && d.s < DECK[1] + 2 && y !== undefin
 export function createEastEnd(things = [...WEST.THINGS, ...EAST.THINGS], stretches = [...WEST.STRETCHES, ...EAST.STRETCHES]) {
   const gone = new Set(DROPPED), id = r => r[0].join() + ';' + r[1].join(), trains = createTrains(east.rail);
   const roads = [...downtown.roads.filter(r => !gone.has(id(r))), ...east.roads], standing = downtown.buildings.filter((b, i) => !OLD.includes(i)), own = createNavigation(roads, [...standing, ...east.buildings], things, stretches); // own: what is built by hand
-  const city = createCity({ box: [downtown.box[0], downtown.box[1], 2560, 1000], roads, buildings: [...standing, ...east.buildings, ...own.mine], signals: [...downtown.signals, ...east.signals], trees: [...downtown.trees, ...east.trees], parks: [...downtown.parks, ...east.parks], water: [...downtown.water, ...east.water], rails: east.rail });
+  const city = createCity({ box: [downtown.box[0], downtown.box[1], 2560, 1000], roads, buildings: [...standing, ...east.buildings, ...own.mine], signals: [...downtown.signals, ...east.signals], trees: [...downtown.trees, ...east.trees], parks: [...downtown.parks, ...east.parks], water: [...downtown.water, ...east.water], rails: east.rail }, STREET_RACES);
   city.props.push(...cornerProps, ...own.solid);
   const heightAt = (x, z, y) => { const d = dive(x, z); return !d || onDeck(d, y) ? 0 : -d.deep * (1 - smooth(HALF + .3, HALF + 1.2, d.d)); };
   const normalAt = (x, z, y) => { const d = dive(x, z); if (!d || d.d > HALF + .3 || onDeck(d, y)) return UP; const g = (depth(d.s + .5) - depth(d.s - .5)), l = Math.hypot(g, 1); return { x: d.dx * g / l, y: 1 / l, z: d.dz * g / l }; };
