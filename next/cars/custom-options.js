@@ -23,3 +23,7 @@ export const LOOKS_FOR_SALE = {
 };
 export const PLATE_PRICE = 250, PLATE_MAX = 7; // letters, numbers and a space
 export const lookOption = (slot, id) => LOOKS_FOR_SALE[slot]?.options.find(x => x.id === id);
+
+// Looks not sold for a car: { slot: [ids] }. Only the A80 and the SVJ have windows that show a tint: the others leave the factory nearly black,
+// so it would cost money and change nothing you can see.
+export const unavailable = id => id === 'a80' || id === 'svj' ? {} : { tint: ['light', 'dark', 'limo'] };

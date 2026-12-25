@@ -61,7 +61,7 @@ if (!skip) {
     return url.startsWith('file:') ? new Response(readFileSync(new URL(url))) : fetched(url, o);
   };
   T = await import('three');
-  ({ dressUp, unavailable } = await import('../cars/custom.js'));
+  ({ dressUp } = await import('../cars/custom.js'));
   ({ DEFAULT_LOOK, LOOKS_FOR_SALE } = await import('../cars/custom-options.js'));
   ({ mount } = await import('../cars/kit.js'));
   ({ CARS } = await import('../drive/cars.js'));
