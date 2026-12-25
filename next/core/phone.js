@@ -7,4 +7,4 @@ export function isPhone(nav = navigator, display = screen, coarse = globalThis.m
   return !!coarse && Math.min(display.width, display.height) <= 540;
 }
 
-export const MOBILE = [['off', 'Off'], ['touch', 'Touch'], ['controller', 'Controller']];
+export const MOBILE = [['off', 'Off'], ['touch', 'Touch'], ['tilt', 'Tilt'], ['controller', 'Controller']];

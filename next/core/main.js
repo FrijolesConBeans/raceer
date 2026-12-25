@@ -4,6 +4,7 @@ import { createEvents } from './events.js';
 import { createSave } from './save.js';
 import { isPhone } from './phone.js';
 import { createMobile } from '../ui/mobile.js';
+import { createTilt } from './tilt.js';
 import { createInput } from './input.js';
 import { createMenu } from '../ui/menu.js';
 import { createScreens, RACES } from '../ui/screens.js';
@@ -21,8 +22,8 @@ const tape = createRecorder(); let sea = createSea($('sea')), room = null, game 
 const REACH_OUT = .3; // room: the garage behind the menus. game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
-const phone = isPhone(), mobile = phone ? createMobile(input, () => save.set('mobile', 'touch')) : null;
-const app = { phone, menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
+const phone = isPhone(), tilt = phone ? createTilt() : null, mobile = phone ? createMobile(input, () => save.set('mobile', 'touch'), tilt, () => S.tilt) : null;
+const app = { phone, tilt, menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);

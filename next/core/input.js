@@ -8,7 +8,7 @@ const move = (v, to, rate, dt) => v < to ? Math.min(to, v + rate * dt) : Math.ma
 
 export function createInput(target = window) {
   const touch = new Set();
-  let connected = false;
+  let connected = false, wheel = null; // wheel: steering from tilting the phone, or null
   const pressed = key => down[key] || touch.has(key);
   const born = performance.now(), down = {}, taps = new Set(), moves = new Set(); let was = {}, device = 'keyboard', steer = 0, thr = 0, brk = 0, held = 0;
   target.addEventListener('keydown', e => {
@@ -37,6 +37,7 @@ export function createInput(target = window) {
     // Keep each input source independent. A lifted thumb must never release a held key.
     touch(key, on) { if (on) touch.add(key); else touch.delete(key); },
     tap(key) { taps.add(key); },
+    tilt(v) { if (v === null && wheel !== null) steer = 0; wheel = v; },
     clearTouch() {
       if (device === 'touch') steer = thr = brk = 0;
       touch.clear();
@@ -62,7 +63,7 @@ export function createInput(target = window) {
     },
     drive(dt, preferController = false) { // called once per physics step
       const gp = find();
-      if (touch.size) device = 'touch';
+      if (touch.size || wheel !== null) device = 'touch';
       else if (gp) {
         const x = gp.axes[0] || 0, v = i => gp.buttons[i]?.value || 0, travel = Math.max(0, Math.min(1, (Math.abs(x) - DEAD) / (1 - DEAD)));
         const stick = Math.sign(x) * travel ** (1.95 - this.steering * .0095), gas = Math.max(0, (v(7) - .02) / .98), hand = !!gp.buttons[0]?.pressed;
@@ -71,8 +72,10 @@ export function createInput(target = window) {
       } else device = 'keyboard';
       const left = pressed('left'), right = pressed('right'), up = pressed('up'), brake = pressed('down');
       const t = (right ? 1 : 0) - (left ? 1 : 0);
-      steer = move(steer, t, t && (!steer || Math.sign(t) === Math.sign(steer)) ? 1 / .12 : 1 / .06, dt);
+      if (wheel !== null && !t) steer = ease(steer, wheel, 16, dt);
+      else steer = move(steer, t, t && (!steer || Math.sign(t) === Math.sign(steer)) ? 1 / .12 : 1 / .06, dt);
       thr = move(thr, up ? 1 : 0, up ? 3.6 : 10, dt); brk = move(brk, brake ? 1 : 0, brake ? 9 : 14, dt);
+      if (wheel !== null) return { gamepad: true, steer, throttle: thr, brake: brk, handbrake: !!pressed('hand') };
       return { keyboard: true, bothDirections: !!(left && right), steer, throttle: thr, brake: brk, handbrake: !!pressed('hand') };
     },
   };

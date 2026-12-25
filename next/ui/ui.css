@@ -66,11 +66,15 @@ body.mobile,body.mobile #view,body.mobile #view canvas,body.mobile #touch,body.m
 #touch .pedals [data-hold=down]{background:#ad2b19c7;border-color:#fc836b}
 #touch button[data-hold].held,#touch button:active{background:var(--paper);color:var(--ink);transform:scale(.96);border-color:white}
 #touch [data-tap=action]{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + var(--size) + 8px);background:var(--gold);color:var(--ink);min-width:78px}
+#touch:not([data-steer=tilt]) [data-tap=center],#touch[data-steer=tilt] .steer{display:none}
+#touch[data-steer=tilt] [data-hold=down]{position:fixed;left:var(--edge);bottom:var(--bottom);width:calc(var(--size)*1.35)}
+#touch[data-steer=tilt] [data-hold=up]{width:calc(var(--size)*1.35)}
+#touch[data-mode=drive][data-steer=wait][data-stuck=true] .connect{display:flex;top:calc(3vmin + 52px)}
 #touch .map-tools{bottom:var(--bottom);left:50%;transform:translateX(-50%);gap:5px}
 #touch .map-tools button:last-child{background:var(--gold);color:var(--ink)}
 #touch .connect{top:4vmin;right:4vmin;max-width:92vw;align-items:center;background:#10151bee;padding:5px 5px 5px 14px;border-radius:14px}
 #touch .connect button{background:var(--gold);color:var(--ink);white-space:nowrap}
-#touch[data-mode=drive] :is(.connect,.map-tools),#touch[data-mode=map]>:not(.map-tools),#touch[data-mode=connect]>:not(.connect){display:none}
+#touch[data-mode=drive]:not([data-stuck=true]) .connect,#touch[data-mode=drive] .map-tools,#touch[data-mode=map]>:not(.map-tools),#touch[data-mode=connect]>:not(.connect){display:none}
 .mobile #chart .keys{bottom:calc(max(4vmin,env(safe-area-inset-bottom)) + 50px)}
 .mobile #map{width:clamp(68px,22vmin,112px);height:clamp(68px,22vmin,112px);bottom:calc(max(4vmin,env(safe-area-inset-bottom)) + clamp(54px,17vmin,88px) + 10px);left:4vmin}
 .mobile .speed{bottom:max(4vmin,env(safe-area-inset-bottom));right:50%;transform:translateX(50%);min-width:0;grid-template-columns:auto auto auto;align-items:center;padding:4px 10px;background:#10151bb8;border-radius:8px}

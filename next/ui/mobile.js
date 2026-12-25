@@ -1,11 +1,12 @@
 // One thumb per side. Keep each finger captured until release, even outside the button.
-export function createMobile(input, useTouch) {
+export function createMobile(input, useTouch, tilt, sensitivity = () => 50) {
   const root = document.createElement('div');
   root.id = 'touch';
   root.hidden = true;
   root.innerHTML = `
-    <div class="connect" role="status">Press a button on your controller<button>Use touch</button></div>
+    <div class="connect" role="status"><span></span><button>Use touch</button></div>
     <div class="drive-tools">
+      <button data-tap="center">Center</button>
       <button data-tap="map">Map</button>
       <button data-tap="reset">Reset</button>
       <button data-tap="camera" aria-label="Camera"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></svg></button>
@@ -30,6 +31,8 @@ export function createMobile(input, useTouch) {
     </div>`;
   root.querySelector('.connect button').onclick = useTouch;
   document.body.append(root);
+  const press = key => key === 'center' ? tilt.center() : input.tap(key), note = root.querySelector('.connect span');
+  addEventListener('click', e => { if (choice === 'tilt' && !e.target.closest?.('.connect button')) tilt.ask(); }, true); // any tap will do: iPhones have to ask
   const map = root.querySelector('.drive-tools [data-tap=map]'), join = root.querySelector('[data-tap=action]');
   const fingers = new Map();
   function release(e) {
@@ -38,7 +41,7 @@ export function createMobile(input, useTouch) {
     fingers.delete(e.pointerId);
     if (button.dataset.tap) {
       // Secondary fingers don't always produce clicks while the throttle is held.
-      if (e.type === 'pointerup') input.tap(button.dataset.tap);
+      if (e.type === 'pointerup') press(button.dataset.tap);
       return;
     }
     if ([...fingers.values()].includes(button)) return;
@@ -64,12 +67,12 @@ export function createMobile(input, useTouch) {
   root.onpointerup = root.onpointercancel = root.onlostpointercapture = release;
   root.onclick = e => {
     const button = e.target.closest('[data-tap]');
-    if (button && !root.hidden && e.detail === 0) input.tap(button.dataset.tap); // keyboard or assistive activation
+    if (button && !root.hidden && e.detail === 0) press(button.dataset.tap); // keyboard or assistive activation
   };
   for (const event of ['blur', 'pagehide', 'orientationchange']) window.addEventListener(event, clear);
   document.addEventListener('visibilitychange', clear);
 
-  let state = '';
+  let state = '', choice = '', waiting = 0, landscape = false;
   const playing = () => state === 'drive' || state === 'map';
   // Safari may interpret two thumbs on separate buttons as a page gesture.
   // Drive and map actions use pointer events, so prevent only browser gestures.
@@ -100,9 +103,12 @@ export function createMobile(input, useTouch) {
   return {
     get active() { return state === 'drive'; },
     update(mode, game) {
-      let next = '';
+      let next = ''; choice = mode;
+      const tilting = mode === 'tilt', steer = tilting && game && !game.done && !game.chart?.open ? tilt.steer(sensitivity()) : null; input.tilt(steer);
+      if (tilting && !landscape) { landscape = true; try { screen.orientation.lock('landscape').catch(() => {}); } catch {} } // where the browser allows it, so a big turn doesn't flip the picture
+      if (!tilting && landscape) { landscape = false; try { screen.orientation.unlock(); } catch {} }
       if (game && !game.done) {
-        if (mode === 'touch') next = game.chart?.open ? 'map' : 'drive';
+        if (mode === 'touch' || tilting) next = game.chart?.open ? 'map' : 'drive';
         if (mode === 'controller' && !input.connected) next = 'connect';
       }
       if (state !== next) {
@@ -112,8 +118,12 @@ export function createMobile(input, useTouch) {
         root.hidden = !state;
         root.dataset.mode = state;
         clearSelection();
-        document.body.classList.toggle('mobile', mode === 'touch' && !!state);
+        document.body.classList.toggle('mobile', (mode === 'touch' || tilting) && !!state);
       }
+      // Until the phone shares its sensors the arrows stay, so nobody is left without steering.
+      const how = tilting ? steer === null && state === 'drive' ? 'wait' : 'tilt' : 'arrows'; if (how !== 'wait') waiting = 0; else waiting ||= performance.now();
+      const stuck = how === 'wait' && performance.now() - waiting > 1500; if (root.dataset.steer !== how) root.dataset.steer = how; if (root.dataset.stuck !== String(stuck)) root.dataset.stuck = stuck;
+      const say = tilting ? tilt.denied ? 'Tilt is blocked. Close this tab, open the game again and tap Allow' : tilt.asks ? 'Tap here to allow tilt' : 'No tilt from this phone. Turn on motion sensors for this site' : 'Press a button on your controller'; if (note.textContent !== say) note.textContent = say;
       if (state !== 'drive') return;
       const hideMap = !game.course || !!game.route;
       if (map.hidden !== hideMap) map.hidden = hideMap;
