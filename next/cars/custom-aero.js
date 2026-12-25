@@ -54,7 +54,7 @@ function skirts(kind, S, F, black) {
 }
 
 function diffuser(kind, S, F, black) {
-  const H = SHAPE[S.id], [half, y] = H.out, race = kind === 'race', reach = race ? .070 : .026, thick = .014, zf = H.rear[1] - .02, yf = Math.min(.150, y - .012), bottom = race ? .098 : .118, wide = race ? half : half * .94;
+  const H = SHAPE[S.id], [half, y] = H.out, race = kind === 'race', reach = race ? .070 : .026, thick = .014, zf = H.rear[1] - .02, yf = Math.min(.150, y - .012), bottom = Math.max(race ? .098 : .112, y - (race ? .125 : .085)), wide = race ? half : half * .94;
   const back = x => { const t = F.tail, a = Math.abs(x); for (let i = 1; i < t.length; i++) if (t[i][0] >= a) { const f = (a - t[i - 1][0]) / (t[i][0] - t[i - 1][0] || 1); return mix(t[i - 1][1], t[i][1], f); } return t.at(-1)[1]; };
   const xs = Array.from({ length: 21 }, (_, i) => mix(-wide, wide, i / 20)), ends = x => reach * (1 - .5 * (Math.abs(x) / wide) ** 6), lip = x => back(x) - ends(x);
   black.add(loft(xs.map(x => { const z = lip(x); return [[x, yf, zf], [x, yf - thick, zf], [x, y - thick, z + .012], [x, y - thick * .4, z], [x, y, z + .004]]; })), CARBON); // the ramp
@@ -75,7 +75,7 @@ function lip(kind, S, F, paint) {
 
 function wing(kind, S, F, paint, black) {
   const H = SHAPE[S.id], big = kind === 'gt', E = F.edge(0), roof = !!H.edge, half = (big ? Math.min(.80, H.half * .88) : Math.min(.70, H.deck * .93)) * (roof ? .84 : 1), chord = big ? .265 : .185, rise = big ? (roof ? .19 : .255) : (roof ? .09 : .125), pitch = (big ? 9 : 6) * Math.PI / 180;
-  const sx = big ? half * .52 : half * .66, base = F.top(sx, E + .08), y0 = Math.max(base, F.top(0, E + .08)) + rise, zMid = E + (big ? .035 : .055) - (roof ? .10 : 0), droop = x => (big ? 0 : -.030 * (Math.abs(x) / half) ** 4);
+  const sx = big ? half * .52 : half * .66, base = F.top(sx, E + .08), y0 = Math.max(base, F.top(0, E + .08)) + rise, zMid = E + (big ? .035 : .055) - (roof ? .045 : 0), droop = x => (big ? 0 : -.030 * (Math.abs(x) / half) ** 4);
   // The blade: upside-down aerofoil, back edge up. u runs from the front edge (0) to the back (1).
   const foil = (x, scale) => { const c = chord * scale, N = 9, up = [], low = []; for (let i = 0; i <= N; i++) { const u = i / N, th = 5 * .115 * c * (.2969 * Math.sqrt(u) - .126 * u - .3516 * u * u + .2843 * u ** 3 - .1015 * u ** 4) * .62 + .0012, camber = -.055 * c * 4 * u * (1 - u); up.push([u, camber + th]); if (i && i < N) low.unshift([u, camber - th]); }
     return [...up, ...low].map(([u, y]) => { const z = (.5 - u) * c; return [x, y0 + droop(x) + y * Math.cos(pitch) + (u - .5) * c * Math.sin(pitch), zMid + z * Math.cos(pitch) - y * Math.sin(pitch)]; }); };

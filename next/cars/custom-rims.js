@@ -60,7 +60,7 @@ function build(kind, colour, { R, face, room }, lite) {
     put(turned([[drum * .92, room], [drum * .92, end - .030], [drum * 1.16, end - .024], [drum * 1.16, end - .006], [drum * 1.02, end]], lite ? 16 : 32)); put(turned([[drum * 1.02, end], [drum * .62, end + .003], [drum * .58, end + .020], [drum * .40, end + .030], [0, end + .032]], lite ? 16 : 32));
     const wire = (a0, r0, x0, a1, r1, x1, w) => spoke(t => ({ r: mix(r0, r1, t), a: mix(a0, a1, t), w, x: mix(x0, x1, t) + w / 2, d: w }), 1, .5), step = Math.PI * 2 / n;
     for (let k = 0; k < n; k++) { const a = k * step; // thick outer spokes from the lip to the end of the drum, thin ones behind them down to its root
-      put(spoke(t => ({ r: mix(R * .925, drum * 1.08, t), a: a, w: mix(.0125, .0085, t), x: mix(X - .012, end - .006, t ** .82) + Math.sin(t * Math.PI) * R * .045, d: .0095 }), lite ? 2 : 5, .5));
+      put(spoke(t => ({ r: mix(R * .925, drum * 1.08, t), a: a, w: mix(.0150, .0098, t), x: mix(X - .012, end - .006, t ** .82) + Math.sin(t * Math.PI) * R * .045, d: .0095 }), lite ? 2 : 3, .5));
       if (!lite) put(wire(a + step / 2, R * .92, X - .03, a + step * 1.5, drum * .9, X + poke * .30, .0055)); }
     put(turned([[0, room + .004], [R * .93, room + .004]].reverse(), round), DARK);
   }

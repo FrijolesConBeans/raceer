@@ -8,7 +8,7 @@ import { PLATES, SHAPE } from './custom-fit.js';
 let glowMap = null; // shared by every car, drawn once
 const pool = () => glowMap ||= (() => {
   const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d'), d = x.createImageData?.(128, 256); if (!d?.data) return new T.CanvasTexture(c);
-  for (let j = 0; j < 256; j++) for (let i = 0; i < 128; i++) { const u = Math.abs(i - 63.5) / 64, v = Math.abs(j - 127.5) / 128, q = Math.hypot(Math.max(0, u - .30) / .70, Math.max(0, v - .52) / .48), edge = Math.max(0, 1 - q), k = (j * 128 + i) * 4;
+  for (let j = 0; j < 256; j++) for (let i = 0; i < 128; i++) { const u = Math.min(1, Math.abs(i - 67.5) / 60), v = Math.abs(j - 127.5) / 128, q = Math.hypot(Math.max(0, u - .30) / .70, Math.max(0, v - .52) / .48), edge = Math.max(0, 1 - q), k = (j * 128 + i) * 4;
     const l = edge ** 2.1 * (.55 + .45 * Math.exp(-(((Math.max(u / .58, v / .80) - 1) / .16) ** 2))); d.data[k] = d.data[k + 1] = d.data[k + 2] = 255 * l; d.data[k + 3] = 255; }
   for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const k = (j * 128 + i) * 4; d.data[k] = d.data[k + 1] = d.data[k + 2] = 255; } // a white corner for the tubes
   x.putImageData(d, 0, 0); return new T.CanvasTexture(c); })();
@@ -16,8 +16,8 @@ const pool = () => glowMap ||= (() => {
 export function glow(S, style) {
   const color = lookOption('glow', style.glow)?.color; if (!color) { if (S.glow) { S.glow.removeFromParent(); S.glow.geometry.dispose(); S.glow.material.dispose(); S.glow = null; } return; }
   if (!S.glow) {
-    const { front, back, half, tube } = SHAPE[S.id], w = half + .62, z0 = back - .55, z1 = front + .55, pos = [], uv = [], col = [], quad = (P, U, l) => { for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...P[i]); uv.push(...U[i]); col.push(l, l, l); } };
-    quad([[-w, 0, z1], [w, 0, z1], [w, 0, z0], [-w, 0, z0]], [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
+    const { front0, back0, half, tube } = SHAPE[S.id], w = half + .62, z0 = back0 - .55, z1 = front0 + .55, pos = [], uv = [], col = [], quad = (P, U, l) => { for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...P[i]); uv.push(...U[i]); col.push(l, l, l); } };
+    quad([[-w, 0, z1], [w, 0, z1], [w, 0, z0], [-w, 0, z0]], [[.0625, 0], [1, 0], [1, 1], [.0625, 1]], 1);
     const dot = [[.012, .994], [.012, .994], [.012, .994], [.012, .994]]; for (const e of [-1, 1]) { const [x, y, a, b] = tube, h = .008; quad([[x * e, y - h, a], [x * e, y - h, b], [x * e, y + h, b], [x * e, y + h, a]], dot, .55); }
     const g = new T.BufferGeometry(); for (const [n, l, s] of [['position', pos, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(n, new T.Float32BufferAttribute(l, s));
     const m = new T.MeshBasicMaterial({ map: pool(), vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, forceSinglePass: true, fog: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
@@ -44,7 +44,7 @@ export function plate(S, style) {
   if (text === (S.plateText || '')) return; S.plateText = text; const spots = PLATES[S.id];
   if (!text) { S.plate.removeFromParent(); S.plate.geometry.dispose(); S.plate.material.map.dispose(); S.release(S.plate.material); S.plate.material.dispose(); S.plate = null; for (const m of S.meshes()) cut(m, 'plate', null); return; }
   if (S.plate) { S.plate.material.map.dispose(); S.plate.material.map = draw(text); return; }
-  for (const mesh of S.meshes()) for (const { hide } of spots) if (hide) { const hit = loose(mesh, /./, hide); if (hit) cut(mesh, 'plate', hit); }
+  for (const mesh of S.meshes()) { const hits = spots.map(p => p.hide && loose(mesh, /./, p.hide)).filter(Boolean); if (hits.length) cut(mesh, 'plate', hits[0].map((_, t) => (hits.some(h => h[t]) ? 1 : 0))); }
   const s = new Solid(), white = shade('#ffffff', .42, 0), edge = shade('#15171a', .5, .3);
   for (const { at: [x, y, z], lean = 0, size = 1 } of spots) { // lean: degrees the top tips towards the car
     const face = Math.sign(z), a = lean * Math.PI / 180, w = W / 2 * size, h = H / 2 * size, place = (u, v, d) => [x - u * -face, y + v * Math.cos(a) + d * Math.sin(a), z + face * (d * Math.cos(a) - v * Math.sin(a))];

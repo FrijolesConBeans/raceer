@@ -22,7 +22,7 @@ export const PAINT = {
 const FINISH = {
   gloss: { rough: .5, metal: 0, clear: [1, .02] },
   metallic: { rough: .36, metal: .78, clear: [1, .04], flake: 1 },
-  satin: { rough: .40, metal: .42, clear: [.35, .5] },
+  satin: { rough: .50, metal: .60, clear: [0, 0] },
   matte: { rough: .92, metal: 0, clear: [0, 0] },
   pearl: { rough: .34, metal: .5, clear: [1, .03], flake: .35, shift: 1 },
   chrome: { rough: .07, metal: 1, clear: [0, 0], mirror: 1 },
@@ -38,10 +38,10 @@ ${T.ShaderChunk.color_fragment}
 #undef USE_COLOR
 float coatA=${masked ? '1.-diffuseColor.a' : '1.'};
 { diffuseColor.rgb=mix(diffuseColor.rgb,coatColor,coatA*coatOn.x);
-  float seen=max(length(vNormal)*length(vViewPosition),1e-5),turn=1.-clamp(abs(dot(vNormal,vViewPosition))/seen,0.,1.),pearl=coatHow.z*coatA;
+  float seen=max(length(vNormal)*length(vViewPosition),1e-5),turn=1.-clamp(abs(dot(vNormal,vViewPosition))/seen,0.,1.),pearl=coatHow.z*coatA*.72;
   diffuseColor.rgb=mix(diffuseColor.rgb,coatNear,pearl*smoothstep(.04,.36,turn)); diffuseColor.rgb=mix(diffuseColor.rgb,coatFar,pearl*smoothstep(.36,.80,turn));
   vec3 grain=vCoat*330.; float close=1.-smoothstep(.45,1.6,length(fwidth(grain))); diffuseColor.rgb*=1.+(coatHash(floor(grain))-.42)*1.5*close*coatOn.w*coatA;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.86,.88,.91),coatOn.z*coatA); }
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.22,1.25,1.29),coatOn.z*coatA); }
 `;
 const SURFACE = `
 roughnessFactor=mix(roughnessFactor,coatHow.x,coatA*coatOn.y); float coatMetal=metalness;
@@ -70,13 +70,13 @@ function coat(m, masked) {
 function shifts(color) {
   const h = {}; color.getHSL(h); const grey = h.s < .22 || h.l < .03, at = (hue, s, l) => new T.Color().setHSL((hue % 1 + 1) % 1, s, l);
   if (grey) return [at(.62, .55, Math.min(.62, h.l * .9 + .05)), at(.88, .60, Math.min(.66, h.l * .9 + .10))];
-  return [at(h.h + .10, Math.min(1, h.s + .1), Math.min(.6, h.l * 1.15 + .02)), at(h.h + .24, Math.min(1, h.s + .15), Math.min(.62, h.l * 1.35 + .06))];
+  return [at(h.h + .035, h.s, Math.min(.6, h.l * 1.15 + .02)), at(h.h - .13, h.s * .9, Math.min(.62, h.l * 1.3 + .07))];
 }
 
 function drawCoat(S, m, style) {
   const paint = lookOption('paint', style.paint)?.color, F = FINISH[style.finish]; if (!paint && !F && !m.userData.coat) return;
   const U = coat(m, m.userData.masked), base = new T.Color(paint || PAINT[S.id].stock);
-  U.coatColor.value.copy(base); U.coatOn.value.set(paint ? 1 : 0, F ? 1 : 0, (F?.mirror || 0) * .62, F?.flake || 0); U.coatHow.value.set(F?.rough ?? 0, F?.metal ?? 0, F?.shift || 0, 0);
+  U.coatColor.value.copy(base); U.coatOn.value.set(paint ? 1 : 0, F ? 1 : 0, (F?.mirror || 0) * .82, F?.flake || 0); U.coatHow.value.set(F?.rough ?? 0, F?.metal ?? 0, F?.shift || 0, 0);
   if (F?.shift) { const [near, far] = shifts(base); U.coatNear.value.copy(near); U.coatFar.value.copy(far); }
   if ('clearcoat' in m) [m.clearcoat, m.clearcoatRoughness] = F ? F.clear : m.userData.clear;
 }
@@ -110,11 +110,16 @@ const pixels = image => { const c = document.createElement('canvas'); c.width = 
 function mask(S, P) {
   const m = S.painted.find(o => P.livery.test(o.name))?.material; if (!m || S.livery) return; const from = m.map, { width: w, height: h } = from.image, px = pixels(from.image), finish = pixels(m.roughnessMap.image), n = w * h;
   const kind = new Uint8Array(n); // 1 paint, 2 window, 0 the rest
-  for (let i = 0; i < n; i++) { const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], white = Math.min(r, g, b) > 239, navy = b > 60 && b > r * 2.1 && r < 60, red = r > 183 && g < 45 && b < 80, acid = r > 200 && g > 215 && b < 120;
+  for (let i = 0; i < n; i++) { const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2], white = Math.min(r, g, b) > 239 && finish[i * 4 + 2] < 70, navy = b > 60 && b > r * 2.1 && r < 60, red = r > 183 && g < 45 && b < 80, acid = r > 200 && g > 215 && b < 120;
     kind[i] = white || navy || red || acid ? 1 : r < 48 && b < 66 && finish[i * 4 + 1] < 62 && finish[i * 4 + 2] > 55 ? 2 : 0; }
-  // Letters and gaps with paint all round them are painted over; then the paint grows a little, past the soft edges.
-  const seen = new Uint8Array(n), small = n / 2600; for (let i = 0; i < n; i++) { if (kind[i] === 1 || seen[i]) continue; const list = [i]; seen[i] = 1; let out = false; for (let k = 0; k < list.length; k++) { const p = list[k], x = p % w; if (x === 0 || x === w - 1 || p < w || p >= n - w) { out = true; continue; } for (const q of [p - 1, p + 1, p - w, p + w]) if (!seen[q] && kind[q] !== 1) { seen[q] = 1; list.push(q); } } if (!out && list.length < small && !list.some(p => px[p * 4] - px[p * 4 + 2] > 100)) for (const p of list) kind[p] = 1; }
-  for (let round = 0; round < 3; round++) { const was = kind.slice(); for (let i = w + 1; i < n - w - 1; i++) if (was[i] !== 1 && (was[i - 1] === 1 || was[i + 1] === 1 || was[i - w] === 1 || was[i + w] === 1)) { const lum = px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2]; if (lum < 24 || lum > 150 && round < 2 || round === 0 && was[i] === 0) kind[i] = 1; } }
+  // Close the paint over thin things inside it (letters, door gaps): grow it, then shrink it back. The unused black round the pieces
+  // counts as paint, or letters that a piece's edge cuts through would stay.
+  const reach = Math.max(2, Math.round(w / 1024 * 3)); let area = kind.map((k, i) => (k === 1 || px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2] < 12 ? 1 : 0));
+  const slide = (from, step, want) => { const to = from.slice(); for (let i = reach * w; i < n - reach * w; i++) if (from[i] !== want) for (let k = -reach; k <= reach; k++) if (from[i + k * step] === want) { to[i] = want; break; } return to; };
+  const near = slide(slide(kind, 1, 1), w, 1); for (const want of [1, 0]) area = slide(slide(area, 1, want), w, want);
+  for (let i = 0; i < n; i++) if (area[i] && near[i] === 1 && kind[i] !== 1 && !(px[i * 4 + 1] > 95 && px[i * 4] - px[i * 4 + 2] > 90)) kind[i] = 1; // the gold badge stays
+  // Then two steps outwards over the soft light edges, but not into the lamps.
+  for (let round = 0; round < 2; round++) { const was = kind.slice(); for (let i = w; i < n - w; i++) if (was[i] !== 1 && px[i * 4] > 80 && (px[i * 4 + 1] > 80 || px[i * 4 + 1] < px[i * 4] * .6) && finish[i * 4 + 2] < 88 && (was[i - 1] === 1 || was[i + 1] === 1 || was[i - w] === 1 || was[i + w] === 1)) kind[i] = 1; }
   for (let i = 0; i < n; i++) px[i * 4 + 3] = kind[i] === 1 ? 0 : 255;
   const map = new T.DataTexture(new Uint8Array(px), w, h); for (const k of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'flipY', 'generateMipmaps', 'channel']) map[k] = from[k]; map.needsUpdate = true;
   S.livery = { m, from, map, kind, clean: new Uint8Array(px) }; m.userData.masked = true; m.map = map; m.needsUpdate = true;
