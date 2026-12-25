@@ -6,7 +6,7 @@ const o = (id, name, flat, level = 1, more = {}) => ({ id, name, flat, level, ..
 export const LOOKS_FOR_SALE = {
   paint: { name: 'Paint', options: [
     o('stock', 'Factory color', 0), o('bayou', 'Bayou black', 600, 1, { color: '#0b0c0f' }), o('chalk', 'Chalk', 600, 1, { color: '#d9d6cc' }),
-    o('storm', 'Storm grey', 600, 1, { color: '#4d565f' }), o('brick', 'Fifth Ward red', 700, 1, { color: '#a3140f' }), o('navy', 'Ship Channel blue', 700, 1, { color: '#0f2f66' }),
+    o('storm', 'Storm gray', 600, 1, { color: '#4d565f' }), o('brick', 'Fifth Ward red', 700, 1, { color: '#a3140f' }), o('navy', 'Ship Channel blue', 700, 1, { color: '#0f2f66' }),
     o('gulf', 'Gulf teal', 900, 3, { color: '#0e7f86' }), o('marigold', 'Marigold', 900, 3, { color: '#e39a0b' }), o('pine', 'Piney green', 900, 4, { color: '#12452c' }),
     o('burnt', 'Burnt orange', 1100, 5, { color: '#c2500c' }), o('sky', 'Clear sky', 1100, 5, { color: '#5aa7d6' }), o('plum', 'Midnight plum', 1400, 7, { color: '#3a1552' }),
     o('lime', 'Lime', 1400, 8, { color: '#8fc31a' }), o('rose', 'Azalea', 1400, 9, { color: '#d43d7d' }), o('sand', 'Desert sand', 1400, 10, { color: '#b99a6b' }), o('ice', 'Ice white', 1800, 12, { color: '#eef4f8' }),

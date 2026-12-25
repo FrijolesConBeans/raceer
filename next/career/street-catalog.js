@@ -17,7 +17,7 @@ export const PART_LIST = {
   engine: { name: 'Engine', about: 'More pull at every rev', cost: [.06, .11, .18] },
   turbo: { name: 'Turbo', about: 'Much more at high revs, a little less down low', cost: [.06, .11, .17] },
   gearbox: { name: 'Gearbox', about: 'Closer gears that lose less power', cost: [.04, .07, .11] },
-  tyres: { name: 'Tyres', about: 'More grip in corners and under braking', cost: [.05, .09, .14] },
+  tyres: { name: 'Tires', about: 'More grip in corners and under braking', cost: [.05, .09, .14] },
   brakes: { name: 'Brakes', about: 'Stops harder with less pedal', cost: [.03, .05, .08] },
   suspension: { name: 'Suspension', about: 'Sits flatter and settles quicker', cost: [.03, .06, .09] },
   weight: { name: 'Weight', about: 'Parts taken out, so everything is lighter', cost: [.05, .09, .14] },
