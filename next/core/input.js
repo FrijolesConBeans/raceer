@@ -1,4 +1,4 @@
-// Keyboard and controller. drive(dt) gives the car's controls; menu() gives menu moves. Both also report one-shot buttons.
+// Keyboard, touch and controller. drive(dt) gives the car's controls; menu() gives menu moves. Both also report one-shot buttons.
 const HOLD = { KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'hand' };
 const TAP = { KeyC: 'camera', KeyR: 'reset', Escape: 'pause', F3: 'fps', Enter: 'action', KeyM: 'map', Backspace: 'undo' };
 const MENU = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', NumpadEnter: 'ok', Space: 'ok', Escape: 'back' };
@@ -7,6 +7,9 @@ const ease = (from, to, rate, dt) => { const next = to + (from - to) * Math.exp(
 const move = (v, to, rate, dt) => v < to ? Math.min(to, v + rate * dt) : Math.max(to, v - rate * dt);
 
 export function createInput(target = window) {
+  const touch = new Set();
+  let connected = false;
+  const pressed = key => down[key] || touch.has(key);
   const born = performance.now(), down = {}, taps = new Set(), moves = new Set(); let was = {}, device = 'keyboard', steer = 0, thr = 0, brk = 0, held = 0;
   target.addEventListener('keydown', e => {
     if (HOLD[e.code]) { down[HOLD[e.code]] = true; device = 'keyboard'; }
@@ -17,7 +20,7 @@ export function createInput(target = window) {
   target.addEventListener('keydown', e => { if (e.code === 'Equal' || e.code === 'NumpadAdd') down.near = true; if (e.code === 'Minus' || e.code === 'NumpadSubtract') down.far = true; });
   target.addEventListener('keyup', e => { if (e.code === 'Equal' || e.code === 'NumpadAdd') down.near = false; if (e.code === 'Minus' || e.code === 'NumpadSubtract') down.far = false; if (HOLD[e.code]) down[HOLD[e.code]] = false; });
   target.addEventListener('blur', () => { for (const k in down) down[k] = false; });
-  const find = () => [...(navigator.getGamepads?.() || [])].find(g => g?.mapping === 'standard');
+  const find = () => [...(navigator.getGamepads?.() || [])].find(g => g?.mapping === 'standard' && g.connected !== false);
 
   function pollPad(gp, dt) { // one-shot buttons and menu moves, with a repeat when a direction is held
     if (!gp) { was = {}; return; }
@@ -31,28 +34,46 @@ export function createInput(target = window) {
     was = now;
   }
   return {
+    // Keep each input source independent. A lifted thumb must never release a held key.
+    touch(key, on) { if (on) touch.add(key); else touch.delete(key); },
+    tap(key) { taps.add(key); },
+    clearTouch() {
+      if (device === 'touch') steer = thr = brk = 0;
+      touch.clear();
+    },
     steering: 50, get device() { return device; },
-    poll(dt) { pollPad(find(), dt); const out = { taps: new Set(taps), moves: new Set(moves) }; taps.clear(); moves.clear(); return out; },
+    get connected() { return connected; },
+    poll(dt) {
+      const gp = find();
+      if (connected && !gp && device === 'gamepad') steer = thr = brk = 0;
+      connected = !!gp;
+      pollPad(gp, dt);
+      const out = { taps: new Set(taps), moves: new Set(moves) };
+      taps.clear(); moves.clear();
+      return out;
+    },
     raw() { const gp = find(); return gp ? { x: gp.axes[0] || 0, gas: gp.buttons[7]?.value || 0, brake: gp.buttons[6]?.value || 0 } : { x: 0, gas: 0, brake: 0 }; }, // straight from the controller, for the recorder
     look() { // the right stick: looking around while driving. x + = right, y + = down
       const gp = find(), x = gp?.axes[2] || 0, y = gp?.axes[3] || 0, l = Math.hypot(x, y); if (l < .16) return { x: 0, y: 0 }; const k = Math.min(1, (l - .16) / .8) ** 1.5 / l; return { x: x * k, y: y * k };
     },
     stick() { // what is held right now, for moving over the big map
       const gp = find(), v = i => gp?.buttons[i]?.value || 0, a = i => { const x = gp?.axes[i] || 0; return Math.abs(x) < .14 ? 0 : x * Math.abs(x); }, x = a(0) || a(2), y = a(1) || a(3), zoom = v(7) - v(6);
-      if (x || y || Math.abs(zoom) > .05) return { gamepad: true, x, y, zoom }; const k = n => down[n] ? 1 : 0; return { gamepad: false, x: k('right') - k('left'), y: k('down') - k('up'), zoom: k('near') - k('far') };
+      if (x || y || Math.abs(zoom) > .05) return { gamepad: true, x, y, zoom }; const k = n => pressed(n) ? 1 : 0; return { gamepad: false, x: k('right') - k('left'), y: k('down') - k('up'), zoom: k('near') - k('far') };
     },
-    drive(dt) { // called once per physics step
+    drive(dt, preferController = false) { // called once per physics step
       const gp = find();
-      if (gp) {
+      if (touch.size) device = 'touch';
+      else if (gp) {
         const x = gp.axes[0] || 0, v = i => gp.buttons[i]?.value || 0, travel = Math.max(0, Math.min(1, (Math.abs(x) - DEAD) / (1 - DEAD)));
         const stick = Math.sign(x) * travel ** (1.95 - this.steering * .0095), gas = Math.max(0, (v(7) - .02) / .98), hand = !!gp.buttons[0]?.pressed;
-        if (stick || v(7) > .05 || v(6) > .05) device = 'gamepad';
+        if (preferController || stick || v(7) > .05 || v(6) > .05) device = 'gamepad';
         if (device === 'gamepad') { steer = ease(steer, stick, 24, dt); thr = ease(thr, gas, gas > thr ? 17 : 26, dt); brk = v(6); return { gamepad: true, steer, throttle: thr, brake: brk, handbrake: hand }; }
       } else device = 'keyboard';
-      const t = (down.right ? 1 : 0) - (down.left ? 1 : 0);
+      const left = pressed('left'), right = pressed('right'), up = pressed('up'), brake = pressed('down');
+      const t = (right ? 1 : 0) - (left ? 1 : 0);
       steer = move(steer, t, t && (!steer || Math.sign(t) === Math.sign(steer)) ? 1 / .12 : 1 / .06, dt);
-      thr = move(thr, down.up ? 1 : 0, down.up ? 3.6 : 10, dt); brk = move(brk, down.down ? 1 : 0, down.down ? 9 : 14, dt);
-      return { keyboard: true, bothDirections: !!(down.left && down.right), steer, throttle: thr, brake: brk, handbrake: !!down.hand };
+      thr = move(thr, up ? 1 : 0, up ? 3.6 : 10, dt); brk = move(brk, brake ? 1 : 0, brake ? 9 : 14, dt);
+      return { keyboard: true, bothDirections: !!(left && right), steer, throttle: thr, brake: brk, handbrake: !!pressed('hand') };
     },
   };
 }

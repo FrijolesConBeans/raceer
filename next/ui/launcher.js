@@ -1,5 +1,32 @@
 // The launcher: Free Roam or Rally. Each is its own page (/roam/, /rally/) on the same engine. Mouse, touch, keyboard or controller.
 import { createInput } from '../core/input.js';
+import { createSave } from '../core/save.js';
+import { isPhone, MOBILE } from '../core/phone.js';
+
+if (isPhone()) {
+  const group = document.createElement('div');
+  group.id = 'mobile-choice';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Mobile controls');
+  group.textContent = 'Mobile';
+  const buttons = MOBILE.map(([mode, label]) => {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.onclick = () => {
+      createSave().set('mobile', mode);
+      select(mode);
+    };
+    group.append(button);
+    return button;
+  });
+  function select(mode) {
+    buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(MOBILE[i][0] === mode)));
+  }
+  group.onkeydown = e => { if (e.code === 'Space' || e.code === 'Enter') e.stopPropagation(); };
+  document.getElementById('launcher').append(group);
+  select(createSave().settings.mobile);
+  addEventListener('pageshow', () => select(createSave().settings.mobile));
+}
 
 const input = createInput(), games = [...document.querySelectorAll('#launcher a')]; let at = 0, last = performance.now(), gone = false;
 const pick = i => { at = (i + games.length) % games.length; games.forEach((g, k) => g.classList.toggle('on', k === at)); games[at].focus({ preventScroll: true }); };

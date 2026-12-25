@@ -11,7 +11,7 @@ export function createHud(root, events) {
   const call = (text, kind = '', ms = 0) => { clearTimeout(timer); $.call.textContent = text; $.call.className = 'call ' + kind; if (ms) timer = setTimeout(() => call(''), ms); };
   const off = [events.on('sector', e => call(e.delta == null ? clock(e.t) : gap(e.delta), e.delta == null ? '' : e.delta < 0 ? 'up' : 'down', 2600)),
     events.on('lap', e => call(e.best ? 'Best lap ' + clock(e.t) : `${clock(e.t)}   ${gap(e.t - e.old)}`, e.best ? 'up' : 'down', 4000)),
-    events.on('wrongway', e => { warn = e.on ? 'Wrong way' : ''; put('hint', warn); }), events.on('missed', e => { warn = e.on ? 'Off the route. R or View puts you back' : ''; put('hint', warn); })];
+    events.on('wrongway', e => { warn = e.on ? 'Wrong way' : ''; put('hint', warn); }), events.on('missed', e => { warn = e.on ? (document.body.classList.contains('mobile') ? 'Off the route. Tap Reset' : 'Off the route. R or View puts you back') : ''; put('hint', warn); })];
   return {
     off, show(on) { root.hidden = !on; }, call, hint(t) { put('hint', warn || t); },
     mode(g) { warn = ''; put('hint', ''); $.times.hidden = !g.route; put('place', ''); put('lap', ''); put('turn', ''); },

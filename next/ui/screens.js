@@ -1,4 +1,5 @@
 // Every screen of both games: titles, free roam, street race, quick drive, career, garage, dealer, settings, pause, results. Each is a list of rows for ui/menu.js.
+import { MOBILE } from '../core/phone.js';
 import { clock } from './hud.js';
 import { EVENTS, PARTS, CAR_PRICES, classOf, rating } from '../career/index.js';
 import { medalTimes } from '../race/timing.js';
@@ -15,7 +16,8 @@ export function createScreens(app) {
 
   // Two games, one engine. Each has its own title; the launcher is another page.
   const launcher = { label: 'Change game', go: () => { location.href = '/'; } }, options = { label: 'Settings', go: () => settings(title) };
-  const title = () => app.which === 'roam' ? (app.scan(), show('Free Roam', [{ label: 'Drive', tag: 'Alone or together', go: () => servers() }, { label: 'Street race', go: () => street() }, options, launcher])) : show('Dusk Rally', [{ label: 'Career', tag: money(career.money), go: home }, { label: 'Quick drive', go: () => quick() }, options, launcher]);
+  const mobile = () => app.phone ? [pick('Mobile', 'mobile', MOBILE)] : [];
+  const title = () => app.which === 'roam' ? (app.scan(), show('Free Roam', [{ label: 'Drive', tag: 'Alone or together', go: () => servers() }, { label: 'Street race', go: () => street() }, ...mobile(), options, launcher])) : show('Dusk Rally', [{ label: 'Career', tag: money(career.money), go: home }, { label: 'Quick drive', go: () => quick() }, ...mobile(), options, launcher]);
   // ---- free roam: the city, and its races
   let ways = null; // the screen this drive was started from, to come back to
   const setup = (self, name, rows, session, at = 0) => { ways = self; const car = CARS.some(c => c[0] === S.car) ? S.car : 'kaze';
@@ -84,14 +86,14 @@ export function createScreens(app) {
   const dealer = () => show('Dealer', [...CARS.filter(c => !career.owns(c[0])).map(([id, name]) => { const r = career.canBuyCar(id); return { label: name, tag: r.ok ? money(CAR_PRICES[id]) : r.why, dim: !r.ok, see: () => app.showcase(id), go: () => { const b = career.buyCar(id); app.sound.click(b.ok ? 'go' : 'deny'); if (b.ok) garage(); } }; }), { label: 'Back', go: home }], { note: `${money(career.money)} to spend.`, onBack: home, car: CARS.find(c => !career.owns(c[0]))?.[0] });
 
   // ---- settings, pause, results
-  const settings = back => show('Settings', [pick('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], v => app.game?.quality.choose(v)), pick('FPS readout', 'fps', ON, app.setFps), pick('Speed', 'units', [['mph', 'mph'], ['km/h', 'km/h']]), pick('Best-lap ghost', 'ghost', ON), pick('Racing line', 'line', [['full', 'Full'], ['brake', 'Braking only'], ['off', 'Off']], v => app.game?.line.mode(v)),
+  const settings = back => show('Settings', [...mobile(), pick('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], v => app.game?.quality.choose(v)), pick('FPS readout', 'fps', ON, app.setFps), pick('Speed', 'units', [['mph', 'mph'], ['km/h', 'km/h']]), pick('Best-lap ghost', 'ghost', ON), pick('Racing line', 'line', [['full', 'Full'], ['brake', 'Braking only'], ['off', 'Off']], v => app.game?.line.mode(v)),
     { label: 'Driving help', go: () => help(() => settings(back)) }, { label: 'Sound', go: () => volume(() => settings(back)) }, { label: 'Back', go: back }], { onBack: back });
   const help = back => show('Driving help', [pick('Traction control', 'traction', ON), pick('Stability control', 'stability', ON), pick('ABS', 'abs', ON), slide('Stick response', 'steering', v => { app.input.steering = v; }, 5), slide('Brake response', 'brakes', null, 5), { label: 'Back', go: back }], { onBack: back });
   const volume = back => show('Sound', [slide('Volume', 'volume', app.volumes), slide('Engine', 'engine', app.volumes), slide('Tyres and hits', 'effects', app.volumes), slide('Surroundings', 'ambience', app.volumes), { label: 'Back', go: back }], { onBack: back });
   function pause() {
     const g = app.game, roam = g.base.roam && g.route && !g.session.event;
     show('Paused', [{ label: 'Resume', go: app.resume }, ...(g.course && !g.route ? [{ label: 'Map', tag: 'Plot a course', go: app.openMap }] : []), ...(app.which === 'roam' ? [{ label: app.pals?.here ? who() : 'Play with a friend', tag: app.pals?.here ? 'Race, or go to them' : app.pals?.open ? 'Room ' + app.pals.code : 'Online', go: () => friend() }] : []), ...(g.route && !g.duel ? [{ label: 'Restart', go: app.again }] : []), ...(roam ? [{ label: 'Free roam', tag: g.duel ? 'Leave the race' : '', go: () => app.start({ place: g.placeId, route: null, car: g.session.car, at: g.duel ? app.here() : null }) }] : []), { label: 'Save my drive', tag: 'For Claude', go: app.saveDrive }, { label: 'Camera', value: S.view, options: VIEWS, set: app.setView }, { label: 'Settings', go: () => settings(pause) }, { label: g.session.event ? 'Leave the event' : 'Leave', go: out }],
-      { note: 'Controller: triggers for gas and brake, A handbrake, Y camera, right stick looks around, View resets, D-pad up map. Keyboard: WASD or arrows, Space, C, R, M map. F3 shows FPS.' + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume, start: 0 });
+      { note: (app.phone && S.mobile === 'touch' ? 'Hold the arrows to steer. Hold Brake to reverse. Use the handbrake to slide.' : 'Controller: triggers for gas and brake, A handbrake, Y camera, right stick looks around, View resets, D-pad up map. Keyboard: WASD or arrows, Space, C, R, M map. F3 shows FPS.') + (g.base.credit ? '\n' + g.base.credit + ', ODbL.' : ''), onBack: app.resume, start: 0 });
   }
   const out = () => { const e = app.game?.session.event; app.leave(); e ? list(EVENTS.findIndex(x => x.id === e)) : (ways || title)(); };
   function results(o) {

@@ -2,6 +2,8 @@
 // Physics at 60 Hz, drawing at whatever the screen does.
 import { createEvents } from './events.js';
 import { createSave } from './save.js';
+import { isPhone } from './phone.js';
+import { createMobile } from '../ui/mobile.js';
 import { createInput } from './input.js';
 import { createMenu } from '../ui/menu.js';
 import { createScreens, RACES } from '../ui/screens.js';
@@ -19,7 +21,8 @@ const tape = createRecorder(); let sea = createSea($('sea')), room = null, game 
 const REACH_OUT = .3; // room: the garage behind the menus. game: everything that exists only while a place is loaded
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
-const app = { menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
+const phone = isPhone(), mobile = phone ? createMobile(input, () => save.set('mobile', 'touch')) : null;
+const app = { phone, menu, save, S, events, input, sound, career, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here: () => onRoad(game.base, game.car), start, leave, resume, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
 app.volumes(); const screens = createScreens(app);
@@ -148,7 +151,7 @@ function begin(session) {
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
 function step() {
-  const g = game, { place, run } = g, car = g.car; g.base.update?.(DT); const inp = { ...(menu.open ? { steer: 0, throttle: 0, brake: 0, handbrake: false } : input.drive(DT)), brakeSensitivity: S.brakes, feel: g.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a); g.input = inp;
+  const g = game, { place, run } = g, car = g.car; g.base.update?.(DT); const inp = { ...(menu.open ? { steer: 0, throttle: 0, brake: 0, handbrake: false } : input.drive(DT, phone && S.mobile === 'controller')), brakeSensitivity: S.brakes, feel: g.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a); g.input = inp;
   if (g.count > 0) {
     if (g.duel) g.count = g.duel.at === null ? 3.4 : Math.max(0, (g.duel.at - pals.now) / 1000); else g.count -= DT; const n = Math.ceil(g.count); if (n !== g.shown && n <= 3) { g.shown = n; n > 0 ? g.hud.call(String(n), 'count') : g.hud.call('Go', 'count', 800); sound.click(n > 0 ? 'count' : 'go'); }
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); g.race?.step(DT, false); keep(g.b); return;
@@ -185,6 +188,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
   const { taps, moves } = input.poll(dt); pals?.tick();
+  mobile?.update(S.mobile, menu.open ? null : game);
   if (taps.has('fps')) app.setFps(!S.fps);
   if (taps.size || moves.size) sound.start();
   if (game?.chart?.open) { game.chart.update(dt, { taps, moves }, input.stick()); sound.update(dt, game.car, { paused: true, place: game.place, throttle: 0 }); return; }
@@ -210,8 +214,9 @@ function frame(now) {
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   if (g.friend) { const s = g.friend.puppet.state, d = g.friend.at, side = d ? Math.max(-1, Math.min(1, d.z < 1 ? d.x : -d.x)) : 0; sound.friend(dt, s && !s.still ? g.friend.car : null, { throttle: s?.throttle, away: g.friend.away, side }); } else sound.friend(dt, null);
   sound.update(dt, g.car, { inside: g.rig.view === 'cockpit', paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
-  const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   Enter or X to join`); }
-  else if (g.base.spots && !g.route) { const s = g.base.spots.find(s => Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.name}   Enter or X` : ''); }
+  const action = mobile?.active ? 'Tap Join' : 'Enter or X';
+  const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : 'Enter or X to join'}`); }
+  else if (g.base.spots && !g.route) { const s = g.base.spots.find(s => Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.name}   ${action}` : ''); }
   if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.map.update(g);
   g.renderer.render(g.scene, g.camera);
