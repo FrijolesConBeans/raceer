@@ -28,6 +28,8 @@ const REACH_OUT = .3; // room: the garage behind the menus. game: everything tha
 input.steering = S.steering; $('perf').hidden = !S.fps;
 
 const phone = isPhone(), tilt = phone ? createTilt() : null, mobile = phone ? createMobile(input, () => save.set('mobile', 'touch'), tilt, () => S.tilt) : null;
+// Menus need the phone layout even with driving controls off or a gamepad connected.
+if (phone) $('menu').setAttribute('data-phone', '');
 // In the career a starting line shows that career's own state: something still to win there, all won, or not open yet.
 let atCareer = false;
 const careerStatus = id => { const here = street.events().filter(e => e.route === id), ready = here.filter(e => e.level <= street.level); return !ready.length ? 'locked' : ready.every(e => e.done) ? 'done' : undefined; };

@@ -28,9 +28,14 @@ export function createMenu(root) {
         if (r.text) { const box = r.type = document.createElement('input'); Object.assign(box, { type: 'text', value: r.value || '', maxLength: r.max || 14, placeholder: r.hint || '', spellcheck: false, autocomplete: 'off' }); box.oninput = () => r.set(r.value = box.value); box.onkeydown = e => { if (!['ArrowUp', 'ArrowDown', 'Enter', 'NumpadEnter', 'Escape', 'F3'].includes(e.code)) e.stopPropagation(); }; el.append(box); } // while typing, W and A are letters
         else if (!r.go) { const side = document.createElement('span'); side.className = 'set'; for (const [d, t] of [[-1, '‹'], [0, ''], [1, '›']]) { const s = document.createElement('span'); s.className = d ? 'arrow' : 'value'; s.textContent = t; if (d) s.onclick = e => { e.stopPropagation(); focus(i); turn(r, d); }; side.append(s); } el.append(side); }
         el.onclick = e => { if (e.detail === 0) return; focus(i); if (r.buys && r.first) { r.first = false; return; } if (r.text) return; r.go ? r.go() : turn(r, 1); }; // detail 0 = a key press, which move() already handles
-        el.onpointerenter = e => { r.first = e.pointerType === 'touch' && at !== i; focus(i); }; draw(r); ul.append(el); return r;
+        el.onpointerenter = e => { const touch = e.pointerType === 'touch';
+          r.first = touch && at !== i;
+          // A swipe starts with pointerenter too. Wait for a tap before focusing or previewing.
+          if (!touch || kind !== 'shop' || !root.hasAttribute('data-phone')) focus(i);
+        }; draw(r); ul.append(el); return r;
       });
       box.append(ul); root.replaceChildren(box, ...(side ? [side] : [])); focus(start);
+      if (kind === 'shop' && !start && root.hasAttribute('data-phone')) root.scrollTop = 0;
     },
     side(element) { root.querySelector('.side')?.replaceWith(element); }, // another card for the row that is picked out
     loading(name) { // returns say(text, share)

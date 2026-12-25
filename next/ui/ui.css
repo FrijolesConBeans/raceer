@@ -187,3 +187,23 @@ body:not(.mobile) .hint{bottom:5vh}
 body:has(#menu:not([hidden])) .heat{visibility:hidden} /* or it shows through the word Paused */
 @media(max-width:560px){.mobile .purse{top:132px}} /* upright, the speed has the corner */
 body:has(.purse:not([hidden]),.wallet) #perf{top:calc(3vmin + 104px)} /* F3 goes under the cash, not over it */
+
+/* One vertical scroll surface for the entire Career menu on phones. */
+#menu[data-phone].shop{
+  overflow-y:auto;overscroll-behavior-y:contain;touch-action:pan-y;
+  grid-template-rows:auto;grid-auto-rows:auto;align-content:start;
+  padding:4vmin;gap:3vmin
+}
+#menu[data-phone].shop .panel{display:block;align-self:start;max-height:none;min-width:0}
+#menu[data-phone].shop .rows{overflow:visible;max-height:none;min-height:0;grid-template-columns:minmax(0,1fr)}
+#menu[data-phone].shop .rows :is(button,label){min-height:44px;gap:.45em;padding:.25em .65em}
+#menu[data-phone].shop .tag{white-space:normal;text-align:right}
+#menu[data-phone].shop h1{font-size:clamp(28px,8vmin,38px)}
+#menu[data-phone].shop .panel p{margin-bottom:.6em;font-size:1em}
+@media(orientation:landscape) and (min-width:540px){
+  #menu[data-phone].shop{grid-template-columns:minmax(0,40%) minmax(0,1fr)}
+  #menu[data-phone].shop .side{order:0;align-items:flex-end;align-self:start;position:sticky;top:0}
+  #menu[data-phone].shop .sheet{width:min(100%,18em);font-size:14px;padding:.6em .75em}
+  #menu[data-phone].shop .sheet dl{font-size:1em}
+  #menu[data-phone].shop .wallet{font-size:13px}
+}
