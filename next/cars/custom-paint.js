@@ -12,6 +12,7 @@ export const PAINT = {
   kaze: { skin: /\| paint$/, stock: '#0d6470', glass: /\| glass$/ },
   suzume: { skin: /\| paint$/, stock: '#e6e0cf', stripes: /\| accent$/, glass: /\| glass$/ },
   tsubame: { skin: /\| paint$/, stock: '#16369a', glass: /\| glass$/ },
+  bayou: { skin: /\| paint$/, stock: '#a66a12', stripes: /\| accent$/, glass: /\| glass$/ },
   gt: { skin: /Rally paint|Midnight blue|Pearl white|Racing red/, stock: '#f6f7f6', livery: /Rally paint/ },
   c5: { skin: /Candy apple/, stock: '#bd0015', lines: /Claret shut lines/, glass: /Smoked graphite/ },
   a80: { skin: /Quicksilver/, stock: '#adb1b8', glass: /Windscreen|Smoked blue graphite glass/ },

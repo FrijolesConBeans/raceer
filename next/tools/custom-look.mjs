@@ -1,6 +1,7 @@
 // Pictures of cars with looks fitted, on a plain lit stage: one sheet per job in next/tools/out/look-*.jpg.
 //   node next/tools/custom-look.mjs kaze:race gt:street:side,rear34 svj:{"paint":"gulf"}:front34 m4:race:front34:lite
-// A job is car : style : views : flags. Style = a name from STYLES or JSON. Flags: lite, inside (with the cockpit), night, draws.
+// A job is car : style : views : flags. Style = a name from STYLES or JSON. Flags: lite, inside (with the cockpit), night, draws,
+// cut (no floor or background, a PNG: the pictures in ui/pics/fleet.webp are views 62/5/7.4/0/.6/0 of that).
 // A view is a name from VIEWS, or yaw/pitch/distance/x/y/z (degrees, metres; 0 looks at the nose, 90 at the car's left side).
 // SIZE=640x360 is one picture, COLS=2 pictures side by side. Setup as in drive.mjs, with CHROME_PATH if Chrome is elsewhere.
 import { createRequire } from 'node:module';
@@ -115,7 +116,7 @@ await page.evaluate(async () => {
         f => import(f),
       ),
     );
-  const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.shadowMap.enabled = true;
   // The studio the paint reflects: a grey room, long lamps above, a bright panel on one side.
@@ -154,11 +155,11 @@ await page.evaluate(async () => {
   scene.add(sun);
   let car = null,
     key = '';
-  window.look = async ({ id, style, views, lite, inside, night, W, H, COLS }) => {
+  window.look = async ({ id, style, views, lite, inside, night, cut, W, H, COLS }) => {
     const k = [id, lite].join();
     if (k !== key) {
       if (car) scene.remove(car.holder);
-      car = mount(await (/kaze|suzume|tsubame/.test(id) ? ours : models).build(id, { lite }), CARS[id]);
+      car = mount(await (/kaze|suzume|tsubame|bayou/.test(id) ? ours : models).build(id, { lite }), CARS[id]);
       car.holder.position.y = -car.group.position.y;
       car.has = false;
       scene.add(car.holder);
@@ -170,7 +171,7 @@ await page.evaluate(async () => {
     scene.environmentIntensity = night ? 0.12 : 1;
     sun.intensity = night ? 0.05 : 1.6;
     floor.material.color.set(night ? 0x30343a : 0x7b8087);
-    scene.background = new T.Color(night ? 0x0a0c10 : 0x9aa3ad);
+    scene.background = cut ? null : new T.Color(night ? 0x0a0c10 : 0x9aa3ad);
     const t0 = performance.now();
     dressUp(car, style);
     const ms = performance.now() - t0;
@@ -202,7 +203,7 @@ await page.evaluate(async () => {
         );
         camera.lookAt(tx, ty, tz);
       }
-      floor.visible = camera.position.y > 0.06;
+      floor.visible = camera.position.y > 0.06 && !cut;
       renderer.render(scene, camera);
       info = { ...renderer.info.render };
       x.drawImage(renderer.domElement, (i % COLS) * W, ((i / COLS) | 0) * H);
@@ -218,7 +219,7 @@ await page.evaluate(async () => {
       }
     });
     return {
-      url: canvas.toDataURL('image/jpeg', 0.9),
+      url: canvas.toDataURL(cut ? 'image/png' : 'image/jpeg', 0.9),
       draws,
       tris,
       ms: Math.round(ms),
@@ -242,11 +243,12 @@ for (const job of process.argv.slice(2)) {
     lite: /lite/.test(flags),
     inside: /inside/.test(flags),
     night: /night/.test(flags),
+    cut: /cut/.test(flags),
     W,
     H,
     COLS,
   });
-  const file = `${out}look-${id}-${json.startsWith('{') ? 'custom' + n++ : json || 'stock'}${flags ? '-' + flags : ''}${process.env.TAG || ''}.jpg`;
+  const file = `${out}look-${id}-${json.startsWith('{') ? 'custom' + n++ : json || 'stock'}${flags ? '-' + flags : ''}${process.env.TAG || ''}.${/cut/.test(flags) ? 'png' : 'jpg'}`;
   await writeFile(file, Buffer.from(o.url.split(',')[1], 'base64'));
   console.log(
     file.slice(root.length),

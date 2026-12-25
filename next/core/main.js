@@ -21,7 +21,7 @@ import { DEFAULT_LOOK } from '../cars/custom-options.js';
 const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), street = createStreetCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
-const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), gt: own('gt'), c5: own('c5'), a80: own('a80'), m4: own('m4'), svj: own('svj') };
+const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), bayou: ours('bayou'), gt: own('gt'), c5: own('c5'), a80: own('a80'), m4: own('m4'), svj: own('svj') };
 const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null, pals = null, lobby = null, heard = null; // lobby: the list of open rooms.
 // pals: the room shared with a friend (next/net), once opened. heard: the last we know of their car
 const REACH_OUT = .3; // room: the garage behind the menus. game: everything that exists only while a place is loaded
@@ -76,7 +76,7 @@ function here() { return onRoad(game.base, game.car); }
 function enterEvent(e) {
   if (e.kind === 'pursuit') return toStreet({ job: e.id, at: game && game.base.roam && !game.route ? here() : null });
   menu.close();
-  return start({ ...careerDrive(), job: e.id, route: e.route, ...(e.kind === 'drift' ? { drift: true, feel: 'drift' } : { race: { cars: e.rivals.map(r => withParts(r.car, r.parts)), level: e.skill, laps: e.laps > 1 ? e.laps : null } }) });
+  return start({ ...careerDrive(), job: e.id, route: e.route, ...(e.kind === 'drift' ? { drift: true } : { race: { cars: e.rivals.map(r => withParts(r.car, r.parts)), level: e.skill, laps: e.laps > 1 ? e.laps : null } }) });
 }
 // Plot the way to an event's starting line, and drive there yourself.
 function driveTo(route) { return toStreet({ goal: route, at: game && game.base.roam && !game.route ? here() : null }); }
@@ -167,8 +167,9 @@ async function prepare(session, say) {
   await say('Rolling the car out', .92);
   if (g.carId !== session.car) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car); g.carId = session.car; }
   g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
-  if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, session.career ? street.look(session.car) : DEFAULT_LOOK); } g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
-  g.feel = session.feel || S.feel; g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
+  g.look = session.career ? street.look(session.car) : null;
+  if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, g.look || DEFAULT_LOOK); } g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
+  g.feel = session.career ? street.feel(session.car) : session.feel || S.feel; // in the career the parts decide g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
   g.rivals.forEach(r => drop(r.view)); g.rivals = []; g.createRace = g.race = g.duel = null; // frames are still drawn while loading: the old race must not meet the new rivals
   if (pals?.here) await meet(); if (session.race?.friend) { const { createDuel } = await import('../net/together.js'); g.createRace = (place, me) => createDuel(place, g.route, pals, me, g.friend?.car || g.drive.createCar(g.specs[pals.friend?.car || 'kaze'], place.start)); }
   else if (session.race) { await say('Calling the rivals', .95); g.createRace = (await import('../race/ai.js')).createRace; for (const car of session.race.cars) g.rivals.push({ id: car.id || car, view: await look(g, car.id || car, { lite: true }), a: g.frame3(), b: g.frame3() }); }
@@ -257,7 +258,7 @@ function step() {
   keep(g.b); if (g.done && (g.done += DT) > 2.4) { g.done = 0; g.paused = true; screens.results(g.outcome); }
 }
 // The first career drives: what the map shows and how the police work, a line at a time while nothing else is going on.
-const TIPS = ['Orange lights are races. Stop inside one to enter', 'On the map: G your garage, D the dealership, P the parts shop', 'Over 60 mph near a cop starts a chase. Get away and the bounty is yours', 'Blue lines across the street are speed traps. Faster pays more'];
+const TIPS = ['Your parts decide how the car drives. The parts shop sells full sets', 'Orange lights are races. Stop inside one to enter', 'On the map: G your garage, D the dealership, P the parts shop', 'Over 60 mph near a cop starts a chase. Get away and the bounty is yours', 'Blue lines across the street are speed traps. Faster pays more'];
 function tip(g, dt) {
   if (!g.session.career || g.route || g.job || S.tips >= TIPS.length || g.spot || g.police?.heat.level) return ''; g.tipT = (g.tipT || 0) + dt; if (g.tipT < 3) return '';
   if (g.tipT > 11) { g.tipT = 0; save.set('tips', (S.tips || 0) + 1); return ''; } return TIPS[S.tips || 0];
@@ -346,7 +347,7 @@ function frame(now) {
   g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt, g.base.wallAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   if (g.friend) { const s = g.friend.puppet.state, d = g.friend.at, side = d ? Math.max(-1, Math.min(1, d.z < 1 ? d.x : -d.x)) : 0; sound.friend(dt, s && !s.still ? g.friend.car : null, { throttle: s?.throttle, away: g.friend.away, side }); } else sound.friend(dt, null);
-  flames(g, move); sound.update(dt, g.car, { boost: !!g.nitrous?.active && !g.paused, inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
+  flames(g, move); sound.update(dt, g.car, { blown: !g.session.career || g.look?.blower !== false, boost: !!g.nitrous?.active && !g.paused, inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
   const action = mobile?.active ? 'Tap ' + (g.base.shops?.some(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5) ? 'Enter' : 'Join') : input.device === 'gamepad' ? 'Press X' : 'Press Enter';
   const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : action + ' to join'}`); }
   else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : tip(g, move)); }

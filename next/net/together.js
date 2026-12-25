@@ -3,7 +3,7 @@
 import { gridSlot } from '../race/ai.js';
 import { createClock, packState, readState } from './wire.js';
 
-export const VERSION = 5, WAIT = 30000, LEAD = 4000; // an invite lasts this long; the lights go out this long after both are ready (ms)
+export const VERSION = 6, WAIT = 30000, LEAD = 4000; // an invite lasts this long; the lights go out this long after both are ready (ms)
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', tidyName = s => String(s ?? '').replace(/[^\p{L}\p{N} '._-]/gu, '').trim().slice(0, 14);
 export const tidy = tidyName;
 export const cleanCode = s => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);

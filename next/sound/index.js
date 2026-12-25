@@ -50,19 +50,19 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     if (E.turbo) { hiss = gain(0, mix); whistle = ctx.createOscillator(); whistle.frequency.value = 2000; whistle.connect(hiss); const w = noise('white', filter('bandpass', 5200, 1.2, gain(.5, hiss))); src.push(whistle, w); whistle.start(); }
     low.frequency.value = high.frequency.value = 8; low.start(); high.start();
     return { id, E,
-      update(car, gas, inside, dt) {
+      update(car, gas, inside, dt, blown = true) { // blown: false on a Bayou without its supercharger, which has nothing to whistle
         const red = car.spec.redline, r = clamp(car.rpm / red, .05, 1.1), hz = Math.max(5, car.rpm / 120), load = car.gear < 0 ? .5 : gas;
         set(low.frequency, hz, .018); set(high.frequency, hz, .018);
         set(soft.gain, .5 - .28 * load, .05); set(loud.gain, (.1 + .62 * load) * (.55 + .45 * r), .05); set(pulse.gain, (.1 + .5 * load) * r, .06);
         set(tone1.frequency, (inside ? .5 : 1) * (500 + E.bright * r * (.35 + .65 * load)), .06); set(mix.gain, E.level * (.3 + .32 * r + .38 * load * (.5 + .5 * r)) * (inside ? .85 : 1), .05);
-        if (E.turbo) { spool += (gas * clamp(r * 1.5 - .3, 0, 1) - spool) * Math.min(1, dt * (gas > .3 ? 2.6 : 6)); set(whistle.frequency, 1700 + 4200 * spool, .05); set(hiss.gain, .018 * spool * spool, .05); if (gasHeld > .7 && gas < .15 && spool > .45) { burst(mix, { f: 3200, q: .7, level: .13 * spool, attack: .02, length: .22 }); spool *= .3; } }
+        if (E.turbo) { spool += (gas * clamp(r * 1.5 - .3, 0, 1) - spool) * Math.min(1, dt * (gas > .3 ? 2.6 : 6)); set(whistle.frequency, 1700 + 4200 * spool, .05); set(hiss.gain, .018 * spool * spool * blown, .05); if (blown && !E.belt && gasHeld > .7 && gas < .15 && spool > .45) { burst(mix, { f: 3200, q: .7, level: .13 * spool, attack: .02, length: .22 }); spool *= .3; } }
       },
       cut() { set(pre.gain, .25, .008); pre.gain.setTargetAtTime(pre.gain._to = 1, ctx.currentTime + .07, .03); },
       pop: () => burst(mix, { kind: 'pink', type: 'lowpass', f: 700 + Math.random() * 900, q: 1.5, level: E.pops * (.5 + Math.random() * .6), attack: .002, length: .05 + Math.random() * .05 }),
       stop() { set(mix.gain, 0, .05); for (const s of src) s.stop(ctx.currentTime + .4); high.onended = () => parts.forEach(p => p.disconnect()); } };
   }
 
-  function update(dt, car, { inside = false, paused = false, place, throttle = 0, siren = Infinity, boost = false } = {}) {
+  function update(dt, car, { inside = false, paused = false, place, throttle = 0, siren = Infinity, boost = false, blown = true } = {}) {
     if (!ctx || dead) return; const t = ctx.currentTime, live = car && !paused, id = place?.id || place;
     world.gain.cancelScheduledValues(t); world.gain.setTargetAtTime(live ? 1 : 0, t, live ? .08 : .03); if (!live) return;
     world.gain.setTargetAtTime(0, t + .6, .08); // if the game stops calling, the sound fades by itself
@@ -79,7 +79,7 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     if (engine?.id !== car.spec.id) { engine?.stop(); engine = createEngine(car.spec.id); }
     if (ambience?.id !== id) { ambience?.stop(); ambience = id ? { id, ...(AMBIENCE[id] || AMBIENCE.desert)(kit(), bus.ambience) } : null; }
     ambience?.update(dt); const gas = clamp(throttle || 0, 0, 1), v = car.speedKmh / 3.6, L = loops, red = car.spec.redline;
-    engine.update(car, gas, inside, dt); gasHeld = Math.max(gas, gasHeld - dt * 1.6);
+    engine.update(car, gas, inside, dt, blown); gasHeld = Math.max(gas, gasHeld - dt * 1.6);
     if (gas < .1 && gasHeld > .35 && car.rpm > red * .55 && (popT -= dt) < 0) { popT = .05 + Math.random() * .16; if (engine.E.pops) engine.pop(); }
 
     let roll = 0, at = 0, stones = 0, sing = 0, scrub = 0, n = 0;

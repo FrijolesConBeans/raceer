@@ -16,7 +16,9 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 
 **Notes, Dec 25, 2026**
 
-- **Houston showroom.** Free Roam, Career, the garage, dealership and parts shop use a horizontal card strip. Browse with left and right, the wheel, or a swipe. A or Enter selects a card or cycles its setting. B or Escape goes back. The vehicle profiles in fleet.webp come from the eight game models. Run node next/tools/phone-menu.mjs to check phone layouts.
+- **The Bayou.** Ninth car, an original muscle coupe (`next/cars/bayou-body.js`), with its supercharger as a separate piece (`bayou-blower.js`) that `dressUp` can hide. `smooth` in a body table gives laid-on panels soft shading. In the Houston career the car's parts choose the driving feel: see CAREER.md.
+
+- **Houston showroom.** Free Roam, Career, the garage, dealership and parts shop use a horizontal card strip. Browse with left and right, the wheel, or a swipe. A or Enter selects a card or cycles its setting. B or Escape goes back. The vehicle profiles in fleet.webp come from the nine game models. Run node next/tools/phone-menu.mjs to check phone layouts.
 - **Houston career.** Free Roam has its own Need for Speed style career. Everything about it is in CAREER.md. Rally's career is separate and unchanged.
 - **Houston police.** Drive alone has six regular patrols, four downtown and two in the East End. No police in races, drift trials, multiplayer rooms or Rally. The existing driver and chase target follow Houston streets. See `next/race/police.js` and `next/tests/police.mjs`.
 - **Pursuit minimap.** During a chase, including the escape countdown, the expanded map centers the player. The 100 m ring is red while a cop is in range and green during escape. The normal map returns when heat clears.

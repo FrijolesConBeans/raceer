@@ -18,7 +18,7 @@ try {
 } catch {}
 const skip = !three || !nodeModule.registerHooks ? 'needs three.js in next/tools and Node 22.15' : false;
 let T, dressUp, unavailable, DEFAULT_LOOK, LOOKS_FOR_SALE, build, mount, CARS, createDirt;
-const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj'];
+const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'bayou'];
 
 if (!skip) {
   // the browser's three.js addresses, and just enough of a page to load the models and "draw" pictures
@@ -67,7 +67,7 @@ if (!skip) {
   ({ CARS } = await import('../drive/cars.js'));
   ({ createDirt } = await import('../cars/dirt.js'));
   const [theirs, ours] = [await import('../cars/models.js'), await import('../cars/ours.js')];
-  build = (id, o) => (IDS.indexOf(id) < 3 ? ours : theirs).build(id, o);
+  build = (id, o) => (IDS.indexOf(id) < 3 || id === 'bayou' ? ours : theirs).build(id, o);
 }
 
 const FULL = {
@@ -252,5 +252,21 @@ test('works on a mounted car that already has dirt and street light, and from th
     assert.equal(paint.material.side, T.DoubleSide);
     dressUp(look, {});
     assert(!meshes(car).some(o => o.userData.custom), 'the car is the same one before and after mounting');
+  }
+});
+
+test('the Bayou: blower on or off, whatever else it wears', { skip }, async () => {
+  for (const lite of [false, true]) {
+    const car = await build('bayou', { lite }), blower = car.group.children[0].children.find(o => o.name === 'Blower'), before = portrait(car);
+    assert(blower.visible, 'on, unless the career says no');
+    dressUp(car, { ...DEFAULT_LOOK, blower: false });
+    assert(!blower.visible);
+    dressUp(car, { ...DEFAULT_LOOK, paint: 'gulf', blower: false });
+    assert(!blower.visible, 'and paint does not bring it back');
+    dressUp(car, { ...DEFAULT_LOOK, blower: true });
+    assert(blower.visible);
+    dressUp(car, { ...DEFAULT_LOOK, blower: false });
+    dressUp(car, DEFAULT_LOOK);
+    assert.deepEqual(portrait(car), before, 'nothing left behind');
   }
 });

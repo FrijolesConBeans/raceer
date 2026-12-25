@@ -11,6 +11,7 @@ const FACTORY = {
   kaze: /\| copper$/,
   suzume: /\| copper$/,
   tsubame: /\| copper$/,
+  bayou: /\| copper$/,
   gt: /Titanium silver|Machined edge/,
   c5: /Titanium silver|Machined edge/,
   a80: /forged spokes|Bronze machined rim/,

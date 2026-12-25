@@ -10,6 +10,8 @@ Need for Speed style career inside Free Roam: cash, reputation, cars you buy, pa
 - Own cash and garage. Rally's career (`next/career/index.js`) is left alone.
 - Pick a cheap starter. Slow climb: fast cars take real work.
 - Publish each piece to main when its checks pass.
+- Later that day: **the parts decide the driving feel.** No feel menu in the career. It takes a full matching set of three (tire type, suspension type, differential); a stock or mixed car drives like Street with a bit less grip. Drift trials can be entered on any tires and drive on what is fitted, no more free Drift. Free modes and Rally keep the menu.
+- **The Bayou**, an original muscle car of ours: in the career the blower comes through the hood only with the last engine (Race) fitted. Everywhere else it always has it.
 
 ## Who owns what
 | | Files |
@@ -34,7 +36,10 @@ C.stats(spec)                            { topSpeed (mph), zero60 (s), power (hp
 C.parts(id)                              [{ key, name, about, tier (fitted), owned (tiers owned), tiers: [{ tier, name, price, level, ok, why, spec }] }]
                                          spec = the car with that tier fitted, so the screen can show before and after
 C.buyPart(key, tier, id), C.fitPart(key, tier, id)   buying fits. Any tier can be bought directly. 0 = stock, always owned
-C.look(id)                               the fitted look (all keys of DEFAULT_LOOK)
+C.setup(id)                              { set, best, count, feel, grip, name, text, sets, pieces }: the driving setup (career/setup.js has the kinds, prices and feels)
+C.feel(id)                               which of FEELS the car drives in: street, rally, drift or arcade (the Grip set)
+C.buyPiece(key, kind, id), C.buySet(kind, id)   pay for what is missing and fit it. Owned pieces swap for free
+C.look(id)                               the fitted look (all keys of DEFAULT_LOOK). For the Bayou also `blower`, worked out from the engine, never saved
 C.lookPrice(slot, value, id), C.ownsLook(slot, value, id)
 C.buyLook(slot, value, id)               pays if not owned, then fits. Free to refit what you own. Plate text is one flat price per change
 C.events()                               [{ ...event, open, why, best, done }], C.canEnter(eventId, carId)
@@ -71,6 +76,7 @@ Budget: at most 12 extra draws and 15,000 extra triangles for a fully dressed ca
 | 5 Getting around | published Dec 25: "Drive there" plots the way to an event, ten speed traps (`career/traps.js`, three stars each, pay once per star) |
 | 6 Review and balance | published Dec 25: a fresh reviewer went through all of it; every race was run for real with `next/tools/event-lab.mjs`, drifts and traps with `drift-score.mjs` and `trap-lab.mjs` |
 | 7 Extras | published Dec 25: save codes (Career > Back up or move), first-drive tips, the camera stays out of buildings, no Reset with a cop on you |
+| 8 Setup and Bayou | Dec 25: driving setup screens, sets in the save (cars from older saves got the Street set free), ninth car in every mode with medal times. The setup never changes a car's class |
 
 Publish with `next/tools/publish.sh`: it runs every test and stops if one fails.
 

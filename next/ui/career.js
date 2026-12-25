@@ -4,6 +4,7 @@ import { STREET_RACES, DRIFTS } from '../../data/houston-races.js';
 import { CARS } from '../drive/cars.js';
 import { STARTERS } from '../career/street.js';
 import { LOOKS_FOR_SALE, PLATE_MAX, lookOption } from '../cars/custom-options.js';
+import { BAYOU_ENGINE } from '../career/setup.js';
 import { clock } from './hud.js';
 import { money, sheet } from './sheet.js';
 
@@ -11,10 +12,11 @@ const TIER = ['Stock', 'Street', 'Sport', 'Race'], place = n => ['1st', '2nd', '
 const PAINTS = ['paint', 'finish', 'rimColor', 'tint', 'glow'], BOLT_ON = ['rims', 'spoiler', 'splitter', 'skirts', 'diffuser'];
 const WARN = { note: 'This clears your cash, level, cars, parts and wins in the Houston career. Free drive, street race results, drift scores and the Rally career stay.' };
 
-export function createCareerScreens(app, { show, title, carName, feel, without = () => [] }) {
+export function createCareerScreens(app, { show, title, carName, without = () => [] }) {
   const C = app.street, deny = () => app.sound.click('deny'), buySound = r => app.sound.click(r.ok ? 'go' : 'deny');
   const stats = id => C.stats(C.spec(id)), factory = id => C.stats(CARS[id]), // as fitted, and as it leaves the dealer
     routeName = id => (STREET_RACES[id] || DRIFTS[id])?.name;
+  const feelName = () => { const s = C.setup(); return s.set ? `${s.name} set` : s.name; };
   const ready = app.phone ? 'Tap again to fit it' : 'Ready to fit'; // one tap looks, the next one buys (ui/menu.js)
   let message = ''; const say = text => { const t = message; message = ''; return [t, text].filter(Boolean).join('\n'); }; // said once, on the next screen
 
@@ -29,7 +31,7 @@ export function createCareerScreens(app, { show, title, carName, feel, without =
     show('Career', [
       { label: 'Drive', tag: 'Houston', go: () => app.toStreet() }, { label: 'Events', tag: `${done}/${C.events().length} won`, go: () => events() },
       { label: 'Garage', tag: carName(C.car), go: () => garage() }, { label: 'Dealership', go: () => dealer() }, { label: 'Parts shop', go: () => parts() },
-      feel(), { label: 'Back up or move', tag: 'Laptop, phone', go: () => backup() }, { label: 'Start over', go: startOver }, { label: 'Back', go: title },
+      { icon: 'Settings', label: 'Driving setup', tag: feelName(), go: () => setup(home) }, { label: 'Back up or move', tag: 'Laptop, phone', go: () => backup() }, { label: 'Start over', go: startOver }, { label: 'Back', go: title },
     ], inRoom('garage', { note: say(`Win races, get away from the cops, build the car.`), onBack: title, car: C.car, style: C.look(), side: sheet(C) }));
   }
   function starter(at = 0) {
@@ -56,7 +58,7 @@ export function createCareerScreens(app, { show, title, carName, feel, without =
     const rules = [e.rules?.least && `Class ${e.rules.least} or higher`, e.rules?.most && `Class ${e.rules.most} or lower`].filter(Boolean).join(', '), me = stats(C.car), lines = [];
     if (e.route) lines.push(`${routeName(e.route)}, ${kindOf(e).toLowerCase()}`);
     if (e.kind === 'race') lines.push(`Against ${[...new Set(e.rivals.map(r => carName(r.car)))].join(', ')}`);
-    if (e.kind === 'drift') lines.push(`${targets(e)}`);
+    if (e.kind === 'drift') lines.push(`${targets(e)}`, C.feel() === 'drift' ? 'Your drift set is fitted' : `You drive on what is fitted: ${feelName().toLowerCase()}. A full drift set scores best`);
     if (e.kind === 'pursuit') lines.push(`Reach ${e.target} stars of heat, then get away`);
     if (rules) lines.push(`${rules}. Your ${carName(C.car)} is class ${me.cls}`);
     if (e.best) lines.push(e.kind === 'race' ? `Your best: ${place(e.best)}` : e.kind === 'drift' ? `Your best: ${e.best.toLocaleString('en-US')} points` : 'Done before. It pays less now');
@@ -94,17 +96,36 @@ export function createCareerScreens(app, { show, title, carName, feel, without =
   // ---- Dusk Performance: parts that change the driving, and pieces that bolt on
   function parts(at = 0) {
     const id = C.car, list = C.parts(id), now = stats(id), plain = () => sheet(C, { title: carName(id), cls: now.cls, stats: now });
-    show('Dusk Performance', [...list.map((p, i) => ({ label: p.name, tag: p.tier ? TIER[p.tier] : 'Stock', see: () => app.menu.side(sheet(C, { title: p.name, cls: TIER[p.tier], stats: now, lines: [p.about] })), go: () => part(p.key, i) })),
-      ...slots(BOLT_ON).map((slot, i) => ({ label: LOOKS_FOR_SALE[slot].name, tag: lookOption(slot, C.look(id)[slot])?.name, see: () => app.menu.side(plain()), go: () => looks(slot, 'parts', () => parts(list.length + i)) })),
+    show('Dusk Performance', [{ icon: 'Settings', label: 'Driving setup', tag: feelName(), see: () => app.menu.side(setupCard()), go: () => setup(() => parts(0)) }, ...list.map((p, i) => ({ label: p.name, tag: p.tier ? TIER[p.tier] : 'Stock', see: () => app.menu.side(sheet(C, { title: p.name, cls: TIER[p.tier], stats: now, lines: [p.about] })), go: () => part(p.key, i + 1) })),
+      ...slots(BOLT_ON).map((slot, i) => ({ label: LOOKS_FOR_SALE[slot].name, tag: lookOption(slot, C.look(id)[slot])?.name, see: () => app.menu.side(plain()), go: () => looks(slot, 'parts', () => parts(list.length + 1 + i)) })),
       { label: app.game ? 'Back to the street' : 'Back', go: outside }],
     inRoom('parts', { note: say(`Fitted to your ${carName(id)}.`), onBack: outside, start: at, car: id, style: C.look(id), side: plain() }));
   }
   function part(key, i) {
     const id = C.car, p = C.parts(id).find(x => x.key === key), now = stats(id), owns = t => p.owned.includes(t);
-    const card = t => sheet(C, { title: t.name || `${TIER[t.tier]} ${p.name.toLowerCase()}`, cls: C.stats(t.spec).cls, stats: C.stats(t.spec), against: now, versus: t.tier === p.tier ? 'Fitted now' : 'Compared with what is fitted now', lines: key === 'nitrous' && t.spec.nitrous ? [`${t.spec.nitrous.tank.toFixed(1)} s in the tank, ${Math.round(t.spec.nitrous.push * 100)}% more push. RB or Shift`] : [], price: owns(t.tier) ? '' : money(t.price), status: t.tier === p.tier ? 'Fitted' : owns(t.tier) ? 'You own it' : t.ok ? ready : t.why, good: owns(t.tier) || t.ok });
+    const card = t => sheet(C, { title: t.name || `${TIER[t.tier]} ${p.name.toLowerCase()}`, cls: C.stats(t.spec).cls, stats: C.stats(t.spec), against: now, versus: t.tier === p.tier ? 'Fitted now' : 'Compared with what is fitted now', lines: id === 'bayou' && key === 'engine' && t.tier === 3 ? [BAYOU_ENGINE] : key === 'nitrous' && t.spec.nitrous ? [`${t.spec.nitrous.tank.toFixed(1)} s in the tank, ${Math.round(t.spec.nitrous.push * 100)}% more push. RB or Shift`] : [], price: owns(t.tier) ? '' : money(t.price), status: t.tier === p.tier ? 'Fitted' : owns(t.tier) ? 'You own it' : t.ok ? ready : t.why, good: owns(t.tier) || t.ok });
     const go = t => { if (t.tier === p.tier) return deny(); const r = owns(t.tier) ? C.fitPart(key, t.tier, id) : C.buyPart(key, t.tier, id); buySound(r); if (r.ok) part(key, i); };
-    show(p.name, [...p.tiers.map(t => ({ icon: p.name, label: TIER[t.tier], dim: !owns(t.tier) && !t.ok, tag: t.tier === p.tier ? 'Fitted' : owns(t.tier) ? 'Owned' : C.level < t.level ? `Level ${t.level}` : money(t.price), buys: true, see: () => app.menu.side(card(t)), go: () => go(t) })), { label: 'Back', go: () => parts(i) }],
+    show(p.name, [...p.tiers.map(t => ({ icon: p.name, label: TIER[t.tier], dim: !owns(t.tier) && !t.ok, tag: t.tier === p.tier ? 'Fitted' : owns(t.tier) ? 'Owned' : C.level < t.level ? `Level ${t.level}` : money(t.price), buys: true, see: () => { app.menu.side(card(t)); if (id === 'bayou' && key === 'engine') app.showcase(id, { middle: true, room: 'parts', style: { ...C.look(id), blower: t.tier === 3 } }); }, go: () => go(t) })), { label: 'Back', go: () => parts(i) }],
       inRoom('parts', { note: p.about, onBack: () => parts(i), start: Math.min(p.tier + 1, p.tiers.length - 1), car: id, style: C.look(id), side: card(p.tiers[Math.min(p.tier + 1, p.tiers.length - 1)]) }));
+  }
+
+  // ---- the driving setup: tires, suspension and differential. Three of a kind make a set, and the set is how the car drives.
+  const setupCard = (s = C.setup()) => sheet(C, { title: 'Driving setup', cls: s.set ? s.name : '', stats: stats(C.car), lines: [s.text, s.set ? s.sets.find(o => o.kind === s.set).about : 'Fit three matching pieces to change how the car drives'] });
+  function setup(back = () => parts(0), at) {
+    const id = C.car, s = C.setup(id), now = stats(id), first = at ?? Math.max(0, s.sets.findIndex(o => o.kind === s.best));
+    const card = o => sheet(C, { title: `${o.name} set`, cls: o.fitted ? 'Fitted' : `${o.count} of 3`, ...(app.phone ? {} : { stats: C.stats(o.spec), against: now, versus: o.fitted ? 'Fitted now' : 'Compared with what is fitted now' }), lines: [o.about], price: o.price ? money(o.price) : '', status: o.fitted ? 'This is how it drives' : o.missing ? (o.ok ? (o.missing < 3 ? `Buys the ${o.missing} you don't have` : ready) : o.why) : 'You own all three', good: o.ok });
+    const go = (o, i) => { if (o.fitted) return deny(); const r = C.buySet(o.kind, id); buySound(r); if (r.ok) { message = `${o.name} set fitted.`; setup(back, i); } };
+    show('Driving setup', [...s.sets.map((o, i) => ({ icon: o.kind === 'drift' ? 'Drift' : 'Wheel', label: `${o.name} set`, dim: !o.ok, tag: o.fitted ? 'Fitted' : !o.missing ? 'Owned' : C.level < o.level ? `Level ${o.level}` : money(o.price), buys: true, see: () => app.menu.side(card(o)), go: () => go(o, i) })),
+      ...s.pieces.map((p, i) => ({ icon: ['Wheel', 'Suspension', 'Gearbox'][i], label: p.name, tag: p.options.find(o => o.kind === p.kind).name, see: () => app.menu.side(setupCard(s)), go: () => piece(p.key, () => setup(back, s.sets.length + i)) })), { label: 'Back', go: back }],
+      inRoom('parts', { note: say(`${s.text}. Three matching pieces decide how the car drives.`), onBack: back, start: first, car: id, style: C.look(id), side: card(s.sets[first] || s.sets[0]) }));
+  }
+  function piece(key, back) { // one piece at a time
+    const id = C.car, p = C.setup(id).pieces.find(x => x.key === key), at = Math.max(0, p.options.findIndex(o => o.kind === p.kind));
+    const after = o => { const kinds = C.setup(id).pieces.map(x => x.key === key ? o.kind : x.kind), n = kinds.filter(k => k === o.kind).length; return o.kind === 'stock' ? 'Back to how it left the factory' : n === 3 ? `Completes the ${o.name} set. ${o.about}` : `Makes ${n} of 3 for the ${o.name} set`; };
+    const card = o => sheet(C, { title: `${o.name} ${p.name.replace(' type', '').toLowerCase()}`, ...(app.phone ? {} : { stats: C.stats(o.spec), against: stats(id) }), lines: [after(o)], price: o.price ? money(o.price) : '', status: o.fitted ? 'Fitted' : !o.missing ? 'You own it' : o.ok ? ready : o.why, good: o.ok });
+    const go = o => { if (o.fitted) return deny(); const r = C.buyPiece(key, o.kind, id); buySound(r); if (r.ok) piece(key, back); };
+    show(p.name, [...p.options.map(o => ({ icon: { tires: 'Wheel', springs: 'Suspension', diff: 'Gearbox' }[key], label: o.name, dim: !o.ok, tag: o.fitted ? 'Fitted' : !o.missing ? 'Owned' : C.level < o.level ? `Level ${o.level}` : money(o.price), buys: true, see: () => app.menu.side(card(o)), go: () => go(o) })), { label: 'Back', go: back }],
+      inRoom('parts', { note: C.setup(id).text, onBack: back, start: at, car: id, style: C.look(id), side: card(p.options[at]) }));
   }
 
   // ---- one kind of look: scroll and the car in the room wears it, press to buy or fit
@@ -123,7 +144,7 @@ export function createCareerScreens(app, { show, title, carName, feel, without =
     const id = C.car, now = stats(id), style = C.look(id), back = i => () => garage(i), card = sheet(C, { title: carName(id), cls: now.cls, stats: now }), paints = slots(PAINTS);
     show('Garage', [{ label: 'Car', value: id, options: C.cars.map(c => [c, carName(c)]), set: v => { C.choose(v); garage(0); } },
       ...paints.map((slot, i) => ({ label: LOOKS_FOR_SALE[slot].name, swatch: lookOption(slot, style[slot])?.color, tag: lookOption(slot, style[slot])?.name, go: () => looks(slot, 'garage', back(i + 1)) })),
-      ...(paints.length ? [{ label: 'Plate', tag: style.plate || 'Factory', go: () => { plate = style.plate; plates(back(paints.length + 1)); } }] : []), { label: 'Fitted parts', go: () => fit(back(paints.length + 2)) },
+      ...(paints.length ? [{ label: 'Plate', tag: style.plate || 'Factory', go: () => { plate = style.plate; plates(back(paints.length + 1)); } }] : []), { icon: 'Settings', label: 'Driving setup', tag: feelName(), go: () => setup(back(paints.length + 2)) }, { label: 'Fitted parts', go: () => fit(back(paints.length + 3)) },
       { label: app.game ? 'Back to the street' : 'Back', go: outside }], inRoom('garage', { note: say(''), onBack: outside, start: at, car: id, style, side: card }));
   }
   function plates(back) {

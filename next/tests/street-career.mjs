@@ -117,7 +117,7 @@ const city = createEastEnd();
   assert(!C.started && C.car === null && C.cars.length === 0);
   for (const r of [C.buyCar('c5'), C.sellCar('gt'), C.choose('gt'), C.buyPart('engine', 1), C.fitPart('engine', 0), C.buyLook('paint', 'chalk'), C.canEnter(EVENTS[0].id), C.finish(EVENTS[0].id, { place: 1 }), C.begin('svj')]) assert(!r.ok && r.why, JSON.stringify(r));
   assert(C.begin('suzume').ok && !C.begin('gt').ok && C.car === 'suzume' && C.level === 1 && C.money > 0);
-  assert.equal(C.stock().length, 8); assert.deepEqual(C.stock().map(c => c.price), C.stock().map(c => c.price).sort((a, b) => a - b));
+  assert.equal(C.stock().length, 9); assert.deepEqual(C.stock().map(c => c.price), C.stock().map(c => c.price).sort((a, b) => a - b));
   assert(!C.buyCar('svj').ok && !C.buyCar('suzume').ok && !C.buyCar('nope').ok && !C.sellCar('suzume').ok, 'not the last car');
   assert(!C.finish('nope', {}).ok && !C.canEnter('nope').ok && !C.buyPart('wings', 1).ok && !C.buyPart('engine', 4).ok && !C.fitPart('engine', 1).ok);
   assert(!C.buyPart('engine', 3).ok, 'race parts need a level');
@@ -163,6 +163,35 @@ const city = createEastEnd();
   const L = createStreetCareer(); L.begin('kaze'); assert(rally.has('dusk.street') && rally.get('dusk.career') === 'keep'); assert(createStreetCareer().started); delete globalThis.localStorage;
 }
 
+// ---- the setup: three matching pieces decide the driving feel
+{
+  const rich = { v: 1, started: true, money: 2e6, rep: 1e7, car: 'gt', order: ['gt'], cars: { gt: { paid: 0 } }, events: {} };
+  const old = createStreetCareer({ store: box(rich) }); assert(old.feel() === 'street' && old.setup().set === 'street' && old.spec().mu[0] === CARS.gt.mu[0] && old.sellPrice('gt') === 0, 'a car from an older save keeps driving as it did');
+  const C = createStreetCareer({ store: box() }); C.begin('kaze');
+  assert(C.feel() === 'street' && !C.setup().set && Math.abs(C.spec().mu[0] / CARS.kaze.mu[0] - .94) < 1e-9, 'stock: Street with a little less grip');
+  assert.equal(C.stats(C.spec()).cls, C.stats(CARS.kaze).cls); assert.equal(C.stats(C.spec()).rating, C.stats(CARS.kaze).rating, 'the setup never changes the class');
+  assert(C.stats(C.spec()).grip < C.stats(CARS.kaze).grip);
+  assert(C.setup().sets[0].price <= C.money && C.buySet('street').ok && C.setup().set === 'street' && C.spec().mu[0] === CARS.kaze.mu[0], 'the first set can be had from the start');
+  assert(!C.buySet('grip').ok && !C.buySet('nope').ok && !C.buyPiece('wings', 'street').ok && !C.buyPiece('tires', 'drift').ok, 'levels and nonsense');
+  const S = createStreetCareer({ store: box({ ...rich, cars: { gt: { paid: 0, setup: {} } } }) }), feels = { street: 'street', rally: 'rally', drift: 'drift', grip: 'arcade' };
+  assert(S.setup().name === 'Stock');
+  for (const [kind, feel] of Object.entries(feels)) {
+    const before = S.money, price = S.setup().sets.find(s => s.kind === kind).price;
+    for (const [i, key] of ['tires', 'springs', 'diff'].entries()) { assert(S.buyPiece(key, kind).ok); assert.equal(S.setup().set, i === 2 ? kind : null, `${kind}: ${i + 1} of 3 is ${i === 2 ? 'enough' : 'not enough'}`); if (i < 2) assert.equal(S.feel(), 'street'); }
+    assert(S.feel() === feel && S.money === before - price && S.buySet(kind).ok && S.money === before - price, 'a piece is paid for once');
+  }
+  assert(S.buySet('drift').ok && S.feel() === 'drift' && S.buyPiece('diff', 'stock').ok && S.feel() === 'street' && /2 of 3.*differential/.test(S.setup().text));
+  const again = createStreetCareer({ store: box() }); assert(again.restore(S.backup()).ok && JSON.stringify(again.setup()) === JSON.stringify(S.setup()), 'a save code carries it');
+}
+
+// ---- the Bayou's blower comes with the last engine, and goes with it
+{
+  const C = createStreetCareer({ store: box({ v: 1, started: true, money: 2e6, rep: 1e7, car: 'bayou', order: ['bayou'], cars: { bayou: { paid: 0 } }, events: {} }) });
+  assert(!C.look().blower && C.buyPart('engine', 2).ok && !C.look().blower, 'a clean hood until then');
+  assert(C.buyPart('engine', 3).ok && C.look().blower, 'it comes with the last engine'); assert(C.fitPart('engine', 2).ok && !C.look().blower, 'and goes with it');
+  assert(!('blower' in C.look('gt')));
+}
+
 // ---- no money from nothing: whatever you buy, sell and refit, cash plus what your cars would sell for never goes up
 {
   let n = 7; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647, pick = a => a[rnd() * a.length | 0];
@@ -171,7 +200,7 @@ const city = createEastEnd();
     const worth = () => C.money + C.cars.reduce((s, id) => s + C.sellPrice(id), 0); let top = worth();
     for (let i = 0; i < 300; i++) {
       const id = pick(Object.keys(CARS)), key = pick(KEYS), tier = rnd() * 4 | 0;
-      pick([() => C.buyCar(id), () => C.sellCar(id), () => C.choose(id), () => C.buyPart(key, tier, id), () => C.fitPart(key, tier, id), () => C.buyLook('paint', pick(['stock', 'chalk', 'ice']), id), () => C.buyLook('plate', pick(['', 'A', 'B']), id), () => { C.bounty.update(1, { level: 0, speed: 30 }); C.bounty.escaped(); }])();
+      pick([() => C.buyCar(id), () => C.sellCar(id), () => C.choose(id), () => C.buyPart(key, tier, id), () => C.fitPart(key, tier, id), () => C.buySet(pick(['street', 'grip', 'drift']), id), () => C.buyPiece('diff', pick(['stock', 'rally']), id), () => C.buyLook('paint', pick(['stock', 'chalk', 'ice']), id), () => C.buyLook('plate', pick(['', 'A', 'B']), id), () => { C.bounty.update(1, { level: 0, speed: 30 }); C.bounty.escaped(); }])();
       assert(worth() <= top && C.money >= 0 && C.cars.length >= 1 && C.cars.includes(C.car), `run ${run} step ${i}`); top = worth();
     }
   }

@@ -14,7 +14,7 @@ export const AVERAGE = [1, 2, 3].map(k => ({ skill: .69, drift: 24000, seed: k *
 const lines = {}; const line = id => lines[id] ||= racingLine(city.route(id), !STREET_RACES[id].open);
 const times = new Map(), time = (route, spec, nerve, laps) => { const k = `${route}|${spec.id}|${spec.torque}|${spec.mass}|${spec.mu[0]}|${spec.eff}|${nerve.toFixed(2)}|${laps}`; let t = times.get(k); if (!t) times.set(k, t = estimate(line(route), spec, 'street', nerve, laps)); return t; };
 const rivals = new Map(), rival = r => { const k = r.car + JSON.stringify(r.parts); if (!rivals.has(k)) rivals.set(k, tuned(r.car, r.parts)); return rivals.get(k); };
-export const LADDER = ['c5', 'a80', 'm4', 'tsubame', 'svj'];
+export const LADDER = ['c5', 'a80', 'bayou', 'm4', 'tsubame', 'svj'];
 
 export function play({ skill, drift, seed, most = 320, onEnter }) { // onEnter(event, spec) the first time each event is tried
   let s = seed; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, bell = () => (rnd() + rnd() + rnd() - 1.5) / .75;
@@ -51,6 +51,7 @@ export function play({ skill, drift, seed, most = 320, onEnter }) { // onEnter(e
     // Buy the next car when there is money and level for it; spare cash goes into parts for the best car.
     for (const id of LADDER) if (!at[id] && C.buyCar(id).ok) at[id] = n;
     const next = LADDER.find(id => !at[id]), best = [...C.cars].sort((a, b) => CAR_PRICES[b] - CAR_PRICES[a])[0];
+    if (C.setup(best).set !== 'street') C.buySet('street', best); // a Street set for whatever they drive most, as soon as it can be had
     const offers = C.parts(best).flatMap(p => p.tiers.filter(t => t.ok && t.tier === Math.max(...p.owned) + 1).map(t => ({ ...t, key: p.key }))).sort((a, b) => a.price - b.price);
     if (offers[0] && offers[0].price <= C.money * (next ? .2 : 1)) C.buyPart(offers[0].key, offers[0].tier, best);
     if (at.svj && EVENTS.every(x => tries[x.id])) break;

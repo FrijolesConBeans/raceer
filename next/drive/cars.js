@@ -47,4 +47,10 @@ const tsubame = { ...base, id: 'tsubame', name: 'Tsubame', dims: [4.30, 1.94, 1.
   torque: 420, rpm: [900, 2000, 3000, 4000, 5200, 6500, 7400, 8000, 8500], tq: [.55, .70, .82, .92, 1, .99, .92, .82, .55], // 3.6 flat six, 440 hp
   redline: 8000, gears: [3.75, 2.38, 1.72, 1.34, 1.08, .88], reverse: 3.4, final: 3.89, Ie: .12,
   push: .92, mu: [1.10, 1.19], ap: [.155, .14], brake: 1.32, bias: .55, cdA: .62 };
-export const CARS = { gt, kaze: { ...gt, id: 'kaze', name: 'Kaze' }, c5, m4, svj, a80, suzume, tsubame };
+// The Bayou: an old-school muscle car of our own. A big blown V8 in front, a lot of weight, soft springs, long gears and not much tire for all that torque.
+const bayou = { ...base, id: 'bayou', name: 'Bayou', dims: [4.80, 1.95, 1.32], wheelbase: 2.9, track: 1.625, wf: .55, wheelRadius: .357,
+  mass: 1760, Ixx: 3250, Iyy: 3560, Izz: 640, k: [45600, 37300], bump: 2500, rebound: 4200, arb: [21000, 8500],
+  torque: 640, rpm: [900, 2000, 3000, 3800, 4600, 5200, 5800, 6200, 6600], tq: [.8, .93, .99, 1, .96, .89, .78, .66, .45],
+  redline: 6200, gears: [2.78, 1.93, 1.36, 1, .8], reverse: 2.9, final: 3.55, Ie: .24,
+  push: .88, mu: [1.04, 1.11], ap: [.168, .152], brake: 1.18, bias: .63, cdA: .78 };
+export const CARS = { gt, kaze: { ...gt, id: 'kaze', name: 'Kaze' }, c5, m4, svj, a80, suzume, tsubame, bayou };

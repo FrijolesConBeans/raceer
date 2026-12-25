@@ -9,7 +9,7 @@ import { createCareerScreens } from './career.js';
 import { unavailable } from '../cars/custom-options.js';
 import { money } from './sheet.js';
 
-export const CARS = [['kaze', 'Kaze'], ['suzume', 'Suzume'], ['tsubame', 'Tsubame'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['a80', 'A80'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']], carName = id => CARS.find(c => c[0] === id)?.[1] || id;
+export const CARS = [['kaze', 'Kaze'], ['suzume', 'Suzume'], ['tsubame', 'Tsubame'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['a80', 'A80'], ['bayou', 'Bayou'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']], carName = id => CARS.find(c => c[0] === id)?.[1] || id;
 const LEVEL = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], FEELS = [['rally', 'Rally'], ['street', 'Street'], ['arcade', 'Arcade'], ['drift', 'Drift'], ['driftold', 'Drift (old)']], ON = [[false, 'Off'], [true, 'On']], TIMES = [['night', 'Night'], ['sunset', 'Sunset']], VIEWS = [['chase', 'Chase'], ['cockpit', 'Cockpit']];
 export const RACES = Object.entries(STREET_RACES).map(([id, r]) => [id, r.name.replace(/^(Market Square|Dallas Street) Circuit$/, '$1')]);
 const RIVALS = ['c5', 'm4', 'gt', 'kaze', 'a80'], starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n), cap = s => s[0].toUpperCase() + s.slice(1);
@@ -153,7 +153,7 @@ export function createScreens(app) {
   }
   const spot = s => { app.game.paused = true; if (s.shop) return city.enter(s.id); if (app.game.session.career) return city.events(s.id, app.resume); if (s.drift) return trial(s.id, app.resume); if (app.pals?.open) { const P = app.pals; return show(s.name, [{ status: s.status, tag: MARK[s.status]?.tag, label: P.here ? `Race ${who()}` : 'Your friend is not here yet', dim: !P.here, go: () => P.here ? race(s.id) : app.resume() }, { label: 'Keep driving', go: app.resume }], { onBack: app.resume, start: 0 }); } show(s.name, [{ status: s.status, tag: MARK[s.status]?.tag, label: 'Race', go: () => app.start({ place: app.game.placeId, route: s.id, car: app.game.session.car, race: { cars: RIVALS, level: S.level, laps: null } }) }, pick('Rivals', 'level', LEVEL), { label: 'Keep driving', go: app.resume }], { onBack: app.resume, start: 0 }); };
   const failed = session => show('Could not load', [{ label: 'Try again', go: () => app.start(session) }, { label: 'Back', go: title }], { note: 'Check the connection and try again.', cover: true });
-  const city = createCareerScreens(app, { show, title, carName, feel: () => pick('Driving feel', 'feel', FEELS), without: (car, slot) => unavailable(car)[slot] || [] });
+  const city = createCareerScreens(app, { show, title, carName, without: (car, slot) => unavailable(car)[slot] || [] });
   const busted = bounty => bounty ? city.busted(bounty) : show('Busted', [{ label: 'Continue nearby', go: app.continueNearby }], {
     note: 'Heat cleared. Reach 10 mph or break contact before the five-second countdown ends to escape a pin.',
     onBack: app.continueNearby, start: 0,
