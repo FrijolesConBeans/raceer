@@ -62,7 +62,7 @@ if (!skip) {
   };
   T = await import('three');
   ({ dressUp } = await import('../cars/custom.js'));
-  ({ DEFAULT_LOOK, LOOKS_FOR_SALE } = await import('../cars/custom-options.js'));
+  ({ DEFAULT_LOOK, LOOKS_FOR_SALE, unavailable } = await import('../cars/custom-options.js'));
   ({ mount } = await import('../cars/kit.js'));
   ({ CARS } = await import('../drive/cars.js'));
   ({ createDirt } = await import('../cars/dirt.js'));
