@@ -42,8 +42,8 @@ const app = { phone, tilt, menu, save, S, events, input, sound, career, street, 
     begin({ ...g.session, at: onRoad(g.base, g.car) });
     resume();
   },
-  setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
-app.volumes(); const screens = createScreens(app);
+  setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, named() { street.sandbox(app.which === 'roam' && (S.name || '').trim().toLowerCase() === 's@vo'); }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
+app.volumes(); app.named(); const screens = createScreens(app);
 
 // The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
 // The career has two more rooms, the dealership and the parts shop, and can open them over a paused drive (shopping).
@@ -360,6 +360,7 @@ function frame(now) {
   if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
 }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start());
+addEventListener('keydown', e => { if (e.code === 'KeyK' && !e.repeat && !(e.target instanceof HTMLInputElement) && street.gift(500000)) screens.refresh(); }); // only for the name s@vo, and never saved
 addEventListener('blur', () => { if (game && !game.duel && !game.paused && !menu.open && game.count <= 0 && !game.done && !tools.stay) pause(); });
 window.__dusk = tools; // for next/tools/drive.mjs
 addEventListener('pagehide', () => { giveUp(); pals?.leave(); lobby?.leave(); });

@@ -174,7 +174,8 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     const old = disk.get();
     if (old?.v > 1) locked = true; else S = read(old);
   } catch (error) { locked = !(error instanceof SyntaxError); } // broken text is lost anyway; a blocked read is not
-  const save = () => { if (!locked) try { disk.set(S); } catch {} }, tell = (name, data) => events?.emit(name, data);
+  let real = null; // the career put aside while playing around: see sandbox()
+  const save = () => { if (!locked && !real) try { disk.set(S); } catch {} }, tell = (name, data) => events?.emit(name, data);
   const pay = (amount, why) => { if (!amount) return; S.money += amount; tell('money', { amount, total: S.money, why }); };
   const notStarted = 'Pick a starter car first';
   const owns = id => has(S.cars, id), level = () => levelOf(S.rep), find = id => K.EVENTS.find(e => e.id === id);
@@ -451,15 +452,24 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
       return { ok: true, stars, best: S.traps[id], better: true, amount, rep, levelUp };
     },
     // ---- moving the career to another browser: a line of text that holds all of it
-    backup: () => S.started ? 'DUSK1.' + btoa(JSON.stringify(S)) : '',
+    backup: () => (real || S).started ? 'DUSK1.' + btoa(JSON.stringify(real || S)) : '',
     restore(text) {
+      if (real) return no('Change your name first');
       let next = null;
       try { const [, code] = String(text).replace(/\s+/g, '').match(/^DUSK1\.([A-Za-z0-9+/=]+)$/); next = read(JSON.parse(atob(code))); } catch {}
       if (!next?.started) return no('That is not a save code');
       S = next; locked = false; bounty.clear(); save();
       return yes();
     },
-    reset() { S = fresh(); locked = false; bounty.clear(); save(); },
+    reset() { S = fresh(); if (real) S.rep = K.LEVEL_REP.at(-1); else locked = false; bounty.clear(); save(); },
+    // ---- the cheat Gus asked for: every level open on a copy of the career. Nothing done on the copy is ever saved, and turning it off brings the real one back.
+    get sandboxed() { return !!real; },
+    sandbox(on) {
+      if (on === !!real) return;
+      if (on) { real = S; S = read(JSON.parse(JSON.stringify(S))); S.rep = Math.max(S.rep, K.LEVEL_REP.at(-1)); } else { S = real; real = null; }
+      bounty.clear();
+    },
+    gift(amount) { if (!real || !S.started) return false; pay(amount, 'Gift'); return true; },
   };
   return C;
 }

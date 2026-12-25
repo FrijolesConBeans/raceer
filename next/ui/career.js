@@ -12,7 +12,9 @@ const TIER = ['Stock', 'Street', 'Sport', 'Race'], place = n => ['1st', '2nd', '
 const PAINTS = ['paint', 'finish', 'rimColor', 'tint', 'glow'], BOLT_ON = ['rims', 'spoiler', 'splitter', 'skirts', 'diffuser', 'dash'];
 const WARN = { note: 'This clears your cash, level, cars, parts and wins in the Houston career. Free drive, street race results, drift scores and the Rally career stay.' };
 
-export function createCareerScreens(app, { show, title, carName, without = () => [] }) {
+export function createCareerScreens(app, { show: draw, title, carName, myName = () => ({ label: 'Your name', text: true, value: '', set() {} }), without = () => [] }) {
+  // redo: draws the screen you are on again, for when the money changes under it
+  let redo = null, again = null; const show = (...a) => { again = redo; redo = null; draw(...a); };
   const C = app.street, deny = () => app.sound.click('deny'), buySound = r => app.sound.click(r.ok ? 'go' : 'deny');
   const stats = id => C.stats(C.spec(id)), factory = id => C.stats(CARS[id]), // as fitted, and as it leaves the dealer
     routeName = id => (STREET_RACES[id] || DRIFTS[id])?.name;
@@ -26,6 +28,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
 
   // ---- starting out
   function home() {
+    redo = () => home();
     if (!C.started) return starter();
     const done = C.events().filter(e => e.done).length;
     show('Career', [
@@ -45,7 +48,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
   function backup(from = home) {
     const copy = async () => { try { await navigator.clipboard.writeText(C.backup()); message = 'Copied. Paste it here on the other device, or keep it somewhere safe.'; app.sound.click('go'); } catch { message = 'This browser would not copy it.'; deny(); } backup(from); };
     const load = () => { const r = C.restore(code); buySound(r); if (!r.ok) { message = r.why; return backup(from); } code = ''; message = `Loaded: level ${C.level}, ${money(C.money)}.`; home(); };
-    show('Back up or move', [...(C.started ? [{ label: 'Copy save code', go: copy }] : []), { label: 'Save code', text: true, max: 60000, value: code, hint: 'Paste here', set: v => { code = v; }, enter: load }, { label: 'Load this code', tag: C.started ? 'Replaces this career' : '', go: load }, { label: 'Back', go: from }],
+    show('Back up or move', [...(C.started ? [{ label: 'Copy save code', go: copy }] : []), myName(), { label: 'Save code', text: true, max: 60000, value: code, hint: 'Paste here', set: v => { code = v; }, enter: load }, { label: 'Load this code', tag: C.started ? 'Replaces this career' : '', go: load }, { label: 'Back', go: from }],
       { note: say('Your career is kept in this browser. Copy the code here and load it on your phone or another computer.'), onBack: from, start: 0 });
   }
   const startOver = () => show('Start over?', [{ label: 'Cancel', go: home }, { label: 'Clear the career', go: () => { C.reset(); home(); } }], { ...WARN, onBack: home, start: 0 });
@@ -65,6 +68,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
     return sheet(C, { title: e.name, cls: e.rules?.most || e.rules?.least || '', lines, price: money(e.pay.cash[0]), status: e.open ? `${e.pay.rep[0]} rep for ${e.kind === 'race' ? 'the win' : e.kind === 'drift' ? 'gold' : 'getting away'}` : e.why, good: e.open });
   }
   function events(only, back = home, at) { // only: the events at one starting line. at: the one you just looked at
+    redo = () => events(only, back, at);
     if (!C.started) return home();
     const all = C.events().filter(e => !only || e.route === only), first = at ? all.findIndex(e => e.id === at) : Math.max(0, all.findIndex(e => e.open && !e.done));
     show(only ? routeName(only) : 'Events', [...all.map(e => row(e, () => events(only, back, e.id))), { label: only ? 'Keep driving' : 'Back', go: back }],
@@ -79,6 +83,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
 
   // ---- Dusk Motors
   function dealer(at) {
+    redo = () => dealer(at);
     const stock = C.stock(), card = s => sheet(C, { title: carName(s.id), cls: factory(s.id).cls, stats: factory(s.id), against: stats(C.car), versus: s.id === C.car ? '' : `Compared with your ${carName(C.car)} as it stands`, price: s.owned ? '' : money(s.price), status: s.owned ? 'In your garage' : s.ok ? 'You can afford it' : s.why, good: s.owned || s.ok });
     const first = at ?? Math.max(0, stock.findIndex(s => !s.owned));
     show('Dusk Motors', [...stock.map((s, i) => ({ vehicle: s.id, label: carName(s.id), dim: !s.owned && !s.ok, tag: s.owned ? 'Owned' : C.level < s.level ? `Level ${s.level}` : money(s.price), see: () => { app.showcase(s.id, { middle: true, room: 'dealer' }); app.menu.side(card(s)); }, go: () => s.owned ? deny() : s.ok ? buy(s, i) : deny() })),
@@ -95,6 +100,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
 
   // ---- Dusk Performance: parts that change the driving, and pieces that bolt on
   function parts(at = 0) {
+    redo = () => parts(at);
     const id = C.car, list = C.parts(id), now = stats(id), plain = () => sheet(C, { title: carName(id), cls: now.cls, stats: now });
     show('Dusk Performance', [{ icon: 'Settings', label: 'Driving setup', tag: feelName(), see: () => app.menu.side(setupCard()), go: () => setup(() => parts(0)) }, ...list.map((p, i) => ({ label: p.name, tag: p.tier ? TIER[p.tier] : 'Stock', see: () => app.menu.side(sheet(C, { title: p.name, cls: TIER[p.tier], stats: now, lines: [p.about] })), go: () => part(p.key, i + 1) })),
       ...slots(BOLT_ON).map((slot, i) => ({ label: LOOKS_FOR_SALE[slot].name, tag: lookOption(slot, C.look(id)[slot])?.name, see: () => app.menu.side(plain()), go: () => looks(slot, 'parts', () => parts(list.length + 1 + i)) })),
@@ -102,6 +108,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
     inRoom('parts', { note: say(`Fitted to your ${carName(id)}.`), onBack: outside, start: at, car: id, style: C.look(id), side: plain() }));
   }
   function part(key, i) {
+    redo = () => part(key, i);
     const id = C.car, p = C.parts(id).find(x => x.key === key), now = stats(id), owns = t => p.owned.includes(t);
     const card = t => sheet(C, { title: t.name || `${TIER[t.tier]} ${p.name.toLowerCase()}`, cls: C.stats(t.spec).cls, stats: C.stats(t.spec), against: now, versus: t.tier === p.tier ? 'Fitted now' : 'Compared with what is fitted now', lines: id === 'charger' && key === 'engine' && t.tier === 3 ? [CHARGER_ENGINE] : key === 'nitrous' && t.spec.nitrous ? [`${t.spec.nitrous.tank.toFixed(1)} s in the tank, ${Math.round(t.spec.nitrous.push * 100)}% more push. RB or Shift`] : [], price: owns(t.tier) ? '' : money(t.price), status: t.tier === p.tier ? 'Fitted' : owns(t.tier) ? 'You own it' : t.ok ? ready : t.why, good: owns(t.tier) || t.ok });
     const go = t => { app.sound.idle?.(null); if (t.tier === p.tier) return deny(); const r = owns(t.tier) ? C.fitPart(key, t.tier, id) : C.buyPart(key, t.tier, id); buySound(r); if (r.ok) part(key, i); };
@@ -112,6 +119,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
   // ---- the driving setup: tires, suspension and differential. Three of a kind make a set, and the set is how the car drives.
   const setupCard = (s = C.setup()) => sheet(C, { title: 'Driving setup', cls: s.set ? s.name : '', stats: stats(C.car), lines: [s.text, s.set ? s.sets.find(o => o.kind === s.set).about : 'Fit three matching pieces to change how the car drives'] });
   function setup(back = () => parts(0), at) {
+    redo = () => setup(back, at);
     const id = C.car, s = C.setup(id), now = stats(id), first = at ?? Math.max(0, s.sets.findIndex(o => o.kind === s.best));
     const card = o => sheet(C, { title: `${o.name} set`, cls: o.fitted ? 'Fitted' : `${o.count} of 3`, ...(app.phone ? {} : { stats: C.stats(o.spec), against: now, versus: o.fitted ? 'Fitted now' : 'Compared with what is fitted now' }), lines: [o.about], price: o.price ? money(o.price) : '', status: o.fitted ? 'This is how it drives' : o.missing ? (o.ok ? (o.missing < 3 ? `Buys the ${o.missing} you don't have` : ready) : o.why) : 'You own all three', good: o.ok });
     const go = (o, i) => { if (o.fitted) return deny(); const r = C.buySet(o.kind, id); buySound(r); if (r.ok) { message = `${o.name} set fitted.`; setup(back, i); } };
@@ -120,6 +128,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
       inRoom('parts', { note: say(`${s.text}. Three matching pieces decide how the car drives.`), onBack: back, start: first, car: id, style: C.look(id), side: card(s.sets[first] || s.sets[0]) }));
   }
   function piece(key, back) { // one piece at a time
+    redo = () => piece(key, back);
     const id = C.car, p = C.setup(id).pieces.find(x => x.key === key), at = Math.max(0, p.options.findIndex(o => o.kind === p.kind));
     const after = o => { const kinds = C.setup(id).pieces.map(x => x.key === key ? o.kind : x.kind), n = kinds.filter(k => k === o.kind).length; return o.kind === 'stock' ? 'Back to how it left the factory' : n === 3 ? `Completes the ${o.name} set. ${o.about}` : `Makes ${n} of 3 for the ${o.name} set`; };
     const card = o => sheet(C, { title: `${o.name} ${p.name.replace(' type', '').toLowerCase()}`, ...(app.phone ? {} : { stats: C.stats(o.spec), against: stats(id) }), lines: [after(o)], price: o.price ? money(o.price) : '', status: o.fitted ? 'Fitted' : !o.missing ? 'You own it' : o.ok ? ready : o.why, good: o.ok });
@@ -131,6 +140,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
   // ---- one kind of look: scroll and the car in the room wears it, press to buy or fit
   const slots = list => list.filter(s => LOOKS_FOR_SALE[s].options.some(o => o.id !== 'none' && o.id !== 'stock' && !without(C.car, s).includes(o.id)));
   function looks(slot, room, back) {
+    redo = () => looks(slot, room, back);
     const inside = slot === 'dash', id = C.car, fitted = C.look(id), group = LOOKS_FOR_SALE[slot], options = group.options.filter(o => !without(id, slot).includes(o.id)), owns = o => C.ownsLook(slot, o.id, id), price = o => C.lookPrice(slot, o.id, id), locked = o => !owns(o) && C.level < o.level;
     const card = o => sheet(C, { title: o.name, price: owns(o) ? '' : money(price(o)), lines: slot === 'dash' ? [o.id === 'walnut' ? 'Wood, black wheel and a boost gauge for the supercharger' : 'Four chrome gauges and a wood wheel'] : [], status: fitted[slot] === o.id ? 'On the car' : owns(o) ? 'You own it' : locked(o) ? `Opens at level ${o.level}` : C.money < price(o) ? `${money(price(o) - C.money)} short` : ready, good: owns(o) || (!locked(o) && C.money >= price(o)) });
     const go = o => { if (fitted[slot] === o.id) return deny(); const r = C.buyLook(slot, o.id, id); buySound(r); if (r.ok) looks(slot, room, back); }, at = Math.max(0, options.findIndex(o => o.id === fitted[slot]));
@@ -141,6 +151,7 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
   // ---- the garage at Gus the Barber: which car, and how it looks
   let plate = '';
   function garage(at = 0) {
+    redo = () => garage(at);
     const id = C.car, now = stats(id), style = C.look(id), back = i => () => garage(i), card = sheet(C, { title: carName(id), cls: now.cls, stats: now }), paints = slots(PAINTS);
     show('Garage', [{ label: 'Car', value: id, options: C.cars.map(c => [c, carName(c)]), set: v => { C.choose(v); garage(0); } },
       ...paints.map((slot, i) => ({ label: LOOKS_FOR_SALE[slot].name, swatch: lookOption(slot, style[slot])?.color, tag: lookOption(slot, style[slot])?.name, go: () => looks(slot, 'garage', back(i + 1)) })),
@@ -171,5 +182,6 @@ export function createCareerScreens(app, { show, title, carName, without = () =>
     show(heading, [{ label: 'Back to the street', go: () => app.toStreet({ at: app.here() }) }, { label: 'Go again', go: () => app.enter(e) }, { label: 'Events', go: () => events(null, () => app.toStreet({ at: app.here() })) }], { kind: 'shop', note: lines, onBack: () => app.toStreet({ at: app.here() }), start: 0, side: sheet(C) });
   }
   const busted = b => show('Busted', [{ label: 'Pay up and drive on', go: () => app.toStreet({ at: app.here() }) }], { kind: 'shop', note: [b.lost ? `Bounty lost   ${money(b.lost)}` : '', `Fine   ${money(b.fine)}`, 'Next time break contact, or get back over 10 mph before the five seconds run out.'].filter(Boolean).join('\n'), onBack: () => app.toStreet({ at: app.here() }), start: 0, side: sheet(C) });
-  return { home, events, enter, pauseRows, results, busted, chased };
+  const refresh = () => { if (!again || !app.menu.open) return; const i = app.menu.at; again(); app.menu.pick(i); };
+  return { refresh, home, events, enter, pauseRows, results, busted, chased };
 }

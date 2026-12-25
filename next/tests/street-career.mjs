@@ -192,6 +192,18 @@ const city = createEastEnd();
   assert(!('blower' in C.look('gt')));
 }
 
+// ---- the s@vo cheat: a copy to play with, never the real career
+{
+  const disk = box(), C = createStreetCareer({ store: disk }); C.begin('gt'); const saved = JSON.stringify(disk.get()), code = C.backup();
+  assert(!C.gift(500000), 'nothing without the name');
+  C.sandbox(true); C.sandbox(true);
+  assert(C.level === 20 && C.gift(500000) && C.gift(500000) && C.money > 1e6 && C.buyCar('svj').ok && C.buySet('grip').ok && !C.restore(code).ok);
+  C.finish(EVENTS[0].id, { place: 1 }); C.reset(); assert(C.level === 20 && C.begin('kaze').ok);
+  assert(JSON.stringify(disk.get()) === saved && C.backup() === code, 'the save is untouched');
+  C.sandbox(false); assert(C.car === 'gt' && C.level === 1 && !C.owns('svj') && C.money === JSON.parse(saved).money);
+  C.finish(EVENTS[0].id, { place: 1 }); assert(JSON.stringify(disk.get()) !== saved, 'and saving goes on');
+}
+
 // ---- no money from nothing: whatever you buy, sell and refit, cash plus what your cars would sell for never goes up
 {
   let n = 7; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647, pick = a => a[rnd() * a.length | 0];

@@ -21,7 +21,7 @@ export function createMenu(root) {
   };
   const draw = r => { if (r.go || r.text) return; r.el.querySelector('.value').textContent = r.options ? r.options.find(o => o[0] === r.value)?.[1] : r.value; if (!r.options) r.el.style.setProperty('--fill', (r.value - r.min) / (r.max - r.min)); r.el.setAttribute('aria-label', `${r.label}, ${r.el.querySelector('.value').textContent}`); };
   return {
-    get open() { return !root.hidden; }, get loads() { return !root.hidden && !rows.length; }, // loads: only the loading screen is up
+    get open() { return !root.hidden; }, get at() { return at; }, pick(i) { if (rows.length) focus(Math.min(i, rows.length - 1)); }, get loads() { return !root.hidden && !rows.length; }, // loads: only the loading screen is up
     close() { root.hidden = true; root.replaceChildren(); rows = []; back = null; document.activeElement?.blur?.(); },
     show({ title, note, list, onBack, cover, start, side, kind = '', deck = false }) {
       deck = deck && !list.some(r => r.text);

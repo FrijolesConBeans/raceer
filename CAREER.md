@@ -12,6 +12,7 @@ Need for Speed style career inside Free Roam: cash, reputation, cars you buy, pa
 - Publish each piece to main when its checks pass.
 - Later that day: **the parts decide the driving feel.** No feel menu in the career. It takes a full matching set of three (tire type, suspension type, differential); a stock or mixed car drives like Street with a bit less grip. Drift trials can be entered on any tires and drive on what is fitted, no more free Drift. Free modes and Rally keep the menu.
 - **The Charger** is Gus's own pair of models. In the career you buy the regular one; with the last engine (Race) fitted it is the Super, with the supercharger through the hood. Everywhere else it is always the Super. The chrome dash comes with it, the walnut one with the boost gauge is bought (look slot `dash`). `cars/charger.js` picks the model.
+- **Cheat, on purpose.** With the player name s@vo every level is open and K gives $500,000. It all happens on a copy (`C.sandbox`), never saved.
 - **Idle and camshaft.** Every car has its own idle (`IDLE` in `sound/engines.js`), the Charger's is the lumpiest; the camshaft (any car) makes it choppier with each tier, and you hear it when you pick one in the shop (`idle` in `sound/index.js`).
 
 ## Who owns what
