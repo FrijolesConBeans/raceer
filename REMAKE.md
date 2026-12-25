@@ -16,6 +16,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 
 **Notes, Dec 25, 2026**
 
+- **Houston career.** Free Roam has its own Need for Speed style career. Everything about it is in CAREER.md. Rally's career is separate and unchanged.
 - **Houston police.** Drive alone has six regular patrols, four downtown and two in the East End. No police in races, drift trials, multiplayer rooms or Rally. The existing driver and chase target follow Houston streets. See `next/race/police.js` and `next/tests/police.mjs`.
 - **Pursuit minimap.** During a chase, including the escape countdown, the expanded map centers the player. The 100 m ring is red while a cop is in range and green during escape. The normal map returns when heat clears.
 - **Heat.** Hitting a patrol or exceeding 60 mph within 100 m starts a pursuit. Each new hit or 20 seconds adds a star. One, two, four, six and eight cars respond. The two SVJs only join at five stars. Stay more than 100 m from every cop for ten seconds to escape. A bust takes five uninterrupted seconds of physical contact below 10 mph. Breaking contact or reaching 10 mph immediately resets the timer. Continue nearby clears heat without affecting race progress.

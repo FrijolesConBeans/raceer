@@ -270,7 +270,7 @@ function flames(g, dt) {
   const { T } = g, on = g.nitrous.active; g.rig.rush = on ? 1 : 0;
   if (!g.flames) { g.flames = new T.Group(); for (const x of [-1, 1]) for (const [size, color] of [[.75, 0x3f7dff], [.32, 0xd8ecff]]) { const s = new T.Sprite(new T.SpriteMaterial({ map: g.kit.halo(), color, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); s.userData = { x, size }; g.flames.add(s); } g.scene.add(g.flames); }
   g.flames.visible = on; if (!on || !dt) return; const back = g.spec.dims[0] / 2 + .1; g.flames.position.copy(g.pose.pos); g.flames.quaternion.copy(g.pose.quat);
-  for (const s of g.flames.children) { s.position.set(s.userData.x * .48, -.28, -back - Math.random() * .12); s.scale.setScalar(s.userData.size * (.75 + Math.random() * .5)); }
+  for (const s of g.flames.children) { const [x, y] = g.carId === 'svj' ? [.26, .06] : [.48, -.28]; s.position.set(s.userData.x * x, y, -back - Math.random() * .12); s.scale.setScalar(s.userData.size * (.75 + Math.random() * .5)); }
 }
 
 // The friend's car, this frame: where it is, its lamps, its smoke, its engine and the name over it.
