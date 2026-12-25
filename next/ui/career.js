@@ -28,14 +28,22 @@ export function createCareerScreens(app, { show, title, carName, feel, without =
     show('Career', [
       { label: 'Drive', tag: 'Houston', go: () => app.toStreet() }, { label: 'Events', tag: `${done}/${C.events().length} won`, go: () => events() },
       { label: 'Garage', tag: carName(C.car), go: () => garage() }, { label: 'Dealership', go: () => dealer() }, { label: 'Parts shop', go: () => parts() },
-      feel(), { label: 'Start over', go: startOver }, { label: 'Back', go: title },
+      feel(), { label: 'Back up or move', tag: 'Laptop, phone', go: () => backup() }, { label: 'Start over', go: startOver }, { label: 'Back', go: title },
     ], inRoom('garage', { note: say(`Win races, get away from the cops, build the car.`), onBack: title, car: C.car, style: C.look(), side: sheet(C) }));
   }
   function starter() {
     const list = STARTERS, card = id => sheet(C, { title: carName(id), cls: factory(id).cls, stats: factory(id) });
     const pick = id => show(`Start with the ${carName(id)}?`, [{ label: 'Take it', go: () => { const r = C.begin(id); buySound(r); message = r.ok ? 'The city is yours to climb. Races are marked on the map.' : r.why; home(); } }, { label: 'Look again', go: starter }], inRoom('dealer', { onBack: starter, car: id, side: card(id), start: 0, note: 'You can buy the others later.' }));
-    show('Pick your first car', [...list.map(id => ({ label: carName(id), go: () => pick(id), see: () => { app.showcase(id, { middle: true, room: 'dealer' }); app.menu.side(card(id)); } })), { label: 'Back', go: title }],
+    show('Pick your first car', [...list.map(id => ({ label: carName(id), go: () => pick(id), see: () => { app.showcase(id, { middle: true, room: 'dealer' }); app.menu.side(card(id)); } })), { label: 'I have a save code', go: () => backup(starter) }, { label: 'Back', go: title }],
       inRoom('dealer', { note: 'One of these is yours. Everything after it you earn.', onBack: title, car: list[0], side: card(list[0]) }));
+  }
+  // The career is kept in this browser only. The code carries it to another one.
+  let code = '';
+  function backup(from = home) {
+    const copy = async () => { try { await navigator.clipboard.writeText(C.backup()); message = 'Copied. Paste it here on the other device, or keep it somewhere safe.'; app.sound.click('go'); } catch { message = 'This browser would not copy it.'; deny(); } backup(from); };
+    const load = () => { const r = C.restore(code); buySound(r); if (!r.ok) { message = r.why; return backup(from); } code = ''; message = `Loaded: level ${C.level}, ${money(C.money)}.`; home(); };
+    show('Back up or move', [...(C.started ? [{ label: 'Copy save code', go: copy }] : []), { label: 'Save code', text: true, max: 60000, value: code, hint: 'Paste here', set: v => { code = v; }, enter: load }, { label: 'Load this code', tag: C.started ? 'Replaces this career' : '', go: load }, { label: 'Back', go: from }],
+      { note: say('Your career is kept in this browser. Copy the code here and load it on your phone or another computer.'), onBack: from, start: 0 });
   }
   const startOver = () => show('Start over?', [{ label: 'Cancel', go: home }, { label: 'Clear the career', go: () => { C.reset(); home(); } }], { ...WARN, onBack: home, start: 0 });
 
@@ -54,6 +62,7 @@ export function createCareerScreens(app, { show, title, carName, feel, without =
     return sheet(C, { title: e.name, cls: e.rules?.most || e.rules?.least || '', lines, price: money(e.pay.cash[0]), status: e.open ? `${e.pay.rep[0]} rep for ${e.kind === 'race' ? 'the win' : e.kind === 'drift' ? 'gold' : 'getting away'}` : e.why, good: e.open });
   }
   function events(only, back = home) { // only: the events at one starting line
+    if (!C.started) return home();
     const all = C.events().filter(e => !only || e.route === only), first = Math.max(0, all.findIndex(e => e.open && !e.done));
     show(only ? routeName(only) : 'Events', [...all.map(e => row(e, () => events(only, back))), { label: only ? 'Keep driving' : 'Back', go: back }],
       inRoom('garage', { note: say(only ? '' : 'Open the next ones by raising your level.'), onBack: back, start: first, side: all[first] ? eventSheet(all[first]) : sheet(C), ...(app.game ? { car: null } : { car: C.car, style: C.look() }) }));

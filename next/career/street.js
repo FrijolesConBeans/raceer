@@ -190,7 +190,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     const to = level();
     if (to === from) return null;
     const up = { level: to, unlocks: unlocks(from, to) };
-    for (const text of up.unlocks) tell('unlock', { kind: 'level', level: to, text });
+    tell('unlock', { kind: 'level', level: to, list: up.unlocks }); // once, however much it opens: the sound plays for each
     return up;
   }
 
@@ -405,6 +405,15 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
       const levelUp = rep ? gain(rep) : null;
       save();
       return { ok: true, stars, best: S.traps[id], better: true, amount, rep, levelUp };
+    },
+    // ---- moving the career to another browser: a line of text that holds all of it
+    backup: () => S.started ? 'DUSK1.' + btoa(JSON.stringify(S)) : '',
+    restore(text) {
+      let next = null;
+      try { const [, code] = String(text).replace(/\s+/g, '').match(/^DUSK1\.([A-Za-z0-9+/=]+)$/); next = read(JSON.parse(atob(code))); } catch {}
+      if (!next?.started) return no('That is not a save code');
+      S = next; locked = false; bounty.clear(); save();
+      return yes();
     },
     reset() { S = fresh(); locked = false; bounty.clear(); save(); },
   };

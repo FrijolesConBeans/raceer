@@ -249,6 +249,12 @@ function step() {
   }
   keep(g.b); if (g.done && (g.done += DT) > 2.4) { g.done = 0; g.paused = true; screens.results(g.outcome); }
 }
+// The first career drives: what the map shows and how the police work, a line at a time while nothing else is going on.
+const TIPS = ['Orange lights are races. Pull up and stop to enter', 'On the map: G your garage, D the dealership, P the parts shop', 'Over 60 mph near a cop starts a chase. Get away and the bounty is yours', 'Blue lines across the street are speed traps. Faster pays more'];
+function tip(g, dt) {
+  if (!g.session.career || g.route || g.job || S.tips >= TIPS.length || g.spot || g.police?.heat.level) return ''; g.tipT = (g.tipT || 0) + dt; if (g.tipT < 3) return '';
+  if (g.tipT > 11) { g.tipT = 0; save.set('tips', (S.tips || 0) + 1); return ''; } return TIPS[S.tips || 0];
+}
 // A speed trap: your speed, its stars, and money for each new one.
 function trapped(g, { trap, mph }) {
   const r = street.passTrap(trap.id, mph), speed = S.units === 'mph' ? `${Math.round(mph)} mph` : `${Math.round(mph * 1.609)} km/h`; if (!r.ok) return; g.world.trapFlash?.(trap.id); sound.click(r.amount ? 'go' : 'move');
@@ -334,7 +340,7 @@ function frame(now) {
   flames(g, move); sound.update(dt, g.car, { boost: !!g.nitrous?.active && !g.paused, inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
   const action = mobile?.active ? 'Tap ' + (g.base.shops?.some(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5) ? 'Enter' : 'Join') : input.device === 'gamepad' ? 'Press X' : 'Press Enter';
   const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : action + ' to join'}`); }
-  else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }
+  else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : tip(g, move)); }
   if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.hud.nitro(g.nitrous ? g.nitrous.share : null); g.hud.career(g.session.career && !g.route ? street : null, g.bounty?.amount); g.map.update(g);
   g.renderer.render(g.scene, g.camera);
