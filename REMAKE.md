@@ -16,7 +16,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 
 **Notes, Dec 25, 2026**
 
-- **The Bayou.** Ninth car, an original muscle coupe (`next/cars/bayou-body.js`), with its supercharger as a separate piece (`bayou-blower.js`) that `dressUp` can hide. `smooth` in a body table gives laid-on panels soft shading. In the Houston career the car's parts choose the driving feel: see CAREER.md.
+- **The Charger.** Ninth car, two models Gus made: `Charger70_Super_Fitted.glb` and `Charger67_Regular_Fitted.glb`, converted by `next/tools/own-cars.mjs` (`charger`, `charger67`) into two bodies and two cockpits. In the Houston career the car's parts choose the body and the driving feel: see CAREER.md.
 
 - **Houston showroom.** Free Roam, Career, the garage, dealership and parts shop use a horizontal card strip. Browse with left and right, the wheel, or a swipe. A or Enter selects a card or cycles its setting. B or Escape goes back. The vehicle profiles in fleet.webp come from the nine game models. Run node next/tools/phone-menu.mjs to check phone layouts.
 - **Houston career.** Free Roam has its own Need for Speed style career. Everything about it is in CAREER.md. Rally's career is separate and unchanged.

@@ -14,7 +14,7 @@ export const AVERAGE = [1, 2, 3].map(k => ({ skill: .69, drift: 24000, seed: k *
 const lines = {}; const line = id => lines[id] ||= racingLine(city.route(id), !STREET_RACES[id].open);
 const times = new Map(), time = (route, spec, nerve, laps) => { const k = `${route}|${spec.id}|${spec.torque}|${spec.mass}|${spec.mu[0]}|${spec.eff}|${nerve.toFixed(2)}|${laps}`; let t = times.get(k); if (!t) times.set(k, t = estimate(line(route), spec, 'street', nerve, laps)); return t; };
 const rivals = new Map(), rival = r => { const k = r.car + JSON.stringify(r.parts); if (!rivals.has(k)) rivals.set(k, tuned(r.car, r.parts)); return rivals.get(k); };
-export const LADDER = ['c5', 'a80', 'bayou', 'm4', 'tsubame', 'svj'];
+export const LADDER = ['c5', 'a80', 'charger', 'm4', 'tsubame', 'svj'];
 
 export function play({ skill, drift, seed, most = 320, onEnter }) { // onEnter(event, spec) the first time each event is tried
   let s = seed; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647, bell = () => (rnd() + rnd() + rnd() - 1.5) / .75;

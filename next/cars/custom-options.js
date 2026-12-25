@@ -1,6 +1,6 @@
 // Every look you can buy for a car, as plain data. The shop reads names and prices here, cars/custom.js reads what to draw.
 // flat: price in dollars. level: reputation level it unlocks at.
-export const DEFAULT_LOOK = { paint: 'stock', finish: 'stock', rims: 'stock', rimColor: 'stock', tint: 'stock', glow: 'none', plate: '', spoiler: 'none', splitter: 'none', skirts: 'none', diffuser: 'none' };
+export const DEFAULT_LOOK = { paint: 'stock', finish: 'stock', rims: 'stock', rimColor: 'stock', tint: 'stock', glow: 'none', plate: '', spoiler: 'none', splitter: 'none', skirts: 'none', diffuser: 'none', dash: 'stock' };
 const o = (id, name, flat, level = 1, more = {}) => ({ id, name, flat, level, ...more });
 
 export const LOOKS_FOR_SALE = {
@@ -19,6 +19,7 @@ export const LOOKS_FOR_SALE = {
   spoiler: { name: 'Spoiler', options: [o('none', 'Factory rear', 0), o('lip', 'Lip', 700, 2), o('duck', 'Ducktail', 1300, 4), o('street', 'Street wing', 2200, 6), o('gt', 'GT wing', 4200, 10)] },
   splitter: { name: 'Front splitter', options: [o('none', 'None', 0), o('street', 'Street lip', 800, 3), o('race', 'Race splitter', 2400, 8)] },
   skirts: { name: 'Side skirts', options: [o('none', 'None', 0), o('street', 'Street skirts', 800, 3), o('race', 'Race skirts', 2200, 8)] },
+  dash: { name: 'Dashboard', options: [o('stock', 'Chrome dash', 0), o('walnut', 'Walnut dash', 2500)] }, // the Charger only. Gus made both
   diffuser: { name: 'Rear diffuser', options: [o('none', 'None', 0), o('street', 'Street diffuser', 900, 4), o('race', 'Race diffuser', 2600, 9)] },
 };
 export const PLATE_PRICE = 250, PLATE_MAX = 7; // letters, numbers and a space
@@ -26,4 +27,4 @@ export const lookOption = (slot, id) => LOOKS_FOR_SALE[slot]?.options.find(x => 
 
 // Looks not sold for a car: { slot: [ids] }. Only the A80 and the SVJ have windows that show a tint: the others leave the factory nearly black,
 // so it would cost money and change nothing you can see.
-export const unavailable = id => id === 'a80' || id === 'svj' ? {} : { tint: ['light', 'dark', 'limo'] };
+export const unavailable = id => ({ ...(id !== 'a80' && id !== 'svj' && { tint: ['light', 'dark', 'limo'] }), ...(id !== 'charger' && { dash: ['walnut'] }) });

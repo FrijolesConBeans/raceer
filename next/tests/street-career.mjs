@@ -36,7 +36,7 @@ function corner(spec) {
 const ride = spec => { const c = settle(spec); return c.pos.y; };
 const all = tier => Object.fromEntries(KEYS.map(k => [k, tier]));
 
-assert.deepEqual(KEYS, ['engine', 'turbo', 'gearbox', 'tyres', 'brakes', 'suspension', 'weight', 'nitrous']);
+assert.deepEqual(KEYS, ['engine', 'turbo', 'cam', 'gearbox', 'tyres', 'brakes', 'suspension', 'weight', 'nitrous']);
 for (const id in CARS) {
   if (id === 'kaze') continue; // the same numbers as the 350Z
   const base = CARS[id], before = JSON.stringify(base), measure = { engine: sprint, turbo: sprint, gearbox: sprint, weight: sprint, tyres: s => -corner(s).g, brakes: s => stop(s, .5), suspension: s => corner(s).roll };
@@ -132,7 +132,7 @@ const city = createEastEnd();
   assert(C.buyPart('engine', 1).ok); const after = C.money;
   assert(C.fitPart('engine', 0).ok && C.spec().torque === CARS.suzume.torque && C.buyPart('engine', 1).ok && C.money === after, 'refitting is free');
   const parts = C.parts('suzume'), eng = parts.find(p => p.key === 'engine');
-  assert(parts.length === 8 && eng.tier === 1 && eng.owned.includes(1) && eng.tiers.length === 4 && eng.tiers[1].price === 0 && eng.tiers[2].spec.torque > eng.tiers[1].spec.torque && eng.name && eng.about);
+  assert(parts.length === 9 && eng.tier === 1 && eng.owned.includes(1) && eng.tiers.length === 4 && eng.tiers[1].price === 0 && eng.tiers[2].spec.torque > eng.tiers[1].spec.torque && eng.name && eng.about);
 
   assert.deepEqual(C.look(), DEFAULT_LOOK); assert(C.lookPrice('paint', 'chalk') === 600 && !C.ownsLook('paint', 'chalk'));
   let was = C.money; assert(C.buyLook('paint', 'chalk').ok && C.money === was - 600 && C.look().paint === 'chalk' && C.lookPrice('paint', 'chalk') === 0);
@@ -184,9 +184,9 @@ const city = createEastEnd();
   const again = createStreetCareer({ store: box() }); assert(again.restore(S.backup()).ok && JSON.stringify(again.setup()) === JSON.stringify(S.setup()), 'a save code carries it');
 }
 
-// ---- the Bayou's blower comes with the last engine, and goes with it
+// ---- the Charger's blower comes with the last engine, and goes with it
 {
-  const C = createStreetCareer({ store: box({ v: 1, started: true, money: 2e6, rep: 1e7, car: 'bayou', order: ['bayou'], cars: { bayou: { paid: 0 } }, events: {} }) });
+  const C = createStreetCareer({ store: box({ v: 1, started: true, money: 2e6, rep: 1e7, car: 'charger', order: ['charger'], cars: { charger: { paid: 0 } }, events: {} }) });
   assert(!C.look().blower && C.buyPart('engine', 2).ok && !C.look().blower, 'a clean hood until then');
   assert(C.buyPart('engine', 3).ok && C.look().blower, 'it comes with the last engine'); assert(C.fitPart('engine', 2).ok && !C.look().blower, 'and goes with it');
   assert(!('blower' in C.look('gt')));

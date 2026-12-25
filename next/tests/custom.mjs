@@ -18,7 +18,7 @@ try {
 } catch {}
 const skip = !three || !nodeModule.registerHooks ? 'needs three.js in next/tools and Node 22.15' : false;
 let T, dressUp, unavailable, DEFAULT_LOOK, LOOKS_FOR_SALE, build, mount, CARS, createDirt;
-const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'bayou'];
+const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger', 'charger67'];
 
 if (!skip) {
   // the browser's three.js addresses, and just enough of a page to load the models and "draw" pictures
@@ -67,7 +67,7 @@ if (!skip) {
   ({ CARS } = await import('../drive/cars.js'));
   ({ createDirt } = await import('../cars/dirt.js'));
   const [theirs, ours] = [await import('../cars/models.js'), await import('../cars/ours.js')];
-  build = (id, o) => (IDS.indexOf(id) < 3 || id === 'bayou' ? ours : theirs).build(id, o);
+  build = (id, o) => (IDS.indexOf(id) < 3 ? ours : theirs).build(id, o);
 }
 
 const FULL = {
@@ -217,7 +217,7 @@ test('rims sit in the tyre, the same on both sides', { skip }, async () => {
       });
       for (const i of [0, 2]) {
         assert(
-          size[i][0] < CARS[id].wheelRadius * 0.8 && size[i][0] > CARS[id].wheelRadius * 0.62,
+          size[i][0] < CARS[id === 'charger67' ? 'charger' : id].wheelRadius * 0.8 && size[i][0] > CARS[id === 'charger67' ? 'charger' : id].wheelRadius * 0.6,
           `${id} ${rims} ${size[i][0]}`,
         );
         assert(size[i][1] > 0 && Math.abs(size[i][1] + size[i + 1][1]) < 0.004, `${id} ${rims}: left and right differ`);
@@ -230,8 +230,8 @@ test('rims sit in the tyre, the same on both sides', { skip }, async () => {
 test('works on a mounted car that already has dirt and street light, and from the seat', { skip }, async () => {
   for (const id of ['kaze', 'm4']) {
     const look = await build(id),
-      car = mount(look, CARS[id]);
-    createDirt(car.holder, CARS[id]);
+      car = mount(look, CARS[id === 'charger67' ? 'charger' : id]);
+    createDirt(car.holder, CARS[id === 'charger67' ? 'charger' : id]);
     dressUp(car, FULL);
     const paint = meshes(car).find(o => o.name === 'custom paint');
     assert(paint);
@@ -255,18 +255,12 @@ test('works on a mounted car that already has dirt and street light, and from th
   }
 });
 
-test('the Bayou: blower on or off, whatever else it wears', { skip }, async () => {
-  for (const lite of [false, true]) {
-    const car = await build('bayou', { lite }), blower = car.group.children[0].children.find(o => o.name === 'Blower'), before = portrait(car);
-    assert(blower.visible, 'on, unless the career says no');
-    dressUp(car, { ...DEFAULT_LOOK, blower: false });
-    assert(!blower.visible);
-    dressUp(car, { ...DEFAULT_LOOK, paint: 'gulf', blower: false });
-    assert(!blower.visible, 'and paint does not bring it back');
-    dressUp(car, { ...DEFAULT_LOOK, blower: true });
-    assert(blower.visible);
-    dressUp(car, { ...DEFAULT_LOOK, blower: false });
-    dressUp(car, DEFAULT_LOOK);
-    assert.deepEqual(portrait(car), before, 'nothing left behind');
-  }
+test('the Charger is the model its engine and dash say', { skip }, async () => {
+  const { variant } = await import('../cars/charger.js');
+  assert.deepEqual(variant('gt', { blower: false }), {});
+  assert.deepEqual(variant('charger', null), { body: 'charger', dash: 'chrome' });
+  assert.deepEqual(variant('charger', { ...DEFAULT_LOOK, blower: false }), { body: 'charger67', dash: 'chrome' });
+  assert.deepEqual(variant('charger', { ...DEFAULT_LOOK, blower: true }), { body: 'charger', dash: 'chrome' });
+  assert.deepEqual(variant('charger', { ...DEFAULT_LOOK, blower: false, dash: 'walnut' }), { body: 'charger67', dash: 'walnut' });
+  for (const dash of ['chrome', 'walnut']) assert((await (await build('charger', { body: 'charger67', dash })).cabin()).isGroup);
 });

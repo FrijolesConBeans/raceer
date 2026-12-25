@@ -3,8 +3,8 @@
 export const START_MONEY = 1500;
 export const SELL_SHARE = .55; // of what was paid for a car and its performance parts
 
-export const CAR_PRICES = { kaze: 22000, gt: 23000, suzume: 24000, c5: 26000, a80: 36000, bayou: 44000, m4: 52000, tsubame: 80000, svj: 190000 };
-export const CAR_LEVELS = { kaze: 1, gt: 1, suzume: 1, c5: 3, a80: 6, bayou: 7, m4: 9, tsubame: 12, svj: 17 };
+export const CAR_PRICES = { kaze: 22000, gt: 23000, suzume: 24000, c5: 26000, a80: 36000, charger: 44000, m4: 52000, tsubame: 80000, svj: 190000 };
+export const CAR_LEVELS = { kaze: 1, gt: 1, suzume: 1, c5: 3, a80: 6, charger: 7, m4: 9, tsubame: 12, svj: 17 };
 
 // Reputation needed to reach each level: index 0 is level 1, the last is level 20.
 export const LEVEL_REP = [0, 150, 350, 600, 900, 1300, 1800, 2400, 3100, 3900, 4800, 5800, 6900, 8100, 9400, 10800, 12300, 14000, 15800, 17800];
@@ -16,6 +16,7 @@ export const PART_FLAT = 500;
 export const PART_LIST = {
   engine: { name: 'Engine', about: 'More pull at every rev', cost: [.06, .11, .18] },
   turbo: { name: 'Turbo', about: 'Much more at high revs, a little less down low', cost: [.06, .11, .17] },
+  cam: { name: 'Camshaft', about: 'A choppier idle, more pull up high and a little less down low', cost: [.02, .04, .07] },
   gearbox: { name: 'Gearbox', about: 'Closer gears that lose less power', cost: [.04, .07, .11] },
   tyres: { name: 'Tire grade', about: 'More grip in corners and under braking, on any type of tire', cost: [.05, .09, .14] },
   brakes: { name: 'Brakes', about: 'Stops harder with less pedal', cost: [.03, .05, .08] },
@@ -24,7 +25,7 @@ export const PART_LIST = {
   nitrous: { name: 'Nitrous', about: 'A burst of extra push that refills', cost: [.04, .07, .11] },
 };
 // What a tier changes, per step (tier 3 = three steps).
-export const STEPS = { engine: .05, turboTop: .055, turboLow: .012, gearShort: .005, gearEff: .018, tyres: .025, brakes: .07, arb: .14, damping: .09, weight: .03 };
+export const STEPS = { engine: .05, turboTop: .055, turboLow: .012, camTop: .02, camLow: .01, gearShort: .005, gearEff: .018, tyres: .025, brakes: .07, arb: .14, damping: .09, weight: .03 };
 export const NITROUS = [null, { tank: 2.5, push: .3, refill: 30 }, { tank: 3.5, push: .45, refill: 25 }, { tank: 5, push: .6, refill: 20 }];
 
 // Police. All by stars, index 0 to 5.

@@ -8,9 +8,11 @@ const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel ra
   c5: { length: 4.57, r: .34, hubs: [[.782, .331, 1.35], [-.782, .331, 1.35], [.786, .346, -1.3055], [-.786, .346, -1.3055]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /Windshield|Side.glass|roof.seal/i, hood: /Sculpted.hood/i },
   m4: { length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'm4', eye: [.365, 1.08, -.3], hideInside: /Solar.glass|Central.screen|Instrument.binnacle|LCD|Steering.wheel|Wheel.pad|Body.Charcoal.suede/, trim: true, move: [/Instrument.binnacle|Steering.wheel|Wheel.pad/, .73], cut: [[-.8, .2, -1.2], [.8, .99, .9]] }, // its own dash since Dec 24, 2026. cut: the body is solid below the windows, so from the seat the room for the cabin is cut out of it. move: the body came with its wheel on the right
   a80: { length: 4.57, r: .35, hubs: [[.797, .345, 1.229], [-.797, .345, 1.229], [.81, .351, -1.321], [-.81, .351, -1.321]], cabin: 'a80', eye: [.355, 1.06, -.37], hideInside: /^Interior|Lamp|Windscreen/, trim: true }, // Gus's A80 (Dec 24, 2026) with its own dash. trim: from the seat you see the inside of the body, dark, instead of nothing
+  charger: { length: 5.3, r: .348, hubs: [[.846, .348, 1.46], [-.846, .348, 1.46], [.797, .391, -1.51], [-.797, .391, -1.51]], cabin: 'charger', eye: [.4, 1.12, -.42], hideInside: /^(Interior|Glass)/, trim: true }, // Gus's Chargers (Dec 25, 2026): this one has the supercharger, the next one is the regular car. charger.js picks
+  charger67: { length: 5.3, r: .348, hubs: [[.8, .348, 1.46], [-.8, .348, 1.46], [.788, .354, -1.51], [-.788, .354, -1.51]], cabin: 'charger', eye: [.4, 1.12, -.42], hideInside: /^(Interior|Glass)/, trim: true },
   svj: { length: 4.88, r: .353, hubs: [[.849, .343, 1.35], [-.849, .343, 1.35], [.846, .363, -1.35], [-.846, .363, -1.35]], cabin: 'svj', eye: [.398, .97, -.26], hideInside: /SVJ.\|.Cabin/ },
 };
-const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$|Quicksilver/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
+const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$|Quicksilver|Obsidian lacquer/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
 const TAIL = /Tail light|ruby|garnet|Cherry lens|Tail ribbon|Rosso diode|LED optic|^Reflector|rear lens/i, HEAD = /Angel eyes|LED ivory|projector optics/i, CRYSTAL = /Reverse crystal/i;
 
 // Copy a mesh's triangles into plain numbers in the space of `into`. The files are quantized, so read through the accessors.
@@ -26,8 +28,8 @@ function merge(list) {
   const idx = new Uint32Array(list.reduce((s, x) => s + x.idx.length, 0)); let o = 0, base = 0; for (const x of list) { for (let i = 0; i < x.idx.length; i++) idx[o + i] = x.idx[i] + base; o += x.idx.length; base += x.pos.length / 3; } g.setIndex(new T.BufferAttribute(idx, 1)); return g;
 }
 
-export async function build(id, { lite = false, police = false } = {}) {
-  const C = CARS[id], source = await model(`${lite ? 'lite' : 'drive'}/${id}.glb`), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
+export async function build(id, { lite = false, police = false, body: shape = id, dash } = {}) { // body: another model of the same car. dash: which of its cockpits
+  const C = CARS[shape], source = await model(`${lite ? 'lite' : 'drive'}/${shape}.glb`), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
   const mats = new Map(), sides = new Map(), lamps = { tail: [], head: [], reverse: [] }, hidden = [], hood = { value: false };
   function material(src, role) {
     const key = src.name + role; if (mats.has(key)) return mats.get(key); const name = src.name.replace(/\.\d+$/, ''), paint = PAINT.test(name) && !lite;
@@ -63,12 +65,12 @@ export async function build(id, { lite = false, police = false } = {}) {
   const spot = list => { if (!list.length) return null; const m = [0, 1, 2].map(k => list.reduce((s, p) => s + p[k], 0) / list.length), end = list.reduce((s, p) => Math.abs(p[2]) > Math.abs(s) ? p[2] : s, 0); return new T.Vector3(m[0], m[1], end); };
   const steeringWheel = new T.Group(); let cabin = null, inside = false;
   const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = inside && !(C.trim && !m.transparent) ? T.FrontSide : side; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };
-  return { id, group, wheels, hubs, steeringWheel, sides, eye: new T.Vector3(...C.eye), lamps: { ...lamps, tailAt: spot(ends.tail) || new T.Vector3(.62, .75, -C.length / 2 + .1), headAt: spot(ends.head) || new T.Vector3(.62, .62, C.length / 2 - .25) },
+  return { id: shape, group, wheels, hubs, steeringWheel, sides, eye: new T.Vector3(...C.eye), lamps: { ...lamps, tailAt: spot(ends.tail) || new T.Vector3(.62, .75, -C.length / 2 + .1), headAt: spot(ends.head) || new T.Vector3(.62, .62, C.length / 2 - .25) },
     cabin: async () => {
       if (C.cabin === 'z') { const [s, c] = await Promise.all([model('cabin.glb'), import('./cabin-350z.js')]); cabin = c.buildCabin(s, null); }
       else if (C.cabin === 'c5') { const [s, c] = await Promise.all([model('c5-interior.glb'), import('./cabin-c5.js')]); const b = c.buildC5Cabin(s, null); cabin = { group: b.group, update: (dt, car, info) => { b.steeringWheel.rotation.z = info.wheel; b.update(dt, car, info); } }; }
       else if (C.cabin === 'svj') { const [s, c] = await Promise.all([model('svj-dash.glb'), import('./cabin-svj.js')]); cabin = c.buildSvjCabin(s); }
-      else { const [s, c] = await Promise.all([model(id + '-cabin.glb'), import('./cabin-own.js')]); cabin = c.buildOwnCabin(s, id); }
+      else { const [s, c] = await Promise.all([model((dash ? `charger-${dash}` : id) + '-cabin.glb'), import('./cabin-own.js')]); cabin = c.buildOwnCabin(s, dash || id, shape !== 'charger67'); }
       group.add(cabin.group); show(); return cabin.group;
     },
     setInside(on) { inside = on; show(); }, gauges(dt, car, info) { if (inside) cabin?.update(dt, car, { ...info, wheel: steeringWheel.rotation.z }); } };

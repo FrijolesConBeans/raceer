@@ -1,5 +1,5 @@
 // Side profiles rendered from the showroom models, stacked in fleet.webp.
-const fleet = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'bayou'];
+const fleet = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger'];
 const symbols = {
   cup: 'M14 5H34V10Q34 26 24 26T14 10ZM14 8H6Q6 19 17 19M34 8H42Q42 19 31 19M24 26V33M16 34H32',
   road: 'M17 4L4 34M31 4L44 34M24 5V10M24 15V21M24 27V34',
@@ -17,11 +17,12 @@ const symbols = {
   ticks: 'M7 7L19 19L7 31M21 7L33 19L21 31',
   drift: 'M4 33Q40 26 15 19T28 4M21 34Q52 26 31 18T43 4',
   disk: 'M8 4H34L40 10V34H8ZM16 4V15H31V4M16 34V23H32V34',
+  gauge: 'M6 31A19 19 0 1 1 42 31M24 26L34 13M10 27H14M34 27H38M24 9V13',
   paint: 'M10 26L29 7L38 16L19 35H10ZM24 12L33 21M34 4L41 11M5 8H13M9 4V12',
 };
 const types = [
-  [/back up|save code/i,'disk'], [/^back|cancel|look again|keep it/i,'back'], [/career/i,'cup'], [/drive|go$|time/i,'road'],
-  [/drift/i,'drift'], [/race|event|sprint|circuit|laps/i,'flag'], [/garage/i,'garage'], [/engine|parts/i,'motor'],
+  [/dash/i,'gauge'], [/back up|save code/i,'disk'], [/^back|cancel|look again|keep it/i,'back'], [/career/i,'cup'], [/drive|go$|time/i,'road'],
+  [/drift/i,'drift'], [/race|event|sprint|circuit|laps/i,'flag'], [/garage/i,'garage'], [/engine|parts|cam/i,'motor'],
   [/turbo/i,'turbo'], [/gearbox/i,'gear'], [/tire|rim|wheel|brake/i,'wheel'], [/suspension/i,'shock'], [/nitrous|weight/i,'bolt'],
   [/paint|color|finish|tint|glow/i,'paint'], [/dealer|car|body|spoiler|skirt|splitter|diffuser/i,'car'], [/setting|feel|mobile/i,'sliders'],
 ];

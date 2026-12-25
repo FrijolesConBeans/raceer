@@ -15,13 +15,13 @@ function noises(ctx) { // four seconds of white and of pink noise; the ends are 
 }
 
 export function createSound(events, save, makeContext = () => new (globalThis.AudioContext || globalThis.webkitAudioContext)({ latencyHint: 'interactive' })) {
-  let ctx = null, N, out, world, clicks, bus, body, loops, engine = null, ambience = null, stoneT = 0, popT = 0, gasHeld = 0, volumes = { ...VOLUMES, ...save?.settings?.volumes }, dead = false;
+  let ctx = null, N, out, world, clicks, bus, body, loops, engine = null, idling = null, ambience = null, stoneT = 0, popT = 0, gasHeld = 0, volumes = { ...VOLUMES, ...save?.settings?.volumes }, dead = false;
   const off = [], doc = globalThis.document;
   // ---- small building blocks
   const gain = (v, to) => { const g = ctx.createGain(); g.gain.value = v; to && g.connect(to); return g; };
   const filter = (type, f, q, to) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; to && b.connect(to); return b; };
   const noise = (kind, to, rate = 1) => { const s = ctx.createBufferSource(); s.buffer = N[kind]; s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, Math.random() * 3); return s; };
-  const set = (param, v, tau = .04) => { if (Math.abs((param._to ?? 1e9) - v) > 1e-4 * Math.abs(v) + 1e-6) { param._to = v; param.setTargetAtTime(v, ctx.currentTime, tau); } }; // everything glides, nothing jumps
+  const set = (param, v, tau = .04) => { if (Number.isFinite(v) && (Math.abs((param._to ?? 1e9) - v) > 1e-4 * Math.abs(v) + 1e-6)) { param._to = v; param.setTargetAtTime(v, ctx.currentTime, tau); } }; // everything glides, nothing jumps
   const envelope = (level, attack, length, to, when) => { const g = gain(0, to), t = ctx.currentTime + when; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level, t + attack); g.gain.exponentialRampToValueAtTime(level * .001, t + attack + length); g.gain.linearRampToValueAtTime(0, t + attack + length + .01); return g; };
   const play = (src, g, length, when, extra) => { const t = ctx.currentTime + when; src.start(t, ...extra); src.stop(t + length + .1); src.onended = () => { try { g.disconnect(); src.disconnect(); } catch {} }; };
   function burst(to, { kind = 'white', type = 'bandpass', f, q = 1, level, attack = .003, length, when = 0 }) { const g = envelope(level, attack, length, to, when), b = filter(type, f, q, g), s = ctx.createBufferSource(); s.buffer = N[kind]; s.loop = true; s.connect(b); play(s, g, attack + length, when, [Math.random() * 3]); }
@@ -43,18 +43,23 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
   function createEngine(id, to = bus.engine) {
     const E = ENGINES[id] || ENGINES.gt, mix = gain(0, to), tone1 = filter('lowpass', 1200, .5, mix), parts = [mix, tone1]; let last = tone1;
     const box = (type, f, q, db) => { const p = filter(type, f, q); p.gain.value = db; p.connect(last); parts.push(p); return last = p; }; for (const [f, q, db] of E.body) box('peaking', f, q, db); // the exhaust and body ring at fixed pitches while the note climbs through them
-    const pre = gain(1, last), soft = gain(0, pre), loud = gain(0, pre), [low, high] = [[1.05, soft], [0, loud]].map(([dull, to]) => { const o = ctx.createOscillator(); o.setPeriodicWave(wave(ctx, E, dull)); o.connect(to); return o; });
+    const chop = gain(1, last), pre = gain(1, chop), soft = gain(0, pre), loud = gain(0, pre), [low, high] = [[1.05, soft], [0, loud]].map(([dull, to]) => { const o = ctx.createOscillator(); o.setPeriodicWave(wave(ctx, E, dull)); o.connect(to); return o; });
     const drift = gain(14); low.detune && [low, high].forEach(o => drift.connect(o.detune)); const wander = noise('pink', filter('lowpass', 9, .5, drift), .5); // no engine holds a perfectly steady note
     const breath = gain(0, pre), pulse = gain(0); high.connect(pulse); pulse.connect(breath.gain); const air = noise('pink', filter('bandpass', E.breath, .6, breath)); // air rushing in time with the cylinders
-    const src = [low, high, wander, air]; let whistle = null, hiss = null, spool = 0;
+    // The lope of a big cam at idle: the cylinders fire unevenly, so the sound and a little of the pitch come and go twice for every four turns, and never quite the same.
+    const beat = ctx.createOscillator(), depth = gain(0, chop.gain), sag = gain(0); beat.setPeriodicWave(ctx.createPeriodicWave(new Float32Array([0, 1, .15, .5, .1, .3]), new Float32Array([0, .2, .7, -.3, .35, 0]))); beat.connect(depth); beat.connect(sag);
+    low.detune && [low, high].forEach(o => sag.connect(o.detune)); const uneven = gain(0, chop.gain), stumble = noise('pink', filter('lowpass', 5, .5, uneven), .6);
+    const src = [low, high, wander, air, beat, stumble]; let whistle = null, hiss = null, spool = 0;
     if (E.turbo) { hiss = gain(0, mix); whistle = ctx.createOscillator(); whistle.frequency.value = 2000; whistle.connect(hiss); const w = noise('white', filter('bandpass', 5200, 1.2, gain(.5, hiss))); src.push(whistle, w); whistle.start(); }
-    low.frequency.value = high.frequency.value = 8; low.start(); high.start();
-    return { id, E,
-      update(car, gas, inside, dt, blown = true) { // blown: false on a Bayou without its supercharger, which has nothing to whistle
-        const red = car.spec.redline, r = clamp(car.rpm / red, .05, 1.1), hz = Math.max(5, car.rpm / 120), load = car.gear < 0 ? .5 : gas;
+    low.frequency.value = high.frequency.value = 8; low.start(); high.start(); beat.frequency.value = 3.7; beat.start();
+    return { id, E, out: mix,
+      update(car, gas, inside, dt, blown = true) { // blown: false on a Charger without its supercharger, which has nothing to whistle
+        const red = car.spec.redline, r = clamp(car.rpm / red, .05, 1.1), rest = clamp((1900 - car.rpm) / 1000, 0, 1), hz = Math.max(5, (car.rpm + (E.idle.rpm - 900) * rest) / 120), tone = 1 + (E.idle.tone - 1) * rest * (1 - gas), load = car.gear < 0 ? .5 : gas;
         set(low.frequency, hz, .018); set(high.frequency, hz, .018);
-        set(soft.gain, .5 - .28 * load, .05); set(loud.gain, (.1 + .62 * load) * (.55 + .45 * r), .05); set(pulse.gain, (.1 + .5 * load) * r, .06);
-        set(tone1.frequency, (inside ? .5 : 1) * (500 + E.bright * r * (.35 + .65 * load)), .06); set(mix.gain, E.level * (.3 + .32 * r + .38 * load * (.5 + .5 * r)) * (inside ? .85 : 1), .05);
+        set(soft.gain, .5 - .28 * load, .05); set(loud.gain, (.1 * tone + .62 * load) * (.55 + .45 * r), .05); set(pulse.gain, (.1 + .5 * load) * r, .06);
+        set(tone1.frequency, (inside ? .5 : 1) * tone * (500 + E.bright * r * (.35 + .65 * load)), .06); set(mix.gain, E.level * (.3 + .32 * r + .38 * load * (.5 + .5 * r)) * (inside ? .85 : 1), .05);
+        const cam = car.spec.cam || 0, idle = clamp(1 - (car.rpm - 1000) / (1300 + 500 * cam), 0, 1) * (1 - .85 * gas), lope = Math.min(1, E.idle.lope + (cam && .06 + .15 * cam)) * idle;
+        set(beat.frequency, hz * E.idle.beat, .05); set(depth.gain, lope, .08); set(sag.gain, 55 * lope, .08); set(uneven.gain, .5 * lope, .08);
         if (E.turbo) { spool += (gas * clamp(r * 1.5 - .3, 0, 1) - spool) * Math.min(1, dt * (gas > .3 ? 2.6 : 6)); set(whistle.frequency, 1700 + 4200 * spool, .05); set(hiss.gain, .018 * spool * spool * blown, .05); if (blown && !E.belt && gasHeld > .7 && gas < .15 && spool > .45) { burst(mix, { f: 3200, q: .7, level: .13 * spool, attack: .02, length: .22 }); spool *= .3; } }
       },
       cut() { set(pre.gain, .25, .008); pre.gain.setTargetAtTime(pre.gain._to = 1, ctx.currentTime + .07, .03); },
@@ -63,7 +68,7 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
   }
 
   function update(dt, car, { inside = false, paused = false, place, throttle = 0, siren = Infinity, boost = false, blown = true } = {}) {
-    if (!ctx || dead) return; const t = ctx.currentTime, live = car && !paused, id = place?.id || place;
+    if (!ctx || dead) return; if (car && !paused) keepAlive(dt); const t = ctx.currentTime, live = car && !paused, id = place?.id || place;
     world.gain.cancelScheduledValues(t); world.gain.setTargetAtTime(live ? 1 : 0, t, live ? .08 : .03); if (!live) return;
     world.gain.setTargetAtTime(0, t + .6, .08); // if the game stops calling, the sound fades by itself
     if (boost && !loops.jet) { loops.jet = gain(0, body); noise('white', filter('bandpass', 2600, .7, loops.jet)); noise('pink', filter('lowpass', 260, .7, loops.jet), .7); } // nitrous, made the first time it is used
@@ -80,6 +85,7 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     if (ambience?.id !== id) { ambience?.stop(); ambience = id ? { id, ...(AMBIENCE[id] || AMBIENCE.desert)(kit(), bus.ambience) } : null; }
     ambience?.update(dt); const gas = clamp(throttle || 0, 0, 1), v = car.speedKmh / 3.6, L = loops, red = car.spec.redline;
     engine.update(car, gas, inside, dt, blown); gasHeld = Math.max(gas, gasHeld - dt * 1.6);
+    if (car.spec.cam > 1 && gas < .05 && car.rpm < 1400 && (popT -= dt) < 0) { popT = .35 + Math.random() * 1.3; burst(engine.out, { kind: 'pink', type: 'lowpass', f: 420, q: 1.2, level: .1 * car.spec.cam, attack: .003, length: .07 }); } // the big cams spit at idle
     if (gas < .1 && gasHeld > .35 && car.rpm > red * .55 && (popT -= dt) < 0) { popT = .05 + Math.random() * .16; if (engine.E.pops) engine.pop(); }
 
     let roll = 0, at = 0, stones = 0, sing = 0, scrub = 0, n = 0;
@@ -109,12 +115,33 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
   on('finish', () => [523, 659, 784].forEach((f, i) => tone(clicks, { from: f, level: .12, attack: .01, length: .5, when: i * .11, type: 'triangle' })));
   on('money', () => [988, 1319].forEach((f, i) => tone(clicks, { from: f, level: .08, length: .22, when: i * .07, type: 'triangle' })));
   on('unlock', () => [392, 523, 659].forEach((f, i) => tone(clicks, { from: f, level: .1, attack: .01, length: .6, when: i * .09, type: 'triangle' })));
-  const hidden = () => { if (ctx && !dead) (doc.hidden ? ctx.suspend() : ctx.resume())?.catch?.(() => {}); }; doc?.addEventListener?.('visibilitychange', hidden);
+  const wake = () => { if (ctx?.close && ctx.state !== 'running' && !doc?.hidden) ctx.resume?.()?.catch?.(() => {}); }; // 'suspended', and what phones call 'interrupted'
+  // Browsers stop the sound by themselves: another tab, a locked screen, headphones pulled out. Ask for it back while driving, and if the
+  // clock of a running context stands still for two seconds, that output is gone: start again with a new one.
+  let quiet = 0, stuck = 0, clock = -1;
+  function keepAlive(dt) {
+    if (!ctx.close || doc?.hidden) return;
+    if (ctx.state !== 'running') { if ((quiet += dt) > .5) { quiet = 0; wake(); } stuck = 0; return; }
+    stuck = ctx.currentTime === clock ? stuck + dt : 0; clock = ctx.currentTime;
+    if (stuck > 2) { const old = ctx; stuck = 0; engine = ambience = other = idling = null; ctx = null; old.close()?.catch?.(() => {}); start(); }
+  }
+  let failed = 0;
+  function start() {
+    if (!ctx) try { ctx = makeContext(); build(); } catch { ctx = null; if (++failed > 3) dead = true; return; }
+    wake();
+  }
+  const hidden = () => { if (!ctx || dead) return; if (doc.hidden) ctx.suspend()?.catch?.(() => {}); else wake(); }; doc?.addEventListener?.('visibilitychange', hidden);
 
   const safe = fn => (...a) => { if (!dead) try { return fn(...a); } catch (e) { console.warn('sound', e); } };
   return {
-    start: safe(() => { if (!ctx) { try { ctx = makeContext(); build(); } catch { ctx = null; dead = true; return; } } if (ctx.state === 'suspended') ctx.resume?.()?.catch?.(() => {}); }),
+    start: safe(start), get silent() { return !dead && ctx?.state !== 'running'; }, // the browser is still waiting for a key, a click or a tap
     update: safe(update), friend: safe(friend),
+    // A few seconds of this car idling, over the menu: how a camshaft sounds before you pay for it.
+    idle: safe(spec => {
+      clearTimeout(idling?.timer); idling?.engine.stop(); idling = null; if (!ctx || !spec) return;
+      const run = createEngine(spec.id, gain(volumes.engine * 1.3, out)); run.update({ spec, rpm: 900, gear: 1 }, 0, false, .016);
+      idling = { engine: run, timer: setTimeout(() => { run.stop(); idling = null; }, 5000) };
+    }),
     click: safe((kind = 'move') => { if (!ctx) return; const f = { move: 620, go: 880, back: 440, deny: 200, count: 520 }[kind] || 620; tone(clicks, { from: f, to: f * .92, level: kind === 'move' ? .06 : .12, length: kind === 'count' ? .16 : .06, type: 'triangle' }); if (kind === 'go') tone(clicks, { from: f * 1.5, level: .07, length: .1, when: .05, type: 'triangle' }); }),
     setVolumes: safe(v => { Object.assign(volumes, v); if (!ctx) return; set(out.gain, volumes.master); set(clicks.gain, volumes.effects); for (const k in bus) set(bus[k].gain, volumes[k]); }),
     dispose: safe(() => { dead = true; off.forEach(f => f()); doc?.removeEventListener?.('visibilitychange', hidden); ctx?.close?.()?.catch?.(() => {}); }),

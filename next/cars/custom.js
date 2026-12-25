@@ -36,9 +36,8 @@ function state(look) {
 }
 
 export function dressUp(look, style) {
-  look.blower?.(style?.blower !== false); // the Bayou's supercharger: only the career ever leaves it off
   const want = { ...DEFAULT_LOOK, ...style };
-  delete want.blower;
+  delete want.blower; // that is another model of the car: see charger.js
   let S = cars.get(look.group),
     differs = keys => keys.some(k => want[k] !== S.worn[k]);
   if (!S) {

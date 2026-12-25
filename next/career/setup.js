@@ -11,7 +11,7 @@ export const SETS = {
   grip: { name: 'Grip', feel: 'arcade', level: 4, cost: .04, about: 'Sticks like glue and launches hard. The fastest way round a corner.' },
 };
 export const PIECE_FLAT = 200;
-export const BAYOU_ENGINE = 'Comes with the supercharger, up through the hood';
+export const CHARGER_ENGINE = 'Comes with the supercharger, up through the hood';
 const KEYS = Object.keys(PIECES), LOSS = .06, BACK = .015; // grip a stock car gives up, and what each piece that isn't stock gives back
 const isKind = k => k === 'stock' || Object.hasOwn(SETS, k);
 

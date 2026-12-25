@@ -156,10 +156,10 @@ await page.evaluate(async () => {
   let car = null,
     key = '';
   window.look = async ({ id, style, views, lite, inside, night, cut, W, H, COLS }) => {
-    const k = [id, lite].join();
+    const k = [id, lite, style.dash].join();
     if (k !== key) {
       if (car) scene.remove(car.holder);
-      car = mount(await (/kaze|suzume|tsubame|bayou/.test(id) ? ours : models).build(id, { lite }), CARS[id]);
+      car = mount(await (/kaze|suzume|tsubame/.test(id) ? ours : models).build(id, { lite, ...(/^charger/.test(id) && { dash: style.dash || 'chrome' }) }), CARS[id === 'charger67' ? 'charger' : id]);
       car.holder.position.y = -car.group.position.y;
       car.has = false;
       scene.add(car.holder);

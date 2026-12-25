@@ -6,6 +6,7 @@ import { CARS } from '../drive/cars.js';
 import { dealerRoom, partsRoom } from './rooms.js';
 import { dressUp } from '../cars/custom.js';
 import { DEFAULT_LOOK } from '../cars/custom-options.js';
+import { variant } from '../cars/charger.js';
 
 const paint = (w, h, f, repeat) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...repeat); } return t; };
 const random = seed => () => (seed = seed * 16807 % 2147483647) / 2147483647;
@@ -56,9 +57,13 @@ export function createShowroom(root, LOOKS, kind = 'garage') {
   // style: the looks fitted to this car, or nothing for the car as it comes. Changing only the style keeps the car where it is.
   let style = DEFAULT_LOOK, between = false; // between: a card stands on the right too, so the car goes in the middle
   const wear = s => { style = s || DEFAULT_LOOK; for (const c of cars) dressUp(c, style); };
-  async function show(id, s, middle = false) { want = id; on = true; if (middle !== between) { between = middle; fit(); } if (id === shown) { wear(s); canvas.style.opacity = 1; requestAnimationFrame(frame); return; } const pair = await Promise.all([seat(id, spin), seat(id, under, { lite: true })]); if (dead || want !== id) return; drop(); shown = id; cars = pair; wear(s); spin.add(pair[0].holder); under.add(pair[1].holder); draw(performance.now()); canvas.style.opacity = 1; requestAnimationFrame(frame); }
-  function fit() { const w = innerWidth, h = innerHeight, tall = w < h * .9, wide = w / h; renderer.setSize(w, h, false); camera.aspect = wide; camera.position.set(-1.6, 1.35, tall ? Math.max(14, 11 / wide) : Math.max(8.3, 14 / wide)); camera.lookAt(0, tall ? .2 : .78, 0); camera.setViewOffset(w, h, tall ? 0 : -w * (between ? .125 : .045), tall ? -h * .085 : h * .055, w, h); camera.updateProjectionMatrix(); if (shown) renderer.render(scene, camera); }
-  function draw(now) { const dt = Math.min(.1, (now - last) / 1000); last = now; if (!still) turn += dt * .16; spin.rotation.y = under.rotation.y = turn; renderer.render(scene, camera); }
+  let within = false; // seen from the driver's seat, to choose a dashboard
+  async function show(id, s, middle = false, inside = false) { const model = variant(id, s), key = [id, model.body, inside && model.dash].join(); want = key; on = true; if (middle !== between) { between = middle; fit(); } if (key === shown) { wear(s); canvas.style.opacity = 1; requestAnimationFrame(frame); return; }
+    const pair = await Promise.all([seat(id, spin, model), seat(id, under, { ...model, lite: true })]); if (inside) await pair[0].cabin(); if (dead || want !== key) return; drop(); if (shown?.split(',')[0] === id) turn = -.62; /* the same car in another shape: from the front, where the change is */ shown = key; cars = pair; within = inside; if (inside) pair[0].setInside(true); under.visible = !inside; fit(); wear(s); spin.add(pair[0].holder); under.add(pair[1].holder); draw(performance.now()); canvas.style.opacity = 1; requestAnimationFrame(frame); }
+  function fit() { const w = innerWidth, h = innerHeight, tall = w < h * .9, wide = w / h; renderer.setSize(w, h, false); camera.aspect = wide; camera.fov = within ? 58 : 30; camera.near = within ? .03 : .1;
+    if (within) { const e = cars[0].eye; camera.position.set(-e.x, e.y + cars[0].holder.position.y, -e.z); camera.rotation.set(-.12, 0, 0); camera.setViewOffset(w, h, -w * .1, h * .1, w, h); camera.updateProjectionMatrix(); return; } // the car faces the back wall
+    camera.position.set(-1.6, 1.35, tall ? Math.max(14, 11 / wide) : Math.max(8.3, 14 / wide)); camera.lookAt(0, tall ? .2 : .78, 0); camera.setViewOffset(w, h, tall ? 0 : -w * (between ? .125 : .045), tall ? -h * .085 : h * .055, w, h); camera.updateProjectionMatrix(); if (shown) renderer.render(scene, camera); }
+  function draw(now) { const dt = Math.min(.1, (now - last) / 1000); last = now; if (!still) turn += dt * .16; spin.rotation.y = under.rotation.y = within ? Math.PI : turn; renderer.render(scene, camera); }
   let queued = false; function frame(now) { if (dead || !on || !shown) return; if (!queued) { queued = true; requestAnimationFrame(t => { queued = false; frame(t); }); } if (now < next) return; next = now + 32; draw(now); }
   addEventListener('resize', fit); fit();
   return { show, hide() { on = false; canvas.style.opacity = 0; want = null; }, rest() { on = false; }, info: () => renderer.info.render, stop() { dead = true; removeEventListener('resize', fit); drop(); renderer.dispose(); renderer.forceContextLoss(); root.replaceChildren(); } };

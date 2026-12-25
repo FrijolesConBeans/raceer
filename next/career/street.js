@@ -22,12 +22,12 @@ const levelOf = rep => clamp(K.LEVEL_REP.filter(need => rep >= need).length, 1, 
 export function tuned(car, parts = {}) {
   const spec = typeof car === 'string' ? CARS[car] : car, S = K.STEPS, tier = key => parts[key] || 0;
   const light = 1 - S.weight * tier('weight'), grip = 1 + S.tyres * tier('tyres'), stiff = 1 + S.arb * tier('suspension'), damp = 1 + S.damping * tier('suspension');
-  const turbo = tier('turbo'), box = tier('gearbox'), times = (list, k) => list.map(x => x * k);
+  const turbo = tier('turbo'), cam = tier('cam'), low = S.turboLow * turbo + S.camLow * cam, high = S.turboTop * turbo + S.camTop * cam, box = tier('gearbox'), times = (list, k) => list.map(x => x * k);
   const out = {
     ...spec,
     torque: spec.torque * (1 + S.engine * tier('engine')),
-    // turbo: a little less below about a third of the revs, rising to much more near the top
-    tq: spec.tq.map((t, i) => t * (1 - S.turboLow * turbo + (S.turboTop + S.turboLow) * turbo * clamp((spec.rpm[i] / spec.redline - .35) / .45, 0, 1))),
+    // turbo and cam: a little less below about a third of the revs, rising to much more near the top
+    tq: spec.tq.map((t, i) => t * (1 - low + (high + low) * clamp((spec.rpm[i] / spec.redline - .35) / .45, 0, 1))),
     // gearbox: the low gears move closer to the top one, which stays, so top speed is not lost
     gears: spec.gears.map((g, i) => g * (1 + S.gearShort * box * (1 - i / (spec.gears.length - 1)))),
     eff: spec.eff * (1 + S.gearEff * box),
@@ -39,6 +39,7 @@ export function tuned(car, parts = {}) {
   };
   // numbers a car has for one feel replace the ones above, so they need the weight taken off too
   if (spec.own) out.own = Object.fromEntries(Object.entries(spec.own).map(([feel, o]) => [feel, o.Iyy ? { ...o, Iyy: o.Iyy * light } : o]));
+  if (cam) out.cam = cam; // heard at idle: sound/index.js
   if (tier('nitrous')) out.nitrous = { ...K.NITROUS[tier('nitrous')] };
   return out;
 }
@@ -150,11 +151,12 @@ function read(old) {
   if (!isObject(old) || old.v !== 1) return S;
   S.money = count(old.money, S.money);
   S.rep = count(old.rep, 0);
-  const cars = isObject(old.cars) ? old.cars : {}, listed = Array.isArray(old.order) ? old.order : [];
+  const now = id => id === 'bayou' ? 'charger' : id; // the Charger went by that name for its first hours
+  const cars = isObject(old.cars) ? Object.fromEntries(Object.entries(old.cars).map(([id, c]) => [now(id), c])) : {}, listed = Array.isArray(old.order) ? old.order.map(now) : [];
   S.order = [...new Set([...listed, ...Object.keys(cars)])].filter(id => has(CARS, id) && isObject(cars[id]));
   for (const id of S.order) S.cars[id] = readCar(cars[id]);
   S.started = S.order.length > 0;
-  S.car = S.order.includes(old.car) ? old.car : S.order[0] || null;
+  S.car = S.order.includes(now(old.car)) ? now(old.car) : S.order[0] || null;
   for (const t of TRAPS) if (old.traps?.[t.id] > 0 && Number.isFinite(old.traps[t.id])) S.traps[t.id] = old.traps[t.id];
   for (const e of K.EVENTS) {
     const r = old.events?.[e.id];
@@ -392,8 +394,8 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
       return fitPart(key, tier, id);
     },
     // ---- looks
-    // blower: the Bayou's supercharger comes through the hood with the last engine, and not before. Never saved, always worked out.
-    look: (id = S.car) => ({ ...DEFAULT_LOOK, ...(owns(id) ? S.cars[id].looks : {}), ...(id === 'bayou' && { blower: fitted(id).engine === 3 }) }),
+    // blower: the Charger's supercharger comes through the hood with the last engine, and not before. Never saved, always worked out.
+    look: (id = S.car) => ({ ...DEFAULT_LOOK, ...(owns(id) ? S.cars[id].looks : {}), ...(id === 'charger' && { blower: fitted(id).engine === 3 }) }),
     buyLook(slot, value, id = S.car) {
       if (!S.started) return no(notStarted);
       if (!owns(id)) return no('You don\'t own that car');

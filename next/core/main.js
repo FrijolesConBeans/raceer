@@ -17,11 +17,12 @@ import { createSound } from '../sound/index.js';
 import { createCareer } from '../career/index.js';
 import { createStreetCareer, rivalFeel, tuned as withParts } from '../career/street.js';
 import { DEFAULT_LOOK } from '../cars/custom-options.js';
+import { variant } from '../cars/charger.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), street = createStreetCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
-const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), bayou: ours('bayou'), gt: own('gt'), c5: own('c5'), a80: own('a80'), m4: own('m4'), svj: own('svj') };
+const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), charger: own('charger'), gt: own('gt'), c5: own('c5'), a80: own('a80'), m4: own('m4'), svj: own('svj') };
 const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null, pals = null, lobby = null, heard = null; // lobby: the list of open rooms.
 // pals: the room shared with a friend (next/net), once opened. heard: the last we know of their car
 const REACH_OUT = .3; // room: the garage behind the menus. game: everything that exists only while a place is loaded
@@ -47,7 +48,7 @@ app.volumes(); const screens = createScreens(app);
 // The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
 // The career has two more rooms, the dealership and the parts shop, and can open them over a paused drive (shopping).
 let roomKind = null, shopping = false;
-async function showcase(id, { room: kind = 'garage', style, middle } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style, middle).catch(e => console.warn('no car in the garage', e)); }
+async function showcase(id, { room: kind = 'garage', style, middle, inside } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style, middle, inside).catch(e => console.warn('no car in the garage', e)); }
 function empty() { const r = room; room = null; r?.then(x => x?.stop()); }
 
 function setView(v) {
@@ -165,9 +166,9 @@ function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.tr
 async function prepare(session, say) {
   const g = game, { T } = g;
   await say('Rolling the car out', .92);
-  if (g.carId !== session.car) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car); g.carId = session.car; }
+  g.look = session.career ? street.look(session.car) : null; const model = variant(session.car, g.look), key = [session.car, model.body, model.dash].join();
+  if (g.carKey !== key) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car, model); g.carId = session.car; g.carKey = key; }
   g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
-  g.look = session.career ? street.look(session.car) : null;
   if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, g.look || DEFAULT_LOOK); } g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
   g.feel = session.career ? street.feel(session.car) : session.feel || S.feel; // in the career the parts decide g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
   g.rivals.forEach(r => drop(r.view)); g.rivals = []; g.createRace = g.race = g.duel = null; // frames are still drawn while loading: the old race must not meet the new rivals
@@ -329,12 +330,14 @@ function frame(now) {
     if (taps.has('action') && game.spot) { game.spot.go(); return; }
   }
   const g = game; if (!g) return;
+  // A controller alone may not turn the sound on: browsers wait for a key, a click or a tap.
+  if (!menu.open && !g.paused && sound.silent && S.volume) { if ((g.mute = (g.mute || 0) + dt) > 1.5 && !app.told) { app.told = true; g.hud.call(phone ? 'Tap the screen once for sound' : 'Press any key or click once for sound', '', 6000); } } else g.mute = 0;
   if (shopping) { sound.update(dt, g.car, { paused: true, place: g.place, throttle: 0 }); return; } // the room covers the street: don't draw both
   if (!g.paused) { g.acc += dt; while (g.acc >= DT && !g.paused) { g.acc -= DT; step(); } }
   if (pals?.here && g.base.roam) pals.beat(g.car, { throttle: g.input?.throttle, brake: g.input?.brake, still: g.paused, racing: !!g.route, progress: g.run?.progress || 0 }, now - g.acc * 1000);
   if (!tools.draw) return;
   const k = g.paused ? 1 : g.acc / DT, mix = (f, a, b) => { f.pos.lerpVectors(a.pos, b.pos, k); f.quat.slerpQuaternions(a.quat, b.quat, k); }, move = g.paused ? 0 : dt, night = !!g.place.night; mix(g.pose, g.a, g.b);
-  g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
+  g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake, throttle: g.input?.throttle }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
   if (g.race) for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); r.view.dirt.update(move, v.car, g.base.wet, r.view.ground); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }
   if (g.police) g.fleet.forEach((view, i) => {
     const u = g.police.units[i];
