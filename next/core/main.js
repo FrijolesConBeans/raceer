@@ -285,6 +285,8 @@ function finish() {
   g.outcome = { t: run.total, best: run.best?.t, medal: run.medal, table, place, clean: run.clean, session, pay: session.event ? career.finish(session.event, { place, medal: run.medal, clean: run.clean }) : null };
 }
 events.on('finish', e => { if (game) game.outcomeOld = e.old; });
+// Reset puts the car back on the street, so it can't be the way out of a bust.
+const cornered = g => !!g.police?.heat.level && g.police.nearest < 12;
 function recover() { const g = game; g.drift?.cancel(); tape.mark('reset'); g.drive.resetCar(g.car, g.place); keep(g.b); keep(g.a); g.rig.snap(); }
 
 // Nitrous: blue flames at the back, and the view opens up a little.
@@ -320,7 +322,7 @@ function frame(now) {
     if (taps.has('pause') && !game.done) pause();
     if (taps.has('camera')) setView(game.rig.view === 'chase' ? 'cockpit' : 'chase');
     if (taps.has('map') && game.course && !game.route) { openMap(); return; }
-    if (taps.has('reset') && game.count <= 0) recover();
+    if (taps.has('reset') && game.count <= 0) { if (cornered(game)) { sound.click('deny'); game.hud.call('No reset with a cop on you', 'down', 1600); } else recover(); }
     if (taps.has('action') && game.spot) { game.spot.go(); return; }
   }
   const g = game; if (!g) return;
@@ -339,7 +341,7 @@ function frame(now) {
     view.flash(u.pursuing, g.police.time + i * .2);
   });
   if (g.friend) meetOnRoad(g, dt, night, now - DT * 1000); if (g.ghostCar) { const f = g.best && g.count <= 0 && g.run && !g.run.finished ? g.ghost.sample(g.best, g.run.t) : null, h = g.ghostCar.holder; h.visible = !!f && !f.done && g.pose.pos.distanceToSquared(f.pos) > 9; if (f) { h.position.copy(f.pos); h.quaternion.copy(f.quat); } }
-  g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt);
+  g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt, g.base.wallAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   if (g.friend) { const s = g.friend.puppet.state, d = g.friend.at, side = d ? Math.max(-1, Math.min(1, d.z < 1 ? d.x : -d.x)) : 0; sound.friend(dt, s && !s.still ? g.friend.car : null, { throttle: s?.throttle, away: g.friend.away, side }); } else sound.friend(dt, null);
   flames(g, move); sound.update(dt, g.car, { boost: !!g.nitrous?.active && !g.paused, inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });

@@ -46,6 +46,7 @@ export function createCity(more = null, races = RACES) { // more: extra streets 
     if (p.x < x0 + 3) bump(push(car, p.x, p.z, 1, 0, x0 + 3 - p.x)); if (p.x > x1 - 3) bump(push(car, p.x, p.z, -1, 0, p.x - x1 + 3)); if (p.z < z0 + 3) bump(push(car, p.x, p.z, 0, 1, z0 + 3 - p.z)); if (p.z > z1 - 3) bump(push(car, p.x, p.z, 0, -1, p.z - z1 + 3));
     return hit;
   }
+  const wallAt = (x, z) => (shapes.get(cell(x, z, 24)) || []).some(s => !s.water && x > s.x0 && x < s.x1 && z > s.z0 && z < s.z1 && inside(s.pts, x, z)); // for the camera
   function home(car) { const n = nearest(car.pos.x, car.pos.z); car.pos.x = n.sx; car.pos.z = n.sz; car.vel.x = car.vel.z = 0; return 0; }
   const start = { pos: { x: -24.3, y: .63, z: 105.63 }, heading: Math.atan2(.825, .565) };
   function recovery(car) { // the nearest street, facing the way the car was going, and not off the end of a cut street
@@ -53,7 +54,7 @@ export function createCity(more = null, races = RACES) { // more: extra streets 
     const { r, sx, sz } = nearest(p.x, p.z), end = ends.find(e => e.r === r && Math.hypot(sx - e.p[0], sz - e.p[1]) < 13); if (end) return { x: end.p[0] - end.dx * Math.min(10, r.len), y: 0, z: end.p[1] - end.dz * Math.min(10, r.len), dirX: -end.dx, dirZ: -end.dz };
     const way = 2 * (q.x * q.z + q.w * q.y) * r.dx + (1 - 2 * (q.x * q.x + q.y * q.y)) * r.dz < 0 ? -1 : 1; return { x: sx, y: 0, z: sz, dirX: r.dx * way, dirZ: r.dz * way };
   }
-  const city = { id: 'houston', name: 'Downtown Houston', feel: 'street', roam: true, wet: true, data, start, roads, ends, crossings, junctions, nearest, contain, recovery, props, heightAt: () => 0, normalAt: () => UP,
+  const city = { id: 'houston', name: 'Downtown Houston', feel: 'street', roam: true, wet: true, data, start, roads, ends, crossings, junctions, nearest, contain, wallAt, recovery, props, heightAt: () => 0, normalAt: () => UP,
     centerline: roads.map(r => ({ x: r.a[0], y: 0, z: r.a[1], dirX: r.dx, dirZ: r.dz, s: 0 })), surfaceAt: (x, z) => nearest(x, z).edge < .2 || driveway(x, z) ? 'tarmac' : 'verge',
     route: id => made[id] ||= createRoute(city, id) }, made = {};
   city.routes = Object.entries(races).map(([id, r]) => ({ id, name: r.name, laps: r.open ? false : r.laps })); return city;
