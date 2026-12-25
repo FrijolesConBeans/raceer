@@ -41,7 +41,7 @@ await page.evaluate(async () => {
   const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true;
   // The studio the paint reflects: a grey room, long lamps above, a bright panel on one side.
   const room = new T.Scene(), panel = (w, h, d, x, y, z, v, tint = 0xffffff) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), new T.MeshBasicMaterial({ color: new T.Color(tint).multiplyScalar(v), side: T.DoubleSide })); m.position.set(x, y, z); room.add(m); };
-  panel(30, 14, 30, 0, 6.9, 0, .12, 0xbfd0e6); panel(30, .1, 30, 0, 0, 0, .10); for (const x of [-4, 0, 4]) panel(.7, .1, 12, x, 7, 0, 9); panel(.1, 3, 12, -14, 4, 0, 1.6, 0xffe2c0); panel(12, 2.5, .1, 0, 3.5, 14, 1.2, 0xcfe2ff);
+  panel(30, 14, 30, 0, 6.9, 0, .045, 0xbfd0e6); panel(30, .1, 30, 0, 0, 0, .06); for (const s of [-1, 1]) { panel(.1, 1.2, 26, s * 14.5, 1.6, 0, .55, 0xd8e4f4); panel(26, 1.2, .1, 0, 1.6, s * 14.5, .55, 0xd8e4f4); } for (const x of [-4, 0, 4]) panel(.7, .1, 12, x, 7, 0, 9); panel(.1, 3, 12, -14, 4, 0, 1.6, 0xffe2c0); panel(12, 2.5, .1, 0, 3.5, 14, 1.2, 0xcfe2ff);
   const pmrem = new T.PMREMGenerator(renderer), env = pmrem.fromScene(room, .01).texture;
   const scene = new T.Scene(); scene.environment = env; const floor = new T.Mesh(new T.PlaneGeometry(40, 40), new T.MeshStandardMaterial({ roughness: .9 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
   const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(-4, 7, 5); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4 }); sun.shadow.bias = -.001; scene.add(sun);

@@ -118,9 +118,12 @@ function mask(S, P) {
   const slide = (from, step, want) => { const to = from.slice(); for (let i = reach * w; i < n - reach * w; i++) if (from[i] !== want) for (let k = -reach; k <= reach; k++) if (from[i + k * step] === want) { to[i] = want; break; } return to; };
   const near = slide(slide(kind, 1, 1), w, 1); for (const want of [1, 0]) area = slide(slide(area, 1, want), w, want);
   for (let i = 0; i < n; i++) if (area[i] && near[i] === 1 && kind[i] !== 1 && !(px[i * 4 + 1] > 95 && px[i * 4] - px[i * 4 + 2] > 90)) kind[i] = 1; // the gold badge stays
-  // Then two steps outwards over the soft light edges, but not into the lamps.
-  for (let round = 0; round < 2; round++) { const was = kind.slice(); for (let i = w; i < n - w; i++) if (was[i] !== 1 && px[i * 4] > 80 && (px[i * 4 + 1] > 80 || px[i * 4 + 1] < px[i * 4] * .6) && finish[i * 4 + 2] < 88 && (was[i - 1] === 1 || was[i + 1] === 1 || was[i - w] === 1 || was[i + w] === 1)) kind[i] = 1; }
-  for (let i = 0; i < n; i++) px[i * 4 + 3] = kind[i] === 1 ? 0 : 255;
+  // Then two steps outwards: over the soft light edges but not into the lamps, and into the unused black, so no seam shows.
+  for (let round = 0; round < 2; round++) { const was = kind.slice(); for (let i = w; i < n - w; i++) if (was[i] !== 1 && (px[i * 4] > 80 && (px[i * 4 + 1] > 80 || px[i * 4 + 1] < px[i * 4] * .6) && finish[i * 4 + 2] < 88 || px[i * 4] + px[i * 4 + 1] + px[i * 4 + 2] < 12) && (was[i - 1] === 1 || was[i + 1] === 1 || was[i - w] === 1 || was[i + w] === 1)) kind[i] = 1; }
+  // Soft edges: at the border the picture shows its dark neighbour's colour, and the paint fades over one step.
+  const round8 = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1], old = px.slice();
+  for (let i = w + 1; i < n - w - 1; i++) { let paint = kind[i] === 1 ? 2 : 0, m = 0, r = 0, g = 0, b = 0; for (const d of round8) { const q = i + d; if (kind[q] === 1) paint++; else { m++; r += old[q * 4]; g += old[q * 4 + 1]; b += old[q * 4 + 2]; } }
+    px[i * 4 + 3] = 255 - paint * 25.5; if (kind[i] === 1 && m) { px[i * 4] = r / m; px[i * 4 + 1] = g / m; px[i * 4 + 2] = b / m; } }
   const map = new T.DataTexture(new Uint8Array(px), w, h); for (const k of ['wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'colorSpace', 'flipY', 'generateMipmaps', 'channel']) map[k] = from[k]; map.needsUpdate = true;
   S.livery = { m, from, map, kind, clean: new Uint8Array(px) }; m.userData.masked = true; m.map = map; m.needsUpdate = true;
 }

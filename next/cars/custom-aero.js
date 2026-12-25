@@ -90,7 +90,7 @@ function wing(kind, S, F, paint, black) {
     const pad = (z, d, h) => [x + d, sit(z) + h, z], P = [[-.024, z1 + .018], [.024, z1 + .018], [.024, z0 - .014], [-.024, z0 - .014]]; black.add(loft([P.map(([d, z]) => pad(z, d, -.014)), P.map(([d, z]) => pad(z, d * .92, .006))]), GLOSS); // the foot, bolted flat on the body
     if (big) for (const z of [z1 + .004, z0]) black.add(rod([x + .016 * e, sit(z) - .004, z], [x + .016 * e, sit(z) + .011, z], .0055, .0048, 8), METAL);
     if (!big) { const X = half * e, y = y0 + droop(half), c = chord * .74; black.add(fin([[zMid + c * .54, y - .026], [zMid + c * .56, y + .006], [zMid + c * .30, y + .022], [zMid - c * .50, y + .036], [zMid - c * .60, y + .030], [zMid - c * .58, y - .030]], X, .007), GLOSS); }
-    if (big) { const X = half * e, c = chord; black.add(fin([[zMid + c * .58, y0 - .055], [zMid + c * .60, y0 + .012], [zMid + c * .42, y0 + .034], [zMid - c * .52, y0 + .068], [zMid - c * .60, y0 + .060], [zMid - c * .60, y0 - .085], [zMid - c * .20, y0 - .095]], X, .007), CARBON); }
+    if (big) { const X = half * e, c = chord; black.add(fin([[zMid + c * .58, y0 - .055], [zMid + c * .60, y0 + .012], [zMid + c * .42, y0 + .034], [zMid - c * .52, y0 + .060], [zMid - c * .60, y0 + .052], [zMid - c * .60, y0 - .062], [zMid - c * .20, y0 - .072]], X, .007), CARBON); }
   }
   if (big) { const z = zMid - chord * .485, y = under(z) + .020; black.add(box(half * 2 - .006, .017, .0035, [0, y, z]), GLOSS); } // a small upright strip along the back edge
 }
