@@ -60,7 +60,8 @@ export function createCareerScreens(app, { show, title, carName, feel, without =
   }
   function event(e, back) {
     const r = C.canEnter(e.id), others = C.cars.filter(id => id !== C.car && C.canEnter(e.id, id).ok);
-    const list = [r.ok ? { label: e.kind === 'pursuit' ? 'Start the job' : 'Race', tag: carName(C.car), go: () => app.enter(e) } : { label: r.why, dim: true, go: deny }, ...others.map(id => ({ label: `Take the ${carName(id)}`, go: () => { C.choose(id); event(e, back); } }))];
+    const list = [r.ok ? { label: e.kind === 'pursuit' ? 'Start the job' : 'Race', tag: carName(C.car), go: () => app.enter(e) } : { label: r.why, dim: true, go: deny },
+      ...(e.route && r.ok && !(app.game && app.game.route) ? [{ label: 'Drive there', tag: 'On the map', go: () => app.driveTo(e.route) }] : []), ...others.map(id => ({ label: `Take the ${carName(id)}`, go: () => { C.choose(id); event(e, back); } }))];
     show(e.name, [...list, { label: 'Back', go: back }], inRoom('garage', { onBack: back, start: 0, side: eventSheet(e), ...(app.game ? { car: null } : { car: C.car, style: C.look() }) }));
   }
 

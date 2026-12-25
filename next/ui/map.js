@@ -21,7 +21,7 @@ export function createMap(cv) {
     c.restore();
   }
   return {
-    set(p, route) { place = p; cv.hidden = false; paths = p.roads ? p.roads.map(r => [...r.a, ...r.b]) : []; loop = route ? [p.centerline.flatMap((q, i) => i % 3 && i !== p.centerline.length - 1 ? [] : [q.x, q.z])] : null; marks = route ? [] : [...(p.spots || []), ...(p.shops || [])]; },
+    set(p, route) { place = p; cv.hidden = false; paths = p.roads ? p.roads.map(r => [...r.a, ...r.b]) : []; loop = route ? [p.centerline.flatMap((q, i) => i % 3 && i !== p.centerline.length - 1 ? [] : [q.x, q.z])] : null; marks = route ? [] : [...(p.spots || []), ...(p.shops || []), ...(p.traps || [])]; },
     clear() { cv.classList.remove('pursuit'); cv.hidden = true; },
     update(g) {
       if (!place) return;
@@ -32,7 +32,7 @@ export function createMap(cv) {
       c.save(); c.translate(R * 2, (R + offset) * 2); c.scale(2, 2); c.beginPath(); c.arc(0, -offset, R - 2, 0, 7); c.fillStyle = expanded ? '#10151be6' : '#10151bb0'; c.fill(); c.clip(); c.rotate(Math.PI + h); c.scale(k, k); c.translate(-pos.x, -pos.z); // up = the way the car points, +X = left
       c.lineCap = c.lineJoin = 'round'; if (paths.length) line(paths, expanded ? 11 : 9, expanded ? '#97a6b799' : '#8b93a077');
       const go = g.course?.line.length && !loop && [g.course.line.flatMap(p => [p.x, p.z])]; if (go) { line(go, 24, '#10151b'); line(go, 14, '#5fd4ea'); } if (loop) { line(loop, 26, '#10151b'); line(loop, 15, paths.length ? '#ffb35c' : '#f6ecd8'); }
-      const dot = (x, z, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, z, r, 0, 7); c.fill(); }; for (const m of marks) if (!m.hidden && m.status !== 'locked') { if (m.shop) shopPin(c, m, 19, h); else dot(m.x, m.z, 15, MARK[m.status]?.color || '#ffb35c'); } if (loop) { const f = place.checkpoints.at(-1); dot(f.x ?? place.centerline[0].x, f.z ?? place.centerline[0].z, 13, '#d8381e'); }
+      const dot = (x, z, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, z, r, 0, 7); c.fill(); }; for (const m of marks) if (!m.hidden && m.status !== 'locked') { if (m.shop) shopPin(c, m, 19, h); else if (m.trap) dot(m.x, m.z, 9, m.color); else dot(m.x, m.z, 15, MARK[m.status]?.color || '#ffb35c'); } if (loop) { const f = place.checkpoints.at(-1); dot(f.x ?? place.centerline[0].x, f.z ?? place.centerline[0].z, 13, '#d8381e'); }
       if (expanded) radar(pos, g.police, k);
       if (g.police) for (const u of g.police.units) patrolPin(c, u.car.pos.x, u.car.pos.z, expanded ? 17 : 13, u.pursuing);
       for (const r of g.rivals) if (r.pose) dot(r.pose.pos.x, r.pose.pos.z, 13, '#e0563c'); const f = g.friend?.puppet.state && g.friend.car.pos; if (f) dot(f.x, f.z, 15, '#5fd4ea'); c.restore();

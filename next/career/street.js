@@ -6,6 +6,7 @@ import { rating, classOf, power } from './index.js';
 import { CLASSES } from './catalog.js';
 import { DEFAULT_LOOK, LOOKS_FOR_SALE, PLATE_PRICE, PLATE_MAX, lookOption } from '../cars/custom-options.js';
 import * as K from './street-catalog.js';
+import { TRAPS, TRAP_PAY } from './traps.js';
 
 export const STARTERS = ['kaze', 'gt', 'suzume'];
 const KEY = 'dusk.street', KEYS = Object.keys(K.PART_LIST), MPH = .44704, G = 9.81;
@@ -119,7 +120,7 @@ export function createBounty({ cash = () => 0, settle } = {}) {
 }
 
 // ---- the save. Every field is checked on its own, so one bad value costs only itself.
-const fresh = () => ({ v: 1, started: false, money: K.START_MONEY, rep: 0, car: null, order: [], cars: {}, events: {} });
+const fresh = () => ({ v: 1, started: false, money: K.START_MONEY, rep: 0, car: null, order: [], cars: {}, events: {}, traps: {} });
 const newCar = paid => ({ paid, parts: Object.fromEntries(KEYS.map(k => [k, { fitted: 0, owned: {} }])), looks: { ...DEFAULT_LOOK }, lookOwned: {} });
 const plateText = value => { const text = typeof value === 'string' ? value.toUpperCase().trim() : null; return text !== null && text.length <= PLATE_MAX && /^[A-Z0-9 ]*$/.test(text) ? text : null; };
 const lookValue = (slot, value) => slot === 'plate' ? plateText(value) : has(LOOKS_FOR_SALE, slot) && lookOption(slot, value) ? value : null;
@@ -150,12 +151,15 @@ function read(old) {
   for (const id of S.order) S.cars[id] = readCar(cars[id]);
   S.started = S.order.length > 0;
   S.car = S.order.includes(old.car) ? old.car : S.order[0] || null;
+  for (const t of TRAPS) if (old.traps?.[t.id] > 0 && Number.isFinite(old.traps[t.id])) S.traps[t.id] = old.traps[t.id];
   for (const e of K.EVENTS) {
     const r = old.events?.[e.id];
     if (isObject(r)) S.events[e.id] = { best: Number.isFinite(r.best) ? r.best : null, done: r.done === true };
   }
   return S;
 }
+
+const starsAt = (trap, mph) => trap.mph.filter(need => mph >= need).length;
 
 export function createStreetCareer({ events, store } = {}) { // store: { get() -> object or null, set(object) }. Without one it uses the browser's storage
   const disk = store || { get: () => JSON.parse(globalThis.localStorage.getItem(KEY)), set: s => globalThis.localStorage.setItem(KEY, JSON.stringify(s)) };
@@ -386,6 +390,21 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
       const rep = lines.reduce((sum, l) => sum + l.rep, 0), levelUp = gain(rep);
       save();
       return { ok: true, lines, total: lines.reduce((sum, l) => sum + l.amount, 0), rep, levelUp, better: r.better };
+    },
+    // ---- speed traps: { id: best mph }. Each new star pays once.
+    traps: () => TRAPS.map(t => ({ ...t, best: S.traps[t.id] || 0, stars: starsAt(t, S.traps[t.id] || 0) })),
+    passTrap(id, mph) {
+      const t = TRAPS.find(x => x.id === id);
+      if (!S.started) return no(notStarted);
+      if (!t || !Number.isFinite(mph)) return no('No such speed trap');
+      const best = S.traps[id] || 0, had = starsAt(t, best), stars = starsAt(t, mph), fresh = TRAP_PAY.slice(had, Math.max(had, stars));
+      if (mph <= best) return { ok: true, stars, best, better: false, amount: 0, rep: 0, levelUp: null };
+      S.traps[id] = Math.round(mph * 10) / 10;
+      const amount = fresh.reduce((sum, p) => sum + p[0], 0), rep = fresh.reduce((sum, p) => sum + p[1], 0);
+      pay(amount, 'Speed trap');
+      const levelUp = rep ? gain(rep) : null;
+      save();
+      return { ok: true, stars, best: S.traps[id], better: true, amount, rep, levelUp };
     },
     reset() { S = fresh(); locked = false; bounty.clear(); save(); },
   };

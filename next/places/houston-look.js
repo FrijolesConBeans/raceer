@@ -5,6 +5,8 @@ import { createLight } from '../light/kit.js';
 import { clearFrontage } from './commerce-layout.js';
 import { commerceArt, commerceMaterials } from './commerce-art.js';
 import { shopArt, shopMaterials } from './shops-art.js';
+import { buildTraps } from './traps-art.js';
+import { halo } from '../cars/kit.js';
 import { landmarks, crown } from './houston-landmarks.js';
 import { franklinCorner, trees as CORNER, bushes } from './franklin-corner.js';
 import downtown from '../../data/houston-data.js';
@@ -190,7 +192,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     p.renderOrder = o.renderOrder = 5; markers.add(p, o);
     return { spot, p, o };
   });
-  scene.add(markers);
+  scene.add(markers); const cameras = buildTraps(city.traps || [], city.heightAt, halo()); scene.add(cameras.group); cameras.group.visible = false;
   function refreshMarkers() {
     for (const { spot, p, o } of starts) {
       p.visible = o.visible = !spot.hidden && spot.status !== 'locked';
@@ -202,9 +204,11 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   markers.visible = false; K.finish(); markers.visible = true; const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
   return Object.assign(view, {
     refreshMarkers,
-    setRoute(id) { markers.visible = !id; if (!id) refreshMarkers(); if (id && !sets.has(id)) sets.set(id, dressRoute(id)); for (const [k, g] of sets) g.visible = k === id; },
+    trapFlash: cameras.flash,
+    setRoute(id) { markers.visible = cameras.group.visible = !id; if (!id) refreshMarkers(); if (id && !sets.has(id)) sets.set(id, dressRoute(id)); for (const [k, g] of sets) g.visible = k === id; },
     streaming: p => EE.waiting(p), sentAll: () => EE.sentAll(), ready: p => EE.ready(p), // ready: build the East End round a starting point before the first frame
     update(dt, p, q) {
+      if (cameras.group.visible) cameras.update(dt, p);
       if (Math.hypot(p.x - seen.x, p.z - seen.z) > 12) { seen.copy(p); K.setLamps(lit.filter(l => Math.abs(l.x - p.x) < 130 && Math.abs(l.z - p.z) < 130)); const town = p.x < 700; for (const m of greenery) m.visible = Math.hypot(m.boundingSphere.center.x - p.x, m.boundingSphere.center.z - p.z) - m.boundingSphere.radius < (m.geometry === coneGeo ? 170 : town ? 700 : 320); for (const [m, key] of shown) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius < (town ? { street: 900, shop: 700, sign: 420, links: 280, solid: 760 }[key] ?? 9999 : REACH[key] ?? 900); } } // in the mist this far off nothing is missed. From the East End only the towers are left of downtown
       EE.update(dt, p); base(dt, p); if (q) U.uHead.value.set(p.x, p.z, 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); let power = 0; near.set(0, 0, 0); for (const l of U.uL.value) { const d = Math.hypot(l.x - p.x, l.z - p.z), w = Math.exp(-d * d / 160); power += w; near.x += l.x * w; near.z += l.z * w; } if (power > 1e-4) key.position.set(near.x / power, 6.4, near.z / power); key.intensity = Math.min(1, power) * LOOK.key; },
   });

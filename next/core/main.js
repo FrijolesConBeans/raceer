@@ -2,6 +2,7 @@
 // Physics at 60 Hz, drawing at whatever the screen does.
 import { createDrift } from '../race/drift.js';
 import { createNitrous } from '../race/nitrous.js';
+import { createTraps } from '../career/traps.js';
 import { createEvents } from './events.js';
 import { createSave } from './save.js';
 import { isPhone } from './phone.js';
@@ -31,7 +32,7 @@ const phone = isPhone(), tilt = phone ? createTilt() : null, mobile = phone ? cr
 let atCareer = false;
 const careerStatus = id => { const here = street.events().filter(e => e.route === id), ready = here.filter(e => e.level <= street.level); return !ready.length ? 'locked' : ready.every(e => e.done) ? 'done' : undefined; };
 const streetStatus = id => atCareer ? careerStatus(id) : pals?.open ? pals.streetStatus(id) : save.streetStatus(id);
-const app = { phone, tilt, menu, save, S, events, input, sound, career, street, pause, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here, start, leave, resume, toStreet, backToStreet, enter: enterEvent, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
+const app = { phone, tilt, menu, save, S, events, input, sound, career, street, pause, which: document.documentElement.dataset.game === 'roam' ? 'roam' : 'rally', places: () => PLACE_LIST, get game() { return game; }, get pals() { return pals; }, get lobby() { return lobby; }, fetchHouston() { Promise.all([import('three'), PLACES.houston(), import('../places/houston-look.js'), import('../race/line.js'), ...parts()]).catch(() => {}); }, scan() { together().then(() => { if (!game && !busy) lobby.look(true); }).catch(() => {}); }, listed, together, beside, here, start, leave, resume, toStreet, backToStreet, driveTo, enter: enterEvent, openMap, saveDrive() { const g = game, gp = [...(navigator.getGamepads?.() || [])].find(Boolean); tape.save({ when: new Date().toISOString(), place: g.placeId, route: g.route?.id || null, car: g.carId, feel: g.feel, controller: gp ? gp.id : null, screen: [innerWidth, innerHeight, devicePixelRatio], graphics: g.quality.now?.level, settings: { ...S } }); sound.click('go'); }, setView, showcase,
   volumes() { sound.setVolumes({ master: S.volume / 100, engine: S.engine / 100, effects: S.effects / 100, ambience: S.ambience / 100 }); },
   continueNearby() {
     const g = game;
@@ -73,6 +74,8 @@ function enterEvent(e) {
   menu.close();
   return start({ ...careerDrive(), job: e.id, route: e.route, ...(e.kind === 'drift' ? { drift: true, feel: 'drift' } : { race: { cars: e.rivals.map(r => withParts(r.car, r.parts)), level: e.skill, laps: e.laps > 1 ? e.laps : null } }) });
 }
+// Plot the way to an event's starting line, and drive there yourself.
+function driveTo(route) { return toStreet({ goal: route, at: game && game.base.roam && !game.route ? here() : null }); }
 function jobDone(result) { // an event is over: pay for it and show it
   const g = game, event = street.events().find(e => e.id === g.session.job), pay = street.finish(event.id, result.score); g.outcome = { event, pay, ...result }; return g.outcome;
 }
@@ -205,6 +208,7 @@ function begin(session) {
     const probe = g.drive.createCar(g.spec, place.start); g.race = make(probe); const slot = g.race.grid(session.race.cars.length); g.car = g.drive.createCar(g.spec, slot); player.car = g.car; g.car.s = slot.s; }
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs
+  g.traps = session.career && !route ? createTraps() : null; const goal = session.goal && g.base.spots?.find(s => s.id === session.goal); if (goal && g.course) { g.course.clear(); g.course.from(g.car.pos.x, g.car.pos.z); g.course.add(goal.x, goal.z); } session.goal = null;
   g.nitrous = createNitrous(g.car); g.police = null; patrols(g);
   g.tape = route && !session.race && !session.drift ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear(); if (g.job) g.hud.call(`Reach ${g.job.event.target} ${g.job.event.target > 1 ? 'stars' : 'star'}, then get away`, '', 5000); if (g.duel) g.hud.call(`Waiting for ${g.race.rivals[0].name}`);
 }
@@ -218,6 +222,7 @@ function step() {
   if (g.done) Object.assign(inp, { throttle: 0, brake: .5, steer: inp.steer }); // past the flag: roll to a stop
   const gear = car.gear; let chase = 0; g.nitrous?.update(DT, !menu.open && input.boost(), inp.throttle); g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0, knock(g), chase = g.police?.step(DT) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { recover(); return; } // never lose the car
+  const shot = g.traps?.update(car); if (shot) trapped(g, shot);
   if (g.bounty && g.police) {
     const { heat, nearest } = g.police;
     g.bounty.update(DT, { level: heat.level, hit: chase > 0, speed: Math.hypot(car.vel.x, car.vel.z), near: nearest });
@@ -243,6 +248,13 @@ function step() {
     if (run.finished) finish();
   }
   keep(g.b); if (g.done && (g.done += DT) > 2.4) { g.done = 0; g.paused = true; screens.results(g.outcome); }
+}
+// A speed trap: your speed, its stars, and money for each new one.
+function trapped(g, { trap, mph }) {
+  const r = street.passTrap(trap.id, mph), speed = S.units === 'mph' ? `${Math.round(mph)} mph` : `${Math.round(mph * 1.609)} km/h`; if (!r.ok) return; g.world.trapFlash?.(trap.id); sound.click(r.amount ? 'go' : 'move');
+  const next = trap.mph.find(need => mph < need), aim = next && !r.amount ? `\nNext star at ${S.units === 'mph' ? next + ' mph' : Math.round(next * 1.609) + ' km/h'}` : '';
+  if (g.police?.heat.level && !r.amount) return; // a chase has more urgent things to say
+  g.hud.call(`${speed}  ${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}${r.amount ? `  +$${r.amount.toLocaleString('en-US')}` : aim}${r.levelUp ? `\nLevel ${r.levelUp.level}` : ''}`, r.amount ? 'up' : '', 2800);
 }
 // Away from the police in the career: the bounty is yours, and a pursuit job may be finished.
 function escaped(g) {
