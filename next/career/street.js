@@ -8,6 +8,8 @@ import { DEFAULT_LOOK, LOOKS_FOR_SALE, PLATE_PRICE, PLATE_MAX, lookOption } from
 import * as K from './street-catalog.js';
 import { TRAPS, TRAP_PAY } from './traps.js';
 
+// Rivals drive the way you do, so a race is as fair in Rally as in Street. Not in Drift, where they would only slide about: Rally is about as quick.
+export const rivalFeel = feel => /^drift/.test(feel) ? 'rally' : feel;
 export const STARTERS = ['kaze', 'gt', 'suzume'];
 const KEY = 'dusk.street', KEYS = Object.keys(K.PART_LIST), MPH = .44704, G = 9.81;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);

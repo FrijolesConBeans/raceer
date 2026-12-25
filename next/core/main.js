@@ -15,7 +15,7 @@ import { createSea } from '../ui/sea.js';
 import { createRecorder } from './recorder.js';
 import { createSound } from '../sound/index.js';
 import { createCareer } from '../career/index.js';
-import { createStreetCareer, tuned as withParts } from '../career/street.js';
+import { createStreetCareer, rivalFeel, tuned as withParts } from '../career/street.js';
 import { DEFAULT_LOOK } from '../cars/custom-options.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
@@ -209,7 +209,7 @@ function begin(session) {
   g.drift = !session.drift ? null : session.career ? createDrift(street.events().find(e => e.id === session.job).best || 0, () => {}) : createDrift(save.driftBest(session.route), score => save.setDriftBest(session.route, score));
   g.race = null; g.run = route && g.timing.createTiming(place, { route: session.race ? { ...route, laps: route.laps ? session.race.laps || route.laps : false } : route, car: session.car, feel: g.feel, events, best: save.best(g.key) });
   if (g.duel) { const me = { car: g.drive.createCar(g.spec, place.start), run: g.run }; g.race = g.createRace(place, me); const slot = g.race.grid(g.duel.first ? 1 : 0); g.car = me.car = g.drive.createCar(g.spec, slot); g.car.s = slot.s; }
-  else if (session.race) { const player = { car: null, run: g.run }; const make = car => { player.car = car; return g.createRace(place, { route, cars: session.race.cars, level: session.race.level, feel: 'street', seed: 1 + Math.floor(Math.random() * 900), player, laps: g.run.laps === Infinity ? true : route.laps ? g.run.laps : false }); };
+  else if (session.race) { const player = { car: null, run: g.run }; const make = car => { player.car = car; return g.createRace(place, { route, cars: session.race.cars, level: session.race.level, feel: session.career ? rivalFeel(g.feel) : 'street', seed: 1 + Math.floor(Math.random() * 900), player, laps: g.run.laps === Infinity ? true : route.laps ? g.run.laps : false }); };
     const probe = g.drive.createCar(g.spec, place.start); g.race = make(probe); const slot = g.race.grid(session.race.cars.length); g.car = g.drive.createCar(g.spec, slot); player.car = g.car; g.car.s = slot.s; }
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs

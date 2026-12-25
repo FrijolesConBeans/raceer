@@ -74,6 +74,8 @@ Budget: at most 12 extra draws and 15,000 extra triangles for a fully dressed ca
 
 Publish with `next/tools/publish.sh`: it runs every test and stops if one fails.
 
+Rivals use the player's own driving feel in the career (`rivalFeel`), checked with `FEEL=rally node next/tools/event-lab.mjs`.
+
 Ask Gus: do chases feel like a threat or like dodgems, is five stars fair, are drift golds reachable by hand, is the climb too slow, does nitrous kick enough, do the lots on Texas Avenue and Commerce Street suit him.
 Ideas not started: traffic, roadblocks, career cars in rooms with his brother, tuning sliders, Rally's career with the same shops.
 

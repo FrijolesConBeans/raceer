@@ -11,7 +11,7 @@ import { createNitrous } from '../race/nitrous.js';
 import { createCar, step, resetCar } from '../drive/index.js';
 import { createEastEnd } from '../places/east-end-city.js';
 import { EVENTS } from '../career/street-catalog.js';
-import { tuned } from '../career/street.js';
+import { rivalFeel, tuned } from '../career/street.js';
 import { play, AVERAGE } from './career-sim.mjs';
 
 // The stand-ins. nerve = share of the grip used in corners, slip = seconds between mistakes (braking late, running wide, which puts it into walls).
@@ -25,7 +25,7 @@ export function runRace(e, spec, ability, seed, feel = 'street', onStep) {
   const place = city.route(e.route), route = place.routes[0], loop = !!route.laps, laps = e.laps > 1 ? e.laps : null, P = PLAYERS[ability];
   const run = createTiming(place, { route: { ...route, laps: loop ? laps || route.laps : false }, car: spec.id, feel }), player = { car: createCar(spec, place.start), run };
   // as core/main.js begin(): the race is built round the player, who then takes the last slot
-  const race = createRace(place, { route, cars: e.rivals.map(r => tuned(r.car, r.parts)), level: e.skill, feel: 'street', seed, player, laps: loop ? laps || route.laps : false });
+  const race = createRace(place, { route, cars: e.rivals.map(r => tuned(r.car, r.parts)), level: e.skill, feel: rivalFeel(feel), seed, player, laps: loop ? laps || route.laps : false });
   const slot = race.grid(e.rivals.length), car = createCar(spec, slot), L = race.line; player.car = car; car.s = slot.s;
   const target = followLine(L, speedPlan(L, spec, feel, P.nerve)), driver = createDriver(car, target, { level: 'player-' + ability, feel, seed: seed * 53 + 7 }), nitrous = createNitrous(car);
   const nitro = i => { for (let j = 0; j < 40; j += 4) if (Math.abs(L.k[L.w(i + j)]) > .006) return false; return true; }; // a long enough straight ahead
