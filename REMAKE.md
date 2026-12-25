@@ -14,6 +14,11 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 | 6 | Career, garage, menus and HUD | published: career rules, 15 events, garage with the car on show, dealer, quick drive, small map |
 | 7 | Tune on Gus's laptop, then switch over | tuned without his laptop and published. Waiting for Gus: his FPS (F3), the feel, the sound |
 
+**Notes, Dec 25, 2026**
+
+- **Houston police.** Drive alone has six regular patrols, four downtown and two in the East End. No police in races, drift trials, multiplayer rooms or Rally. The existing driver and chase target follow Houston streets. See `next/race/police.js` and `next/tests/police.mjs`.
+- **Heat.** Hitting a patrol or exceeding 60 mph within 100 m starts a pursuit. Each new hit or 20 seconds adds a star. One, two, four, six and eight cars respond. The two SVJs only join at five stars. Stay more than 100 m from every cop for ten seconds to escape. A bust takes five uninterrupted seconds of physical contact below 10 mph. Breaking contact or reaching 10 mph immediately resets the timer. Continue nearby clears heat without affecting race progress.
+
 **Notes, Dec 24, 2026**
 - **Houston Free Roam.** Street race now lists 15 routes, with the original five plus five sprints and five three-lap circuits. Roads on the new races are at least 10.65 m wide. Gold is untried, red is Retry, green is Done. Solo wins stick until Street race > Reset solo progress. Every room starts with separate, temporary results. Both players need the same version.
 - **Drift trials.** Three purple starts on roads at least 13.9 m wide. Solo only, using Drift for that run. Speed and angle score while the car advances. Every two seconds the multiplier steps through 1×, 2×, 4×, 6×, 8× and 10×. Straightening, slowing, stopping or finishing banks points. Contact or recovery cancels the active streak. Each course keeps its best banked total immediately, even on quit or a solo marker reset. See `next/race/drift.js` and `next/tests/street.mjs`.
@@ -39,7 +44,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 - **Look:** the quality of Akagi After Rain everywhere, with each place having its own sky, time of day and weather.
 - **Cars:** keep his 350Z, C5, M4 and SVJ models with better paint, glass and lights. Add original cars like the Kaze. Never rebuild a real car's design in code; new cars are our own designs with no real badges.
 - **Driving:** one new physics for everything. No old feels are carried over. On Dec 24 he drove Akagi After Rain on the new physics (js/z350.js) and called it the best yet, better than the old feels. That is the feel to protect.
-- **New features:** the East End area, sound, career and money. Cops were not picked for this plan: leave room for them (stage 4), don't build them.
+- **New features:** the East End area, sound, career and money. Police were added to solo free driving by request on Dec 25.
 - **Keep:** the 5 Houston race routes he drew (`RACES` in js/race.js).
 
 How he works:

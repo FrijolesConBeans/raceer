@@ -114,3 +114,14 @@ body.mobile,body.mobile #view,body.mobile #view canvas,body.mobile #touch,body.m
  .rows button,.rows label{min-height:44px;gap:.4em;touch-action:manipulation}
  .rows .arrow{display:grid;place-items:center;min-height:40px;min-width:36px}
 }
+
+.heat{position:absolute;top:3vmin;left:3vmin;min-width:9em;background:#10151bd9;border-left:3px solid var(--heat);padding:.4em .7em;--heat:#91c4ff}
+#hud .heat b{float:right;color:var(--heat);font:700 1.05em/1.2 sans-serif;letter-spacing:.04em}
+.heat span{font-size:.89em}
+.heat .chain{background:#ffffff26;margin-top:.25em}
+.heat .chain i{background:var(--heat)}
+.heat[data-mode=chase]{--heat:var(--gold)}
+.heat[data-mode=pinned]{--heat:#ff6555}
+.heat[data-mode=away]{--heat:var(--green)}
+.mobile .heat{font-size:13px}
+@media(max-width:560px){.mobile .heat{top:70px}}

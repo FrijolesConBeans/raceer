@@ -8,11 +8,12 @@ const CARS = { // shift = where the borrowed cockpit sits in this body, compared
   tsubame: { body: lite => import('./tsubame-body.js').then(m => m.buildTsubame(lite)), length: 4.3, tail: [.62, .70, -2.10], head: [.62, .47, 2.08], shift: [0, -.215, .30] },
 };
 
-export async function build(id, { lite = false } = {}) {
+export async function build(id, { lite = false, police = false } = {}) {
   const C = CARS[id], shift = new T.Vector3(...C.shift);
   const group = new T.Group(), body = await C.body(lite), size = new T.Box3(), v = new T.Vector3(), mats = new Set(), steeringWheel = new T.Group();
   body.updateMatrixWorld(true);
-  body.traverse(o => { if (!o.isMesh) return; o.receiveShadow = !lite; o.castShadow = !lite && Math.max(...size.setFromObject(o).getSize(v).toArray()) >= .3; });
+  body.traverse(o => { if (!o.isMesh) return; if (police && /\| (paint|copper)$/.test(o.name)) o.material.color.setHex(0x10213a);
+    o.receiveShadow = !lite; o.castShadow = !lite && Math.max(...size.setFromObject(o).getSize(v).toArray()) >= .3; });
   { const skins = new Map(); for (const into of [body, ...body.children.filter(o => o.isGroup)]) gather(into, skins); } body.traverse(o => { if (o.isMesh) mats.add(o.material); });
   group.add(body, underShadow(C.length));
   const wheels = [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([x, z]) => { const w = body.children.find(o => /spoke/.test(o.name) && Math.sign(o.position.x) === x && Math.sign(o.position.z) === z); w.rotation.order = 'YXZ'; return w; });

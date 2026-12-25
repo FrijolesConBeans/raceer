@@ -72,7 +72,7 @@ export function createScreens(app) {
     if (up !== 'servers') { app.fetchHouston(); since = performance.now(); count = 0; app.together().then(() => { if (up === 'servers' && menu.open && !menu.loads) app.lobby.look(true).then(() => { if (up === 'servers' && menu.open && !menu.loads) servers(); }); }).catch(() => {}); setTimeout(() => { if (up === 'servers' && menu.open && !menu.loads) servers(); }, 9000); }
     const rooms = app.lobby?.rooms || [], first = up !== 'servers' || (rooms.length && !count) ? 0 : undefined; count = rooms.length; const away = f => () => { app.lobby?.look(false); f(); };
     part('servers', servers, 'Houston', [...rooms.map(r => ({ label: `${r.name}'s Houston`, tag: r.old ? 'Older version, reload' : r.players > 1 ? 'Full, 2 of 2' : r.racing ? 'Racing, 1 of 2' : 'Join, 1 of 2', dim: r.old || r.players > 1, go: () => { if (!r.old && r.players < 2) go(r.code); else app.sound.click('deny'); } })),
-      { label: 'Open a room', tag: 'For you and a friend', go: () => go() }, { label: 'Drive alone', go: away(drive) }, pick('Car', 'car', CARS, () => servers()), pick('Driving feel', 'feel', FEELS), pick('Time of day', 'time', TIMES), { ...myName, value: S.name || '' }, { label: 'Room code', text: true, max: 8, value: typed, hint: 'ABC23', set: v => { typed = v; }, enter: () => typed.trim() && go(typed) }, ...(typed.trim() ? [{ label: 'Join with the code', go: () => go(typed) }] : []), { label: 'Back', go: away(title) }],
+      { label: 'Open a room', tag: 'For you and a friend', go: () => go() }, { label: 'Drive alone', tag: 'Police patrols · 60 mph', go: away(drive) }, pick('Car', 'car', CARS, () => servers()), pick('Driving feel', 'feel', FEELS), pick('Time of day', 'time', TIMES), { ...myName, value: S.name || '' }, { label: 'Room code', text: true, max: 8, value: typed, hint: 'ABC23', set: v => { typed = v; }, enter: () => typed.trim() && go(typed) }, ...(typed.trim() ? [{ label: 'Join with the code', go: () => go(typed) }] : []), { label: 'Back', go: away(title) }],
       { note: rooms.length ? 'Open rooms:' : performance.now() - since < 8500 ? 'Looking for open rooms…' : 'No rooms open right now. Open one and your friend sees it here.', onBack: away(title), start: first, car: own() });
   }
   // A link somebody sent (join = its code), or, while driving, everything about the room.
@@ -149,5 +149,9 @@ export function createScreens(app) {
   }
   const spot = s => { app.game.paused = true; if (s.drift) return trial(s.id, app.resume); if (app.pals?.open) { const P = app.pals; return show(s.name, [{ status: s.status, tag: MARK[s.status]?.tag, label: P.here ? `Race ${who()}` : 'Your friend is not here yet', dim: !P.here, go: () => P.here ? race(s.id) : app.resume() }, { label: 'Keep driving', go: app.resume }], { onBack: app.resume, start: 0 }); } show(s.name, [{ status: s.status, tag: MARK[s.status]?.tag, label: 'Race', go: () => app.start({ place: app.game.placeId, route: s.id, car: app.game.session.car, race: { cars: RIVALS, level: S.level, laps: null } }) }, pick('Rivals', 'level', LEVEL), { label: 'Keep driving', go: app.resume }], { onBack: app.resume, start: 0 }); };
   const failed = session => show('Could not load', [{ label: 'Try again', go: () => app.start(session) }, { label: 'Back', go: title }], { note: 'Check the connection and try again.', cover: true });
-  return { title, quick, home, pause, results, spot, failed, friend, friendly };
+  const busted = () => show('Busted', [{ label: 'Continue nearby', go: app.continueNearby }], {
+    note: 'Heat cleared. Reach 10 mph or break contact before the five-second countdown ends to escape a pin.',
+    onBack: app.continueNearby, start: 0,
+  });
+  return { busted, title, quick, home, pause, results, spot, failed, friend, friendly };
 }

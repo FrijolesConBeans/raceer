@@ -20,7 +20,7 @@ export function followLine(L, plan) { // lane = metres left of the racing line
       const go = L.w(i + Math.round((1 + V * .1) / 2)), wide = clamp(1 - L.k[go] * lane, .5, 1.5); return { k: k / clamp(1 - k * lane, .5, 1.5) - clamp(off, -5, 5) / (reach * reach) + 1.6 * turn / reach, speed: plan[go] * Math.sqrt(wide) };
     } }; return T;
 }
-export const chase = (where, speed = () => 60) => ({ aim(car, V) { // drive at a moving point: where() returns { x, z }. Not used in the game yet
+export const chase = (where, speed = () => 60) => ({ aim(car, V) { // drive at a moving point: where() returns { x, z }. Used by Houston patrols
   const p = where(), [side, front] = rot(p.x - car.pos.x, p.z - car.pos.z, headingOf(car.quat)), d2 = side * side + front * front, k = front > 0 ? 2 * side / Math.max(d2, 9) : Math.sign(side || 1) * .2; return { k, speed: Math.min(speed(), Math.sqrt(6 / Math.max(Math.abs(k), 1e-3)) + 2) };
 } });
 

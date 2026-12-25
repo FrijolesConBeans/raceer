@@ -62,10 +62,18 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
       stop() { set(mix.gain, 0, .05); for (const s of src) s.stop(ctx.currentTime + .4); high.onended = () => parts.forEach(p => p.disconnect()); } };
   }
 
-  function update(dt, car, { inside = false, paused = false, place, throttle = 0 } = {}) {
+  function update(dt, car, { inside = false, paused = false, place, throttle = 0, siren = Infinity } = {}) {
     if (!ctx || dead) return; const t = ctx.currentTime, live = car && !paused, id = place?.id || place;
     world.gain.cancelScheduledValues(t); world.gain.setTargetAtTime(live ? 1 : 0, t, live ? .08 : .03); if (!live) return;
     world.gain.setTargetAtTime(0, t + .6, .08); // if the game stops calling, the sound fades by itself
+    // One distance-attenuated wail for the nearest pursuing car, on the existing effects bus.
+    if (siren < 180 && !loops.wail) {
+      const amp = gain(0, body), osc = ctx.createOscillator(), sweep = ctx.createOscillator();
+      osc.type = 'triangle'; osc.frequency.value = 870;
+      sweep.frequency.value = .72; sweep.connect(gain(285, osc.frequency));
+      osc.connect(amp); osc.start(); sweep.start(); loops.wail = amp;
+    }
+    if (loops.wail) set(loops.wail.gain, .075 * Math.max(0, 1 - siren / 180), .12);
     if (engine?.id !== car.spec.id) { engine?.stop(); engine = createEngine(car.spec.id); }
     if (ambience?.id !== id) { ambience?.stop(); ambience = id ? { id, ...(AMBIENCE[id] || AMBIENCE.desert)(kit(), bus.ambience) } : null; }
     ambience?.update(dt); const gas = clamp(throttle || 0, 0, 1), v = car.speedKmh / 3.6, L = loops, red = car.spec.redline;

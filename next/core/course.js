@@ -19,7 +19,7 @@ export function createCourse(roads) {
   }
   let here = null, wait = 0, legs = [];
   const C = {
-    stops: [], line: [], length: 0, version: 0, snap, // line: from the car to the last stop, { x, z, name }
+    stops: [], line: [], length: 0, version: 0, snap, way, // line: from the car to the last stop, { x, z, name }
     add(x, z) { const s = snap(x, z); C.stops.push(s); plan(); return s; }, undo() { C.stops.pop(); plan(); }, clear() { C.stops.length = 0; plan(); },
     from(x, z) { here = { x, z }; plan(); }, // where the car is now
     // Call while driving. Returns 'stop' when a stop is reached, 'done' at the last one.

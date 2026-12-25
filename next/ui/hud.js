@@ -4,6 +4,10 @@ const gap = d => (d < 0 ? '−' : '+') + Math.abs(d).toFixed(2);
 
 export function createHud(root, events) {
   root.innerHTML = `<div class="time" data-k="times"><b data-k="now">0:00.00</b><span>Best <em data-k="best"></em></span><span>Last <em data-k="last"></em></span></div><div class="rank"><b data-k="place"></b><span data-k="lap"></span></div>
+    <div class="heat" data-k="heat" hidden>
+      <div>Heat <b data-k="stars"></b></div>
+      <span data-k="pursuit"></span><div class="chain"><i data-k="timer"></i></div>
+    </div>
     <div class="drift-score" data-k="drift" hidden>
       <span>Drift <strong data-k="multi"></strong></span>
       <b data-k="pending"></b><div class="chain"><i data-k="build"></i></div>
@@ -23,8 +27,17 @@ export function createHud(root, events) {
     mode(g) { warn = ''; put('hint', ''); $.times.hidden = !g.route || !!g.drift; $.drift.hidden = !g.drift; put('place', ''); put('lap', ''); put('turn', ''); },
     tag(text, x = 0, y = 0) { put('tag', text); if (text) $.tag.style.transform = `translate(-50%,-100%) translate(${((x + 1) * innerWidth / 2).toFixed(1)}px,${((1 - y) * innerHeight / 2).toFixed(1)}px)`; }, // the friend's name, over their car
     turn(t) { put('turn', t); }, // where the plotted course goes next
-    update({ car, run, race, drift }, units) {
+    update({ car, run, race, drift, police }, units) {
       put('kmh', String(Math.round(Math.abs(car.speedKmh) * (units === 'mph' ? .62137 : 1)))); put('unit', units); put('gear', car.gear < 0 ? 'R' : String(car.gear)); const r = Math.min(1, car.rpm / (car.spec.redline || 7000)); $.revs.style.transform = `scaleX(${r.toFixed(3)})`; $.revs.className = r > .94 ? 'hot' : '';
+      $.heat.hidden = !police;
+      if (police) {
+        const { level, away, pinned } = police.heat;
+        put('stars', '★'.repeat(level) + '☆'.repeat(5 - level));
+        put('pursuit', pinned ? 'Busted in ' + Math.ceil(5 - pinned) + 's' : away ? 'Escape in ' + Math.ceil(10 - away) + 's' :
+          level === 5 ? 'SVJs in pursuit' : level ? 'In pursuit' : police.nearest <= 100 ? 'Patrol nearby' : 'Clear');
+        $.heat.dataset.mode = pinned ? 'pinned' : away ? 'away' : level ? 'chase' : 'clear';
+        $.timer.style.transform = 'scaleX(' + (pinned / 5 || away / 10) + ')';
+      }
       if (drift) {
         const fmt = n => n.toLocaleString('en-US');
         put('multi', drift.multiplier + '×');

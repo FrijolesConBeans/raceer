@@ -26,12 +26,12 @@ function merge(list) {
   const idx = new Uint32Array(list.reduce((s, x) => s + x.idx.length, 0)); let o = 0, base = 0; for (const x of list) { for (let i = 0; i < x.idx.length; i++) idx[o + i] = x.idx[i] + base; o += x.idx.length; base += x.pos.length / 3; } g.setIndex(new T.BufferAttribute(idx, 1)); return g;
 }
 
-export async function build(id, { lite = false } = {}) {
+export async function build(id, { lite = false, police = false } = {}) {
   const C = CARS[id], source = await model(`${lite ? 'lite' : 'drive'}/${id}.glb`), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
   const mats = new Map(), sides = new Map(), lamps = { tail: [], head: [], reverse: [] }, hidden = [], hood = { value: false };
   function material(src, role) {
     const key = src.name + role; if (mats.has(key)) return mats.get(key); const name = src.name.replace(/\.\d+$/, ''), paint = PAINT.test(name) && !lite;
-    const o = { name, color: src.color, map: src.map, roughness: src.roughness, metalness: src.metalness, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, emissive: src.emissive.clone(), transparent: src.transparent, opacity: src.opacity, side: src.side, envMapIntensity: 1 };
+    const o = { name, color: police && PAINT.test(name) ? 0x10213a : src.color, map: src.map, roughness: src.roughness, metalness: src.metalness, roughnessMap: src.roughnessMap, metalnessMap: src.metalnessMap, emissive: src.emissive.clone(), transparent: src.transparent, opacity: src.opacity, side: src.side, envMapIntensity: 1 };
     if (paint) Object.assign(o, { clearcoat: 1, clearcoatRoughness: .03, metalness: Math.min(o.metalness, .55), roughness: Math.max(o.roughness, .3) });
     if (GLASS.test(name)) Object.assign(o, { roughness: Math.min(o.roughness, .08), envMapIntensity: 1.25 });
     const m = new (paint ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o);
