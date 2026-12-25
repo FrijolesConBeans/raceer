@@ -69,6 +69,13 @@ Budget: at most 12 extra draws and 15,000 extra triangles for a fully dressed ca
 | 3 Looks | published Dec 25: `cars/custom*.js`. Tint is only sold for the A80 and SVJ, the other cars leave the factory nearly black |
 | 4 Police, nitrous, pursuit jobs | nitrous (RB, Shift, touch button) and pursuit jobs published. Police reviewed Dec 25: responders really arrive, one cuts ahead and two take the parallel streets, they get stronger with a tuned car, no jumps in view. Measure with `next/tools/police-lab.mjs` |
 | 5 Getting around | published Dec 25: "Drive there" plots the way to an event, ten speed traps (`career/traps.js`, three stars each, pay once per star) |
+| 6 Review and balance | published Dec 25: a fresh reviewer went through all of it; every race was run for real with `next/tools/event-lab.mjs`, drifts and traps with `drift-score.mjs` and `trap-lab.mjs` |
+| 7 Extras | published Dec 25: save codes (Career > Back up or move), first-drive tips, the camera stays out of buildings, no Reset with a cop on you |
+
+Publish with `next/tools/publish.sh`: it runs every test and stops if one fails.
+
+Ask Gus: do chases feel like a threat or like dodgems, is five stars fair, are drift golds reachable by hand, is the climb too slow, does nitrous kick enough, do the lots on Texas Avenue and Commerce Street suit him.
+Ideas not started: traffic, roadblocks, career cars in rooms with his brother, tuning sliders, Rally's career with the same shops.
 
 How it hangs together: a session with `career: true` uses the car from `career/street.js` (its parts through `C.spec`, its looks through `dressUp`); `job` is the event id. `ui/career.js` has the screens, `ui/sheet.js` the card with bars, `ui/rooms.js` the two showrooms, `places/shops-*.js` the buildings, `race/nitrous.js` the push.
 Test it: `node next/tests/career-screens.mjs` presses every menu at random, `next/tools/page.mjs` opens the real page for a script of your own.
