@@ -15,14 +15,14 @@ export const RACES = Object.entries(STREET_RACES).map(([id, r]) => [id, r.name.r
 const RIVALS = ['c5', 'm4', 'gt', 'kaze', 'a80'], starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n), cap = s => s[0].toUpperCase() + s.slice(1);
 
 export function createScreens(app) {
-  const { menu, save, S, career } = app, show = (title, list, o = {}) => { up = ''; redraw = null; menu.show({ title, list, cover: !app.game, ...o }); app.showcase(o.car || null, { room: o.room, style: o.style, middle: o.kind === 'shop' }); }; // car: the one to show in the garage behind the menu
+  const { menu, save, S, career } = app, show = (title, list, o = {}) => { up = ''; redraw = null; menu.show({ title, list, cover: !app.game, deck: app.which === 'roam' && !!o.car && !title.endsWith('?'), ...o }); app.showcase(o.car || null, { room: o.room, style: o.style, middle: o.kind === 'shop' }); }; // car: the one to show in the garage behind the menu
   const pick = (label, key, options, after) => ({ label, value: options.some(o => o[0] === S[key]) ? S[key] : options[0][0], options, set: v => { save.set(key, v); after?.(v); } }), slide = (label, key, after, step = 10) => ({ label, value: S[key], min: 0, max: 100, step, set: v => { save.set(key, v); after?.(v); } });
   const has = place => app.places().some(p => p[0] === place);
 
   // Two games, one engine. Each has its own title; the launcher is another page.
   const launcher = { label: 'Change game', go: () => { location.href = '/'; } }, options = { label: 'Settings', go: () => settings(title) };
   const mobile = () => app.phone ? [pick('Mobile', 'mobile', MOBILE, v => v === 'tilt' && app.tilt.ask())] : [];
-  const title = () => app.which === 'roam' ? (app.scan(), show('Free Roam', [{ label: 'Career', tag: app.street.started ? `Level ${app.street.level}, ${money(app.street.money)}` : 'New', go: () => { ways = city.home; city.home(); } }, { label: 'Drive', tag: 'Alone or together', go: () => servers() }, { label: 'Street race', tag: `${wins(save.streetStatus)}/${RACES.length} done`, go: () => street() }, { label: 'Drift trials', tag: 'Solo', go: trials }, ...mobile(), options, launcher])) : show('Dusk Rally', [{ label: 'Career', tag: money(career.money), go: home }, { label: 'Quick drive', go: () => quick() }, ...mobile(), options, launcher]);
+  const title = () => app.which === 'roam' ? (app.scan(), show('Free Roam', [{ label: 'Career', tag: app.street.started ? `Level ${app.street.level}, ${money(app.street.money)}` : 'New', go: () => { ways = city.home; city.home(); } }, { label: 'Drive', tag: 'Alone or together', go: () => servers() }, { label: 'Street race', tag: `${wins(save.streetStatus)}/${RACES.length} done`, go: () => street() }, { label: 'Drift trials', tag: 'Solo', go: trials }, ...mobile(), options, launcher], { deck: true, kind: 'city' })) : show('Dusk Rally', [{ label: 'Career', tag: money(career.money), go: home }, { label: 'Quick drive', go: () => quick() }, ...mobile(), options, launcher]);
   // ---- free roam: the city, and its races
   let ways = null; // the screen this drive was started from, to come back to
   const setup = (self, name, rows, session, at = 0) => { ways = self; const car = CARS.some(c => c[0] === S.car) ? S.car : 'kaze';

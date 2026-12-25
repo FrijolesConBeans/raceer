@@ -207,3 +207,79 @@ body:has(.purse:not([hidden]),.wallet) #perf{top:calc(3vmin + 104px)} /* F3 goes
   #menu[data-phone].shop .sheet dl{font-size:1em}
   #menu[data-phone].shop .wallet{font-size:13px}
 }
+
+/* Houston showroom. Leave the center open for the rotating car. */
+body:has(#menu.deck:not([hidden])) :is(#hud,#map,#touch){visibility:hidden}
+#menu.deck{
+  --lime:#dcff47;--paper:#f7f8ff;--gold:var(--lime);
+  --edge:4vw;--rail:clamp(104px,18vh,204px);--base:6vh;--pad:clamp(22px,2.6vw,48px);
+  display:block;padding:0;overflow:hidden;
+  background:linear-gradient(0deg,#050611fa,transparent 39%),linear-gradient(115deg,#080917c9,transparent 52%),linear-gradient(#070912a3,transparent 22%)
+}
+.deck .panel,.deck .side{display:contents}
+#menu.deck h1{position:absolute;top:4vh;left:var(--edge);font-size:clamp(26px,6.5vh,80px);text-transform:uppercase;max-width:66vw;line-height:.95;text-shadow:0 2px 14px #0008}
+.deck h1:before{content:"";display:inline-block;width:.14em;height:.74em;background:var(--lime);transform:skew(-14deg);box-shadow:.21em 0 var(--lime);margin-right:.45em}
+.deck .panel>p{position:absolute;left:var(--edge);top:11.5vh;font-size:clamp(14px,2.12vh,25px);line-height:1.1;max-width:55vw;text-shadow:0 1px 4px black}
+.deck .wallet{position:absolute;top:4vh;right:var(--edge);font-size:clamp(13px,2.1vh,24px);background:#090b16db;border-right:4px solid var(--lime)}
+.deck .sheet{position:absolute;left:var(--edge);top:19vh;width:clamp(260px,24vw,460px);max-height:calc(78vh - var(--rail) - var(--base));overflow:auto;pointer-events:auto;
+  font-size:clamp(14px,2.18vh,24px);background:linear-gradient(115deg,#080916ed,#111327b8);border:0;border-top:2px solid #ffffffbd;padding:.78em 1em;scrollbar-width:thin}
+.deck .sheet header{text-transform:uppercase}
+.deck .sheet .class{background:var(--lime);transform:skew(-7deg)}
+.deck .track{height:.45em;transform:skew(-10deg)}
+.deck .sheet .track:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),#101320bd calc(10% - 2px) 10%)}
+.deck .sheet dl{font-size:1em}
+.deck .rows{position:absolute;bottom:var(--base);inset-inline:calc(var(--edge) + var(--pad));display:flex;gap:clamp(4px,.5vw,10px);height:var(--rail);min-height:0;max-height:none;overflow:auto hidden;scrollbar-width:none;overscroll-behavior-x:contain;touch-action:pan-x}
+.deck .rows::-webkit-scrollbar{display:none}
+.deck .rows button{position:relative;flex:0 0 clamp(140px,15.6vw,320px);min-height:0;display:flex;align-items:flex-start;justify-content:flex-end;flex-direction:column;gap:2%;padding:5px .7em .45em;
+  font:italic 700 clamp(16px,2.9vh,34px)/1 Barlow,sans-serif;text-transform:uppercase;color:var(--mark,var(--paper));
+  background:linear-gradient(155deg,#262938e8,#080b16f5 80%);border:1px solid #ffffff36;overflow:hidden;touch-action:pan-x;transition:background-color .12s}
+.deck .rows button.dim{opacity:.75}
+.deck .rows button.on{background:linear-gradient(145deg,#f3ff98,var(--lime) 72%);color:#10121b;opacity:1;border-color:white;box-shadow:inset 0 -4px #ffffffa6}
+.deck .rows .art{align-self:center;display:grid;place-items:center;width:100%;min-height:0;flex:1;margin-bottom:.25em}
+.deck .art svg{height:72%;max-width:70%;width:100%;transform:skew(-9deg);filter:drop-shadow(3px 3px #888fff44)}
+.deck .art.profile{background:url(pics/fleet.webp) center/100% 800% no-repeat}
+.deck .art.sample{width:68%;transform:skew(-16deg);background-image:linear-gradient(145deg,#fff6,transparent 45%,#0007);border:1px solid #fff8}
+.deck .tag,.deck .set{font:600 .75em/1.1 Barlow,sans-serif;white-space:normal;text-transform:none;color:var(--mark,var(--lime))}
+.deck .on :is(.tag,.set){color:#141826}
+.deck .rows .set{justify-content:space-between;width:100%}
+.deck .rows .arrow{min-width:0;min-height:0;padding:0 .25em}
+.deck .rows .value{min-width:0}
+.deck .legend,#menu.deck:after{position:absolute;bottom:1.7vh;font-size:clamp(12px,2vh,22px);line-height:1;white-space:pre;text-transform:uppercase;letter-spacing:.075em}
+.deck .legend{left:calc(var(--edge) + var(--pad))}
+#menu.deck:after{content:attr(data-position);right:calc(var(--edge) + var(--pad));color:var(--lime);font-variant-numeric:tabular-nums}
+.deck .prev,.deck .next{position:absolute;bottom:var(--base);width:var(--pad);height:var(--rail);font:600 4vh Barlow,sans-serif;border:0;padding:0;background:#0809139c;color:white;cursor:pointer}
+.deck .prev{left:var(--edge)}.deck .next{right:var(--edge)}
+.deck :is(.prev,.next):hover{color:var(--lime);background:#101323}
+@media(max-height:540px){
+  #menu.deck{--rail:24vh;--edge:2vw;--base:7.5vh;--pad:26px}
+  #menu.deck h1{top:3vh;font-size:7vh}
+  .deck .panel>p{top:11vh;font-size:12px;max-width:72vw}
+  .deck .wallet{top:2vh;font-size:11px}
+  .deck .sheet{top:20vh;width:32vw;min-width:190px;font-size:12px;padding:.35em .6em}
+  .deck .sheet dl{gap:.14em .5em;line-height:1.05}
+  .deck .sheet header{margin-bottom:.25em}
+  .deck .sheet h2{font-size:1.4em}
+  .deck .rows button{flex-basis:clamp(116px,17vw,165px);padding:3px .44em .35em;font-size:15px}
+  .deck .legend,#menu.deck:after{font-size:11px}
+}
+@media(orientation:portrait){
+  #menu.deck{--rail:16vh;--pad:25px}
+  #menu.deck h1{top:8vh;font-size:8vw;max-width:92vw}
+  .deck .panel>p{top:calc(9vh + 8vw);max-width:90vw;font-size:14px}
+  .deck .wallet{top:1vh;font-size:11px}
+  .deck .sheet{top:21vh;width:92vw;max-height:23vh;font-size:14px;padding:.5em .8em}
+  .deck .sheet dl{gap:.15em .5em;line-height:1.1}
+  .deck .rows button{font-size:18px}
+  .deck .legend{font-size:10px;letter-spacing:0}
+}
+#menu.deck.city{background:linear-gradient(0deg,#050611fa 0%,transparent 37%),linear-gradient(115deg,#0b091ce0,transparent 60%),url(pics/roam.jpg) center 85%/cover}
+#menu.city h1{font-size:min(12vw,14vh);top:8vh}
+@media(min-width:960px) and (min-height:541px){
+  #menu.city .rows button{flex:1 0 0}
+  #menu.city[data-phone] .rows button{flex-basis:130px}
+}
+.deck .rows button[data-status].on{color:white;background:var(--selected)}
+.deck .rows button[data-status].on .tag{color:inherit}
+.deck .rows .profile{flex:none;width:auto;height:68%;max-width:100%;aspect-ratio:300/128}
+.deck .rows button:has(.profile){justify-content:space-between}
+.deck .rows button:has(.profile):has(.tag) .profile{height:52%}
