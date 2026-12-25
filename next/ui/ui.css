@@ -125,3 +125,9 @@ body.mobile,body.mobile #view,body.mobile #view canvas,body.mobile #touch,body.m
 .heat[data-mode=away]{--heat:var(--green)}
 .mobile .heat{font-size:13px}
 @media(max-width:560px){.mobile .heat{top:70px}}
+
+/* Keep the expanded radar above the steering controls. */
+#map{transition:width .22s ease-out,height .22s ease-out}
+#map.pursuit{width:clamp(155px,34vmin,300px);height:clamp(155px,34vmin,300px)}
+.mobile #map.pursuit{width:clamp(92px,33vmin,170px);height:clamp(92px,33vmin,170px)}
+@media(prefers-reduced-motion:reduce){#map{transition:none}}

@@ -178,7 +178,7 @@ export function createPolice(city, player) {
     const pos = { x: a.x, y: city.heightAt(a.x, a.z) + .55, z: a.z };
     return Object.assign(driver(id, CARS.kaze, pos, heading, player), { path, index });
   });
-  const police = { units, heat, nearest: Infinity, message: '', time: 0,
+  const police = { units, heat, range: RANGE, nearest: Infinity, message: '', time: 0,
     step(dt) {
       police.message = '';
       if (heat.busted) return 0;

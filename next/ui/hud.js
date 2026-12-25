@@ -34,7 +34,7 @@ export function createHud(root, events) {
         const { level, away, pinned } = police.heat;
         put('stars', '★'.repeat(level) + '☆'.repeat(5 - level));
         put('pursuit', pinned ? 'Busted in ' + Math.ceil(5 - pinned) + 's' : away ? 'Escape in ' + Math.ceil(10 - away) + 's' :
-          level === 5 ? 'SVJs in pursuit' : level ? 'In pursuit' : police.nearest <= 100 ? 'Patrol nearby' : 'Clear');
+          level === 5 ? 'SVJs in pursuit' : level ? 'In pursuit' : police.nearest <= police.range ? 'Patrol nearby' : 'Clear');
         $.heat.dataset.mode = pinned ? 'pinned' : away ? 'away' : level ? 'chase' : 'clear';
         $.timer.style.transform = 'scaleX(' + (pinned / 5 || away / 10) + ')';
       }
