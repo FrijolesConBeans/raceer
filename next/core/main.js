@@ -254,7 +254,7 @@ function step() {
   keep(g.b); if (g.done && (g.done += DT) > 2.4) { g.done = 0; g.paused = true; screens.results(g.outcome); }
 }
 // The first career drives: what the map shows and how the police work, a line at a time while nothing else is going on.
-const TIPS = ['Orange lights are races. Pull up and stop to enter', 'On the map: G your garage, D the dealership, P the parts shop', 'Over 60 mph near a cop starts a chase. Get away and the bounty is yours', 'Blue lines across the street are speed traps. Faster pays more'];
+const TIPS = ['Orange lights are races. Stop inside one to enter', 'On the map: G your garage, D the dealership, P the parts shop', 'Over 60 mph near a cop starts a chase. Get away and the bounty is yours', 'Blue lines across the street are speed traps. Faster pays more'];
 function tip(g, dt) {
   if (!g.session.career || g.route || g.job || S.tips >= TIPS.length || g.spot || g.police?.heat.level) return ''; g.tipT = (g.tipT || 0) + dt; if (g.tipT < 3) return '';
   if (g.tipT > 11) { g.tipT = 0; save.set('tips', (S.tips || 0) + 1); return ''; } return TIPS[S.tips || 0];
