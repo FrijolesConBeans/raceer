@@ -1,6 +1,7 @@
 // One menu for everything: a title, a note and a column of rows. Works the same on mouse, keyboard and controller.
 // { label, text, value, max, set(v) } something to type.
 // Rows: { label, tag, dim, go() } a button · { label, options: [[value, text]], value, set(v) } a choice · { label, min, max, step, value, set(v) } a slider. Any row can have see(), called when it is picked out, and swatch, a colour shown before its name.
+// buys: pressing it spends money. A finger can't point first like a mouse, so its first tap only shows what it is.
 // side: an element shown beside the rows, kind: a class for the whole menu (the career's shops use both).
 export function createMenu(root) {
   let rows = [], at = 0, back = null, name = ''; const seen = {}; // seen: where you were on each screen, so going back lands there
@@ -26,8 +27,8 @@ export function createMenu(root) {
         if (r.go && r.tag) el.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: r.tag }));
         if (r.text) { const box = r.type = document.createElement('input'); Object.assign(box, { type: 'text', value: r.value || '', maxLength: r.max || 14, placeholder: r.hint || '', spellcheck: false, autocomplete: 'off' }); box.oninput = () => r.set(r.value = box.value); box.onkeydown = e => { if (!['ArrowUp', 'ArrowDown', 'Enter', 'NumpadEnter', 'Escape', 'F3'].includes(e.code)) e.stopPropagation(); }; el.append(box); } // while typing, W and A are letters
         else if (!r.go) { const side = document.createElement('span'); side.className = 'set'; for (const [d, t] of [[-1, '‹'], [0, ''], [1, '›']]) { const s = document.createElement('span'); s.className = d ? 'arrow' : 'value'; s.textContent = t; if (d) s.onclick = e => { e.stopPropagation(); focus(i); turn(r, d); }; side.append(s); } el.append(side); }
-        el.onclick = e => { if (e.detail === 0) return; focus(i); if (r.text) return; r.go ? r.go() : turn(r, 1); }; // detail 0 = a key press, which move() already handles
-        el.onpointerenter = () => focus(i); draw(r); ul.append(el); return r;
+        el.onclick = e => { if (e.detail === 0) return; focus(i); if (r.buys && r.first) { r.first = false; return; } if (r.text) return; r.go ? r.go() : turn(r, 1); }; // detail 0 = a key press, which move() already handles
+        el.onpointerenter = e => { r.first = e.pointerType === 'touch' && at !== i; focus(i); }; draw(r); ul.append(el); return r;
       });
       box.append(ul); root.replaceChildren(box, ...(side ? [side] : [])); focus(start);
     },

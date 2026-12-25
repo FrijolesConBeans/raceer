@@ -61,7 +61,3 @@ export function dressUp(look, style) {
   if (body || want.plate !== was.plate) plate(S, want);
   if (S.livery && want.paint === 'stock' && want.finish === 'stock' && want.tint === 'stock') forget(S);
 }
-
-// Looks not sold for a car: { slot: [ids] }. Only the A80 and the SVJ have windows that show a tint: the others leave the factory nearly black,
-// so it would cost money and change nothing you can see.
-export const unavailable = id => id === 'a80' || id === 'svj' ? {} : { tint: ['light', 'dark', 'limo'] };

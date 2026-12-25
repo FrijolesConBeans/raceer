@@ -20,7 +20,7 @@ export async function openGame(url, { width = 1363, height = 617, storage = {}, 
     navigator.getGamepads = () => [pad];
     const real = requestAnimationFrame.bind(window); let queue = []; window.__auto = true; window.__now = performance.now();
     window.requestAnimationFrame = f => { queue.push(f); return queue.length; };
-    window.__tick = (ms = 1000 / 60) => { window.__now += ms; const q = queue; queue = []; for (const f of q) f(window.__now); };
+    window.__tick = (ms = 1000 / 60) => { window.__now += ms; const q = queue; queue = []; for (const f of q) try { f(window.__now); } catch (e) { reportError(e); } };
     (function run() { real(run); if (window.__auto) window.__tick(); })();
     window.__press = i => { pad.buttons[i] = { pressed: true, value: 1 }; window.__tick(); window.__tick(); pad.buttons[i] = { pressed: false, value: 0 }; window.__tick(); };
   }, storage);
