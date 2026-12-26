@@ -1,3 +1,4 @@
+import { tour } from './tutorial.js';
 // Every screen of both games: titles, free roam, street race, quick drive, career, garage, dealer, settings, pause, results. Each is a list of rows for ui/menu.js.
 import { STREET_RACES, DRIFTS } from '../../data/houston-races.js';
 import { MARK, streetLabel } from './street.js';
@@ -125,6 +126,10 @@ export function createScreens(app) {
 
   // ---- settings, pause, results
   const settings = back => show('Settings', [...mobile(), ...(app.phone ? [slide('Tilt sensitivity', 'tilt', null, 10)] : []), pick('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], v => app.game?.quality.choose(v)), pick('FPS readout', 'fps', ON, app.setFps), pick('Speed', 'units', [['mph', 'mph'], ['km/h', 'km/h']]), pick('Best-lap ghost', 'ghost', ON), pick('Racing line', 'line', [['full', 'Full'], ['brake', 'Braking only'], ['off', 'Off']], v => app.game?.line.mode(v)),
+    ...(app.which === 'roam' ? [
+      pick('Traffic', 'traffic', [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]),
+      { label: 'Tutorial', go: () => tour(app, show, () => settings(back)) },
+    ] : []),
     { label: 'Driving help', go: () => help(() => settings(back)) }, { label: 'Sound', go: () => volume(() => settings(back)) }, { label: 'Back', go: back }], { onBack: back });
   const help = back => show('Driving help', [pick('Traction control', 'traction', ON), pick('Stability control', 'stability', ON), pick('ABS', 'abs', ON), slide('Stick response', 'steering', v => { app.input.steering = v; }, 5), slide('Brake response', 'brakes', null, 5), { label: 'Back', go: back }], { onBack: back });
   const volume = back => show('Sound', [slide('Volume', 'volume', app.volumes), slide('Engine', 'engine', app.volumes), slide('Tires and hits', 'effects', app.volumes), slide('Surroundings', 'ambience', app.volumes), { label: 'Back', go: back }], { onBack: back });

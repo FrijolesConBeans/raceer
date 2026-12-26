@@ -283,3 +283,5 @@ body:has(#menu.deck:not([hidden])) :is(#hud,#map,#touch){visibility:hidden}
 .deck .rows .profile{flex:none;width:auto;height:68%;max-width:100%;aspect-ratio:300/128}
 .deck .rows button:has(.profile){justify-content:space-between}
 .deck .rows button:has(.profile):has(.tag) .profile{height:52%}
+#menu.deck.tour .panel>p{top:16vh;max-width:min(80vw,32ch);font-size:clamp(16px,3.3vh,32px);background:#080c19de;padding:.65em .9em;border-left:3px solid var(--lime)}
+@media(orientation:portrait){#menu.deck.tour h1{top:5vh}#menu.deck.tour .panel>p{top:17vh;max-width:92vw}}

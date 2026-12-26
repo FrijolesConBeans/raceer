@@ -18,6 +18,8 @@ try {
   })), 'starter choices must fit the landscape screen');
   await tap('Kaze');
   await tap('Take it');
+  await tap('Next');
+  await tap('Skip tutorial');
   await tap('Events');
   for (const [width, height] of [[750, 343], [390, 844], [568, 320], [320, 568]]) {
     await page.setViewportSize({ width, height });

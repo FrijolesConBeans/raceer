@@ -415,6 +415,14 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
       return yes();
     },
     // ---- events
+    routeStatus(id) {
+      const ready = K.EVENTS.filter(e => e.route === id && e.level <= level());
+      if (!ready.length) return 'locked';
+      const cleared = ready.filter(e => S.events[e.id]?.done);
+      if (cleared.length === ready.length) return 'done';
+      if (cleared.some(won => ready.some(e => e.level > won.level && !S.events[e.id]?.done))) return 'next';
+      return ready.some(e => S.events[e.id]?.best != null && !S.events[e.id]?.done) ? 'retry' : undefined;
+    },
     events: () => K.EVENTS.map(e => {
       const can = canEnter(e.id), r = S.events[e.id];
       return { ...e, open: can.ok, why: can.why || '', best: r?.best ?? null, done: r?.done ?? false };

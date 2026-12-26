@@ -1,3 +1,4 @@
+import { tour } from './tutorial.js';
 // The Houston career's screens: start, home, events, dealership, parts shop, garage, results and the police. Every rule and price comes from
 // career/street.js; this file only shows them. `show`, `app` and `money` are the same ones the other screens use (ui/screens.js).
 import { STREET_RACES, DRIFTS } from '../../data/houston-races.js';
@@ -30,18 +31,19 @@ export function createCareerScreens(app, { show: draw, title, carName, myName = 
   function home() {
     redo = () => home();
     if (!C.started) return starter();
+    if (app.S && !app.S.houstonTour) return tour(app, show, home);
     const done = C.events().filter(e => e.done).length;
     show('Career', [
       { label: 'Drive', tag: 'Houston', go: () => app.toStreet() }, { label: 'Events', tag: `${done}/${C.events().length} won`, go: () => events() },
       { label: 'Garage', tag: carName(C.car), go: () => garage() }, { label: 'Dealership', go: () => dealer() }, { label: 'Parts shop', go: () => parts() },
       { icon: 'Settings', label: 'Driving setup', tag: feelName(), go: () => setup(home) }, { label: 'Back up or move', tag: 'Laptop, phone', go: () => backup() }, { label: 'Start over', go: startOver }, { label: 'Back', go: title },
-    ], inRoom('garage', { note: say(`Win races, get away from the cops, build the car.`), onBack: title, car: C.car, style: C.look(), side: sheet(C) }));
+    ], inRoom('garage', { note: say(''), onBack: title, car: C.car, style: C.look(), side: sheet(C) }));
   }
   function starter(at = 0) {
     const list = STARTERS, card = id => sheet(C, { title: carName(id), cls: factory(id).cls, stats: factory(id) });
-    const again = id => () => starter(list.indexOf(id)), pick = id => show(`Start with the ${carName(id)}?`, [{ label: 'Take it', go: () => { const r = C.begin(id); buySound(r); message = r.ok ? 'The city is yours to climb. Races are marked on the map.' : r.why; home(); } }, { label: 'Look again', go: again(id) }], inRoom('dealer', { onBack: again(id), car: id, side: card(id), start: 0, note: 'You can buy the others later.' }));
+    const again = id => () => starter(list.indexOf(id)), pick = id => show(`Start with the ${carName(id)}?`, [{ label: 'Take it', go: () => { const r = C.begin(id); buySound(r); message = r.ok ? '' : r.why; home(); } }, { label: 'Look again', go: again(id) }], inRoom('dealer', { onBack: again(id), car: id, side: card(id), start: 0 }));
     show('Pick your first car', [...list.map(id => ({ vehicle: id, label: carName(id), go: () => pick(id), see: () => { app.showcase(id, { middle: true, room: 'dealer' }); app.menu.side(card(id)); } })), { label: 'I have a save code', go: () => backup(() => starter()) }, { label: 'Back', go: title }],
-      inRoom('dealer', { note: 'One of these is yours. Everything after it you earn.', onBack: title, start: at, car: list[at], side: card(list[at]) }));
+      inRoom('dealer', { onBack: title, start: at, car: list[at], side: card(list[at]) }));
   }
   // The career is kept in this browser only. The code carries it to another one.
   let code = '';
@@ -72,7 +74,7 @@ export function createCareerScreens(app, { show: draw, title, carName, myName = 
     if (!C.started) return home();
     const all = C.events().filter(e => !only || e.route === only), first = at ? all.findIndex(e => e.id === at) : Math.max(0, all.findIndex(e => e.open && !e.done));
     show(only ? routeName(only) : 'Events', [...all.map(e => row(e, () => events(only, back, e.id))), { label: only ? 'Keep driving' : 'Back', go: back }],
-      inRoom('garage', { note: say(only ? '' : 'Open the next ones by raising your level.'), onBack: back, start: first, side: all[first] ? eventSheet(all[first]) : sheet(C), ...(app.game ? { car: null } : { car: C.car, style: C.look() }) }));
+      inRoom('garage', { note: say(''), onBack: back, start: first, side: all[first] ? eventSheet(all[first]) : sheet(C), ...(app.game ? { car: null } : { car: C.car, style: C.look() }) }));
   }
   function event(e, back) {
     const r = C.canEnter(e.id), others = C.cars.filter(id => id !== C.car && C.canEnter(e.id, id).ok);
@@ -105,7 +107,7 @@ export function createCareerScreens(app, { show: draw, title, carName, myName = 
     show('Dusk Performance', [{ icon: 'Settings', label: 'Driving setup', tag: feelName(), see: () => app.menu.side(setupCard()), go: () => setup(() => parts(0)) }, ...list.map((p, i) => ({ label: p.name, tag: p.tier ? TIER[p.tier] : 'Stock', see: () => app.menu.side(sheet(C, { title: p.name, cls: TIER[p.tier], stats: now, lines: [p.about] })), go: () => part(p.key, i + 1) })),
       ...slots(BOLT_ON).map((slot, i) => ({ label: LOOKS_FOR_SALE[slot].name, tag: lookOption(slot, C.look(id)[slot])?.name, see: () => app.menu.side(plain()), go: () => looks(slot, 'parts', () => parts(list.length + 1 + i)) })),
       { label: app.game ? 'Back to the street' : 'Back', go: outside }],
-    inRoom('parts', { note: say(`Fitted to your ${carName(id)}.`), onBack: outside, start: at, car: id, style: C.look(id), side: plain() }));
+    inRoom('parts', { note: say(''), onBack: outside, start: at, car: id, style: C.look(id), side: plain() }));
   }
   function part(key, i) {
     redo = () => part(key, i);
@@ -125,7 +127,7 @@ export function createCareerScreens(app, { show: draw, title, carName, myName = 
     const go = (o, i) => { if (o.fitted) return deny(); const r = C.buySet(o.kind, id); buySound(r); if (r.ok) { message = `${o.name} set fitted.`; setup(back, i); } };
     show('Driving setup', [...s.sets.map((o, i) => ({ icon: o.kind === 'drift' ? 'Drift' : 'Wheel', label: `${o.name} set`, dim: !o.ok, tag: o.fitted ? 'Fitted' : !o.missing ? 'Owned' : C.level < o.level ? `Level ${o.level}` : money(o.price), buys: true, see: () => app.menu.side(card(o)), go: () => go(o, i) })),
       ...s.pieces.map((p, i) => ({ icon: ['Wheel', 'Suspension', 'Gearbox'][i], label: p.name, tag: p.options.find(o => o.kind === p.kind).name, see: () => app.menu.side(setupCard(s)), go: () => piece(p.key, () => setup(back, s.sets.length + i)) })), { label: 'Back', go: back }],
-      inRoom('parts', { note: say(`${s.text}. Three matching pieces decide how the car drives.`), onBack: back, start: first, car: id, style: C.look(id), side: card(s.sets[first] || s.sets[0]) }));
+      inRoom('parts', { note: say(`${s.text}`), onBack: back, start: first, car: id, style: C.look(id), side: card(s.sets[first] || s.sets[0]) }));
   }
   function piece(key, back) { // one piece at a time
     redo = () => piece(key, back);
@@ -167,7 +169,7 @@ export function createCareerScreens(app, { show: draw, title, carName, myName = 
   function fit(back, at = 0) { // free: to get under an event's class limit
     const id = C.car, list = C.parts(id).filter(p => p.owned.length > 1), now = stats(id);
     show('Fitted parts', [...list.map((p, i) => ({ label: p.name, value: p.tier, options: p.owned.map(t => [t, TIER[t]]), set: v => { C.fitPart(p.key, v, id); fit(back, i); } })), { label: 'Back', go: back }],
-      inRoom('garage', { note: list.length ? 'Free to change. Handy for events with a class limit.' : 'Nothing bought for this car yet. Parts come from Dusk Performance.', onBack: back, start: at, car: id, style: C.look(id), side: sheet(C, { title: carName(id), cls: now.cls, stats: now }) }));
+      inRoom('garage', { note: list.length ? '' : 'Nothing bought for this car yet. Parts come from Dusk Performance.', onBack: back, start: at, car: id, style: C.look(id), side: sheet(C, { title: carName(id), cls: now.cls, stats: now }) }));
   }
 
   // ---- on the street

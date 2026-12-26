@@ -184,7 +184,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
       fragmentShader: 'uniform float t; uniform vec3 tint; varying float h; void main(){ float k=max(1.-h,0.); gl_FragColor=vec4(tint*(.34+.10*sin(t*3.))*k*sqrt(k),1.); }' });
     return { beam, ring: new T.MeshBasicMaterial({ color, transparent: true, blending: T.AdditiveBlending, depthWrite: false }) };
   }
-  const drift = lights(0xc79aff, [.6, .25, 1]), fresh = lights(0xff7a2a, [1, .45, .12]), wonLights = lights(0x62ed99, [.12, 1, .35]), retry = lights(0xff4539, [1, .06, .03]);
+  const drift = lights(0xc79aff, [.6, .25, 1]), fresh = lights(0xff7a2a, [1, .45, .12]), nextLights = lights(0x428aff, [.05, .24, 1]), wonLights = lights(0x62ed99, [.12, 1, .35]), retry = lights(0xff4539, [1, .06, .03]);
   const shopLights = Object.fromEntries((city.shops || []).map(s => [s.id, lights(new T.Color(s.color), new T.Color(s.color).toArray().map(v => v * .3))])); // fainter than a starting line: you stop inside it
   const starts = [...city.spots, ...(city.shops || [])].map(spot => {
     const p = new T.Mesh(pillar, fresh.beam), o = new T.Mesh(circle, fresh.ring);
@@ -196,7 +196,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   function refreshMarkers() {
     for (const { spot, p, o } of starts) {
       p.visible = o.visible = !spot.hidden && spot.status !== 'locked';
-      const pair = spot.shop ? shopLights[spot.id] : spot.drift ? drift : spot.status === 'done' ? wonLights : spot.status === 'retry' ? retry : fresh;
+      const pair = spot.shop ? shopLights[spot.id] : spot.drift ? drift : spot.status === 'next' ? nextLights : spot.status === 'done' ? wonLights : spot.status === 'retry' ? retry : fresh;
       p.material = pair.beam; o.material = pair.ring;
     }
   }

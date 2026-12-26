@@ -28,7 +28,7 @@ export function createMenu(root) {
       rail = deck ? root : null;
       root.ontouchstart = root.ontouchend = null;
       const same = title === name && rows[at] ? list.findIndex(r => r.label === rows[at].label) : -1; name = title; start = Math.min(start ?? (same >= 0 ? same : seen[title] ?? 0), list.length - 1); // drawn again with other rows: stay on the one you were on
-      root.hidden = false; root.className = (cover ? 'cover ' : '') + (deck ? kind === 'city' ? 'deck city' : 'deck' : kind); back = onBack;
+      root.hidden = false; root.className = (cover ? 'cover ' : '') + (deck ? kind === 'city' || kind === 'tour' ? 'deck ' + kind : 'deck' : kind); back = onBack;
       const box = document.createElement('div'), h = document.createElement('h1'), ul = document.createElement('div'); box.className = 'panel'; h.textContent = title; ul.className = 'rows'; box.append(h);
       if (note) { const p = document.createElement('p'); p.textContent = note; box.append(p); }
       rows = list.map((r, i) => {
