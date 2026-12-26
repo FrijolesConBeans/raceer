@@ -71,6 +71,10 @@ else {
   { const [near, mid, far, ...none] = results.ring, quiet = Math.max(...none); assert(near > mid + 3 && mid > quiet + 6, 'the crossing bell is heard, louder when closer: ' + results.ring); assert(far < quiet + 6, 'and not far away'); assert(results.levels['crossing bell at 10 m'] < results.levels['engine idle'], 'and stays under the engine'); }
   { const all = Object.entries(results.idles); for (const [i, [a, x]] of all.entries()) for (const [b, y] of all.slice(i + 1)) assert(Math.abs(x.note / y.note - 1) > .04 || Math.abs(x.chop - y.chop) > .03 || Math.abs(Math.log(x.bright / y.bright)) > .2, `${a} and ${b} idle alike`); }
   { const { gt, charger, revving } = results.chop; assert(charger[0] > gt * 1.5, 'the Charger lopes by itself'); assert(charger.every((c, i) => !i || c > charger[i - 1] * 1.08), 'each camshaft is choppier: ' + charger); assert(revving < charger[0], 'and it clears up with revs: ' + revving); }
+  // Keep the idle audible without making a parked car as loud as one pulling away.
+  for (const [id, { heard: [idle, low] }] of Object.entries(results.cars)) {
+    assert(idle > -32 && low - idle > 2 && low - idle < 11, `${id} idle ${idle} dB, under load ${low} dB`);
+  }
   for (const [i, most] of [5, 3.5, 1.5, 1.5].entries()) { const l = Object.values(results.cars).map(c => c.heard[i]), gap = Math.max(...l) - Math.min(...l); assert(gap <= most, `the engines are ${gap.toFixed(1)} dB apart at ${['idle', 'low', 'middle', 'high'][i]} revs: ${l}`); }
   for (const id in results.cars) { const { revs, loud } = results.cars[id], cyl = { c5: 8, charger: 8, svj: 12, suzume: 4 }[id] || 6; assert(loud[0] < loud[1] && loud[1] < loud[2], `${id} pitch climbs: ${loud}`); assert(results.cars[id].harsh < 25, id + ' is harsh'); loud.forEach((f, i) => { const order = f / (revs[i] / 120) / (cyl / 2); assert(Math.abs(order - Math.round(order)) < .12, `${id} at ${revs[i]} rpm rings at ${f} Hz, not a note of the engine`); }); }
 }

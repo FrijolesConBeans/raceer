@@ -46,6 +46,14 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     const chop = gain(1, last), pre = gain(1, chop), soft = gain(0, pre), loud = gain(0, pre), [low, high] = [[1.05, soft], [0, loud]].map(([dull, to]) => { const o = ctx.createOscillator(); o.setPeriodicWave(wave(ctx, E, dull)); o.connect(to); return o; });
     const drift = gain(14); low.detune && [low, high].forEach(o => drift.connect(o.detune)); const wander = noise('pink', filter('lowpass', 9, .5, drift), .5); // no engine holds a perfectly steady note
     const breath = gain(0, pre), pulse = gain(0); high.connect(pulse); pulse.connect(breath.gain); const air = noise('pink', filter('bandpass', E.breath, .6, breath)); // air rushing in time with the cylinders
+    // Bring out combustion pulses above the bass that small speakers lose.
+    // This branch follows the same crank and gear cuts as the main exhaust.
+    const exhaust = gain(0, pre), pipe = filter('bandpass', E.body[1][0], .85, exhaust);
+    high.connect(pipe);
+    // Airbox noise swells on throttle opening, then settles as the intake fills.
+    const intake = gain(0, pre), throat = filter('bandpass', E.breath, 1.2, intake);
+    air.connect(throat);
+    let manifold = 0;
     // The lope of a big cam at idle: the cylinders fire unevenly, so the sound and a little of the pitch come and go twice for every four turns, and never quite the same.
     const beat = ctx.createOscillator(), depth = gain(0, chop.gain), sag = gain(0); beat.setPeriodicWave(ctx.createPeriodicWave(new Float32Array([0, 1, .15, .5, .1, .3]), new Float32Array([0, .2, .7, -.3, .35, 0]))); beat.connect(depth); beat.connect(sag);
     low.detune && [low, high].forEach(o => sag.connect(o.detune)); const uneven = gain(0, chop.gain), stumble = noise('pink', filter('lowpass', 5, .5, uneven), .6);
@@ -56,11 +64,20 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
       update(car, gas, inside, dt, blown = true) { // blown: false on a Charger without its supercharger, which has nothing to whistle
         const red = car.spec.redline, r = clamp(car.rpm / red, .05, 1.1), rest = clamp((1900 - car.rpm) / 1000, 0, 1), hz = Math.max(5, (car.rpm + (E.idle.rpm - 900) * rest) / 120), tone = 1 + (E.idle.tone - 1) * rest * (1 - gas), load = car.gear < 0 ? .5 : gas;
         set(low.frequency, hz, .018); set(high.frequency, hz, .018);
-        set(soft.gain, .5 - .28 * load, .05); set(loud.gain, (.1 * tone + .62 * load) * (.55 + .45 * r), .05); set(pulse.gain, (.1 + .5 * load) * r, .06);
-        set(tone1.frequency, (inside ? .5 : 1) * tone * (500 + E.bright * r * (.35 + .65 * load)), .06); set(mix.gain, E.level * (.3 + .32 * r + .38 * load * (.5 + .5 * r)) * (inside ? .85 : 1), .05);
-        const cam = car.spec.cam || 0, idle = clamp(1 - (car.rpm - 1000) / (1300 + 500 * cam), 0, 1) * (1 - .85 * gas), lope = Math.min(1, E.idle.lope + (cam && .06 + .15 * cam)) * idle;
+        const cam = car.spec.cam || 0, settle = rest * rest * (3 - 2 * rest) * (1 - gas);
+        const opening = Math.max(0, gas - manifold), lift = Math.max(0, manifold - gas);
+        manifold += (gas - manifold) * (1 - Math.exp(-dt / .16));
+        set(drift.gain, 14 + 55 * settle, .09);
+        set(pipe.frequency, E.body[1][0] * (.9 + .45 * r), .06);
+        set(exhaust.gain, .34 * settle + .17 * lift + .08 * load, .04);
+        set(throat.frequency, E.breath * (.55 + r * .85), .045);
+        set(intake.gain, (.04 + .14 * r) * manifold + .32 * opening, .025);
+        set(soft.gain, .5 - .28 * load, .05); set(loud.gain, (.1 * tone + .17 * settle + .62 * load) * (.55 + .45 * r), .05); set(pulse.gain, (.1 + .5 * load) * r + .075 * settle, .06);
+        // Leave headroom for big cams so the limiter does not flatten their louder beats.
+        set(tone1.frequency, (inside ? .5 : 1) * tone * (500 + 290 * settle + E.bright * r * (.35 + .65 * load)), .06); set(mix.gain, E.level * (.3 + (.20 - .04 * cam) * settle + .32 * r + .38 * load * (.5 + .5 * r)) * (inside ? .85 : 1), .05);
+        const idle = clamp(1 - (car.rpm - 1000) / (1300 + 500 * cam), 0, 1) * (1 - .85 * gas), lope = Math.min(1, E.idle.lope + (cam && .06 + .15 * cam)) * idle;
         set(beat.frequency, hz * E.idle.beat, .05); set(depth.gain, lope, .08); set(sag.gain, 55 * lope, .08); set(uneven.gain, .5 * lope, .08);
-        if (E.turbo) { spool += (gas * clamp(r * 1.5 - .3, 0, 1) - spool) * Math.min(1, dt * (gas > .3 ? 2.6 : 6)); set(whistle.frequency, 1700 + 4200 * spool, .05); set(hiss.gain, .018 * spool * spool * blown, .05); if (blown && !E.belt && gasHeld > .7 && gas < .15 && spool > .45) { burst(mix, { f: 3200, q: .7, level: .13 * spool, attack: .02, length: .22 }); spool *= .3; } }
+        if (E.turbo) { spool += (gas * clamp(r * 1.5 - .3, 0, 1) - spool) * Math.min(1, dt * (gas > .3 ? 2.6 : 6)); set(whistle.frequency, E.belt ? hz * 84 : 1700 + 4200 * spool, E.belt ? .018 : .05); set(hiss.gain, .018 * (E.belt ? r * (.12 + .88 * gas) : spool * spool) * blown, .05); if (blown && !E.belt && gasHeld > .7 && gas < .15 && spool > .45) { burst(mix, { f: 3200, q: .7, level: .13 * spool, attack: .02, length: .22 }); spool *= .3; } }
       },
       cut() { set(pre.gain, .25, .008); pre.gain.setTargetAtTime(pre.gain._to = 1, ctx.currentTime + .07, .03); },
       pop: () => burst(mix, { kind: 'pink', type: 'lowpass', f: 700 + Math.random() * 900, q: 1.5, level: E.pops * (.5 + Math.random() * .6), attack: .002, length: .05 + Math.random() * .05 }),

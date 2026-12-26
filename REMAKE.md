@@ -16,6 +16,8 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 
 **Notes, Dec 25, 2026**
 
+- **Engine audio.** Stronger idle and exhaust pulses on small speakers, intake swell as the throttle opens and a belt-driven Charger whine following crank speed. No changes to driving or saved volume levels.
+
 - **The Charger.** Ninth car, two models Gus made: `Charger70_Super_Fitted.glb` and `Charger67_Regular_Fitted.glb`, converted by `next/tools/own-cars.mjs` (`charger`, `charger67`) into two bodies and two cockpits. In the Houston career the car's parts choose the body and the driving feel: see CAREER.md.
 
 - **Houston showroom.** Free Roam, Career, the garage, dealership and parts shop use a horizontal card strip. Browse with left and right, the wheel, or a swipe. A or Enter selects a card or cycles its setting. B or Escape goes back. The vehicle profiles in fleet.webp come from the nine game models. Run node next/tools/phone-menu.mjs to check phone layouts.
