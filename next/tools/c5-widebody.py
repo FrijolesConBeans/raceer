@@ -5,7 +5,7 @@
     node next/tools/pack.mjs models/c5.glb models/drive/c5.glb models/lite/c5.glb
 The skin is cut where the painted colours change: triangles near an edge are split small and then cut along it, so edges are smooth.
 One rear wheel is straightened and used at all four corners, with a tyre, barrel and brakes turned new."""
-import json, struct, sys
+import sys
 from pathlib import Path
 import cv2, numpy as np
 from scipy.optimize import least_squares
@@ -18,45 +18,8 @@ HUBS = {'FL': (.835, TYRE, 1.29), 'FR': (-.835, TYRE, 1.29), 'RL': (.895, TYRE, 
 OLD = {'FL': (.979, .305, 1.29, .0327), 'FR': (-.979, .305, 1.29, .0327), 'RL': (1.052, .3155, -1.378, .0578), 'RR': (-1.052, .3155, -1.378, .0578)}  # wheels in the file: middle of the lip, camber
 
 # ---- Read
-raw = Path(sys.argv[1]).read_bytes()
-size = struct.unpack('<I', raw[12:16])[0]
-gltf, blob = json.loads(raw[20:20 + size]), raw[28 + size:]
-def view(i, more=0):
-    v = gltf['bufferViews'][i]
-    return blob[v.get('byteOffset', 0) + more:v.get('byteOffset', 0) + v['byteLength']]
-def accessor(i):
-    a, n = gltf['accessors'][i], {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[gltf['accessors'][i]['type']]
-    return np.frombuffer(view(a['bufferView'], a.get('byteOffset', 0)), {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a['componentType']], a['count'] * n).reshape(-1, n)
-prim = gltf['meshes'][0]['primitives'][0]
-file, file_n, F = accessor(prim['attributes']['POSITION']), accessor(prim['attributes']['NORMAL']), accessor(prim['indices']).reshape(-1, 3).astype(int)
-file_uv, file_F = accessor(prim['attributes']['TEXCOORD_0']).astype(float), F
-UV = file_uv[F]     # per corner: the texture has seams
-place = np.unique(np.round(file * 2e4).astype(int), axis=0, return_index=True, return_inverse=True)
-P, F = file[place[1]].astype(float) * SIZE, place[2].ravel()[F]
-P = np.c_[P[:, 2], P[:, 1] - P[:, 1].min(), -P[:, 0]]                  # x to the left, y up, z forwards
-mat = gltf['materials'][0]['pbrMetallicRoughness']
-picture = [view(gltf['images'][gltf['textures'][mat[k]['index']]['source']]['bufferView']) for k in ('baseColorTexture', 'metallicRoughnessTexture')]
-paint = cv2.imdecode(np.frombuffer(picture[0], np.uint8), 1)[:, :, ::-1].astype(np.float32)
-paint = cv2.GaussianBlur(paint, (0, 0), 1)
-
-def surface():
-    """The file's bumps lean on its own corners, which a lighter copy no longer has. So: the whole normal of every spot of the texture, in the car's space."""
-    im = cv2.imdecode(np.frombuffer(view(gltf['images'][gltf['textures'][gltf['materials'][0]['normalTexture']['index']]['source']]['bufferView']), np.uint8), 1)[:, :, ::-1].astype(np.float32) / 127.5 - 1
-    S = im.shape[0]; out = np.zeros((S, S, 3), np.float32); have = np.zeros((S, S), np.uint8); turn = lambda a: np.c_[a[:, 2], a[:, 1], -a[:, 0]]
-    pos, nor = turn(file).astype(float), turn(file_n).astype(float)
-    for t in file_F:
-        h = spots(file_uv[t], S, .8); p = pos[t]
-        if h is None: continue
-        yi, xi, b, c, inside, (ax, ay, bx, by, det) = h; free = inside | (have[yi, xi] == 0); yi, xi, b, c, inside = yi[free], xi[free], b[free], c[free], inside[free]
-        bb, cc = b[:, None], c[:, None]; n = nor[t[0]] * (1 - bb - cc) + nor[t[1]] * bb + nor[t[2]] * cc; n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9
-        e1, e2 = p[1] - p[0], p[2] - p[0]; du, dv = (e1 * by - e2 * ay) / det, (e2 * ax - e1 * bx) / det; sq = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
-        T = sq(du - n * (n @ du)[:, None]); B = sq(-dv - n * (n @ -dv)[:, None]); m = im[yi, xi]
-        out[yi, xi] = sq(T * m[:, :1] + B * m[:, 1:2] + n * m[:, 2:]); have[yi, xi] = np.maximum(have[yi, xi], 1 + inside)
-    seen = (have > 0).astype(np.float32); some = seen > 0
-    def soft(a, by):
-        a = cv2.GaussianBlur(a * seen[..., None], (0, 0), by) / np.maximum(cv2.GaussianBlur(seen, (0, 0), by), 1e-4)[..., None]; return a / np.maximum(np.linalg.norm(a, axis=2), 1e-6)[..., None]
-    return soft(out, .8), soft(out, 2), some
-if 'shade' in sys.argv: shade(Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).parents[2] / 'models/drive/c5.glb', *surface(), 'Candy apple red'); sys.exit()
+skin = Skin(Path(sys.argv[1]), SIZE); P, F, UV, paint, picture = skin.P, skin.F, skin.UV, skin.paint, skin.picture
+if 'shade' in sys.argv: shade(Path(sys.argv[3]) if len(sys.argv) > 3 else Path(__file__).parents[2] / 'models/drive/c5.glb', *skin.surface(), 'Candy apple red'); sys.exit()
 use(paint)
 
 def to_wheel(p, name):

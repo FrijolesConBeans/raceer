@@ -373,6 +373,7 @@ export const PIPES = {
   suzume: { at: [0.45, 0.3, -2.07], one: -1, hide: [[-0.6, 0.22, -2.1, 0.6, 0.38, -1.8, /steel|gloss|black/]] },
   tsubame: { at: [0.075, 0.33, -2.19], hide: [[-0.14, 0.6, -2.25, 0.14, 0.9, -2.0, /steel|gloss|black/]] },
   gt: { at: [0.5, 0.175, -2.12], hide: [[-0.6, 0.08, -2.14, 0.6, 0.25, -1.75, /Aluminium|Bright trim|Recess shadow|Satin charcoal/]] },
+  gtwide: { at: [0.4, 0.209, -2.19], hide: [[-0.5, 0.1, -2.4, 0.5, 0.32, -1.7, /Aluminium/]] },
   c5: { at: [0.067, 0.213, -2.26], hide: [[-0.26, 0.1, -2.4, 0.26, 0.32, -1.5, /Aluminium/]] },
   mustang: { at: [0.595, 0.255, -2.27], hide: [[-0.75, 0.12, -2.4, 0.75, 0.4, -1.4, /Aluminium/]] },
   jeep: { at: [0.588, 0.31, -2.40], hide: [[-0.78, 0.18, -2.6, 0.78, 0.45, -1.7, /Aluminium/]] },

@@ -135,15 +135,6 @@ for name, node, material, uv in (('paint', 'Body', PAINT, 1), ('dark', 'Body', '
 
 # ---- Wheels
 def flip(pf): return pf[0], pf[1][:, ::-1]
-def spoke(a, n, r0, r1, w0, w1, x0, x1, deep):
-    """One spoke at angle a: from r0 to r1, w wide, its face from x0 to x1."""
-    p = []; steps = 7
-    for i in range(steps):
-        t = i / (steps - 1); r, w, fx = r0 + (r1 - r0) * t, w0 + (w1 - w0) * t, x0 + (x1 - x0) * t ** 1.6
-        for u, back in ((-1, 1), (-.72, 0), (.72, 0), (1, 1)): p.append([fx - back * .012, r * np.cos(a) - u * w / 2 * np.sin(a), r * np.sin(a) + u * w / 2 * np.cos(a)])
-        for u in (1, -1): p.append([fx - deep, r * np.cos(a) - u * w / 2 * np.sin(a), r * np.sin(a) + u * w / 2 * np.cos(a)])
-    f = [[i * 6 + j, i * 6 + (j + 1) % 6, i * 6 + 6 + (j + 1) % 6] for i in range(steps - 1) for j in range(6)] + [[i * 6 + j, i * 6 + 6 + (j + 1) % 6, i * 6 + 6 + j] for i in range(steps - 1) for j in range(6)]
-    return np.array(p), np.array(f)[:, ::-1]
 RIM = .262 if JEEP else .236  # where the tyre starts
 if JEEP:  # his own six spokes, from the left rear wheel
     f = F[part == 1]; q = P[f] - [0, .348, -1.457]; q[..., 0] -= 1.039; r = np.hypot(q[..., 1], q[..., 2]); mr = q.mean(1); own = q[(r.max(1) < .268) & (mr[:, 0] > -.185) & (mr[:, 0] < .02) & ~((mr[:, 0] < -.150) & (r.max(1) < .10))]

@@ -159,7 +159,7 @@ await page.evaluate(async () => {
     const k = [id, lite, style.dash].join();
     if (k !== key) {
       if (car) scene.remove(car.holder);
-      car = mount(await (/kaze|suzume|tsubame/.test(id) ? ours : models).build(id, { lite, ...(/^charger/.test(id) && { dash: style.dash || 'chrome' }) }), CARS[id === 'charger67' ? 'charger' : id]);
+      car = mount(await (/kaze|suzume|tsubame/.test(id) ? ours : models).build(id, { lite, ...(/^charger/.test(id) && { dash: style.dash || 'chrome' }) }), CARS[{ charger67: 'charger', gtwide: 'gt' }[id] || id]);
       car.holder.position.y = -car.group.position.y;
       car.has = false;
       scene.add(car.holder);

@@ -18,7 +18,8 @@ try {
 } catch {}
 const skip = !three || !nodeModule.registerHooks ? 'needs three.js in next/tools and Node 22.15' : false;
 let T, dressUp, unavailable, DEFAULT_LOOK, LOOKS_FOR_SALE, build, mount, CARS, createDirt;
-const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger', 'charger67', 'mustang', 'jeep'];
+const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger', 'charger67', 'mustang', 'jeep', 'gtwide'];
+const carOf = id => ({ charger67: 'charger', gtwide: 'gt' })[id] || id; // two cars have a second body
 
 if (!skip) {
   // the browser's three.js addresses, and just enough of a page to load the models and "draw" pictures
@@ -168,7 +169,7 @@ for (const id of IDS)
       assert.deepEqual(portrait(car), before, 'the default look changes nothing');
       for (const [slot, { options }] of Object.entries(LOOKS_FOR_SALE))
         for (const o of options) {
-          if (unavailable(id)[slot]?.includes(o.id)) continue;
+          if (unavailable(carOf(id))[slot]?.includes(o.id)) continue;
           dressUp(car, { [slot]: o.id });
           watch();
           for (const m of meshes(car))
@@ -231,7 +232,7 @@ test('rims sit in the tyre, the same on both sides', { skip }, async () => {
       });
       for (const i of [0, 2]) {
         assert(
-          size[i][0] < CARS[id === 'charger67' ? 'charger' : id].wheelRadius * 0.8 && size[i][0] > CARS[id === 'charger67' ? 'charger' : id].wheelRadius * 0.6,
+          size[i][0] < CARS[carOf(id)].wheelRadius * 0.8 && size[i][0] > CARS[carOf(id)].wheelRadius * 0.6,
           `${id} ${rims} ${size[i][0]}`,
         );
         assert(size[i][1] > 0 && Math.abs(size[i][1] + size[i + 1][1]) < 0.004, `${id} ${rims}: left and right differ`);
@@ -244,8 +245,8 @@ test('rims sit in the tyre, the same on both sides', { skip }, async () => {
 test('works on a mounted car that already has dirt and street light, and from the seat', { skip }, async () => {
   for (const id of ['kaze', 'm4']) {
     const look = await build(id),
-      car = mount(look, CARS[id === 'charger67' ? 'charger' : id]);
-    createDirt(car.holder, CARS[id === 'charger67' ? 'charger' : id]);
+      car = mount(look, CARS[carOf(id)]);
+    createDirt(car.holder, CARS[carOf(id)]);
     dressUp(car, FULL);
     const paint = meshes(car).find(o => o.name === 'custom paint');
     assert(paint);
@@ -283,7 +284,7 @@ test('the shop has a close-up for everything it sells, on every car', { skip }, 
   const { viewOf } = await import('../ui/views.js'),
     { PART_LIST } = await import('../career/street-catalog.js');
   for (const id of IDS) {
-    const car = mount(await build(id), CARS[id === 'charger67' ? 'charger' : id]);
+    const car = mount(await build(id), CARS[carOf(id)]);
     for (const what of [...Object.keys(LOOKS_FOR_SALE).filter(k => k !== 'dash'), ...Object.keys(PART_LIST), 'plate', 'diff', 'blower']) {
       const v = viewOf(what, car);
       assert(v && [...v.at, v.yaw, v.pitch, v.far, ...(v.part || [])].every(Number.isFinite), `${id} ${what}`);

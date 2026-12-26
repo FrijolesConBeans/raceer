@@ -53,6 +53,6 @@ export const lookOption = (slot, id) => LOOKS_FOR_SALE[slot]?.options.find(x => 
 
 // Looks not sold for a car: { slot: [ids] }.
 // Tint: only the A80 and the SVJ have windows that show one. The others leave the factory nearly black, so it would cost money and change nothing you can see.
-// The SVJ has no roof, and the Tsubame's and the A80's hoods are full of factory vents already.
+// The 350Z's fenders are wide already. The SVJ has no roof, and the Tsubame's and the A80's hoods are full of factory vents already.
 const all = slot => LOOKS_FOR_SALE[slot].options.slice(1).map(x => x.id);
-export const unavailable = id => ({ ...(id !== 'a80' && id !== 'svj' && { tint: ['light', 'dark', 'limo'] }), ...(id !== 'charger' && { dash: ['walnut'] }), ...(id === 'svj' && { roof: all('roof') }), ...(id === 'jeep' && { spoiler: ['lip', 'duck', 'street'] }), ...(id === 'tsubame' && { scoop: ['vents'] }), ...(id === 'a80' && { scoop: ['vents', 'cowl'] }) });
+export const unavailable = id => ({ ...(id !== 'a80' && id !== 'svj' && { tint: ['light', 'dark', 'limo'] }), ...(id !== 'charger' && { dash: ['walnut'] }), ...(id === 'svj' && { roof: all('roof') }), ...(id === 'jeep' && { spoiler: ['lip', 'duck', 'street'] }), ...(id === 'gt' && { flares: all('flares') }), ...(id === 'tsubame' && { scoop: ['vents'] }), ...(id === 'a80' && { scoop: ['vents', 'cowl'] }) });

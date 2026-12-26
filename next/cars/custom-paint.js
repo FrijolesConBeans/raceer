@@ -18,6 +18,7 @@ export const PAINT = {
   charger: { skin: /Obsidian lacquer/, stock: '#1b1f26', glass: /Smoked laminated glass/ },
   charger67: { skin: /Obsidian lacquer/, stock: '#181c23', glass: /Smoked laminated glass/ },
   gt: { skin: /Rally paint|Midnight blue|Pearl white|Racing red/, stock: '#f6f7f6', livery: /Rally paint/ },
+  gtwide: { skin: /black lacquer/, stock: '#17181b', glass: /Smoked graphite/ },
   c5: { skin: /Candy apple/, stock: '#bd0015', lines: /Claret shut lines/, glass: /Smoked graphite/ },
   a80: { skin: /Quicksilver/, stock: '#adb1b8', glass: /Windscreen|Smoked blue graphite glass/ },
   m4: { skin: /^Matte black/, stock: '#1c1d24', glass: /Solar glass/ },

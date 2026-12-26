@@ -14,6 +14,7 @@ const FACTORY = {
   charger: /Brightwork|Satin aluminium/,
   charger67: /Brightwork|Satin aluminium/,
   gt: /Titanium silver|Machined edge/,
+  gtwide: /Pearl alloy/,
   c5: /Titanium silver|Machined edge/,
   a80: /forged spokes|Bronze machined rim/,
   mustang: /forged spokes/,

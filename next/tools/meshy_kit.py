@@ -1,4 +1,4 @@
-"""What the converters for Gus's Meshy cars share (c5-widebody.py, meshy-cars.py): reading, cutting a skin along its painted colours, turning wheels, writing.
+"""What the converters for Gus's Meshy cars share (c5-widebody.py, z-widebody.py, meshy-cars.py): reading, cutting a skin along its painted colours, turning wheels, writing.
 Setup: pip install numpy scipy opencv-python-headless"""
 import json, struct
 import cv2, numpy as np
@@ -53,6 +53,43 @@ def shade(path, fine, base, some, name):
     for a in [*g['accessors'], *g['images']]: a['bufferView'] = to[a['bufferView']]
     out.extend(b'\0' * (-len(out) % 4)); g['bufferViews'] = views; g['buffers'] = [dict(byteLength=len(out))]; doc = json.dumps(g, separators=(',', ':')).encode(); doc += b' ' * (-len(doc) % 4)
     path.write_bytes(struct.pack('<III', 0x46546C67, 2, 28 + len(doc) + len(out)) + struct.pack('<II', len(doc), 0x4E4F534A) + doc + struct.pack('<II', len(out), 0x4E4942) + bytes(out)); print('paint', len(F), 'triangles, detail', len(img) // 1024, 'KB, file', path.stat().st_size // 1024, 'KB')
+class Skin:
+    """A whole Meshy car: one sealed skin with painted textures. P in metres (x to the left, y up from the ground, z forwards), F its triangles, UV per corner."""
+    def __init__(self, path, size):
+        raw = path.read_bytes(); n = struct.unpack('<I', raw[12:16])[0]; gltf, blob = json.loads(raw[20:20 + n]), raw[28 + n:]
+        def view(i, more=0):
+            v = gltf['bufferViews'][i]; return blob[v.get('byteOffset', 0) + more:v.get('byteOffset', 0) + v['byteLength']]
+        def accessor(i):
+            a, n = gltf['accessors'][i], {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}[gltf['accessors'][i]['type']]
+            return np.frombuffer(view(a['bufferView'], a.get('byteOffset', 0)), {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[a['componentType']], a['count'] * n).reshape(-1, n)
+        prim = gltf['meshes'][0]['primitives'][0]
+        self.file, self.file_n, F = accessor(prim['attributes']['POSITION']), accessor(prim['attributes']['NORMAL']), accessor(prim['indices']).reshape(-1, 3).astype(int)
+        self.file_uv, self.file_F = accessor(prim['attributes']['TEXCOORD_0']).astype(float), F
+        self.UV = self.file_uv[F]     # per corner: the texture has seams
+        place = np.unique(np.round(self.file * 2e4).astype(int), axis=0, return_index=True, return_inverse=True)
+        P, self.F = self.file[place[1]].astype(float) * size, place[2].ravel()[F]
+        self.P = np.c_[P[:, 2], P[:, 1] - P[:, 1].min(), -P[:, 0]]
+        mat = gltf['materials'][0]; image = lambda i: view(gltf['images'][gltf['textures'][i['index']]['source']]['bufferView'])
+        self.picture = [image(mat['pbrMetallicRoughness'][k]) for k in ('baseColorTexture', 'metallicRoughnessTexture')]; self.bumps = image(mat['normalTexture'])
+        self.paint = cv2.GaussianBlur(cv2.imdecode(np.frombuffer(self.picture[0], np.uint8), 1)[:, :, ::-1].astype(np.float32), (0, 0), 1)
+    def surface(self):
+        """The file's bumps lean on its own corners, which a lighter copy no longer has. So: the whole normal of every spot of the texture, in the car's space."""
+        file, file_n, file_uv, file_F = self.file, self.file_n, self.file_uv, self.file_F
+        im = cv2.imdecode(np.frombuffer(self.bumps, np.uint8), 1)[:, :, ::-1].astype(np.float32) / 127.5 - 1
+        S = im.shape[0]; out = np.zeros((S, S, 3), np.float32); have = np.zeros((S, S), np.uint8); turn = lambda a: np.c_[a[:, 2], a[:, 1], -a[:, 0]]
+        pos, nor = turn(file).astype(float), turn(file_n).astype(float)
+        for t in file_F:
+            h = spots(file_uv[t], S, .8); p = pos[t]
+            if h is None: continue
+            yi, xi, b, c, inside, (ax, ay, bx, by, det) = h; free = inside | (have[yi, xi] == 0); yi, xi, b, c, inside = yi[free], xi[free], b[free], c[free], inside[free]
+            bb, cc = b[:, None], c[:, None]; n = nor[t[0]] * (1 - bb - cc) + nor[t[1]] * bb + nor[t[2]] * cc; n /= np.linalg.norm(n, axis=1)[:, None] + 1e-9
+            e1, e2 = p[1] - p[0], p[2] - p[0]; du, dv = (e1 * by - e2 * ay) / det, (e2 * ax - e1 * bx) / det; sq = lambda v: v / (np.linalg.norm(v, axis=-1, keepdims=True) + 1e-12)
+            T = sq(du - n * (n @ du)[:, None]); B = sq(-dv - n * (n @ -dv)[:, None]); m = im[yi, xi]
+            out[yi, xi] = sq(T * m[:, :1] + B * m[:, 1:2] + n * m[:, 2:]); have[yi, xi] = np.maximum(have[yi, xi], 1 + inside)
+        seen = (have > 0).astype(np.float32); some = seen > 0
+        def soft(a, by):
+            a = cv2.GaussianBlur(a * seen[..., None], (0, 0), by) / np.maximum(cv2.GaussianBlur(seen, (0, 0), by), 1e-4)[..., None]; return a / np.maximum(np.linalg.norm(a, axis=2), 1e-6)[..., None]
+        return soft(out, .8), soft(out, 2), some
 # ---- Small tools
 def mids(P, F): return P[F].mean(1)
 def normals(P, F):
@@ -155,6 +192,15 @@ def block(a0, a1, r0, r1, x0, x1, n=10):
         for k in range(4): A, B = i * 4 + k, i * 4 + (k + 1) % 4; f += [[A, B, B + 4], [A, B + 4, A + 4]]
     e = n * 4; f += [[0, 2, 1], [0, 3, 2], [e, e + 1, e + 2], [e, e + 2, e + 3]]
     return p, np.array(f)
+def spoke(a, n, r0, r1, w0, w1, x0, x1, deep):
+    """One spoke at angle a: from r0 to r1, w wide, its face from x0 to x1."""
+    p = []; steps = 7
+    for i in range(steps):
+        t = i / (steps - 1); r, w, fx = r0 + (r1 - r0) * t, w0 + (w1 - w0) * t, x0 + (x1 - x0) * t ** 1.6
+        for u, back in ((-1, 1), (-.72, 0), (.72, 0), (1, 1)): p.append([fx - back * .012, r * np.cos(a) - u * w / 2 * np.sin(a), r * np.sin(a) + u * w / 2 * np.cos(a)])
+        for u in (1, -1): p.append([fx - deep, r * np.cos(a) - u * w / 2 * np.sin(a), r * np.sin(a) + u * w / 2 * np.cos(a)])
+    f = [[i * 6 + j, i * 6 + (j + 1) % 6, i * 6 + 6 + (j + 1) % 6] for i in range(steps - 1) for j in range(6)] + [[i * 6 + j, i * 6 + 6 + (j + 1) % 6, i * 6 + 6 + j] for i in range(steps - 1) for j in range(6)]
+    return np.array(p), np.array(f)[:, ::-1]
 def write(to, parts, materials, pictures):
     """parts: {node or (node, place): [(material, points, triangles, texture places or None)]}. The first material is the paint."""
     buf, views, accs = bytearray(), [], []

@@ -83,6 +83,7 @@ Budget: at most 12 extra draws and 15,000 extra triangles for a fully dressed ca
 | 7 Extras | published Dec 25: save codes (Career > Back up or move), first-drive tips, the camera stays out of buildings, no Reset with a cop on you |
 | 8 Setup, Charger, cam | Dec 25: driving setup screens, sets in the save (cars from older saves got the Street set free), ninth car in every mode with medal times. The setup never changes a car's class |
 | 9 C5, Mustang, Jeep | Dec 26: widebody C5; Mustang $30,000 at level 4 and Jeep $48,000 at level 8, in every mode with medal times. The Jeep's roof takes only the GT wing |
+| 10 350Z | Dec 26: the 350Z is Gus's widebody in free roam. Its fenders are wide already, so flares aren't sold for it |
 
 Publish with `next/tools/publish.sh`: it runs every test and stops if one fails.
 
