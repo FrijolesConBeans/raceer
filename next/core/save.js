@@ -8,6 +8,7 @@ export function createSave(storage) {
     storage ??= globalThis.localStorage;
     const old = JSON.parse(storage.getItem(KEY));
     if (old?.v === VERSION) data = { ...data, ...old, settings: { ...data.settings, ...old.settings }, best: { ...old.best }, streets: { ...old.streets }, drifts: { ...old.drifts } };
+    delete data.best.undefined; // for a few hours on Dec 25, 2026 every lap was kept under no name at all
     if (data.settings.feel === 'drift2') data.settings.feel = 'drift'; // the trial name of the drift he chose; its best times move along
     for (const k in data.best) if (k.endsWith('/drift2')) { const to = k.slice(0, -1); if (!(data.best[to]?.t <= data.best[k].t)) data.best[to] = data.best[k]; delete data.best[k]; }
   } catch {}

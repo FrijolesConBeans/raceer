@@ -170,7 +170,8 @@ async function prepare(session, say) {
   if (g.carKey !== key) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car, model); g.carId = session.car; g.carKey = key; }
   g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
   if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, g.look || DEFAULT_LOOK); } g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
-  g.feel = session.career ? street.feel(session.car) : session.feel || S.feel; // in the career the parts decide g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
+  g.feel = session.career ? street.feel(session.car) : session.feel || S.feel; // in the career the parts decide
+  g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
   g.rivals.forEach(r => drop(r.view)); g.rivals = []; g.createRace = g.race = g.duel = null; // frames are still drawn while loading: the old race must not meet the new rivals
   if (pals?.here) await meet(); if (session.race?.friend) { const { createDuel } = await import('../net/together.js'); g.createRace = (place, me) => createDuel(place, g.route, pals, me, g.friend?.car || g.drive.createCar(g.specs[pals.friend?.car || 'kaze'], place.start)); }
   else if (session.race) { await say('Calling the rivals', .95); g.createRace = (await import('../race/ai.js')).createRace; for (const car of session.race.cars) g.rivals.push({ id: car.id || car, view: await look(g, car.id || car, { lite: true }), a: g.frame3(), b: g.frame3() }); }
