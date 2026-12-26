@@ -6,8 +6,9 @@ import { rating, classOf, power } from './index.js';
 import { CLASSES } from './catalog.js';
 import { DEFAULT_LOOK, LOOKS_FOR_SALE, PLATE_PRICE, PLATE_MAX, lookOption } from '../cars/custom-options.js';
 import * as K from './street-catalog.js';
+import { disk as browser } from '../core/disk.js';
 import { TRAPS, TRAP_PAY } from './traps.js';
-import { PIECES, PIECE_FLAT, SETS, feelGrip, kindsOf, readSetup, result as setupResult, stockSetup, withSetup, withoutLoss } from './setup.js';
+import { PIECES, PIECE_FLAT, SETS, feelGrip, kindsOf, readSetup, streetSetup, result as setupResult, stockSetup, withSetup, withoutLoss } from './setup.js';
 
 // Rivals drive the way you do, so a race is as fair in Rally as in Street. Not in Drift, where they would only slide about: Rally is about as quick.
 export const rivalFeel = feel => /^drift/.test(feel) ? 'rally' : feel;
@@ -168,13 +169,13 @@ function read(old) {
 const starsAt = (trap, mph) => trap.mph.filter(need => mph >= need).length;
 
 export function createStreetCareer({ events, store } = {}) { // store: { get() -> object or null, set(object) }. Without one it uses the browser's storage
-  const disk = store || { get: () => JSON.parse(globalThis.localStorage.getItem(KEY)), set: s => globalThis.localStorage.setItem(KEY, JSON.stringify(s)) };
+  const disk = store || { get: () => JSON.parse(browser.getItem(KEY)), set: s => browser.setItem(KEY, JSON.stringify(s)) };
   let S = fresh(), locked = false; // locked: there may be a good save we can't read, so leave it alone
   try {
     const old = disk.get();
     if (old?.v > 1) locked = true; else S = read(old);
   } catch (error) { locked = !(error instanceof SyntaxError); } // broken text is lost anyway; a blocked read is not
-  let real = null; // the career put aside while playing around: see sandbox()
+  let real = null; // the career put aside while playing around: see unlockAll()
   const save = () => { if (!locked && !real) try { disk.set(S); } catch {} }, tell = (name, data) => events?.emit(name, data);
   const pay = (amount, why) => { if (!amount) return; S.money += amount; tell('money', { amount, total: S.money, why }); };
   const notStarted = 'Pick a starter car first';
@@ -462,7 +463,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     // ---- moving the career to another browser: a line of text that holds all of it
     backup: () => (real || S).started ? 'DUSK1.' + btoa(JSON.stringify(real || S)) : '',
     restore(text) {
-      if (real) return no('Change your name first');
+      if (real) return no('Load the page again first');
       let next = null;
       try { const [, code] = String(text).replace(/\s+/g, '').match(/^DUSK1\.([A-Za-z0-9+/=]+)$/); next = read(JSON.parse(atob(code))); } catch {}
       if (!next?.started) return no('That is not a save code');
@@ -470,14 +471,22 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
       return yes();
     },
     reset() { S = fresh(); if (real) S.rep = K.LEVEL_REP.at(-1); else locked = false; bounty.clear(); save(); },
-    // ---- the cheat Gus asked for: every level open on a copy of the career. Nothing done on the copy is ever saved, and turning it off brings the real one back.
-    get sandboxed() { return !!real; },
-    sandbox(on) {
-      if (on === !!real) return;
-      if (on) { real = S; S = read(JSON.parse(JSON.stringify(S))); S.rep = Math.max(S.rep, K.LEVEL_REP.at(-1)); } else { S = real; real = null; }
+    // ---- the cheat Gus asked for: all the money, every level, car and part, on a copy of the career. Nothing done on the copy is ever saved.
+    get unlocked() { return !!real; },
+    unlockAll() {
+      if (real) return;
+      real = S; S = read(JSON.parse(JSON.stringify(S)));
+      S.money = 999999999; S.rep = Math.max(S.rep, K.LEVEL_REP.at(-1));
+      for (const id in CARS) {
+        const mine = owns(id), c = S.cars[id] ??= newCar(0);
+        if (!mine) { S.order.push(id); c.setup = streetSetup(); }
+        for (const key of KEYS) for (const t of [1, 2, 3]) c.parts[key].owned[t] ??= 0;
+        for (const key in PIECES) for (const kind in SETS) c.setup[key].owned[kind] ??= 0;
+        for (const slot in LOOKS_FOR_SALE) c.lookOwned[slot] = LOOKS_FOR_SALE[slot].options.map(o => o.id);
+      }
+      S.started = true; S.car ??= S.order[0];
       bounty.clear();
     },
-    gift(amount) { if (!real || !S.started) return false; pay(amount, 'Gift'); return true; },
   };
   return C;
 }

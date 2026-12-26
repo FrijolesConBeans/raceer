@@ -15,7 +15,7 @@ const edgeOf = spec => Math.max(0, Math.min(1.5, punch(spec) / punch(CARS.gt) - 
 const boost = (spec, torque, grip) => ({ ...spec, torque: spec.torque * torque, mu: spec.mu.map(m => m * grip), brake: spec.brake * grip });
 
 // Out of the player's sight: too far to be drawn, well behind him, or far off with a building in the way.
-function unseen(city, player, p) {
+export function unseen(city, player, p) {
   const d = distance(p, player.pos);
   if (d > 330) return true; // core/main.js draws patrols closer than this
   const h = headingOf(player.quat), front = (p.x - player.pos.x) * Math.sin(h) + (p.z - player.pos.z) * Math.cos(h);
@@ -239,7 +239,7 @@ export function createPolice(city, player) {
     const pos = { x: a.x, y: city.heightAt(a.x, a.z) + .55, z: a.z };
     return Object.assign(driver(id, patrol, pos, heading, player), { path, index });
   });
-  const police = { units, heat, range: RANGE, nearest: Infinity, message: '', time: 0,
+  const police = { units, heat, others: () => [], range: RANGE, nearest: Infinity, message: '', time: 0,
     step(dt) {
       police.message = '';
       if (heat.busted) return 0;
@@ -275,6 +275,11 @@ export function createPolice(city, player) {
           if (u === other) continue;
           const v = other.car.vel, still = Math.hypot(v.x, v.z) < 3 || v.x * dx + v.z * dz < 0;
           if (!(still && distance(car.pos, other.car.pos) < 14 && goRound(other.car))) avoid(other.car);
+        }
+        for (const c of police.others()) { // everybody else on the road
+          if (distance(car.pos, c.car.pos) > 36) continue;
+          const v = c.car.vel, still = Math.hypot(v.x, v.z) < 3 || v.x * dx + v.z * dz < 0 || u.pursuing;
+          if (!(still && distance(car.pos, c.car.pos) < 14 && goRound(c.car))) avoid(c.car);
         }
         u.input = u.cap < .5 && car.speedKmh < 5 ? { handbrake: true } : driver.drive(city, dt);
         step(car, u.input, city, dt);

@@ -1,4 +1,5 @@
 // Your best run as a see-through car: record it, pack it small enough to keep in the browser, and ask where it was at any moment.
+import { disk } from '../core/disk.js';
 const HZ = 12, F = 8, Q = 4000; // frames a second; x, y, z in cm, then the rotation x, y, z, w and the steering in 1/4000
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -35,6 +36,6 @@ export function sample(g, t) { // { pos, quat, steerAngle, speed (m/s), done }
 }
 
 export function createGhosts(storage) { // one per route and car, kept apart from the save so a full disk only loses ghosts
-  try { storage ??= globalThis.localStorage; } catch {}
+  storage ??= disk;
   return { get(key) { try { return decode(storage.getItem('dusk.ghost.' + key)); } catch { return null; } }, set(key, g) { try { storage.setItem('dusk.ghost.' + key, encode(g)); return true; } catch { return false; } } };
 }

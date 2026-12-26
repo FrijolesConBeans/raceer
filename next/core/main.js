@@ -3,7 +3,10 @@
 import { createDrift } from '../race/drift.js';
 import { createNitrous } from '../race/nitrous.js';
 import { createTraps } from '../career/traps.js';
+import { createTraffic, CAPS } from '../race/traffic.js';
 import { createEvents } from './events.js';
+import { disk } from './disk.js';
+import { createSecret, listen } from './secret.js';
 import { createSave } from './save.js';
 import { isPhone } from './phone.js';
 import { createMobile } from '../ui/mobile.js';
@@ -42,8 +45,15 @@ const app = { phone, tilt, menu, save, S, events, input, sound, career, street, 
     begin({ ...g.session, at: onRoad(g.base, g.car) });
     resume();
   },
-  setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, named() { street.sandbox(app.which === 'roam' && (S.name || '').trim().toLowerCase() === 's@vo'); }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
-app.volumes(); app.named(); const screens = createScreens(app);
+  setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, setTraffic() { if (game) traffic(game); }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
+app.volumes(); const screens = createScreens(app);
+// Gus's code: all the money, cars and parts in both careers, and from then on nothing is kept until the page is loaded again.
+const secret = listen(createSecret(() => {
+  if (disk.shut) return;
+  giveUp(); disk.shutDown(); career.unlockAll(); street.unlockAll(); sound.click('go');
+  $('menu').insertAdjacentHTML('afterend', '<p id="unlocked" role="status">Everything unlocked. Nothing saves until you reload the page</p>');
+  if (game) { game.world.refreshMarkers?.(); screens.refresh(); } else screens.title();
+}), () => menu.open && !menu.loads);
 
 // The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
 // The career has two more rooms, the dealership and the parts shop, and can open them over a paused drive (shopping).
@@ -95,7 +105,7 @@ async function together() {
 function listed() { lobby?.host(pals?.open && S.listed ? { code: pals.code, name: S.name || 'Player', players: pals.here ? 2 : 1, racing: !!game?.route } : null); }
 function news(what, data) {
   if (what !== 'state' && what !== 'bump') listed();
-  if (what === 'change' && !game?.route) { game?.world.refreshMarkers?.(); if (game?.car && !busy) patrols(game); }
+  if (what === 'change' && !game?.route) { game?.world.refreshMarkers?.(); if (game?.car && !busy) { patrols(game); traffic(game); } }
   const g = game, name = data?.name || pals.friend?.name || 'Your friend', call = (text, kind = '') => g && !menu.open && g.hud.call(text, kind, 2600);
   if (what === 'state') { heard = data; g?.friend?.puppet.take(data.s, data.at, pals.now); if (g?.duel && data.s.racing) g.race.rivals[0].progress = data.s.progress; return; }
   if (what === 'bump') { if (g?.friend && !g.route && !g.paused && pals.now - g.bumped > 250) { g.bumped = pals.now; g.car.vel.x += data.x; g.car.vel.z += data.z; g.car.angVel.y += data.a; events.emit('hit', { strength: Math.hypot(data.x, data.z) * 2 }); } return; }
@@ -187,6 +197,7 @@ async function prepare(session, say) {
       return view;
     }));
   }
+  if (app.which === 'roam' && g.base.roam && !g.route && CAPS[S.traffic]) await civilians(g);
   g.line.clear(); if (g.route) { await say('Finding the racing line', .97); const L = (await import('../race/line.js')).racingLine(g.place, !!g.route.laps); g.line.set(L, g.plan(L, g.spec, g.feel)); }
   g.world.setRoute?.(session.route || null); g.map.set(g.place, g.route); setView(S.view);
 }
@@ -206,6 +217,22 @@ function patrols(g) {
     for (const v of g.fleet) v.holder.visible = false;
   } else g.police ??= g.createPolice(g.base, g.car);
 }
+// Civilian cars: only while you drive round Houston on your own. Not in races, drift trials, pursuit jobs or a room, even an empty one.
+// fresh: a new drive, so the streets are filled before anybody looks.
+async function traffic(g, fresh = false) {
+  const cap = app.which === 'roam' && g.base.roam && !g.route && !g.job && !pals?.open ? CAPS[S.traffic] || 0 : 0;
+  if (fresh || !cap) g.traffic = null;
+  if (g.police) g.police.others = () => g.traffic?.cars || [];
+  if (!cap) { g.civilians?.hide(); return; }
+  if (g.traffic) { g.traffic.cap = cap; return; }
+  if (!g.civilians) { await civilians(g); if (game === g && !g.traffic) return traffic(g, fresh); return; } // switched on in the middle of a drive
+  g.traffic = createTraffic(g.base, g.car, { cap, seed: 1 + Math.floor(Math.random() * 1e6), police: () => g.police?.units || [] });
+  if (fresh) g.traffic.fill();
+}
+async function civilians(g) {
+  const [{ createTrafficView }, view] = await Promise.all([import('../cars/traffic.js'), LOOKS.kaze().then(m => m.build({ lite: true }))]);
+  if (g.civilians) return; g.world.dressCar(view.group); g.civilians = createTrafficView(view, g.scene, CAPS.high);
+}
 
 // ---- a run
 function begin(session) {
@@ -219,7 +246,7 @@ function begin(session) {
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs
   g.traps = session.career && !route ? createTraps() : null; const goal = session.goal && g.base.spots?.find(s => s.id === session.goal); if (goal && g.course) { g.course.clear(); g.course.from(g.car.pos.x, g.car.pos.z); g.course.add(goal.x, goal.z); } session.goal = null;
-  g.nitrous = createNitrous(g.car); g.police = null; patrols(g);
+  g.nitrous = createNitrous(g.car); g.police = null; patrols(g); traffic(g, true);
   g.tape = route && !session.race && !session.drift ? g.ghost.createRecorder(session.car) : null; keep(g.b); keep(g.a); g.car3d.dirt.clean(); g.rivals.forEach(r => r.view.dirt.clean()); g.rig.snap(); g.hud.call(''); g.hud.mode(g); g.effects.clear(); if (g.job) g.hud.call(`Reach ${g.job.event.target} ${g.job.event.target > 1 ? 'stars' : 'star'}, then get away`, '', 5000); if (g.duel) g.hud.call(`Waiting for ${g.race.rivals[0].name}`);
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
@@ -230,7 +257,7 @@ function step() {
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); g.race?.step(DT, false); keep(g.b); return;
   }
   if (g.done) Object.assign(inp, { throttle: 0, brake: .5, steer: inp.steer }); // past the flag: roll to a stop
-  const gear = car.gear; let chase = 0; g.nitrous?.update(DT, !menu.open && input.boost(), inp.throttle); g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0, knock(g), chase = g.police?.step(DT) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
+  const gear = car.gear; let chase = 0; g.nitrous?.update(DT, !menu.open && input.boost(), inp.throttle); g.drive.step(car, inp, place, DT); tape.step(car, inp, input.raw()); const hit = Math.max(place.contain(car) || 0, g.race?.step(DT, true) || 0, knock(g), chase = g.police?.step(DT) || 0, g.traffic?.step(DT, !!g.police?.heat.level) || 0); if (hit > .05) tape.mark('hit ' + hit.toFixed(2)); if (hit > 1) { events.emit('hit', { strength: hit }); run?.hit(hit); }
   if (!Number.isFinite(car.pos.x + car.pos.y + car.vel.x + car.angVel.y)) { recover(); return; } // never lose the car
   const shot = g.traps?.update(car); if (shot) trapped(g, shot);
   if (g.bounty && g.police) {
@@ -309,7 +336,7 @@ const tools = { draw: true, get game() { return game; }, menu, input, save, even
 function frame(now) {
   requestAnimationFrame(frame);
   last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
-  const { taps, moves } = input.poll(dt); pals?.tick();
+  const { taps, moves } = input.poll(dt); pals?.tick(); secret.poll(input.pad());
   mobile?.update(S.mobile, menu.open ? null : game);
   if (taps.has('fps')) app.setFps(!S.fps);
   if (taps.size || moves.size) sound.start();
@@ -341,6 +368,7 @@ function frame(now) {
     view.pose(u.car.pos, u.car.quat, u.car, move, { brakes: u.input?.brake, night });
     view.flash(u.pursuing, g.police.time + i * .2);
   });
+  if (g.traffic) g.civilians.draw(g.traffic.cars, g.pose.pos, g.paused ? 0 : g.acc - DT, night);
   if (g.friend) meetOnRoad(g, dt, night, now - DT * 1000); if (g.ghostCar) { const f = g.best && g.count <= 0 && g.run && !g.run.finished ? g.ghost.sample(g.best, g.run.t) : null, h = g.ghostCar.holder; h.visible = !!f && !f.done && g.pose.pos.distanceToSquared(f.pos) > 9; if (f) { h.position.copy(f.pos); h.quaternion.copy(f.quat); } }
   g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt, g.base.wallAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
@@ -352,10 +380,9 @@ function frame(now) {
   if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.hud.nitro(g.nitrous ? g.nitrous.share : null); g.hud.career(g.session.career && !g.route ? street : null, g.bounty?.amount); g.map.update(g);
   g.renderer.render(g.scene, g.camera);
-  if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
+  if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.traffic?.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
 }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start());
-addEventListener('keydown', e => { if (e.code === 'KeyK' && !e.repeat && !(e.target instanceof HTMLInputElement) && street.gift(500000)) screens.refresh(); }); // only for the name s@vo, and never saved
 addEventListener('blur', () => { if (game && !game.duel && !game.paused && !menu.open && game.count <= 0 && !game.done && !tools.stay) pause(); });
 window.__dusk = tools; // for next/tools/drive.mjs
 addEventListener('pagehide', () => { giveUp(); pals?.leave(); lobby?.leave(); });

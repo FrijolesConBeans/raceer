@@ -1,11 +1,12 @@
 // Everything the game remembers, in one versioned object. Storage can be blocked or full, so the game never relies on it.
+import { disk } from './disk.js';
 const KEY = 'dusk.save', VERSION = 1;
 const fresh = () => ({ v: VERSION, settings: { mobile: 'off', tilt: 50, car: 'kaze', place: 'akagi', kind: 'time', street: 'sprint', level: 'medium', ghost: true, volume: 80, engine: 80, effects: 80, ambience: 70, quality: 'auto', fps: false, units: 'mph', feel: 'rally', traction: false, stability: false, abs: true, steering: 50, brakes: 35, view: 'chase', line: 'full', listed: true, time: 'night', tips: 0 }, best: {}, streets: {}, drifts: {} });
 
 export function createSave(storage) {
   let data = fresh();
   try {
-    storage ??= globalThis.localStorage;
+    storage ??= disk;
     const old = JSON.parse(storage.getItem(KEY));
     if (old?.v === VERSION) data = { ...data, ...old, settings: { ...data.settings, ...old.settings }, best: { ...old.best }, streets: { ...old.streets }, drifts: { ...old.drifts } };
     delete data.best.undefined; // for a few hours on Dec 25, 2026 every lap was kept under no name at all

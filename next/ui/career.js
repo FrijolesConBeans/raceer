@@ -13,7 +13,7 @@ const TIER = ['Stock', 'Street', 'Sport', 'Race'], place = n => ['1st', '2nd', '
 const PAINTS = ['paint', 'finish', 'rimColor', 'tint', 'glow'], BOLT_ON = ['rims', 'spoiler', 'splitter', 'skirts', 'diffuser', 'dash'];
 const WARN = { note: 'This clears your cash, level, cars, parts and wins in the Houston career. Free drive, street race results, drift scores and the Rally career stay.' };
 
-export function createCareerScreens(app, { show: draw, title, carName, myName = () => ({ label: 'Your name', text: true, value: '', set() {} }), without = () => [] }) {
+export function createCareerScreens(app, { show: draw, title, carName, without = () => [] }) {
   // redo: draws the screen you are on again, for when the money changes under it
   let redo = null, again = null; const show = (...a) => { again = redo; redo = null; draw(...a); };
   const C = app.street, deny = () => app.sound.click('deny'), buySound = r => app.sound.click(r.ok ? 'go' : 'deny');
@@ -50,7 +50,7 @@ export function createCareerScreens(app, { show: draw, title, carName, myName = 
   function backup(from = home) {
     const copy = async () => { try { await navigator.clipboard.writeText(C.backup()); message = 'Copied. Paste it here on the other device, or keep it somewhere safe.'; app.sound.click('go'); } catch { message = 'This browser would not copy it.'; deny(); } backup(from); };
     const load = () => { const r = C.restore(code); buySound(r); if (!r.ok) { message = r.why; return backup(from); } code = ''; message = `Loaded: level ${C.level}, ${money(C.money)}.`; home(); };
-    show('Back up or move', [...(C.started ? [{ label: 'Copy save code', go: copy }] : []), myName(), { label: 'Save code', text: true, max: 60000, value: code, hint: 'Paste here', set: v => { code = v; }, enter: load }, { label: 'Load this code', tag: C.started ? 'Replaces this career' : '', go: load }, { label: 'Back', go: from }],
+    show('Back up or move', [...(C.started ? [{ label: 'Copy save code', go: copy }] : []), { label: 'Save code', text: true, max: 60000, value: code, hint: 'Paste here', set: v => { code = v; }, enter: load }, { label: 'Load this code', tag: C.started ? 'Replaces this career' : '', go: load }, { label: 'Back', go: from }],
       { note: say('Your career is kept in this browser. Copy the code here and load it on your phone or another computer.'), onBack: from, start: 0 });
   }
   const startOver = () => show('Start over?', [{ label: 'Cancel', go: home }, { label: 'Clear the career', go: () => { C.reset(); home(); } }], { ...WARN, onBack: home, start: 0 });

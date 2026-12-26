@@ -65,7 +65,7 @@ export function createScreens(app) {
   // ---- free roam with a friend: a room for two, opened with a code or a link
   let redraw = null, up = ''; // up: which of these screens is showing, redraw: draws it again when something changes in the room
   const part = (name, again, ...a) => { show(...a); up = name; redraw = again; };
-  const link = () => `${location.origin}/roam/?join=${app.pals.code}`, who = () => app.pals.friend.name, own = () => CARS.some(c => c[0] === S.car) ? S.car : 'kaze', myName = { label: 'Your name', text: true, value: S.name || '', hint: 'Player', set: v => { save.set('name', v.trim()); app.named(); app.pals?.hello(); } };
+  const link = () => `${location.origin}/roam/?join=${app.pals.code}`, who = () => app.pals.friend.name, own = () => CARS.some(c => c[0] === S.car) ? S.car : 'kaze', myName = { label: 'Your name', text: true, value: S.name || '', hint: 'Player', set: v => { save.set('name', v.trim()); app.pals?.hello(); } };
   const copy = async () => { try { await navigator.clipboard.writeText(link()); copied = true; } catch { copied = null; } friend(); };
   // ---- the list of open rooms: what you see when you start the map. Join and you are on the road next to whoever is in it. A room stays open until both have left.
   const drive = o => app.start({ place: 'houston', car: own(), route: null, race: null, ...o }), enter = async (code, look = false) => { const p = await app.together(); await p.join(code); app.lobby.look(look); }, busyNote = (title, note, back) => { up = ''; redraw = null; menu.show({ title, note, list: [{ label: 'Back', go: back }], cover: !app.game, onBack: back }); };
@@ -127,7 +127,7 @@ export function createScreens(app) {
   // ---- settings, pause, results
   const settings = back => show('Settings', [...mobile(), ...(app.phone ? [slide('Tilt sensitivity', 'tilt', null, 10)] : []), pick('Graphics', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], v => app.game?.quality.choose(v)), pick('FPS readout', 'fps', ON, app.setFps), pick('Speed', 'units', [['mph', 'mph'], ['km/h', 'km/h']]), pick('Best-lap ghost', 'ghost', ON), pick('Racing line', 'line', [['full', 'Full'], ['brake', 'Braking only'], ['off', 'Off']], v => app.game?.line.mode(v)),
     ...(app.which === 'roam' ? [
-      pick('Traffic', 'traffic', [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]),
+      pick('Traffic', 'traffic', [['off', 'Off'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], () => app.setTraffic()),
       { label: 'Tutorial', go: () => tour(app, show, () => settings(back)) },
     ] : []),
     { label: 'Driving help', go: () => help(() => settings(back)) }, { label: 'Sound', go: () => volume(() => settings(back)) }, { label: 'Back', go: back }], { onBack: back });
@@ -158,7 +158,7 @@ export function createScreens(app) {
   }
   const spot = s => { app.game.paused = true; if (s.shop) return city.enter(s.id); if (app.game.session.career) return city.events(s.id, app.resume); if (s.drift) return trial(s.id, app.resume); if (app.pals?.open) { const P = app.pals; return show(s.name, [{ status: s.status, tag: MARK[s.status]?.tag, label: P.here ? `Race ${who()}` : 'Your friend is not here yet', dim: !P.here, go: () => P.here ? race(s.id) : app.resume() }, { label: 'Keep driving', go: app.resume }], { onBack: app.resume, start: 0 }); } show(s.name, [{ status: s.status, tag: MARK[s.status]?.tag, label: 'Race', go: () => app.start({ place: app.game.placeId, route: s.id, car: app.game.session.car, race: { cars: RIVALS, level: S.level, laps: null } }) }, pick('Rivals', 'level', LEVEL), { label: 'Keep driving', go: app.resume }], { onBack: app.resume, start: 0 }); };
   const failed = session => show('Could not load', [{ label: 'Try again', go: () => app.start(session) }, { label: 'Back', go: title }], { note: 'Check the connection and try again.', cover: true });
-  const city = createCareerScreens(app, { show, title, carName, myName: () => ({ ...myName, value: S.name || '' }), without: (car, slot) => unavailable(car)[slot] || [] });
+  const city = createCareerScreens(app, { show, title, carName, without: (car, slot) => unavailable(car)[slot] || [] });
   const busted = bounty => bounty ? city.busted(bounty) : show('Busted', [{ label: 'Continue nearby', go: app.continueNearby }], {
     note: 'Heat cleared. Reach 10 mph or break contact before the five-second countdown ends to escape a pin.',
     onBack: app.continueNearby, start: 0,

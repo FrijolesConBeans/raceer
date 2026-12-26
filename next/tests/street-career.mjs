@@ -9,7 +9,7 @@ import { createRace, LEVELS } from '../race/ai.js';
 import { play, AVERAGE, LADDER } from '../tools/career-sim.mjs';
 import { createEastEnd } from '../places/east-end-city.js';
 import { STREET_RACES, DRIFTS } from '../../data/houston-races.js';
-import { DEFAULT_LOOK, PLATE_PRICE } from '../cars/custom-options.js';
+import { DEFAULT_LOOK, LOOKS_FOR_SALE, PLATE_PRICE } from '../cars/custom-options.js';
 
 const DT = 1 / 60, KEYS = Object.keys(PART_LIST);
 const box = (start = null) => { let s = JSON.stringify(start); return { get: () => JSON.parse(s), set: o => { s = JSON.stringify(o); }, raw: () => s }; };
@@ -192,16 +192,16 @@ const city = createEastEnd();
   assert(!('blower' in C.look('gt')));
 }
 
-// ---- the s@vo cheat: a copy to play with, never the real career
+// ---- the secret code: a copy to play with, never the real career
 {
   const disk = box(), C = createStreetCareer({ store: disk }); C.begin('gt'); const saved = JSON.stringify(disk.get()), code = C.backup();
-  assert(!C.gift(500000), 'nothing without the name');
-  C.sandbox(true); C.sandbox(true);
-  assert(C.level === 20 && C.gift(500000) && C.gift(500000) && C.money > 1e6 && C.buyCar('svj').ok && C.buySet('grip').ok && !C.restore(code).ok);
-  C.finish(EVENTS[0].id, { place: 1 }); C.reset(); assert(C.level === 20 && C.begin('kaze').ok);
+  C.unlockAll(); C.unlockAll();
+  assert(C.level === 20 && C.money > 9e8 && C.cars.length === Object.keys(CARS).length && !C.restore(code).ok);
+  for (const id of C.cars) { assert(C.parts(id).every(p => p.owned.length === 4) && C.setup(id).sets.every(s => !s.missing)); for (const slot in LOOKS_FOR_SALE) for (const o of LOOKS_FOR_SALE[slot].options) assert(C.ownsLook(slot, o.id, id)); }
+  assert(C.choose('svj').ok && C.buyPart('engine', 3).ok && C.buySet('grip').ok && C.sellCar('gt').ok);
+  C.finish(EVENTS[0].id, { place: 1 }); C.reset(); assert(C.begin('kaze').ok);
   assert(JSON.stringify(disk.get()) === saved && C.backup() === code, 'the save is untouched');
-  C.sandbox(false); assert(C.car === 'gt' && C.level === 1 && !C.owns('svj') && C.money === JSON.parse(saved).money);
-  C.finish(EVENTS[0].id, { place: 1 }); assert(JSON.stringify(disk.get()) !== saved, 'and saving goes on');
+  const none = box(null), N = createStreetCareer({ store: none }); N.unlockAll(); assert(N.started && N.car && N.buyPart('engine', 1).ok && !none.get(), 'also before a career has begun');
 }
 
 // ---- no money from nothing: whatever you buy, sell and refit, cash plus what your cars would sell for never goes up

@@ -43,7 +43,7 @@ export function createInput(target = window) {
       touch.clear();
     },
     steering: 50, get device() { return device; },
-    get connected() { return connected; },
+    get connected() { return connected; }, pad: find,
     poll(dt) {
       const gp = find();
       if (connected && !gp && device === 'gamepad') steer = thr = brk = 0;
