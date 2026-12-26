@@ -10,7 +10,7 @@ import { createCareerScreens } from './career.js';
 import { unavailable } from '../cars/custom-options.js';
 import { money } from './sheet.js';
 
-export const CARS = [['kaze', 'Kaze'], ['suzume', 'Suzume'], ['tsubame', 'Tsubame'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['a80', 'A80'], ['charger', 'Charger'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']], carName = id => CARS.find(c => c[0] === id)?.[1] || id;
+export const CARS = [['kaze', 'Kaze'], ['suzume', 'Suzume'], ['tsubame', 'Tsubame'], ['gt', '350Z'], ['c5', 'Corvette C5'], ['mustang', 'Mustang'], ['a80', 'A80'], ['charger', 'Charger'], ['jeep', 'Jeep'], ['m4', 'M4 GTS'], ['svj', 'SVJ Roadster']], carName = id => CARS.find(c => c[0] === id)?.[1] || id;
 const LEVEL = [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], FEELS = [['rally', 'Rally'], ['street', 'Street'], ['arcade', 'Arcade'], ['drift', 'Drift'], ['driftold', 'Drift (old)']], ON = [[false, 'Off'], [true, 'On']], TIMES = [['night', 'Night'], ['sunset', 'Sunset']], VIEWS = [['chase', 'Chase'], ['cockpit', 'Cockpit']];
 export const RACES = Object.entries(STREET_RACES).map(([id, r]) => [id, r.name.replace(/^(Market Square|Dallas Street) Circuit$/, '$1')]);
 const RIVALS = ['c5', 'm4', 'gt', 'kaze', 'a80'], starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n), cap = s => s[0].toUpperCase() + s.slice(1);

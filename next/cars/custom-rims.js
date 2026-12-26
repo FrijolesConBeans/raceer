@@ -16,6 +16,8 @@ const FACTORY = {
   gt: /Titanium silver|Machined edge/,
   c5: /Titanium silver|Machined edge/,
   a80: /forged spokes|Bronze machined rim/,
+  mustang: /forged spokes/,
+  jeep: /Titanium silver/,
   m4: /forged alloy|Deep bronze barrel|Diamond cut/,
   svj: /Forged graphite/,
 };

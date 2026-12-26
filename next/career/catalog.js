@@ -1,6 +1,6 @@
 // The career in numbers: what cars and parts cost, what they do, and the events. Play money only.
 export const START = { car: 'kaze', money: 1500 };
-export const CAR_PRICES = { kaze: 9000, gt: 10000, suzume: 12000, c5: 14000, a80: 19000, charger: 22000, m4: 26000, tsubame: 34000, svj: 58000 }, SHOWROOM = { a80: 3, charger: 4, m4: 5, tsubame: 8, svj: 12 }; // stars needed before the dealer will talk to you
+export const CAR_PRICES = { kaze: 9000, gt: 10000, suzume: 12000, c5: 14000, mustang: 16000, a80: 19000, charger: 22000, jeep: 24000, m4: 26000, tsubame: 34000, svj: 58000 }, SHOWROOM = { a80: 3, charger: 4, jeep: 4, m4: 5, tsubame: 8, svj: 12 }; // stars needed before the dealer will talk to you
 // Each step of a part: price as a share of the car's price (plus a flat bit), and what it changes in the car's numbers.
 export const PARTS = {
   engine: { name: 'Engine', cost: [.07, .12, .19], step: .06 }, // more torque at every rev

@@ -11,6 +11,8 @@ import { ZONES } from './custom-zones.js';
 // on another colour. stripes: a livery that turns into a shade of the new paint. glass: windows.
 export const PAINT = {
   kaze: { skin: /\| paint$/, stock: '#0d6470', glass: /\| glass$/ },
+  mustang: { skin: /Candy apple/, stock: '#c80f0c', glass: /Smoked graphite/ },
+  jeep: { skin: /black lacquer/, stock: '#1d1f24', glass: /Smoked graphite/ },
   suzume: { skin: /\| paint$/, stock: '#e6e0cf', stripes: /\| accent$/, glass: /\| glass$/ },
   tsubame: { skin: /\| paint$/, stock: '#16369a', glass: /\| glass$/ },
   charger: { skin: /Obsidian lacquer/, stock: '#1b1f26', glass: /Smoked laminated glass/ },

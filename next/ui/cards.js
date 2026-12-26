@@ -1,5 +1,5 @@
 // Side profiles rendered from the showroom models, stacked in fleet.webp.
-const fleet = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger'];
+const fleet = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger', 'mustang', 'jeep'];
 const symbols = {
   cup: 'M14 5H34V10Q34 26 24 26T14 10ZM14 8H6Q6 19 17 19M34 8H42Q42 19 31 19M24 26V33M16 34H32',
   road: 'M17 4L4 34M31 4L44 34M24 5V10M24 15V21M24 27V34',

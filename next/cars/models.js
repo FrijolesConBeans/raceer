@@ -5,11 +5,13 @@ import { gather, model, underShadow } from './kit.js';
 
 const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
   gt: { length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
-  c5: { length: 4.57, r: .33, hubs: [[.835, .33, 1.29], [-.835, .33, 1.29], [.895, .33, -1.378], [-.895, .33, -1.378]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /^Glass/, trim: true }, // Gus's widebody (Dec 26, 2026), made with Meshy and cut into parts by next/tools/c5-widebody.py
+  c5: { length: 4.57, r: .33, hubs: [[.835, .33, 1.29], [-.835, .33, 1.29], [.895, .33, -1.378], [-.895, .33, -1.378]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /^(Glass|Lamps)/, trim: true, cut: [[-.74, .2, -1.25], [.74, .87, .62]] }, // Gus's widebody (Dec 26, 2026), made with Meshy and cut into parts by next/tools/c5-widebody.py
   m4: { length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'm4', eye: [.365, 1.08, -.3], hideInside: /Solar.glass|Central.screen|Instrument.binnacle|LCD|Steering.wheel|Wheel.pad|Body.Charcoal.suede/, trim: true, move: [/Instrument.binnacle|Steering.wheel|Wheel.pad/, .73], cut: [[-.8, .2, -1.2], [.8, .99, .9]] }, // its own dash since Dec 24, 2026. cut: the body is solid below the windows, so from the seat the room for the cabin is cut out of it. move: the body came with its wheel on the right
   a80: { length: 4.57, r: .35, hubs: [[.797, .345, 1.229], [-.797, .345, 1.229], [.81, .351, -1.321], [-.81, .351, -1.321]], cabin: 'a80', eye: [.355, 1.06, -.37], hideInside: /^Interior|Lamp|Windscreen/, trim: true }, // Gus's A80 (Dec 24, 2026) with its own dash. trim: from the seat you see the inside of the body, dark, instead of nothing
   charger: { length: 5.3, r: .348, hubs: [[.846, .348, 1.46], [-.846, .348, 1.46], [.797, .391, -1.51], [-.797, .391, -1.51]], cabin: 'charger', eye: [.4, 1.12, -.42], hideInside: /^(Interior|Glass)/, trim: true }, // Gus's Chargers (Dec 25, 2026): this one has the supercharger, the next one is the regular car. charger.js picks
   charger67: { length: 5.3, r: .348, hubs: [[.8, .348, 1.46], [-.8, .348, 1.46], [.788, .354, -1.51], [-.788, .354, -1.51]], cabin: 'charger', eye: [.4, 1.12, -.42], hideInside: /^(Interior|Glass)/, trim: true },
+  mustang: { length: 4.65, r: .33, hubs: [[.865, .33, 1.313], [-.865, .33, 1.313], [.89, .33, -1.277], [-.89, .33, -1.277]], cabin: 'a80', eye: [.36, 1.08, -.27], hideInside: /^(Glass|Lamps)/, trim: true }, // Gus's Mustang and Jeep (Dec 26, 2026), made with Meshy, cut into parts by next/tools/meshy-cars.py
+  jeep: { length: 4.85, r: .352, hubs: [[.865, .352, 1.473], [-.865, .352, 1.473], [.87, .352, -1.457], [-.87, .352, -1.457]], cabin: 'm4', eye: [.40, 1.27, -.12], hideInside: /^(Glass|Lamps)/, trim: true },
   svj: { length: 4.88, r: .353, hubs: [[.849, .343, 1.35], [-.849, .343, 1.35], [.846, .363, -1.35], [-.846, .363, -1.35]], cabin: 'svj', eye: [.398, .97, -.26], hideInside: /SVJ.\|.Cabin/ },
 };
 const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$|Quicksilver|Obsidian lacquer/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
@@ -19,6 +21,16 @@ const TAIL = /Tail light|ruby|garnet|Cherry lens|Tail ribbon|Rosso diode|LED opt
 function creases(m, map) {
   m.normalMap = map; m.normalMapType = T.ObjectSpaceNormalMap; map.anisotropy = 4;
   m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '{ vec3 e=(texture2D(normalMap,vNormalMapUv).xyz*255.-128.)/127.; normal=normalize(normal+faceDirection*(normalMatrix*(2.*e*abs(e)))); }').replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=normal;\n#endif'); };
+}
+
+// The A80's dash has its name in front of the passenger and a badge on the wheel. In another car those go.
+function noName(group) {
+  const v = new T.Vector3(); group.updateMatrixWorld(true);
+  group.traverse(o => {
+    if (!o.isMesh || !/Satin aluminium|Button legends/.test(o.material.name)) return; if (/^Wheel/.test(o.name) || /^Wheel/.test(o.parent.name)) { o.visible = false; return; } const g = o.geometry.clone(), I = g.index.array, keep = [];
+    for (let i = 0; i < I.length; i += 3) if (v.fromBufferAttribute(g.attributes.position, I[i]).applyMatrix4(o.matrixWorld).x > -.3) keep.push(I[i], I[i + 1], I[i + 2]);
+    g.setIndex(keep); o.geometry = g;
+  });
 }
 
 // Copy a mesh's triangles into plain numbers in the space of `into`. The files are quantized, so read through the accessors.
@@ -71,13 +83,13 @@ export async function build(id, { lite = false, police = false, body: shape = id
   const ends = { tail: [], head: [] }; body.traverse(o => { if (o.isMesh) for (const k of ['tail', 'head']) if (lamps[k].includes(o.material)) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) if (k === 'head' === p.getZ(i) > 0) ends[k].push([Math.abs(p.getX(i)), p.getY(i), p.getZ(i)]); } });
   const spot = list => { if (!list.length) return null; const m = [0, 1, 2].map(k => list.reduce((s, p) => s + p[k], 0) / list.length), end = list.reduce((s, p) => Math.abs(p[2]) > Math.abs(s) ? p[2] : s, 0); return new T.Vector3(m[0], m[1], end); };
   const steeringWheel = new T.Group(); let cabin = null, inside = false;
-  const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = inside && !(C.trim && !m.transparent) ? T.FrontSide : side; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };
+  const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = !inside ? side : C.trim && !m.transparent ? T.DoubleSide : T.FrontSide; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };
   return { id: shape, group, wheels, hubs, steeringWheel, sides, eye: new T.Vector3(...C.eye), lamps: { ...lamps, tailAt: spot(ends.tail) || new T.Vector3(.62, .75, -C.length / 2 + .1), headAt: spot(ends.head) || new T.Vector3(.62, .62, C.length / 2 - .25) },
     cabin: async () => {
       if (C.cabin === 'z') { const [s, c] = await Promise.all([model('cabin.glb'), import('./cabin-350z.js')]); cabin = c.buildCabin(s, null); }
       else if (C.cabin === 'c5') { const [s, c] = await Promise.all([model('c5-interior.glb'), import('./cabin-c5.js')]); const b = c.buildC5Cabin(s, null); cabin = { group: b.group, update: (dt, car, info) => { b.steeringWheel.rotation.z = info.wheel; b.update(dt, car, info); } }; }
       else if (C.cabin === 'svj') { const [s, c] = await Promise.all([model('svj-dash.glb'), import('./cabin-svj.js')]); cabin = c.buildSvjCabin(s); }
-      else { const [s, c] = await Promise.all([model((dash ? `charger-${dash}` : id) + '-cabin.glb'), import('./cabin-own.js')]); cabin = c.buildOwnCabin(s, dash || id, shape !== 'charger67'); }
+      else { const from = dash ? `charger-${dash}` : C.cabin, [s, c] = await Promise.all([model(from + '-cabin.glb'), import('./cabin-own.js')]); cabin = c.buildOwnCabin(s, dash || C.cabin, shape !== 'charger67'); if (!dash && C.cabin !== id) { const e = CARS[C.cabin].eye; cabin.group.position.set(C.eye[0] - e[0], C.eye[1] - e[1], C.eye[2] - e[2]); if (C.cabin === 'a80') noName(cabin.group); } } // a dash borrowed from another car sits the same way in front of the driver
       group.add(cabin.group); show(); return cabin.group;
     },
     setInside(on) { inside = on; show(); }, gauges(dt, car, info) { if (inside) cabin?.update(dt, car, { ...info, wheel: steeringWheel.rotation.z }); } };

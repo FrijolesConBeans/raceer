@@ -18,7 +18,7 @@ try {
 } catch {}
 const skip = !three || !nodeModule.registerHooks ? 'needs three.js in next/tools and Node 22.15' : false;
 let T, dressUp, unavailable, DEFAULT_LOOK, LOOKS_FOR_SALE, build, mount, CARS, createDirt;
-const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger', 'charger67'];
+const IDS = ['kaze', 'suzume', 'tsubame', 'gt', 'c5', 'a80', 'm4', 'svj', 'charger', 'charger67', 'mustang', 'jeep'];
 
 if (!skip) {
   // the browser's three.js addresses, and just enough of a page to load the models and "draw" pictures
@@ -180,7 +180,7 @@ for (const id of IDS)
               const b = g.boundingBox;
               if (!/rim|glow|paint/.test(m.name))
                 assert(
-                  b.min.y > 0.08 && b.max.y < 1.75 && b.max.x < 1.2 && (o.id === 'cannon' || /lamp/.test(m.name) || Math.abs(b.max.x + b.min.x) < 0.01),
+                  b.min.y > 0.08 && b.max.y < (id === 'jeep' ? 2.1 : 1.75) && b.max.x < 1.2 && (o.id === 'cannon' || /lamp/.test(m.name) || Math.abs(b.max.x + b.min.x) < 0.01),
                   `${slot} ${o.id}: ${m.name} is out of place`,
                 );
             }

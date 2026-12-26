@@ -53,4 +53,16 @@ const charger = { ...base, id: 'charger', name: 'Charger', dims: [5.3, 1.9, 1.39
   torque: 640, rpm: [900, 2000, 3000, 3800, 4600, 5200, 5800, 6200, 6600], tq: [.8, .93, .99, 1, .96, .89, .78, .66, .45],
   redline: 6200, gears: [2.78, 1.93, 1.36, 1, .8], reverse: 2.9, final: 3.48, Ie: .24,
   push: .88, mu: [1.04, 1.11], ap: [.168, .152], brake: 1.18, bias: .63, cdA: .78 };
-export const CARS = { gt, kaze: { ...gt, id: 'kaze', name: 'Kaze' }, c5, m4, svj, a80, suzume, tsubame, charger };
+// Gus's Mustang and Jeep (Dec 26, 2026). The Mustang: a V8 in front and rear tires that let go early and gently. The Jeep: very heavy, with the Charger's kind of
+// torque from idle up, and all four wheels to put it down.
+const mustang = { ...base, id: 'mustang', name: 'Mustang', dims: [4.65, 1.95, 1.33], wheelbase: 2.59, track: 1.63, wf: .56, wheelRadius: .33,
+  mass: 1590, Ixx: 2650, Iyy: 2900, Izz: 570, k: [42500, 34000], arb: [21500, 9000],
+  torque: 455, rpm: [900, 2000, 3000, 4000, 4500, 5200, 5800, 6300, 6700], tq: [.72, .86, .95, 1, .99, .95, .88, .76, .48], // V8, 340 hp
+  redline: 6300, gears: [2.95, 1.95, 1.34, 1, .8, .63], reverse: 2.95, final: 3.55, Ie: .19,
+  push: .92, mu: [1.05, 1.10], ap: [.165, .152], brake: 1.2, bias: .63, cdA: .64 };
+const jeep = { ...base, id: 'jeep', name: 'Jeep', dims: [4.85, 1.98, 1.61], wheelbase: 2.93, track: 1.68, wf: .55, wheelRadius: .352,
+  mass: 2250, Ixx: 4700, Iyy: 5000, Izz: 930, k: [60500, 50500], bump: 3300, rebound: 5500, arb: [33000, 17000],
+  torque: 850, rpm: [900, 1800, 2600, 3600, 4600, 5200, 5800, 6200, 6600], tq: [.82, .95, 1, 1, .95, .88, .78, .66, .45], // supercharged V8, 600 hp. sens: wide tires that carry the weight
+  redline: 6200, gears: [3.9, 2.55, 1.75, 1.28, 1, .78], reverse: 3.3, final: 2.95, Iw: 1.6, Ie: .26, lsd: 120, lsdMax: 800, front: .42,
+  push: .95, mu: [1.08, 1.11], sens: 2.1e-5, ap: [.16, .152], brake: 1.32, bias: .62, cdA: .95 };
+export const CARS = { gt, kaze: { ...gt, id: 'kaze', name: 'Kaze' }, c5, m4, svj, a80, suzume, tsubame, charger, mustang, jeep };

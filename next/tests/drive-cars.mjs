@@ -21,7 +21,7 @@ function pull(id, th, set, place) { const c = car(id, 16, place); go(c, 15, { th
 
 const bad = [], want = (yes, what) => { if (!yes) bad.push(what); };
 // On damp tarmac the rear tyres, not the engine, set the time for a strong rear-drive car.
-const REAL = { gt: [5.2, 6.8], kaze: [5.2, 6.8], c5: [4.7, 5.9], m4: [3.6, 5.3], a80: [4.4, 5.9], svj: [2.6, 3.6], suzume: [4.2, 5.8], tsubame: [3.6, 5.2], charger: [4.0, 5.8] };
+const REAL = { gt: [5.2, 6.8], kaze: [5.2, 6.8], c5: [4.7, 5.9], m4: [3.6, 5.3], a80: [4.4, 5.9], svj: [2.6, 3.6], suzume: [4.2, 5.8], tsubame: [3.6, 5.2], charger: [4.0, 5.8], mustang: [5.2, 6.8], jeep: [3.4, 4.8] };
 console.log('feel    car   0-100 s  100-0 m  lat g  half trigger  half stick');
 for (const feel of Object.keys(FEELS)) for (const id of IDS) for (const p of [flat()]) {
   const set = { feel }, t = launch(id, set, p), s = stop(id, set, p), full = corner(id, 1, set, p), half = corner(id, .5, set, p).g / full.g, off = pull(id, 0, set, p), trig = (pull(id, .5, set, p) - off) / (pull(id, 1, set, p) - off), who = feel + ' ' + id;
