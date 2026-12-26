@@ -13,7 +13,7 @@ vec3 sky(vec3 d,vec3 sun){
   light: { sun: [-.66, .36, -.60], sunColor: 0xa9c0ea, sunPower: .75, hemi: [0xa89cc0, 0x9a6a48, 1.9], back: 0x1a1518, disc: [3.2, 3.8, 4.6], discSize: 9, aura: [.4, .5, .65], glint: [.30, .36, .46], lamp: [1, .52, .19], leafGlow: [.3, .3, .3], carShine: 2.6,
     mist: { density: .0019, fall: .017, base: 0, cold: [.128, .080, .056], warm: [.140, .100, .082], burst: [.05, .06, .08] } },
   // Light on a surface: the lamps' map, the player's headlights, and a little sky.
-  lit: 'vec3 night(vec3 p){ vec3 f=field(p.xz); return vec3(.200,.170,.185)+f*3.1*exp(-max(p.y-2.,0.)*.075)+vec3(.16,.085,.04)*exp(-p.y*.03)+vec3(2.1,2.0,1.85)*beam(p); }',
+  lit: 'vec3 night(vec3 p){ vec3 f=field(p.xz); return vec3(.200,.170,.185)+f*3.1*exp(-max(p.y-2.,0.)*.075)+vec3(.16,.085,.04)*exp(-p.y*.03)+vec3(2.1,2.0,1.85)*uBeam*beam(p); }',
   wet: 1, windows: 1, warm: 1, cones: .42, key: 170, leaves: 1, halo: 1, wires: .75,
 };
 const SUNSET = {
@@ -29,7 +29,7 @@ vec3 sky(vec3 d,vec3 sun){
   light: { sun: [-.891, .035, -.454], sunColor: 0xff9a4a, sunPower: .9, hemi: [0x8ea2b6, 0x3c2c1e, 1.5], back: 0x8b9298, disc: [0, 0, 0], discSize: 1, aura: [0, 0, 0], glint: [.10, .03, .004], lamp: [1, .56, .20], leafGlow: [.2, .08, .02], carShine: 1.5, minLight: .02,
     mist: { density: .00075, fall: .016, base: 0, cold: [.115, .108, .118], warm: [.60, .20, .035], burst: [.35, .08, .0] } },
   // Walls that look west are warm, the ground and the roofs take the grey blue from above, the rest is nearly black.
-  lit: `vec3 night(vec3 p){ vec3 f=field(p.xz),n=flatN(); float west=max(dot(n,vec3(-.891,0.,-.454)),0.),top=max(n.y,0.); return vec3(.070,.064,.068)+vec3(.30,.150,.060)*west+vec3(.34,.275,.185)*top+f*1.15*exp(-max(p.y-2.,0.)*.09)+vec3(1.75,1.25,.62)*beam(p); }`,
+  lit: `vec3 night(vec3 p){ vec3 f=field(p.xz),n=flatN(); float west=max(dot(n,vec3(-.891,0.,-.454)),0.),top=max(n.y,0.); return vec3(.070,.064,.068)+vec3(.30,.150,.060)*west+vec3(.34,.275,.185)*top+f*1.15*exp(-max(p.y-2.,0.)*.09)+vec3(1.75,1.25,.62)*uBeam*beam(p); }`,
   wet: .30, windows: .42, warm: 0, cones: .07, key: 70, leaves: .55, halo: .8, wires: 1,
 };
 // wet: how wet the road is, 1 = after the storm. windows: share of the usual lit windows. warm: 1 = as many cool white windows as at night, 0 = nearly all yellow.

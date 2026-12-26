@@ -257,6 +257,7 @@ body:has(#menu.deck:not([hidden])) :is(#hud,#map,#touch){visibility:hidden}
   .deck .wallet{top:2vh;font-size:11px}
   .deck .sheet{top:20vh;width:32vw;min-width:190px;font-size:12px;padding:.35em .6em}
   .deck .sheet dl{gap:.14em .5em;line-height:1.05}
+  .deck .sheet .versus{display:none}
   .deck .sheet header{margin-bottom:.25em}
   .deck .sheet h2{font-size:1.4em}
   .deck .rows button{flex-basis:clamp(116px,17vw,165px);padding:3px .44em .35em;font-size:15px}
@@ -267,7 +268,7 @@ body:has(#menu.deck:not([hidden])) :is(#hud,#map,#touch){visibility:hidden}
   #menu.deck h1{top:8vh;font-size:8vw;max-width:92vw}
   .deck .panel>p{top:calc(9vh + 8vw);max-width:90vw;font-size:14px}
   .deck .wallet{top:1vh;font-size:11px}
-  .deck .sheet{top:21vh;width:92vw;max-height:23vh;font-size:14px;padding:.5em .8em}
+  .deck .sheet{top:19vh;width:92vw;max-height:27vh;font-size:14px;padding:.5em .8em}
   .deck .sheet dl{gap:.15em .5em;line-height:1.1}
   .deck .rows button{font-size:18px}
   .deck .legend{font-size:10px;letter-spacing:0}

@@ -2,9 +2,11 @@
 // and always reach a little way into the body, so there is no gap and nothing floats. All of them together are two draws: one in the
 // car's paint, one in black and metal.
 import * as T from 'three';
-import { Solid, box, cut, loft, loose, partsOf, rod, shade } from './custom-parts.js';
+import { Solid, box, cut, likeSkin, loft, loose, partsOf, rod, shade } from './custom-parts.js';
 import { FACTORY_PARTS, SHAPE, shape } from './custom-fit.js';
-import { PAINT, bodyMaterial } from './custom-paint.js';
+import { PAINT, bodyMaterial, plainCoat } from './custom-paint.js';
+import { KIT, bolts, pipes } from './custom-kit.js';
+import { lookOption } from './custom-options.js';
 
 const SLOTS = ['spoiler', 'splitter', 'skirts', 'diffuser'];
 const GLOSS = shade('#08090b', 0.16, 0.2),
@@ -432,26 +434,51 @@ function wing(kind, S, F, paint, black) {
   } // a small upright strip along the back edge
 }
 
+// Everything that takes the body kit's colour. In black it shares the car's skin; in the car's colour it joins the painted panels;
+// in a colour of its own, or carbon, it gets a coat of paint of its own.
+function kitSolid(style, paint, black, S) {
+  if (style.kit === 'stock') return { kit: black };
+  const into = style.kit === 'body' ? paint : new Solid(),
+    look = style.kit === 'body' ? S.stockPaint : shade('#15171b', 0.3, 0.2);
+  return { kit: { add: (tris, was, o) => (was === METAL ? black.add(tris, was, o) : into.add(tris, look, o)) }, own: style.kit === 'body' ? null : into };
+}
 export function aero(S, style) {
   trim(S, style);
+  pipes(S, style.exhaust !== 'stock');
   for (const m of S.aero || []) {
     m.removeFromParent();
     m.geometry.dispose();
   }
+  if (S.kitPaint) {
+    S.release(S.kitPaint);
+    S.kitPaint.dispose();
+    S.kitPaint = null;
+  }
   S.aero = null;
-  if (SLOTS.every(k => style[k] === 'none')) return;
-  const F = shape(S),
-    paint = new Solid(),
+  if ([...SLOTS, ...KIT].every(k => style[k] === 'none') && style.exhaust === 'stock') return;
+  const paint = new Solid(),
     black = new Solid();
   S.stockPaint ||= stockPaint(S);
-  if (style.splitter !== 'none') splitter(style.splitter, S, F, black);
-  if (style.skirts !== 'none') skirts(style.skirts, S, F, black);
-  if (style.diffuser !== 'none') diffuser(style.diffuser, S, F, black);
-  if (style.spoiler === 'lip' || style.spoiler === 'duck') lip(style.spoiler, S, F, paint);
-  else if (style.spoiler !== 'none') wing(style.spoiler, S, F, paint, black);
+  const { kit, own } = kitSolid(style, paint, black, S),
+    F = SLOTS.some(k => style[k] !== 'none') && shape(S);
+  if (style.splitter !== 'none') splitter(style.splitter, S, F, kit);
+  if (style.skirts !== 'none') skirts(style.skirts, S, F, kit);
+  if (style.diffuser !== 'none') diffuser(style.diffuser, S, F, kit);
+  if (style.spoiler === 'lip' || style.spoiler === 'duck') lip(style.spoiler, S, F, style.kit === 'stock' ? paint : kit);
+  else if (style.spoiler !== 'none') wing(style.spoiler, S, F, style.kit === 'stock' ? paint : kit, kit);
+  // The 350Z's factory hood is blue and its spare panels are white, so on factory paint a scoop is blue too, not painted.
+  const factoryHood = S.id === 'gt' && style.paint === 'stock' && style.hood === 'stock';
+  S.hoodPaint = factoryHood ? shade('#27265c', 0.32, 0.3) : S.stockPaint;
+  bolts(S, style, { kit, paint: factoryHood ? black : paint, dark: black });
+  if (own && !own.empty) {
+    S.kitPaint = likeSkin(S.skin, S.lite ? T.MeshStandardMaterial : T.MeshPhysicalMaterial);
+    plainCoat(S.kitPaint, lookOption('kit', style.kit));
+    S.adopt(S.kitPaint);
+  }
   S.aero = [
     [paint, bodyMaterial(S), 'custom panels'],
     [black, S.skin, 'custom aero'],
+    [own || new Solid(), S.kitPaint, 'custom kit'],
   ]
     .filter(x => !x[0].empty)
     .map(([solid, m, name]) => {

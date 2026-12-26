@@ -18,7 +18,7 @@ import { TIMES } from './houston-times.js';
 
 // What everything in the city is lit by: the lamp map, the player's headlights, and a little sky (night() is in houston-times.js).
 const FIELD = `
-uniform sampler2D uField,uField2; uniform vec4 uHead,uMap,uMap2;
+uniform sampler2D uField,uField2; uniform vec4 uHead,uMap,uMap2; uniform vec3 uBeam;
 vec3 field(vec2 p){ return p.x<920.?textureLod(uField,(p-uMap.xy)/uMap.zw,0.).rgb:textureLod(uField2,(p-uMap2.xy)/uMap2.zw,0.).rgb; } // downtown's map, then the East End's
 float beam(vec3 p){ vec2 o=p.xz-uHead.xy; float f=dot(o,uHead.zw),side=abs(dot(o,vec2(uHead.w,-uHead.z))); return smoothstep(1.6,4.,f)*(1.-smoothstep(9.,58.,f))*(1.-smoothstep(.45,1.,side/(1.4+max(f,0.)*.40)))*(1.-smoothstep(.6,3.2,p.y-f*.03)); }
 vec3 flatN(){ vec3 n=cross(dFdx(vW),dFdy(vW)); return n/max(length(n),1e-9); }
@@ -48,7 +48,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   const K = createLight(scene, renderer, { id: 'houston', seed: 279, sky: LOOK.sky, minLight: .04, ...LOOK.light, lampReach: 5200,
     eye: [-470, 5, -30], bake: { at: [0, 0, 0], half: [900, 200], depth: 2400, size: [64, 64] } });
   const { rnd, dress, WET, U } = K, rgbOf = new Map(), rgb = c => rgbOf.get(c) || rgbOf.set(c, new T.Color(c).toArray()).get(c);
-  U.uField = { value: null }; U.uField2 = { value: null }; U.uMap2 = { value: new T.Vector4(...EAST_MAP) }; U.uHead = { value: new T.Vector4(0, 0, 0, 1) }; U.uMap = { value: new T.Vector4(FX, FZ, FW, FW) };
+  U.uField = { value: null }; U.uField2 = { value: null }; U.uMap2 = { value: new T.Vector4(...EAST_MAP) }; U.uHead = { value: new T.Vector4(0, 0, 0, 1) }; U.uBeam = { value: new T.Vector3(1, 1, 1) }; U.uMap = { value: new T.Vector4(FX, FZ, FW, FW) };
   const paper = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
   const texture = ctx => { const t = new T.CanvasTexture(ctx.canvas); t.wrapS = t.wrapT = T.RepeatWrapping; t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
 
@@ -204,6 +204,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   markers.visible = false; K.finish(); markers.visible = true; const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
   return Object.assign(view, {
     refreshMarkers,
+    headlights(c) { const k = c ? new T.Color(c) : null, most = k ? Math.max(k.r, k.g, k.b) : 1; k ? U.uBeam.value.set(k.r / most, k.g / most, k.b / most).lerp(new T.Vector3(1, 1, 1), .25) : U.uBeam.value.set(1, 1, 1); }, // the colour they throw on the road
     trapFlash: cameras.flash,
     setRoute(id) { markers.visible = cameras.group.visible = !id; if (!id) refreshMarkers(); if (id && !sets.has(id)) sets.set(id, dressRoute(id)); for (const [k, g] of sets) g.visible = k === id; },
     streaming: p => EE.waiting(p), sentAll: () => EE.sentAll(), ready: p => EE.ready(p), // ready: build the East End round a starting point before the first frame

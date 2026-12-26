@@ -19,7 +19,7 @@ import { createRecorder } from './recorder.js';
 import { createSound } from '../sound/index.js';
 import { createCareer } from '../career/index.js';
 import { createStreetCareer, rivalFeel, tuned as withParts } from '../career/street.js';
-import { DEFAULT_LOOK } from '../cars/custom-options.js';
+import { DEFAULT_LOOK, lookOption } from '../cars/custom-options.js';
 import { variant } from '../cars/charger.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
@@ -58,7 +58,7 @@ const secret = listen(createSecret(() => {
 // The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
 // The career has two more rooms, the dealership and the parts shop, and can open them over a paused drive (shopping).
 let roomKind = null, shopping = false;
-async function showcase(id, { room: kind = 'garage', style, middle, inside } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style, middle, inside).catch(e => console.warn('no car in the garage', e)); }
+async function showcase(id, { room: kind = 'garage', style, middle, inside, focus } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style, middle, inside, focus).catch(e => console.warn('no car in the garage', e)); }
 function empty() { const r = room; room = null; r?.then(x => x?.stop()); }
 
 function setView(v) {
@@ -180,7 +180,7 @@ async function prepare(session, say) {
   g.look = session.career ? street.look(session.car) : null; const model = variant(session.car, g.look), key = [session.car, model.body, model.dash].join();
   if (g.carKey !== key) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car, model); g.carId = session.car; g.carKey = key; }
   g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
-  if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, g.look || DEFAULT_LOOK); } g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
+  if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, g.look || DEFAULT_LOOK); } g.effects.smoke(g.look && lookOption('smoke', g.look.smoke)?.color); g.world.headlights?.(g.look && lookOption('headlights', g.look.headlights)?.color); g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
   g.feel = session.career ? street.feel(session.car) : session.feel || S.feel; // in the career the parts decide
   g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
   g.rivals.forEach(r => drop(r.view)); g.rivals = []; g.createRace = g.race = g.duel = null; // frames are still drawn while loading: the old race must not meet the new rivals

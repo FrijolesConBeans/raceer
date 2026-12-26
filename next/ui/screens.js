@@ -16,7 +16,7 @@ export const RACES = Object.entries(STREET_RACES).map(([id, r]) => [id, r.name.r
 const RIVALS = ['c5', 'm4', 'gt', 'kaze', 'a80'], starsOf = n => '★'.repeat(n) + '☆'.repeat(3 - n), cap = s => s[0].toUpperCase() + s.slice(1);
 
 export function createScreens(app) {
-  const { menu, save, S, career } = app, show = (title, list, o = {}) => { up = ''; redraw = null; menu.show({ title, list, cover: !app.game, deck: app.which === 'roam' && !!o.car && !title.endsWith('?'), ...o }); app.showcase(o.car || null, { room: o.room, style: o.style, middle: o.kind === 'shop', inside: o.inside }); }; // car: the one to show in the garage behind the menu
+  const { menu, save, S, career } = app, show = (title, list, o = {}) => { up = ''; redraw = null; menu.show({ title, list, cover: !app.game, deck: app.which === 'roam' && !!o.car && !title.endsWith('?'), ...o }); app.showcase(o.car || null, { room: o.room, style: o.style, middle: o.kind === 'shop', inside: o.inside, focus: o.focus }); }; // car: the one to show in the garage behind the menu
   const pick = (label, key, options, after) => ({ label, value: options.some(o => o[0] === S[key]) ? S[key] : options[0][0], options, set: v => { save.set(key, v); after?.(v); } }), slide = (label, key, after, step = 10) => ({ label, value: S[key], min: 0, max: 100, step, set: v => { save.set(key, v); after?.(v); } });
   const has = place => app.places().some(p => p[0] === place);
 

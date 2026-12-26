@@ -69,6 +69,7 @@ export function createEffects(scene, { wet = false, light = '#ffffff' } = {}) { 
   function clear() { puffs.array.fill(0); marks.array.fill(0); for (const b of [puffs, marks]) { b.clearUpdateRanges(); b.needsUpdate = true; } head = 0; count.value = 0; until = 0; tail.clear(); cloud.visible = ribbon.visible = false; }
   return {
     emit, clear,
+    smoke(c) { colour[0].set(c || KINDS.smoke.c).multiply(tint); }, // the colour of tyre smoke. Nothing: plain white
     update(dt, car, contacts, camera, res = 1) { // res: pixel ratio now / full pixel ratio
       time.value += dt; if (car && dt) emit(dt, car, contacts); cloud.visible = until > time.value; if (!camera) return;
       const u = cloud.material.uniforms, h = innerHeight * Math.min(devicePixelRatio || 1, 1.5) * res; u.uScale.value = h / (2 * Math.tan(camera.fov * Math.PI / 360)); u.uCap.value = h * .24;

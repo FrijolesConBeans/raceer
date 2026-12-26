@@ -61,7 +61,7 @@ export async function build(id, { lite = false, police = false, body: shape = id
   if (C.trim && !lite) for (const m of sides.keys()) if (!m.transparent) trim(m);
 
   // Where the lamps are, for their glow: the left and right middle of everything that shines at each end.
-  const ends = { tail: [], head: [] }; body.traverse(o => { if (o.isMesh) for (const k of ['tail', 'head']) if (lamps[k].includes(o.material)) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) ends[k].push([Math.abs(p.getX(i)), p.getY(i), p.getZ(i)]); } });
+  const ends = { tail: [], head: [] }; body.traverse(o => { if (o.isMesh) for (const k of ['tail', 'head']) if (lamps[k].includes(o.material)) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) if (k === 'head' === p.getZ(i) > 0) ends[k].push([Math.abs(p.getX(i)), p.getY(i), p.getZ(i)]); } });
   const spot = list => { if (!list.length) return null; const m = [0, 1, 2].map(k => list.reduce((s, p) => s + p[k], 0) / list.length), end = list.reduce((s, p) => Math.abs(p[2]) > Math.abs(s) ? p[2] : s, 0); return new T.Vector3(m[0], m[1], end); };
   const steeringWheel = new T.Group(); let cabin = null, inside = false;
   const show = () => { if (cabin) cabin.group.visible = inside; hood.value = inside; for (const h of hidden) h.visible = !(inside && cabin); for (const [m, side] of sides) { const want = inside && !(C.trim && !m.transparent) ? T.FrontSide : side; if (m.side !== want) { m.side = want; m.needsUpdate = true; } } };

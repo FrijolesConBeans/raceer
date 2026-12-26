@@ -1,0 +1,432 @@
+// More that bolts on: hood scoops and vents, fender flares, canards and exhaust tips. Like custom-aero.js, everything is measured off the
+// car it goes on: the height of the hood, the edge of each wheel arch, the corners of the bumper, and where the factory pipes come out.
+import { cut, loft, loose, rod, shade } from './custom-parts.js';
+import { FACTORY_PARTS, SHAPE } from './custom-fit.js';
+import { ZONES } from './custom-zones.js';
+
+const HOLE = shade('#050506', 0.85, 0.1),
+  SATIN = shade('#17191c', 0.5, 0.3),
+  STEEL = shade('#c3c8cd', 0.16, 1),
+  BOLT = shade('#aeb3b9', 0.25, 0.9);
+const mix = (a, b, t) => a + (b - a) * t,
+  ease = t => t * t * (3 - 2 * t),
+  clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// A lofted shape with its faces outwards, whichever way its rings run.
+function solid(rings, o) {
+  const t = loft(rings, o);
+  let volume = 0;
+  for (let i = 0; i < t.length; i += 3) {
+    const [a, b, c] = [t[i], t[i + 1], t[i + 2]];
+    volume += a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+  }
+  return volume >= 0 ? t : loft(rings.map(r => [...r].reverse()), o);
+}
+const smooth = (list, times) => {
+  const a = list.slice();
+  for (let k = 0; k < times; k++) {
+    const w = a.slice();
+    for (let i = 0; i < a.length; i++) a[i] = (w[Math.max(0, i - 1)] + 2 * w[i] + w[Math.min(a.length - 1, i + 1)]) / 4;
+  }
+  return a;
+};
+
+// ---- Reading the body, once per model.
+const known = new Map();
+// Every triangle of the body, as three corners, without the pieces that a bolt-on part replaces.
+function* triangles(S, want) {
+  const gone = Object.values(FACTORY_PARTS[S.id]).flat();
+  for (const mesh of S.body.children) {
+    if (!mesh.isMesh || mesh.userData.custom || !mesh.geometry.attributes.normal) continue;
+    const p = mesh.geometry.attributes.position,
+      I = ('whole' in mesh.userData ? mesh.userData.whole : mesh.geometry.index)?.array,
+      n = I ? I.length : p.count,
+      off = gone.map(b => loose(mesh, b[6] || /./, b)).filter(Boolean);
+    for (let t = 0; t < n; t += 3) {
+      const c = [0, 1, 2].map(k => {
+        const i = I ? I[t + k] : t + k;
+        return [p.getX(i), p.getY(i), p.getZ(i)];
+      });
+      if (want(c) && !off.some(h => h[t / 3])) yield c;
+    }
+  }
+}
+// The outermost surface on a grid. at(corner) gives [u, v, out]; size: [u0, v0, step, columns, rows].
+function raster(list, at, [u0, v0, step, nu, nv]) {
+  const grid = new Float32Array(nu * nv).fill(-1);
+  for (const c of list) {
+    const [a, b, d] = c.map(at),
+      den = (b[1] - d[1]) * (a[0] - d[0]) + (d[0] - b[0]) * (a[1] - d[1]);
+    if (Math.abs(den) < 1e-10) continue;
+    const lo = k => Math.min(a[k], b[k], d[k]),
+      hi = k => Math.max(a[k], b[k], d[k]);
+    for (let i = Math.max(0, Math.ceil((lo(0) - u0) / step)); i <= Math.min(nu - 1, Math.floor((hi(0) - u0) / step)); i++)
+      for (let j = Math.max(0, Math.ceil((lo(1) - v0) / step)); j <= Math.min(nv - 1, Math.floor((hi(1) - v0) / step)); j++) {
+        const x = u0 + i * step,
+          y = v0 + j * step,
+          p = ((b[1] - d[1]) * (x - d[0]) + (d[0] - b[0]) * (y - d[1])) / den,
+          q = ((d[1] - a[1]) * (x - d[0]) + (a[0] - d[0]) * (y - d[1])) / den;
+        if (p < -0.001 || q < -0.001 || p + q > 1.001) continue;
+        const k = i * nv + j;
+        grid[k] = Math.max(grid[k], p * a[2] + q * b[2] + (1 - p - q) * d[2]);
+      }
+  }
+  return (u, v) => {
+    const x = clamp((u - u0) / step, 0, nu - 1.001),
+      y = clamp((v - v0) / step, 0, nv - 1.001),
+      i = Math.floor(x),
+      j = Math.floor(y),
+      f = x - i,
+      g = y - j;
+    let sum = 0,
+      all = 0;
+    for (const [a, b, w] of [
+      [i, j, (1 - f) * (1 - g)],
+      [i + 1, j, f * (1 - g)],
+      [i, j + 1, (1 - f) * g],
+      [i + 1, j + 1, f * g],
+    ]) {
+      const z = grid[a * nv + b];
+      if (z >= 0) {
+        sum += z * w;
+        all += w;
+      }
+    }
+    return all > 0.2 ? sum / all : -1;
+  };
+}
+export const rasterOf = (S, what, want, at, size) => once(S, what, () => raster([...triangles(S, want)], at, size));
+const once = (S, what, make) => {
+  const key = [S.id, S.lite, what].join();
+  if (!known.has(key)) known.set(key, make());
+  return known.get(key);
+};
+const hoodTop = S =>
+  once(S, 'hood', () => {
+    const Z = ZONES[S.id],
+      z0 = Z.hood.at(-1)[1] - 0.1,
+      top = raster([...triangles(S, c => Math.max(...c.map(p => p[2])) > z0 && Math.max(...c.map(p => p[1])) > 0.45)], p => [Math.abs(p[0]), p[2], p[1]], [0, z0, 0.02, 48, 110]);
+    // the lie of the hood without its small steps and holes: the middle of the readings nearby, then smoothed
+    const D = 0.03,
+      nx = 32,
+      nz = 72,
+      at = (i, j) => clamp(i, 0, nx - 1) * nz + clamp(j, 0, nz - 1);
+    let grid = Float32Array.from({ length: nx * nz }, (_, k) => {
+      const x = ((k / nz) | 0) * D,
+        z = z0 + (k % nz) * D,
+        near = [];
+      for (let a = -2; a <= 2; a++)
+        for (let b = -2; b <= 2; b++) {
+          const y = top(Math.abs(x + a * 0.025), z + b * 0.025);
+          if (y > 0) near.push(y);
+        }
+      return near.length ? near.sort((p, q) => p - q)[Math.floor(near.length * 0.6)] : 0;
+    });
+    for (let pass = 0; pass < 40 && grid.includes(0); pass++) {
+      // holes first: from the edges inwards
+      const was = grid;
+      grid = was.map((y, k) => {
+        if (y) return y;
+        const i = (k / nz) | 0,
+          j = k % nz,
+          list = [was[at(Math.abs(i - 1), j)], was[at(i + 1, j)], was[at(i, j - 1)], was[at(i, j + 1)]].filter(v => v);
+        return list.length ? list.reduce((a, b) => a + b) / list.length : 0;
+      });
+    }
+    for (let pass = 0; pass < 3; pass++) {
+      const was = grid;
+      grid = was.map((y, k) => {
+        const i = (k / nz) | 0,
+          j = k % nz,
+          list = [y, y, was[at(Math.abs(i - 1), j)], was[at(i + 1, j)], was[at(i, j - 1)], was[at(i, j + 1)]].filter(v => v);
+        return list.length ? list.reduce((a, b) => a + b) / list.length : 0;
+      });
+    }
+    return (x, z) => {
+      const u = Math.min(Math.abs(x) / D, nx - 1.001),
+        v = clamp((z - z0) / D, 0, nz - 1.001),
+        i = Math.floor(u),
+        j = Math.floor(v);
+      return mix(mix(grid[at(i, j)], grid[at(i + 1, j)], u - i), mix(grid[at(i, j + 1)], grid[at(i + 1, j + 1)], u - i), v - j);
+    };
+  });
+
+// ---- Hood scoops
+function scoop(kind, S, paint, dark) {
+  const Z = ZONES[S.id],
+    top = hoodTop(S);
+  if (S.id === 'charger' && kind !== 'vents') return; // the supercharger is already there
+  if (kind === 'vents') {
+    if (!Z.vents) return;
+    const [cx, cz] = Z.vents,
+      w = 0.105,
+      d = 0.14,
+      at = (u, v, h) => {
+        const x = cx + u * w + v * 0.02,
+          z = cz + v * d - u * 0.03;
+        return [x, top(x, z) + h, z];
+      },
+      plate = (s, h0, h1, n = 6) =>
+        solid(Array.from({ length: n + 1 }, (_, i) => [-1, -0.5, 0, 0.5, 1].map(u => at(u * s, mix(-s, s, i / n), h1)).concat([1, 0, -1].map(u => at(u * s, mix(-s, s, i / n), h0)))));
+    paint.add(plate(1.14, -0.02, 0.004), S.hoodPaint, { mirror: true });
+    dark.add(plate(1, -0.01, 0.0055), HOLE, { mirror: true });
+    for (let k = 0; k < 5; k++) {
+      const v = -0.76 + k * 0.38;
+      paint.add(
+        solid([-0.98, -0.5, 0, 0.5, 0.98].map(u => [at(u, v - 0.13, 0.004), at(u, v + 0.05, 0.017), at(u, v + 0.09, 0.0165), at(u, v + 0.02, 0.003)])),
+        S.hoodPaint,
+        { mirror: true },
+      );
+    }
+    return;
+  }
+  const [z0, z1, half] = Z.scoop,
+    cowl = kind === 'cowl',
+    one = (mid, w, tall, back, front) => {
+      const N = 12,
+        across = [-1, -0.94, -0.84, -0.6, -0.3, 0, 0.3, 0.6, 0.84, 0.94, 1],
+        round = u => Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 5)),
+        rise = t => (cowl ? ease(clamp(1 - t * 1.02, 0, 1)) ** 0.8 : ease(clamp(t * 1.25, 0, 1)) * (1 - 0.06 * t)); // t: 0 at the back, 1 in front
+      const ring = (t, grow = 1, sink = -0.012) => {
+        const z = mix(back, front, t),
+          wide = w * (cowl ? mix(1, 0.72, t) : mix(0.8, 1, ease(t))) * grow;
+        return [
+          ...across.map(u => {
+            const x = mid + u * wide;
+            return [x, top(x, z) + sink + (tall * rise(t) - sink) * round(u) * (grow === 1 ? 1 : 0.86), z];
+          }),
+          [mid + wide * 0.5, top(mid + wide * 0.5, z) + sink - 0.01, z],
+          [mid - wide * 0.5, top(mid - wide * 0.5, z) + sink - 0.01, z],
+        ];
+      };
+      const rings = Array.from({ length: N + 1 }, (_, i) => ring(i / N));
+      if (!cowl) rings.push(ring(1).map(([x, y, z]) => [mix(mid, x, 0.985), y - 0.002, z + 0.006]));
+      paint.add(solid(rings), S.hoodPaint, { crease: 40 });
+      // the open end: a dark face just proud of it, a little smaller all round
+      const t = cowl ? 0 : 1,
+        face = ring(t, 0.9, 0.004).slice(0, across.length),
+        off = cowl ? -0.002 : 0.0075,
+        ground = face.map(([x, , z]) => [x, top(x, z) + 0.004, z]).reverse(),
+        flat = d => [...face, ...ground].map(([x, y, z]) => [x, y, z + d]);
+      dark.add(solid([flat(0), flat(off)]), HOLE, { crease: 5 });
+    };
+  if (kind === 'street') one(0, half, 0.062, z0, z1);
+  else if (cowl) one(0, half * 1.12, 0.07, z0 - 0.03, z1);
+  else {
+    const w = half * 0.42;
+    for (const e of [-1, 1]) one(e * half * 0.62, w, 0.05, mix(z0, z1, 0.12), z1);
+  }
+}
+
+// ---- Fender flares: a band along each wheel arch that starts at its edge and lies on the body.
+function arch(S, i) {
+  return once(S, 'arch' + (i > 1 ? 'R' : 'F'), () => {
+    const hub = { y: S.look.wheels[i].position.y - (S.look.group.userData.drop || 0), z: S.look.wheels[i].position.z },
+      size = tyre(S, i),
+      side = raster([...triangles(S, c => c.some(p => p[0] > 0.55 && Math.abs(p[2] - hub.z) < 0.75 && p[1] < 1.15))], p => [p[2], p[1], p[0]], [hub.z - 0.7, 0.05, 0.0125, 113, 88]),
+      N = 40,
+      from = -0.42,
+      to = Math.PI + 0.42,
+      at = Array.from({ length: N + 1 }, (_, k) => {
+        const a = mix(from, to, k / N),
+          out = r => side(hub.z + Math.cos(a) * r, hub.y + Math.sin(a) * r);
+        for (let r = size.r - 0.015; r < size.r + 0.24; r += 0.005) if ([0, 0.012, 0.024, 0.04].every(d => out(r + d) > size.face - 0.075)) return { a, r, out };
+        for (let r = size.r - 0.015; r < size.r + 0.16; r += 0.005) if ([0, 0.012, 0.024].every(d => out(r + d) > size.face - 0.26)) return { a, r, out }; // the body is narrower than the wheels here
+        return { a, r: null, out };
+      });
+    const found = at.map((p, k) => (p.r ? k : -1)).filter(k => k >= 0);
+    if (found.length < 12) return null;
+    const list = at.slice(found[0], found.at(-1) + 1);
+    list.forEach((p, k) => {
+      if (!p.r) p.r = list[k - 1].r;
+    });
+    smooth(list.map(p => p.r), 4).forEach((r, k) => (list[k].r = r));
+    const read = d => {
+      let last = size.face;
+      return smooth(list.map(p => { const x = p.out(p.r + d); return x > 0 ? (last = x) : last; }), 3);
+    };
+    const lines = [0.012, 0.04, 0.075, 0.11].map(read);
+    const least = size.face - 0.045;
+    return { hub, list, least, body: (k, d) => Math.max(0, list[k].out(list[k].r + d)), on: (k, d) => { const u = clamp((d - 0.012) / 0.0327, 0, 2.999), j = Math.floor(u); return Math.max(least, mix(lines[j][k], lines[j + 1][k], u - j)); } };
+  });
+}
+function tyre(S, i) {
+  let r = 0,
+    face = 0;
+  const w = S.look.wheels[i];
+  for (const m of w.children) {
+    if (!m.isMesh || m.userData.custom) continue;
+    const p = m.geometry.attributes.position;
+    for (let k = 0; k < p.count; k += 2) {
+      r = Math.max(r, Math.hypot(p.getY(k), p.getZ(k)));
+      face = Math.max(face, Math.abs(p.getX(k)));
+    }
+  }
+  return { r, face: Math.abs(S.home[i]) + face };
+}
+function flares(kind, S, kit, metal) {
+  const race = kind === 'race',
+    wide = race ? 0.092 : 0.056,
+    out = race ? 0.06 : 0.034;
+  for (const i of [0, 2]) {
+    const A = arch(S, i);
+    if (!A) continue;
+    const n = A.list.length - 1,
+      at = (k, r, x) => {
+        const p = A.list[k];
+        return [x, A.hub.y + Math.sin(p.a) * (p.r + r), A.hub.z + Math.cos(p.a) * (p.r + r)];
+      };
+    // where the body turns away over the wheel, the band stops at the turn
+    const room = smooth(A.list.map((_, k) => { let w = wide; while (w > 0.03 && A.on(k, w) < A.on(k, 0.012) - w * 0.55) w -= 0.004; return w; }), 3);
+    // the outer edge goes back into the body, but not after it where the body is much narrower than the wheels
+    const inner = smooth(A.list.map((_, k) => Math.max(Math.min(A.on(k, room[k]), A.body(k, room[k]) || 9) - 0.03, A.least - 0.09)), 3);
+    const rings = A.list.map((p, k) => {
+      const wide = room[k],
+        end = ease(clamp(Math.min(k, n - k) / 5, 0, 1)),
+        o = out * mix(0.45, 1, end),
+        w = wide * mix(0.75, 1, end),
+        a = A.on(k, 0.012);
+      return [
+        at(k, -0.009, a - 0.05),
+        at(k, -0.009, a + o * 0.9),
+        at(k, -0.002, a + o),
+        at(k, 0.02, mix(a, A.on(k, 0.02), 1) + o * 0.97),
+        at(k, w * 0.6, A.on(k, w * 0.6) + o * (race ? 0.72 : 0.5)),
+        at(k, w, A.on(k, w) + (race ? o * 0.34 : 0.003)),
+        at(k, w + 0.002, inner[k]),
+      ];
+    });
+    kit.add(solid(rings), SATIN, { mirror: true, crease: race ? 28 : 50 });
+    if (race && !S.lite)
+      for (let k = 3; k < n - 2; k += 4) {
+        const w = room[k] * 0.8,
+          x = A.on(k, w) + out * 0.5;
+        metal.add(rod(at(k, w, x - 0.012), at(k, w, x + 0.007), 0.0085, 0.007, 8), BOLT, { mirror: true });
+      }
+  }
+}
+
+// ---- Canards: little wings on the corners of the front bumper.
+const corner = S =>
+  once(S, 'corner', () => {
+    const [, fz] = SHAPE[S.id].front,
+      A = 30,
+      Y = 20,
+      grid = new Float32Array((A + 1) * (Y + 1));
+    for (const [a, b, c] of triangles(S, c => c.some(p => p[2] > fz && p[1] < 0.62 && p[1] > 0.1))) {
+      const size = Math.max(...[[a, b], [b, c], [c, a]].map(([p, q]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))),
+        n = Math.min(40, Math.ceil(size / 0.018) + 1);
+      for (let i = 0; i <= n; i++)
+        for (let j = 0; j <= n - i; j++) {
+          const u = i / n,
+            v = j / n,
+            w = 1 - u - v,
+            [x, y, z] = [0, 1, 2].map(k => a[k] * u + b[k] * v + c[k] * w);
+          if (z < fz) continue;
+          const g = Math.round((Math.atan2(Math.abs(x), z - fz) / (Math.PI / 2)) * A),
+            h = Math.round((y - 0.16) / 0.02);
+          if (h >= 0 && h <= Y) grid[g * (Y + 1) + h] = Math.max(grid[g * (Y + 1) + h], Math.hypot(x, z - fz));
+        }
+    }
+    return (angle, y) => {
+      const g = (angle / (Math.PI / 2)) * A,
+        h = (y - 0.16) / 0.02;
+      let sum = 0,
+        n = 0;
+      for (let i = Math.floor(g) - 1; i <= g + 2; i++)
+        for (let j = Math.floor(h) - 1; j <= h + 2; j++) {
+          const r = grid[clamp(i, 0, A) * (Y + 1) + clamp(j, 0, Y)];
+          if (r) {
+            sum += r;
+            n++;
+          }
+        }
+      return n ? sum / n : 0;
+    };
+  });
+function canards(kind, S, kit) {
+  const R = corner(S),
+    [, fz] = SHAPE[S.id].front,
+    low = SHAPE[S.id].front[0],
+    set = kind === 'race' ? [[low + 0.1, 0.115], [low + 0.215, 0.095]] : [[low + 0.14, 0.105]];
+  for (const [y0, reach] of set) {
+    const N = 12,
+      radius = smooth(Array.from({ length: N + 1 }, (_, i) => R(mix(0.62, 1.42, i / N), y0 + 0.055 * (i / N))), 3);
+    if (radius.some(r => !r)) continue;
+    const at = (t, i, o, h) => {
+      const a = mix(0.62, 1.42, t),
+        r = radius[i] + o;
+      return [Math.sin(a) * r, y0 + 0.055 * t ** 1.4 + h, fz + Math.cos(a) * r];
+    };
+    const rings = Array.from({ length: N + 1 }, (_, i) => {
+      const t = i / N,
+        o = reach * ease(clamp(0.06 + t * 1.15, 0, 1));
+      return [at(t, i, -0.03, -0.004), at(t, i, o - 0.004, -0.003 + 0.012 * t), at(t, i, o, 0.012 * t), at(t, i, o, 0.004 + 0.03 * t), at(t, i, o - 0.006, 0.003 + 0.022 * t), at(t, i, -0.03, 0.005)];
+    });
+    kit.add(solid(rings), SATIN, { mirror: true, crease: 25 });
+  }
+}
+
+// ---- Exhaust tips. at: where the factory pipes come out, [x, y, z of the end]. hide: the factory pipes themselves.
+export const PIPES = {
+  kaze: { at: [0.1, 0.39, -2.25], hide: [[-0.17, 0.3, -2.3, 0.17, 0.48, -2.02]] },
+  suzume: { at: [0.45, 0.3, -2.07], one: -1, hide: [[-0.6, 0.22, -2.1, 0.6, 0.38, -1.8, /steel|gloss|black/]] },
+  tsubame: { at: [0.075, 0.33, -2.19], hide: [[-0.14, 0.6, -2.25, 0.14, 0.9, -2.0, /steel|gloss|black/]] },
+  gt: { at: [0.5, 0.175, -2.12], hide: [[-0.6, 0.08, -2.14, 0.6, 0.25, -1.75, /Aluminium|Bright trim|Recess shadow|Satin charcoal/]] },
+  c5: { at: [0.11, 0.21, -2.25], hide: [[-0.24, 0.13, -2.29, 0.24, 0.3, -1.9, /Aluminium|Bright trim|Recess shadow|Satin charcoal|Hatch/]] },
+  a80: { at: [0.62, 0.19, -2.21], one: -1, hide: [[-0.75, 0.1, -2.25, -0.52, 0.29, -1.7]] },
+  m4: { at: [0.3, 0.255, -2.33], hide: [[-0.43, 0.18, -2.37, 0.43, 0.33, -2.05]] },
+  svj: { at: [0.255, 0.515, -2.4], big: 1.3, hide: [[-0.37, 0.4, -2.43, 0.37, 0.63, -2.05]] },
+  charger: { at: [0.625, 0.335, -2.66], hide: [[-0.76, 0.24, -2.75, 0.76, 0.43, -1.9]] },
+  charger67: { at: [0.62, 0.25, -2.68], hide: [[-0.74, 0.15, -2.75, 0.74, 0.34, -1.9]] },
+};
+export function pipes(S, on) {
+  for (const mesh of S.meshes()) {
+    if (!on) {
+      cut(mesh, 'exhaust', null);
+      continue;
+    }
+    if (mesh.userData.cuts?.has('exhaust')) continue;
+    const hits = PIPES[S.id].hide.map(b => loose(mesh, b[6] || /./, b)).filter(Boolean);
+    if (hits.length) cut(mesh, 'exhaust', hits[0].map((_, t) => (hits.some(h => h[t]) ? 1 : 0)));
+  }
+}
+const BURNT = ['#c9b27a', '#b98242', '#8a4a6e', '#4a4fa8', '#3f7fb8', '#7fb0b8'].map(c => shade(c, 0.2, 1));
+function exhaust(kind, S, dark) {
+  const P = PIPES[S.id],
+    [x, y, z] = P.at,
+    n = S.lite ? 14 : 28,
+    ring = (cx, cy, r, zz) => Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * Math.PI * 2) * r, cy + Math.sin((i / n) * Math.PI * 2) * r, zz]);
+  const pipe = (cx, r) => {
+    r *= P.big || 1;
+    const end = z - 0.035,
+      steps = kind === 'burnt' ? BURNT.map((look, i) => [look, end + 0.018 * i, end + 0.018 * (i + 1)]) : [[STEEL, end, end + 0.108]];
+    for (const [look, a, b] of steps) dark.add(solid([ring(cx, y, r, b), ring(cx, y, r, a)], { caps: false }), look, { crease: 50 });
+    dark.add(solid([ring(cx, y, r, end + 0.108), ring(cx, y, r * 0.86, z + 0.3)]), STEEL, { crease: 50 });
+    // the rolled edge, then the dark inside
+    const edge = kind === 'burnt' ? BURNT[0] : STEEL,
+      lip = [ring(cx, y, r, end), ring(cx, y, r * 1.03, end - 0.006), ring(cx, y, r * 0.98, end - 0.011), ring(cx, y, r * 0.88, end - 0.004), ring(cx, y, r * 0.84, end + 0.05)];
+    for (let i = 0; i < lip.length - 1; i++)
+      for (let j = 0; j < n; j++) {
+        const k = (j + 1) % n;
+        dark.add([lip[i][j], lip[i + 1][k], lip[i][k], lip[i][j], lip[i + 1][j], lip[i + 1][k]], i > 2 ? HOLE : edge, { crease: 60 });
+      }
+    const back = lip.at(-1);
+    for (let j = 0; j < n; j++) dark.add([[cx, y, end + 0.05], back[(j + 1) % n], back[j]], HOLE);
+  };
+  if (kind === 'cannon') return pipe(P.one ? x * P.one : x < 0.2 ? 0 : -x, 0.068);
+  const r = kind === 'quad' ? 0.038 : Math.min(0.052, x * 0.72),
+    gap = Math.max(r * 1.12, 0.042);
+  for (const e of [-1, 1])
+    if (kind === 'quad') for (const o of [-1, 1]) pipe(e * (Math.max(x, gap * 2.05) + o * gap), r);
+    else pipe(e * x, r);
+}
+
+export const KIT = ['scoop', 'flares', 'canards'];
+// kit takes the body kit's colour, paint the car's (or its hood's), dark stays as it is.
+export function bolts(S, style, { kit, paint, dark }) {
+  if (style.scoop !== 'none') scoop(style.scoop, S, paint, dark);
+  if (style.flares !== 'none') flares(style.flares, S, kit, dark);
+  if (style.canards !== 'none') canards(style.canards, S, kit);
+  if (style.exhaust !== 'stock') exhaust(style.exhaust, S, dark);
+}

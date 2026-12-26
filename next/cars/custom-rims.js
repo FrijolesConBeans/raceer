@@ -32,7 +32,7 @@ const metal = id => shade(lookOption('rimColor', id).color, ...METAL[id]);
 const DARK = shade('#0e1013', 0.6, 0.4),
   POLISHED = shade('#dfe3e7', 0.12, 1),
   BOLT = shade('#aeb3b9', 0.25, 0.9);
-const FIRST = { five: 'silver', mesh: 'silver', split: 'silver', turbine: 'silver', dish: 'silver', swanga: 'chrome' }; // when no colour is chosen
+const FIRST = { five: 'silver', mesh: 'silver', split: 'silver', turbine: 'silver', dish: 'silver', swanga: 'chrome', steel: 'silver', ten: 'bronze', cross: 'gold', aero: 'white' }; // when no colour is chosen
 
 function measure(S, i) {
   // R = where the tyre starts, face = its outer side, room = the first free place outside the brakes
@@ -316,6 +316,36 @@ function build(kind, colour, { R, face, room }, lite) {
           BOLT,
         ),
       );
+  } else if (kind === 'steel') {
+    // a pressed steel wheel: a domed plate with ten holes and a small cap
+    barrel(X - 0.05);
+    lip(0.93, X - 0.045, main);
+    put(turned([[R * 0.95, X - 0.05], [R * 0.8, X - 0.034], [R * 0.62, X - 0.018], [R * 0.44, X - 0.03], [R * 0.3, middle - 0.002], [0, middle - 0.002]], round));
+    hub(0.2, middle + 0.012, BOLT);
+    every(10, a => put(turned([[R * 0.098, 0], [R * 0.098, 0.0035], [0, 0.0035]], lite ? 8 : 16).map(([q, y, z]) => [q + X - 0.027 + (Math.hypot(y, z) ? 0 : 0.0035), y * 0.8 + Math.cos(a) * R * 0.735, z + Math.sin(a) * R * 0.735]), DARK));
+  } else if (kind === 'ten') {
+    barrel(X - 0.03);
+    lip(0.93, X - 0.028, main);
+    hub(0.22, middle);
+    every(10, a => put(spoke(t => ({ r: R * mix(0.17, 0.95, t), a, w: R * mix(0.13, 0.088, t), x: mix(middle - 0.001, X - 0.006, t ** 1.9), d: mix(0.022, 0.03, t) }), lite ? 3 : 6)));
+  } else if (kind === 'cross') {
+    // every spoke forks twice, so they cross near the lip
+    barrel(X - 0.032);
+    lip(0.9, X - 0.032, POLISHED);
+    hub(0.24, middle);
+    const n = lite ? 8 : 10;
+    every(n, a => {
+      put(spoke(t => ({ r: R * mix(0.2, 0.56, t), a, w: R * mix(0.12, 0.1, t), x: mix(middle, X - 0.022, t ** 1.5 * 0.55), d: 0.02 }), lite ? 2 : 4));
+      for (const e of [-1, 1]) put(spoke(t => ({ r: R * mix(0.5, 0.925, t), a: a + e * mix(0, Math.PI / n, t), w: R * mix(0.085, 0.07, t), x: mix(mix(middle, X - 0.022, 0.46), X - 0.017, t) - (e > 0 ? 0.002 : 0), d: 0.018 }), lite ? 2 : 5));
+    });
+  } else if (kind === 'aero') {
+    // a flat disc that smooths the air, with five slots to cool the brakes
+    barrel(X - 0.03);
+    lip(0.92, X - 0.012, main);
+    put(turned([[R * 0.94, X - 0.012], [R * 0.9, X - 0.006], [R * 0.55, X - 0.002], [R * 0.3, X - 0.004], [0, X - 0.004]], round));
+    put(turned([[R * 0.2, X - 0.005], [R * 0.2, X + 0.004], [R * 0.17, X + 0.006], [0, X + 0.006]], lite ? 12 : 26), DARK);
+    every(5, a => put(spoke(t => ({ r: R * mix(0.44, 0.84, t), a: a + 0.34 * t, w: R * mix(0.07, 0.15, t), x: X - 0.0005 - 0.003 * t, d: 0.006 }), lite ? 2 : 5), DARK));
+    if (!lite) every(20, a => put(turned([[0.004, 0], [0.004, 0.003], [0, 0.0035]], 6).map(([q, y, z]) => [q + X - 0.0065, y + Math.cos(a) * R * 0.905, z + Math.sin(a) * R * 0.905]), BOLT));
   } else swanga();
   function swanga() {
     // Houston's: a cone of wire spokes that pokes out of the wheel to a drum with a knock-off cap

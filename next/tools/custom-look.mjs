@@ -2,7 +2,7 @@
 //   node next/tools/custom-look.mjs kaze:race gt:street:side,rear34 svj:{"paint":"gulf"}:front34 m4:race:front34:lite
 // A job is car : style : views : flags. Style = a name from STYLES or JSON. Flags: lite, inside (with the cockpit), night, draws,
 // cut (no floor or background, a PNG: the pictures in ui/pics/fleet.webp are views 62/5/7.4/0/.6/0 of that).
-// A view is a name from VIEWS, or yaw/pitch/distance/x/y/z (degrees, metres; 0 looks at the nose, 90 at the car's left side).
+// A view is a name from VIEWS, or yaw/pitch/distance/x/y/z/lens (degrees, metres; 0 looks at the nose, 90 at the car's left side).
 // SIZE=640x360 is one picture, COLS=2 pictures side by side. Setup as in drive.mjs, with CHROME_PATH if Chrome is elsewhere.
 import { createRequire } from 'node:module';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -188,7 +188,11 @@ await page.evaluate(async () => {
     renderer.setSize(W, H, false);
     const camera = new T.PerspectiveCamera(inside ? 66 : 30, W / H, 0.05, 80);
     let info;
-    views.forEach(([yaw, pitch, far, tx, ty, tz], i) => {
+    views.forEach(([yaw, pitch, far, tx, ty, tz, fov = 30], i) => {
+      if (!inside && camera.fov !== fov) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
       const a = (yaw * Math.PI) / 180,
         b = (pitch * Math.PI) / 180;
       if (inside) {

@@ -5,7 +5,10 @@ import { mount } from '../cars/kit.js';
 import { CARS } from '../drive/cars.js';
 import { dealerRoom, partsRoom } from './rooms.js';
 import { dressUp } from '../cars/custom.js';
-import { DEFAULT_LOOK } from '../cars/custom-options.js';
+import { DEFAULT_LOOK, lookOption } from '../cars/custom-options.js';
+import { halo } from '../cars/kit.js';
+import { partModel } from '../cars/part-models.js';
+import { viewOf } from './views.js';
 import { variant } from '../cars/charger.js';
 
 const paint = (w, h, f, repeat) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...repeat); } return t; };
@@ -58,13 +61,47 @@ export function createShowroom(root, LOOKS, kind = 'garage') {
   let style = DEFAULT_LOOK, between = false; // between: a card stands on the right too, so the car goes in the middle
   const wear = s => { style = s || DEFAULT_LOOK; for (const c of cars) dressUp(c, style); };
   let within = false; // seen from the driver's seat, to choose a dashboard
-  async function show(id, s, middle = false, inside = false) { const model = variant(id, s), key = [id, model.body, inside && model.dash].join(); want = key; on = true; if (middle !== between) { between = middle; fit(); } if (key === shown) { wear(s); canvas.style.opacity = 1; requestAnimationFrame(frame); return; }
-    const pair = await Promise.all([seat(id, spin, model), seat(id, under, { ...model, lite: true })]); if (inside) await pair[0].cabin(); if (dead || want !== key) return; drop(); if (shown?.split(',')[0] === id) turn = -.62; /* the same car in another shape: from the front, where the change is */ shown = key; cars = pair; within = inside; if (inside) pair[0].setInside(true); under.visible = !inside; fit(); wear(s); spin.add(pair[0].holder); under.add(pair[1].holder); draw(performance.now()); canvas.style.opacity = 1; requestAnimationFrame(frame); }
+  // focus: { on: which part to look at (ui/views.js), tier: for a part that hides inside the car, which model of it to show }
+  let focus = null, prop = null; const stage = new T.Group(); scene.add(stage);
+  function aim(f) {
+    focus = f && cars[0] ? viewOf(f.on, cars[0]) : null; smoke.on = f?.on === 'smoke';
+    const key = focus?.part && f.tier !== undefined ? f.on + f.tier : ''; if (key !== prop?.key) { if (prop?.mesh) { prop.mesh.removeFromParent(); prop.mesh.geometry.dispose(); } const mesh = key ? partModel(f.on, f.tier) : null; if (mesh) { stage.add(mesh); mesh.scale.setScalar(.01); } prop = { key, mesh }; }
+  }
+  // tire smoke, so its colour can be chosen by eye: soft puffs off the back tires while they spin
+  const smoke = { on: false, list: [] };
+  function puffs(dt, now) {
+    if (smoke.on && !smoke.list.length) smoke.list = Array.from({ length: 26 }, (_, i) => { const s = new T.Sprite(new T.SpriteMaterial({ map: halo(), transparent: true, depthWrite: false, opacity: 0 })); s.userData = { age: i / 26, side: i % 2 ? 1 : -1, wild: random(i + 5)() }; spin.add(s); return s; });
+    for (const s of smoke.list) {
+      s.visible = smoke.on; if (!smoke.on) continue; const u = s.userData, w = cars[0].wheels[u.side > 0 ? 2 : 3].position, z = cars[0].group.position.z; u.age += dt * .42; if (u.age > 1) { u.age -= 1; u.wild = (u.wild * 7.13 + .37) % 1; }
+      s.material.color.set(lookOption('smoke', style.smoke)?.color || '#d8d6da').multiplyScalar(.7); s.material.opacity = .62 * Math.min(1, u.age * 6) * (1 - u.age); s.scale.setScalar(.5 + u.age * 2.1); s.position.set(w.x + u.side * (u.age * .5 + (u.wild - .5) * .3), .16 + u.age * (.5 + u.wild * .6), w.z + z - .25 - u.age * (1.1 + u.wild));
+    }
+    if (smoke.on) for (const c of cars) for (const i of [2, 3]) c.wheels[i].rotation.x = now / 45;
+  }
+  async function show(id, s, middle = false, inside = false, f = null) { const model = variant(id, s), key = [id, model.body, inside && model.dash].join(); want = key; on = true; if (middle !== between) { between = middle; fit(); } if (key === shown) { wear(s); aim(f); canvas.style.opacity = 1; requestAnimationFrame(frame); return; }
+    const pair = await Promise.all([seat(id, spin, model), seat(id, under, { ...model, lite: true })]); if (inside) await pair[0].cabin(); if (dead || want !== key) return; drop(); if (shown?.split(',')[0] === id) turn = -.62; /* the same car in another shape: from the front, where the change is */ shown = key; cars = pair; within = inside; if (inside) pair[0].setInside(true); under.visible = !inside; fit(); wear(s); smoke.list = []; for (const o of [...spin.children]) o.removeFromParent(); spin.add(pair[0].holder); under.add(pair[1].holder); aim(f); if (f) now3 = null; draw(performance.now()); canvas.style.opacity = 1; requestAnimationFrame(frame); }
   function fit() { const w = innerWidth, h = innerHeight, tall = w < h * .9, wide = w / h; renderer.setSize(w, h, false); camera.aspect = wide; camera.fov = within ? 58 : 30; camera.near = within ? .03 : .1;
     if (within) { const e = cars[0].eye; camera.position.set(-e.x, e.y + cars[0].holder.position.y, -e.z); camera.rotation.set(-.12, 0, 0); camera.setViewOffset(w, h, -w * .1, h * .1, w, h); camera.updateProjectionMatrix(); return; } // the car faces the back wall
-    camera.position.set(-1.6, 1.35, tall ? Math.max(14, 11 / wide) : Math.max(8.3, 14 / wide)); camera.lookAt(0, tall ? .2 : .78, 0); camera.setViewOffset(w, h, tall ? 0 : -w * (between ? .125 : .045), tall ? -h * .085 : h * .055, w, h); camera.updateProjectionMatrix(); if (shown) renderer.render(scene, camera); }
-  function draw(now) { const dt = Math.min(.1, (now - last) / 1000); last = now; if (!still) turn += dt * .16; spin.rotation.y = under.rotation.y = within ? Math.PI : turn; renderer.render(scene, camera); }
+    camera.setViewOffset(w, h, tall ? 0 : -w * (between ? .125 : .045), tall ? -h * .085 : h * .055, w, h); camera.updateProjectionMatrix(); if (shown) { place3(0); renderer.render(scene, camera); } }
+  // The camera always stands on the same side of the room. For a part, the car turns that part towards it and the camera moves in.
+  // now3: where it is now, { x, y, z of what it looks at, pitch, far }. It glides to where it should be.
+  let now3 = null, sway = 0; const lamp = new T.PointLight(0xfff1e0, 0, 12, 1.6); scene.add(lamp); const SIDE = Math.atan2(-1.6, 8.3), RAD = Math.PI / 180, spot = new T.Vector3();
+  function place3(dt) {
+    const w = innerWidth, h = innerHeight, tall = w < h * .9, wide = w / h; let to;
+    if (focus) {
+      const goal = SIDE - focus.yaw * RAD + (still ? 0 : Math.sin(sway += dt * .45) * .07); turn += Math.atan2(Math.sin(goal - turn), Math.cos(goal - turn)) * (now3 ? 1 - Math.exp(-dt * 5) : 1);
+      spot.set(focus.at[0], focus.at[1], focus.at[2] + cars[0].group.position.z).applyAxisAngle(camera.up, turn); to = { x: spot.x, y: spot.y, z: spot.z, pitch: focus.pitch * RAD, far: focus.far * (tall ? Math.min(2.1, Math.max(1.25, 1.02 / wide)) : Math.max(1, 1.5 / wide)) };
+    } else { if (!still) turn += dt * .16; const z = tall ? Math.max(14, 11 / wide) : Math.max(8.3, 14 / wide), y = tall ? .2 : .78; to = { x: 0, y, z: 0, pitch: Math.atan2(1.35 - y, Math.hypot(1.6, z)), far: Math.hypot(1.6, z, 1.35 - y) }; }
+    if (!now3 || still) now3 = to; else { const k = 1 - Math.exp(-dt * 5); for (const i in to) now3[i] += (to[i] - now3[i]) * k; }
+    const flat = Math.cos(now3.pitch) * now3.far; camera.position.set(now3.x + Math.sin(SIDE) * flat, Math.max(.1, now3.y + Math.sin(now3.pitch) * now3.far), now3.z + Math.cos(SIDE) * flat); camera.lookAt(now3.x, now3.y, now3.z);
+    // a lamp over your shoulder while you look at one part, so black wheels and dark paint show
+    lamp.position.set(camera.position.x + 1.1, camera.position.y + 1.1, camera.position.z + .2); lamp.intensity += ((focus ? 15 : 0) - lamp.intensity) * (still ? 1 : 1 - Math.exp(-dt * 5));
+  }
+  function draw(now) {
+    const dt = Math.min(.1, Math.max(0, (now - last) / 1000)); last = now; if (!within) { place3(dt); puffs(dt, now); } spin.rotation.y = under.rotation.y = within ? Math.PI : turn;
+    if (prop?.mesh && focus?.part) { const m = prop.mesh, [x, y, z] = focus.part; stage.rotation.y = turn; m.position.set(x, y + (still ? 0 : Math.sin(now / 900) * .015), z + cars[0].group.position.z); if (!still) m.rotation.y += dt * .5; else m.rotation.y = .7; m.scale.setScalar(m.scale.x + (1 - m.scale.x) * (still ? 1 : 1 - Math.exp(-dt * 9))); }
+    renderer.render(scene, camera);
+  }
   let queued = false; function frame(now) { if (dead || !on || !shown) return; if (!queued) { queued = true; requestAnimationFrame(t => { queued = false; frame(t); }); } if (now < next) return; next = now + 32; draw(now); }
   addEventListener('resize', fit); fit();
-  return { show, hide() { on = false; canvas.style.opacity = 0; want = null; }, rest() { on = false; }, info: () => renderer.info.render, stop() { dead = true; removeEventListener('resize', fit); drop(); renderer.dispose(); renderer.forceContextLoss(); root.replaceChildren(); } };
+  return { show, hide() { on = false; canvas.style.opacity = 0; want = null; }, rest() { on = false; }, info: () => renderer.info.render, stop() { dead = true; removeEventListener('resize', fit); drop(); if (prop?.mesh) prop.mesh.geometry.dispose(); renderer.dispose(); renderer.forceContextLoss(); root.replaceChildren(); } };
 }

@@ -6,6 +6,7 @@ import { aero, repaintAero, trim } from './custom-aero.js';
 import { glow, plate } from './custom-extras.js';
 import { forget, paint, paintParts, tint } from './custom-paint.js';
 import { rims } from './custom-rims.js';
+import { calipers, lamps, stance, tires } from './custom-details.js';
 
 const cars = new WeakMap(); // one state per car, found by its group, which mount() keeps
 
@@ -22,6 +23,7 @@ function state(look) {
     skin: skins.sort((a, b) => b.material.side - a.material.side)[0].material,
     worn: { ...DEFAULT_LOOK },
     split: null,
+    home: look.wheels.map(w => w.position.x), // where the wheels stand from the factory
     panel: null,
   };
   S.lite = !own.concat(shared).some(o => o.receiveShadow);
@@ -38,18 +40,18 @@ function state(look) {
 export function dressUp(look, style) {
   const want = { ...DEFAULT_LOOK, ...style };
   delete want.blower; // that is another model of the car: see charger.js
-  let S = cars.get(look.group),
-    differs = keys => keys.some(k => want[k] !== S.worn[k]);
+  let S = cars.get(look.group);
   if (!S) {
     if (Object.keys(DEFAULT_LOOK).every(k => want[k] === DEFAULT_LOOK[k])) return;
     cars.set(look.group, (S = state(look)));
   }
   const was = S.worn,
-    body = differs(['paint', 'finish']),
-    glass = differs(['tint']),
-    parts = differs(['spoiler', 'splitter', 'skirts', 'diffuser']),
-    wheels = differs(['rims', 'rimColor']),
-    light = differs(['glow']);
+    changed = (...keys) => keys.some(k => want[k] !== was[k]),
+    body = changed('paint', 'finish', 'hood', 'roof', 'fenders'),
+    glass = changed('tint'),
+    parts = changed('spoiler', 'splitter', 'skirts', 'diffuser', 'scoop', 'flares', 'canards', 'exhaust', 'kit') || (look.id === 'gt' && changed('paint', 'hood')), // (the 350Z's scoop goes from blue to painted)
+    wheels = changed('rims', 'rimColor'),
+    light = changed('glow');
   S.worn = want;
   if (body) {
     paint(S, want);
@@ -59,6 +61,10 @@ export function dressUp(look, style) {
   if (wheels) rims(S, want);
   if (parts) aero(S, want);
   if (light) glow(S, want);
+  if (changed('tires')) tires(S, want);
+  if (changed('caliper')) calipers(S, want);
+  if (changed('headlights', 'taillights')) lamps(S, want, look);
+  if (light || changed('ride', 'stance')) stance(S, want, look);
   if (body || want.plate !== was.plate) plate(S, want);
-  if (S.livery && want.paint === 'stock' && want.finish === 'stock' && want.tint === 'stock') forget(S);
+  if (S.livery && want.paint === 'stock' && want.finish === 'stock' && ['hood', 'roof', 'fenders'].every(k => want[k] === 'stock') && want.tint === 'stock') forget(S);
 }

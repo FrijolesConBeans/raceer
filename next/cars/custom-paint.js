@@ -5,6 +5,7 @@
 import * as T from 'three';
 import { cut, likeSkin, partMeshes, partsOf, pick, recolor, shade } from './custom-parts.js';
 import { lookOption } from './custom-options.js';
+import { ZONES } from './custom-zones.js';
 
 // skin: the paint's parts. stock: the factory colour, for finishes on factory paint. lines: coloured panel gaps that would look wrong
 // on another colour. stripes: a livery that turns into a shade of the new paint. glass: windows.
@@ -32,18 +33,36 @@ const FINISH = {
 const TINT = { light: 0.55, dark: 0.28, limo: 0.06 };
 
 const HEAD = `varying vec3 vCoat; uniform vec3 coatColor, coatNear, coatFar; uniform vec4 coatOn, coatHow;
+uniform vec2 coatHood[7]; uniform vec3 coatDoor,coatFront,coatRoof; uniform vec2 coatSeam; uniform vec4 coatZone[4];
+// Panels in a colour of their own. coatZone: hood, roof, fenders, everything. Its last number: 0 off, 1 a colour, 2 carbon.
+float coatEdge(float d){ return smoothstep(-.0015,.0015,d); }
+float coatAt(vec3 k,float y){ return y<.55?mix(k.x,k.y,clamp((y-.3)*4.,-1.,1.)):mix(k.y,k.z,clamp((y-.55)*4.,0.,1.6)); }
+vec4 coatPanel(vec3 p){
+  if(coatZone[3].w>0.) return coatZone[3];
+  if(coatZone[0].w+coatZone[1].w+coatZone[2].w<=0.) return vec4(0.);
+  float x=abs(p.x),w=0.; for(int i=1;i<7;i++) if(p.z<coatHood[i-1].y) w=p.z>=coatHood[i].y?mix(coatHood[i].x,coatHood[i-1].x,(p.z-coatHood[i].y)/max(coatHood[i-1].y-coatHood[i].y,1e-4)):coatHood[i].x;
+  if(coatZone[0].w>0.&&x<w&&p.y>.42&&p.z>coatHood[6].y) return coatZone[0];
+  if(coatZone[1].w>0.&&p.y>coatRoof.x-.17*smoothstep(.1,.6,p.z)&&p.z>coatRoof.y&&p.z<1.3&&x<coatRoof.z) return coatZone[1];
+  if(coatZone[2].w>0.&&x>=w&&x>.45&&p.z>coatAt(coatDoor,p.y)&&p.z<coatAt(coatFront,p.y)&&(p.y>coatSeam.x||p.z<coatSeam.y)) return coatZone[2];
+  return vec4(0.); }
+// Twill: every thread goes over two and under two, and catches the light along its length.
+vec3 coatWeave(vec3 p,vec3 n){
+  n=abs(n); vec2 q=(n.y>max(n.x,n.z)?p.xz:n.x>n.z?p.zy:p.xy)/.0085,c=floor(q),f=fract(q)-.5; float far=smoothstep(.5,1.6,length(fwidth(q)));
+  float over=step(2.,mod(c.x+c.y,4.)),t=over>.5?f.x:f.y; float k=mix(over>.5?.030:.0085,.017,far)*(1.+(1.-far)*(.35-1.7*t*t)); return vec3(k,k*1.02,k*1.08); }
 float coatHash(vec3 p){ p=fract(p*vec3(.1031,.1130,.1377)); p+=dot(p,p.yzx+19.19); return fract((p.x+p.y)*p.z); }
 `; // coatOn: repainted, finish on, mirror, flakes. coatHow: roughness, metalness, colour shift, -
 // The colour goes in before the corner colours would, and dirt still lands on top of it.
 const COLOUR = masked => `
 ${T.ShaderChunk.color_fragment}
 #undef USE_COLOR
-float coatA=${masked ? '1.-diffuseColor.a' : '1.'};
+float coatA=${masked ? '1.-diffuseColor.a' : '1.'},coatOwn=0.,coatCarbon=0.;
 { diffuseColor.rgb=mix(diffuseColor.rgb,coatColor,coatA*coatOn.x);
   float seen=max(length(vNormal)*length(vViewPosition),1e-5),turn=1.-clamp(abs(dot(vNormal,vViewPosition))/seen,0.,1.),pearl=coatHow.z*coatA*.72;
   diffuseColor.rgb=mix(diffuseColor.rgb,coatNear,pearl*smoothstep(.04,.36,turn)); diffuseColor.rgb=mix(diffuseColor.rgb,coatFar,pearl*smoothstep(.36,.80,turn));
-  vec3 grain=vCoat*330.; float close=1.-smoothstep(.45,1.6,length(fwidth(grain))); diffuseColor.rgb*=1.+(coatHash(floor(grain))-.42)*1.5*close*coatOn.w*coatA;
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.22,1.25,1.29),coatOn.z*coatA); }
+  vec4 panel=coatPanel(vCoat); coatOwn=step(.5,panel.w)*coatA; coatCarbon=step(1.5,panel.w)*coatA;
+  if(coatOwn>0.) diffuseColor.rgb=mix(diffuseColor.rgb,coatCarbon>0.?coatWeave(vCoat,cross(dFdx(vCoat),dFdy(vCoat))):panel.rgb,coatA);
+  vec3 grain=vCoat*330.; float close=1.-smoothstep(.45,1.6,length(fwidth(grain))); diffuseColor.rgb*=1.+(coatHash(floor(grain))-.42)*1.5*close*coatOn.w*coatA*(1.-coatCarbon);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.22,1.25,1.29),coatOn.z*coatA*(1.-coatOwn)); }
 `;
 const SURFACE = `
 roughnessFactor=mix(roughnessFactor,coatHow.x,coatA*coatOn.y); float coatMetal=metalness;
@@ -52,6 +71,7 @@ coatMetal*=texture2D(metalnessMap,vMetalnessMapUv).b;
 #endif
 #undef USE_METALNESSMAP
 coatMetal=mix(coatMetal,coatHow.y,coatA*coatOn.y);
+roughnessFactor=mix(roughnessFactor,mix(roughnessFactor,.34,step(.99,coatOn.z)),coatOwn); roughnessFactor=mix(roughnessFactor,.3,coatCarbon); coatMetal=mix(coatMetal,.25,coatCarbon);
 #define metalness coatMetal
 `;
 
@@ -63,6 +83,12 @@ function coat(m, masked) {
     coatFar: { value: new T.Color() },
     coatOn: { value: new T.Vector4() },
     coatHow: { value: new T.Vector4() },
+    coatHood: { value: Array.from({ length: 7 }, () => new T.Vector2()) },
+    coatDoor: { value: new T.Vector3() },
+    coatFront: { value: new T.Vector3() },
+    coatRoof: { value: new T.Vector3() },
+    coatSeam: { value: new T.Vector2(-1, 9) },
+    coatZone: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, 0)) },
   };
   const before = m.onBeforeCompile,
     own = before !== T.Material.prototype.onBeforeCompile,
@@ -98,13 +124,35 @@ function shifts(color) {
   return [at(h.h + 0.035, h.s, Math.min(0.6, h.l * 1.15 + 0.02)), at(h.h - 0.13, h.s * 0.9, Math.min(0.62, h.l * 1.3 + 0.07))];
 }
 
+const PANELS = ['hood', 'roof', 'fenders'];
+const zone = (v, option, on) => {
+  const c = on && option?.id !== 'stock' && option;
+  if (!c) return v.set(0, 0, 0, 0);
+  const rgb = new T.Color(c.color || 0);
+  return v.set(rgb.r, rgb.g, rgb.b, c.color ? 1 : 2);
+};
+function drawPanels(S, U, style) {
+  const Z = ZONES[S.id];
+  U.coatHood.value.forEach((v, i) => v.set(...(Z.hood[i] || Z.hood.at(-1))));
+  U.coatDoor.value.set(...Z.door);
+  U.coatFront.value.set(...Z.front);
+  U.coatRoof.value.set(...(Z.roof || [9, 9, 0]));
+  U.coatSeam.value.set(Z.seam ?? -1, Z.arch ?? 9);
+  PANELS.forEach((slot, i) => zone(U.coatZone.value[i], lookOption(slot, style[slot]), slot !== 'roof' || Z.roof));
+}
+// The same paint coat, but all of it in one colour or carbon: for the body kit.
+export function plainCoat(m, option) {
+  zone(coat(m, false).coatZone.value[3], option, true);
+  if ('clearcoat' in m) [m.clearcoat, m.clearcoatRoughness] = [1, 0.04];
+}
 function drawCoat(S, m, style) {
   const paint = lookOption('paint', style.paint)?.color,
     F = FINISH[style.finish];
-  if (!paint && !F && !m.userData.coat) return;
+  if (!paint && !F && !m.userData.coat && PANELS.every(k => style[k] === 'stock')) return;
   const U = coat(m, m.userData.masked),
     base = new T.Color(paint || PAINT[S.id].stock);
   U.coatColor.value.copy(base);
+  drawPanels(S, U, style);
   U.coatOn.value.set(paint ? 1 : 0, F ? 1 : 0, (F?.mirror || 0) * 0.82, F?.flake || 0);
   U.coatHow.value.set(F?.rough ?? 0, F?.metal ?? 0, F?.shift || 0, 0);
   if (F?.shift) {
@@ -120,7 +168,7 @@ export const bodyMaterial = S => S.split?.material || S.panel || S.skin;
 
 export function paint(S, style) {
   const P = PAINT[S.id],
-    custom = !!(lookOption('paint', style.paint)?.color || FINISH[style.finish]);
+    custom = !!(lookOption('paint', style.paint)?.color || FINISH[style.finish]) || PANELS.some(k => style[k] !== 'stock');
   if (custom && !S.split && S.shared.length) split(S, P);
   if (!custom && S.split) join(S);
   if (P.livery && custom) mask(S, P);

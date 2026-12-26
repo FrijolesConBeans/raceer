@@ -18,9 +18,13 @@ const symbols = {
   drift: 'M4 33Q40 26 15 19T28 4M21 34Q52 26 31 18T43 4',
   disk: 'M8 4H34L40 10V34H8ZM16 4V15H31V4M16 34V23H32V34',
   gauge: 'M6 31A19 19 0 1 1 42 31M24 26L34 13M10 27H14M34 27H38M24 9V13',
+  lamp: 'M20 5A14 14 0 0 0 20 33ZM20 5Q8 8 8 19T20 33M27 9L42 6M27 19H43M27 29L42 32',
+  pipe: 'M4 22H26L31 15H40M4 30H28L33 23H40M40 12V26M44 12V26',
+  cloud: 'M8 31Q2 24 9 19Q9 9 20 11Q28 3 35 12Q46 14 42 24Q41 31 33 31ZM14 35H30',
   paint: 'M10 26L29 7L38 16L19 35H10ZM24 12L33 21M34 4L41 11M5 8H13M9 4V12',
 };
 const types = [
+  [/headlight|taillight|^lights/i,'lamp'], [/exhaust/i,'pipe'], [/tire smoke/i,'cloud'], [/ride height|stance/i,'shock'], [/panels|caliper|wheel color|lettering|smoke/i,'paint'], [/scoop|flare|canard|body kit/i,'car'],
   [/dash/i,'gauge'], [/back up|save code/i,'disk'], [/^back|cancel|look again|keep it/i,'back'], [/career/i,'cup'], [/drive|go$|time/i,'road'],
   [/drift/i,'drift'], [/race|event|sprint|circuit|laps/i,'flag'], [/garage/i,'garage'], [/engine|parts|cam/i,'motor'],
   [/turbo/i,'turbo'], [/gearbox/i,'gear'], [/tire|rim|wheel|brake/i,'wheel'], [/suspension/i,'shock'], [/nitrous|weight/i,'bolt'],

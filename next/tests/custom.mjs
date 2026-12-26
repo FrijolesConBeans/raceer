@@ -82,6 +82,20 @@ const FULL = {
   splitter: 'race',
   skirts: 'race',
   diffuser: 'race',
+  hood: 'carbon',
+  roof: 'black',
+  fenders: 'red',
+  kit: 'gold',
+  tires: 'white',
+  caliper: 'yellow',
+  ride: 'slam',
+  stance: 'show',
+  headlights: 'violet',
+  taillights: 'ice',
+  scoop: 'ram',
+  flares: 'race',
+  canards: 'race',
+  exhaust: 'burnt',
 };
 const meshes = car => {
   const list = [];
@@ -166,7 +180,7 @@ for (const id of IDS)
               const b = g.boundingBox;
               if (!/rim|glow|paint/.test(m.name))
                 assert(
-                  b.min.y > 0.08 && b.max.y < 1.75 && b.max.x < 1.2 && Math.abs(b.max.x + b.min.x) < 0.01,
+                  b.min.y > 0.08 && b.max.y < 1.75 && b.max.x < 1.2 && (o.id === 'cannon' || /lamp/.test(m.name) || Math.abs(b.max.x + b.min.x) < 0.01),
                   `${slot} ${o.id}: ${m.name} is out of place`,
                 );
             }
@@ -178,8 +192,8 @@ for (const id of IDS)
       dressUp(car, FULL);
       watch();
       const all = cost(car);
-      assert(all[0] - stock[0] <= 12, `${all[0] - stock[0]} extra draws`);
-      assert(all[1] - stock[1] <= 15000, `${all[1] - stock[1]} extra triangles`);
+      assert(all[0] - stock[0] <= 16, `${all[0] - stock[0]} extra draws`);
+      assert(all[1] - stock[1] <= 24000, `${all[1] - stock[1]} extra triangles`);
       const count = live.size;
       for (let i = 0; i < 4; i++) {
         dressUp(car, { ...FULL, paint: 'rose', finish: 'matte', rims: 'mesh', spoiler: 'duck', plate: 'A' + i });
@@ -263,4 +277,27 @@ test('the Charger is the model its engine and dash say', { skip }, async () => {
   assert.deepEqual(variant('charger', { ...DEFAULT_LOOK, blower: true }), { body: 'charger', dash: 'chrome' });
   assert.deepEqual(variant('charger', { ...DEFAULT_LOOK, blower: false, dash: 'walnut' }), { body: 'charger67', dash: 'walnut' });
   for (const dash of ['chrome', 'walnut']) assert((await (await build('charger', { body: 'charger67', dash })).cabin()).isGroup);
+});
+
+test('the shop has a close-up for everything it sells, on every car', { skip }, async () => {
+  const { viewOf } = await import('../ui/views.js'),
+    { PART_LIST } = await import('../career/street-catalog.js');
+  for (const id of IDS) {
+    const car = mount(await build(id), CARS[id === 'charger67' ? 'charger' : id]);
+    for (const what of [...Object.keys(LOOKS_FOR_SALE).filter(k => k !== 'dash'), ...Object.keys(PART_LIST), 'plate', 'diff', 'blower']) {
+      const v = viewOf(what, car);
+      assert(v && [...v.at, v.yaw, v.pitch, v.far, ...(v.part || [])].every(Number.isFinite), `${id} ${what}`);
+      assert(v.far >= 1.5 && v.far < 8 && Math.abs(v.at[0]) < 1.3 && Math.abs(v.at[2]) < 3.4 && v.at[1] > 0.1 && v.at[1] < 1.4, `${id} ${what} looks past the car`);
+    }
+  }
+});
+
+test('ride height moves the body and leaves the wheels on the road', { skip }, async () => {
+  const car = mount(await build('m4'), CARS.m4),
+    where = () => [car.group.position.y, car.wheels[0].position.y + car.group.position.y, car.eye.y].map(x => +x.toFixed(4)),
+    [body, wheel, eye] = where();
+  dressUp(car, { ride: 'slam', stance: 'show' });
+  assert.deepEqual(where(), [body - 0.056, wheel, eye - 0.056].map(x => +x.toFixed(4)));
+  dressUp(car, {});
+  assert.deepEqual(where(), [body, wheel, eye]);
 });

@@ -118,7 +118,7 @@ export function glow(S, style) {
     S.glow = new T.Mesh(g, m);
     S.glow.name = 'custom glow';
     S.glow.userData.custom = true;
-    S.glow.position.y = 0.04;
+    S.glow.position.y = S.glow.userData.ground = 0.04;
     S.glow.renderOrder = 2;
     S.look.group.add(S.glow);
   }
