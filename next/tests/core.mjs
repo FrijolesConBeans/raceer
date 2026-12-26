@@ -42,3 +42,7 @@ console.log('core passed');
   assert.equal(saved().settings.car, 'c5');
   assert.equal(saved().best('houston/sprint/c5/street').t, 82);
 }
+{ // Every place, route, car and feel keeps its own best time: once the line that names it ended up inside a comment.
+  const { readFileSync } = await import('node:fs'), main = readFileSync(new URL('../core/main.js', import.meta.url), 'utf8');
+  if (!/^\s*g\.key = g\.route && /m.test(main)) throw new Error('best times have no name');
+}
