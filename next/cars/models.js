@@ -5,7 +5,7 @@ import { gather, model, underShadow } from './kit.js';
 
 const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
   gt: { length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
-  c5: { length: 4.57, r: .34, hubs: [[.782, .331, 1.35], [-.782, .331, 1.35], [.786, .346, -1.3055], [-.786, .346, -1.3055]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /Windshield|Side.glass|roof.seal/i, hood: /Sculpted.hood/i },
+  c5: { length: 4.57, r: .33, hubs: [[.835, .33, 1.29], [-.835, .33, 1.29], [.895, .33, -1.378], [-.895, .33, -1.378]], cabin: 'c5', eye: [.349, .982, -.587], hideInside: /^Glass/, trim: true }, // Gus's widebody (Dec 26, 2026), made with Meshy and cut into parts by next/tools/c5-widebody.py
   m4: { length: 4.73, r: .35, hubs: [[.813, .345, 1.41], [-.813, .345, 1.41], [.822, .354, -1.402], [-.822, .354, -1.402]], cabin: 'm4', eye: [.365, 1.08, -.3], hideInside: /Solar.glass|Central.screen|Instrument.binnacle|LCD|Steering.wheel|Wheel.pad|Body.Charcoal.suede/, trim: true, move: [/Instrument.binnacle|Steering.wheel|Wheel.pad/, .73], cut: [[-.8, .2, -1.2], [.8, .99, .9]] }, // its own dash since Dec 24, 2026. cut: the body is solid below the windows, so from the seat the room for the cabin is cut out of it. move: the body came with its wheel on the right
   a80: { length: 4.57, r: .35, hubs: [[.797, .345, 1.229], [-.797, .345, 1.229], [.81, .351, -1.321], [-.81, .351, -1.321]], cabin: 'a80', eye: [.355, 1.06, -.37], hideInside: /^Interior|Lamp|Windscreen/, trim: true }, // Gus's A80 (Dec 24, 2026) with its own dash. trim: from the seat you see the inside of the body, dark, instead of nothing
   charger: { length: 5.3, r: .348, hubs: [[.846, .348, 1.46], [-.846, .348, 1.46], [.797, .391, -1.51], [-.797, .391, -1.51]], cabin: 'charger', eye: [.4, 1.12, -.42], hideInside: /^(Interior|Glass)/, trim: true }, // Gus's Chargers (Dec 25, 2026): this one has the supercharger, the next one is the regular car. charger.js picks
@@ -14,6 +14,12 @@ const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel ra
 };
 const PAINT = /Rally paint|Candy apple|Machined graphite|black lacquer|Pearl white|Midnight blue|Racing red|^Acid orange$|Quicksilver|Obsidian lacquer/, GLASS = /glass|Smoked graphite|Mirror/i, STILL = /caliper|Brake red/i;
 const TAIL = /Tail light|ruby|garnet|Cherry lens|Tail ribbon|Rosso diode|LED optic|^Reflector|rear lens/i, HEAD = /Angel eyes|LED ivory|projector optics/i, CRYSTAL = /Reverse crystal/i;
+
+// The C5's paint has a picture of its panel gaps: what is left between the smooth corners and the real surface, as square roots, in the car's own space.
+function creases(m, map) {
+  m.normalMap = map; m.normalMapType = T.ObjectSpaceNormalMap; map.anisotropy = 4;
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', '{ vec3 e=(texture2D(normalMap,vNormalMapUv).xyz*255.-128.)/127.; normal=normalize(normal+faceDirection*(normalMatrix*(2.*e*abs(e)))); }').replace('#include <clearcoat_normal_fragment_begin>', '#include <clearcoat_normal_fragment_begin>\n#ifdef USE_CLEARCOAT\nclearcoatNormal=normal;\n#endif'); };
+}
 
 // Copy a mesh's triangles into plain numbers in the space of `into`. The files are quantized, so read through the accessors.
 function bake(mesh, into, keepUv) {
@@ -38,6 +44,7 @@ export async function build(id, { lite = false, police = false, body: shape = id
     if (GLASS.test(name)) Object.assign(o, { roughness: Math.min(o.roughness, .08), envMapIntensity: 1.25 });
     const m = new (paint ? T.MeshPhysicalMaterial : T.MeshStandardMaterial)(o);
     if (role === ':tail') { m.emissive.setRGB(1, .035, .02); lamps.tail.push(m); } else if (role === ':head') { m.emissive.setRGB(.95, .97, 1); lamps.head.push(m); } else if (role === ':reverse') { m.emissive.setRGB(1, .96, .88); lamps.reverse.push(m); }
+    if (src.normalMap && paint) creases(m, src.normalMap);
     if (role === ':hood') m.onBeforeCompile = sh => { sh.uniforms.inside = hood; sh.vertexShader = 'varying float zBody;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nzBody=position.z;'); sh.fragmentShader = 'varying float zBody; uniform bool inside;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(inside && zBody<.82) discard;'); };
     sides.set(m, m.side); mats.set(key, m); return m;
   }
@@ -51,9 +58,9 @@ export async function build(id, { lite = false, police = false, body: shape = id
   source.traverse(o => {
     if (!o.isMesh) return; let at = -1; for (let p = o; p; p = p.parent) if (wheelOf.has(p)) at = wheelOf.get(p);
     size.setFromObject(o); size.getSize(v); const big = Math.max(v.x, v.y, v.z) >= .3, z = (size.min.z + size.max.z) / 2, inner = C.hideInside?.test(o.name) || C.hideInside?.test(o.parent?.name || ''), isHood = C.hood && (C.hood.test(o.name) || C.hood.test(o.parent?.name || ''));
-    if (at >= 0) { const still = STILL.test(o.material.name) || /caliper/i.test(o.name); if (lite && !big && still) return; put([at, still, o.material.name].join(), () => [material(o.material, ''), still ? hubs[at] : wheels[at], big, false], bake(o, seat[at], !!o.material.map)); return; }
+    if (at >= 0) { const still = STILL.test(o.material.name) || /caliper/i.test(o.name); if (lite && !big && still) return; put([at, still, o.material.name].join(), () => [material(o.material, ''), still ? hubs[at] : wheels[at], big, false], bake(o, seat[at], !!(o.material.map || o.material.normalMap))); return; }
     if (lite && !big && !role(o.material.name, z)) return; const r = role(o.material.name, z) || (isHood ? ':hood' : '');
-    put(['body', o.material.name, r, inner, big].join(), () => [material(o.material, r), body, big, inner], bake(o, C.move?.[0].test(o.name) ? new T.Matrix4().makeTranslation(C.move[1], 0, 0) : I, !!o.material.map));
+    put(['body', o.material.name, r, inner, big].join(), () => [material(o.material, r), body, big, inner], bake(o, C.move?.[0].test(o.name) ? new T.Matrix4().makeTranslation(C.move[1], 0, 0) : I, !!(o.material.map || o.material.normalMap)));
   });
   for (const { make, list } of bins.values()) { const [m, into, big, inner] = make(), mesh = new T.Mesh(merge(list), m); mesh.castShadow = big && !lite; mesh.receiveShadow = !lite; mesh.name = m.name; if (inner) hidden.push(mesh); into.add(mesh); }
   { const skins = new Map(); for (const into of [body, ...wheels, ...hubs]) for (const [mesh, from] of gather(into, skins, o => hidden.includes(o))) { sides.set(mesh.material, mesh.material.side); if (hidden.includes(from)) hidden.push(mesh); } }
