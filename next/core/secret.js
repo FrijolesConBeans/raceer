@@ -20,8 +20,8 @@ export function listen(secret, open, target = window) {
   const ARROWS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   target.addEventListener('keydown', e => { if (!e.repeat && open()) secret.press(ARROWS[e.code] || e.code); }, true);
   let notch = -1e9;
-  target.addEventListener('wheel', e => { // a trackpad sends a stream: only what comes after a pause is a notch
-    const t = performance.now(), fresh = t - notch > 90;
+  target.addEventListener('wheel', e => { // a trackpad sends a stream of small ones: only what comes after a pause counts
+    const t = performance.now(), fresh = t - notch > 90 || Math.abs(e.deltaY) >= 100; // a mouse's notch is a big step
     notch = t;
     if (fresh && open() && Math.abs(e.deltaY) > Math.abs(e.deltaX)) secret.press(e.deltaY < 0 ? 'up' : 'down');
   }, { capture: true, passive: true });

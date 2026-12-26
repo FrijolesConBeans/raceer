@@ -72,7 +72,7 @@ export function createCareerScreens(app, { show: draw, title, carName, without =
   function events(only, back = home, at) { // only: the events at one starting line. at: the one you just looked at
     redo = () => events(only, back, at);
     if (!C.started) return home();
-    const all = C.events().filter(e => !only || e.route === only), first = at ? all.findIndex(e => e.id === at) : Math.max(0, all.findIndex(e => e.open && !e.done));
+    const all = C.events().filter(e => !only || e.route === only), first = at ? all.findIndex(e => e.id === at) : Math.max(0, all.findIndex(e => !e.done && C.level >= e.level)); // the next one, even if this car can't enter it
     show(only ? routeName(only) : 'Events', [...all.map(e => row(e, () => events(only, back, e.id))), { label: only ? 'Keep driving' : 'Back', go: back }],
       inRoom('garage', { note: say(''), onBack: back, start: first, side: all[first] ? eventSheet(all[first]) : sheet(C), ...(app.game ? { car: null } : { car: C.car, style: C.look() }) }));
   }

@@ -285,5 +285,6 @@ body:has(#menu.deck:not([hidden])) :is(#hud,#map,#touch){visibility:hidden}
 .deck .rows button:has(.profile):has(.tag) .profile{height:52%}
 #menu.deck.tour .panel>p{top:16vh;max-width:min(80vw,32ch);font-size:clamp(16px,3.3vh,32px);background:#080c19de;padding:.65em .9em;border-left:3px solid var(--lime)}
 @media(orientation:portrait){#menu.deck.tour h1{top:5vh}#menu.deck.tour .panel>p{top:17vh;max-width:92vw}}
-#unlocked{position:fixed;z-index:60;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;padding:.3em .8em;background:var(--lime);color:#080c19;font:700 13px/1.3 sans-serif;white-space:nowrap;pointer-events:none}
+#unlocked{position:fixed;z-index:60;left:50%;bottom:max(6px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;padding:.3em .8em;background:#dcff47;color:#080c19;font:700 13px/1.3 sans-serif;width:max-content;max-width:96vw;pointer-events:none}
 #menu[hidden]~#unlocked{display:none}
+#menu.tour .rows button.lit{box-shadow:inset 0 0 0 3px var(--lime)}

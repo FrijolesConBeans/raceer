@@ -247,7 +247,7 @@ export function createTraffic(city, player, { cap = 8, seed = 1, police = () => 
     // Fewer cars when the computer can't keep up for a while, and slowly back when it can.
     frame(ms) {
       slow = ms > 24 ? slow + ms : Math.max(0, slow - ms * 2); smooth = ms < 18.5 ? smooth + ms : 0;
-      if (slow > 4000 && limit > 0) { limit = Math.max(0, limit - 2); ease = 1; slow = smooth = 0; }
+      if (slow > 4000) { limit = Math.min(limit, Math.max(ms > 36 ? 0 : 2, limit - 2)); ease = 1; slow = smooth = 0; } // a phone saving its battery shows 30 a second: it keeps two
       if (smooth > 25000 && limit < cap) { limit++; smooth = 0; if (limit === cap) ease = 0; }
     },
   };

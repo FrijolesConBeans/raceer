@@ -12,7 +12,8 @@ Need for Speed style career inside Free Roam: cash, reputation, cars you buy, pa
 - Publish each piece to main when its checks pass.
 - Later that day: **the parts decide the driving feel.** No feel menu in the career. It takes a full matching set of three (tire type, suspension type, differential); a stock or mixed car drives like Street with a bit less grip. Drift trials can be entered on any tires and drive on what is fitted, no more free Drift. Free modes and Rally keep the menu.
 - **The Charger** is Gus's own pair of models. In the career you buy the regular one; with the last engine (Race) fitted it is the Super, with the supercharger through the hood. Everywhere else it is always the Super. The chrome dash comes with it, the walnut one with the boost gauge is bought (look slot `dash`). `cars/charger.js` picks the model.
-- **Cheat, on purpose.** With the player name s@vo every level is open and K gives $500,000. It all happens on a copy (`C.sandbox`), never saved.
+- **Cheat, on purpose.** Up, up, down, down, left while a menu is open: arrow keys, the D-pad, or the mouse (wheel up twice, down twice, left click). It gives $999,999,999, level 20 and every car, part and look in both careers. From then on nothing at all is written until the page is loaded again, not even a best time or a setting: `core/disk.js` is the only door to the browser's storage, and `core/secret.js` shuts it. Save through `disk`, never through `localStorage`.
+- **Traffic** in Free Roam and the career, only while driving alone and freely. Hitting a civilian never raises heat. **Race lights:** orange not won, blue when a new race opened where you won one, green all won, red retry, purple drift. **The tutorial** (`ui/tutorial.js`) shows once on the first Career screen, and again from Settings.
 - **Idle and camshaft.** Every car has its own idle (`IDLE` in `sound/engines.js`), the Charger's is the lumpiest; the camshaft (any car) makes it choppier with each tier, and you hear it when you pick one in the shop (`idle` in `sound/index.js`).
 
 ## Who owns what
@@ -85,7 +86,7 @@ Publish with `next/tools/publish.sh`: it runs every test and stops if one fails.
 Rivals use the player's own driving feel in the career (`rivalFeel`), checked with `FEEL=rally node next/tools/event-lab.mjs`.
 
 Ask Gus: do chases feel like a threat or like dodgems, is five stars fair, are drift golds reachable by hand, is the climb too slow, does nitrous kick enough, do the lots on Texas Avenue and Commerce Street suit him.
-Ideas not started: traffic, roadblocks, career cars in rooms with his brother, tuning sliders, Rally's career with the same shops.
+Ideas not started: roadblocks, career cars in rooms with his brother, tuning sliders, Rally's career with the same shops.
 
 How it hangs together: a session with `career: true` uses the car from `career/street.js` (its parts through `C.spec`, its looks through `dressUp`); `job` is the event id. `ui/career.js` has the screens, `ui/sheet.js` the card with bars, `ui/rooms.js` the two showrooms, `places/shops-*.js` the buildings, `race/nitrous.js` the push.
 Test it: `node next/tests/career-screens.mjs` presses every menu at random, `next/tools/page.mjs` opens the real page for a script of your own.

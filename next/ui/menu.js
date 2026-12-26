@@ -34,6 +34,7 @@ export function createMenu(root) {
       rows = list.map((r, i) => {
         r = { ...r }; const el = r.el = document.createElement(r.text ? 'label' : 'button'); if (!r.text) el.type = 'button'; el.className = r.text ? 'write' : r.go ? 'go' + (r.dim ? ' dim' : '') : r.options ? 'pick' : 'slide'; el.append(Object.assign(document.createElement('span'), { textContent: r.label }));
         if (deck) el.prepend(artwork(r));
+        if (r.lit) el.classList.add('lit'); // the tutorial points at this one
         if (!deck && r.swatch) { const dot = document.createElement('i'); dot.className = 'swatch'; dot.style.background = r.swatch; el.firstChild.prepend(dot); }
         if (r.status) el.dataset.status = r.status;
         if (r.go && r.tag) el.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: r.tag }));

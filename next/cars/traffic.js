@@ -50,7 +50,7 @@ export function createTrafficView(look, scene, most) {
   // The glow round each lamp: two in front, two behind
   const spots = new T.BufferGeometry(), at = new Float32Array(most * 12), tint = new Float32Array(most * 12);
   for (const [n, a] of [['position', at], ['color', tint]]) spots.setAttribute(n, new T.BufferAttribute(a, 3).setUsage(T.DynamicDrawUsage));
-  const glow = new T.Points(spots, new T.PointsMaterial({ map: halo(), size: .9, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); glow.frustumCulled = false; group.add(glow);
+  const glow = new T.Points(spots, new T.PointsMaterial({ map: halo(), size: 1.35, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending })); glow.frustumCulled = false; group.add(glow);
   scene.add(group);
   const M = new T.Matrix4(), W = new T.Matrix4(), P = new T.Matrix4(), v = new T.Vector3(), q = new T.Quaternion(), one = new T.Vector3(1, 1, 1), turn = new T.Euler(0, 0, 0, 'YXZ'), color = new T.Color();
   const LIT = { white: [2.6, 2.7, 2.9], amber: [1.6, .7, .12], red: [1.5, .12, .07] }, all = [...bodies.flat(), ...lamps.map(l => l[1]), ...wheels.flat(2), under];
@@ -77,8 +77,8 @@ export function createTrafficView(look, scene, most) {
           for (const pair of wheels[k]) pair[side].setMatrixAt(turns[k] + (i >> 1), W);
         }
         turns[k] += 2;
-        for (let i = 0; i < 4; i++) { // the same places and strengths as the glows in kit.js
-          const back = i > 1, p = back ? look.lamps.tailAt : look.lamps.headAt, x = i % 2 ? -1 : 1, s = back ? u.brake * .85 + (night ? .3 : .06) : night ? .8 : .25, j = (count * 4 + i) * 3;
+        for (let i = 0; i < 4; i++) { // the same places as the glows in kit.js, a little stronger: one point stands for a whole lamp
+          const back = i > 1, p = back ? look.lamps.tailAt : look.lamps.headAt, x = i % 2 ? -1 : 1, s = back ? u.brake * .85 + (night ? .3 : .06) : night ? 1.1 : .25, j = (count * 4 + i) * 3;
           v.set(p.x * x, p.y, p.z + Math.sign(p.z) * .05).applyMatrix4(P).toArray(at, j);
           tint[j] = s; tint[j + 1] = s * (back ? .1 : .9); tint[j + 2] = s * (back ? .04 : .75);
         }

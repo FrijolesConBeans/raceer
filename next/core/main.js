@@ -102,6 +102,7 @@ async function together() {
   return pals ??= t.createTogether({ connect, on: news, me: () => ({ name: S.name || 'Player', car: game?.carId || S.car }), cars: Object.keys(LOOKS), routes: RACES.map(r => r[0]) });
 }
 // What the list says about our room: it is there as long as one of the two is in it.
+events.on('unlock', () => { if (game && !game.route) game.world.refreshMarkers?.(); }); // a new level can open a race while you drive
 function listed() { lobby?.host(pals?.open && S.listed ? { code: pals.code, name: S.name || 'Player', players: pals.here ? 2 : 1, racing: !!game?.route } : null); }
 function news(what, data) {
   if (what !== 'state' && what !== 'bump') listed();
@@ -332,7 +333,7 @@ function meetOnRoad(g, dt, night, when) { // when: the moment our own car is dra
 }
 
 let last = null;
-const tools = { draw: true, get game() { return game; }, menu, input, save, events, start, screens, career, street, enterEvent, toStreet, get pals() { return pals; }, get lobby() { return lobby; }, together };
+const tools = { draw: true, app, get game() { return game; }, menu, input, save, events, start, screens, career, street, enterEvent, toStreet, get pals() { return pals; }, get lobby() { return lobby; }, together };
 function frame(now) {
   requestAnimationFrame(frame);
   last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
