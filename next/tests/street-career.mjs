@@ -117,7 +117,7 @@ const city = createEastEnd();
   assert(!C.started && C.car === null && C.cars.length === 0);
   for (const r of [C.buyCar('c5'), C.sellCar('gt'), C.choose('gt'), C.buyPart('engine', 1), C.fitPart('engine', 0), C.buyLook('paint', 'chalk'), C.canEnter(EVENTS[0].id), C.finish(EVENTS[0].id, { place: 1 }), C.begin('svj')]) assert(!r.ok && r.why, JSON.stringify(r));
   assert(C.begin('suzume').ok && !C.begin('gt').ok && C.car === 'suzume' && C.level === 1 && C.money > 0);
-  assert.equal(C.stock().length, 9); assert.deepEqual(C.stock().map(c => c.price), C.stock().map(c => c.price).sort((a, b) => a - b));
+  assert.equal(C.stock().length, 11); assert.deepEqual(C.stock().map(c => c.price), C.stock().map(c => c.price).sort((a, b) => a - b));
   assert(!C.buyCar('svj').ok && !C.buyCar('suzume').ok && !C.buyCar('nope').ok && !C.sellCar('suzume').ok, 'not the last car');
   assert(!C.finish('nope', {}).ok && !C.canEnter('nope').ok && !C.buyPart('wings', 1).ok && !C.buyPart('engine', 4).ok && !C.fitPart('engine', 1).ok);
   assert(!C.buyPart('engine', 3).ok, 'race parts need a level');
