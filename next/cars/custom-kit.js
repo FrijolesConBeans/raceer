@@ -365,24 +365,40 @@ const corner = S =>
   });
 function canards(kind, S, kit) {
   const R = corner(S),
-    [, fz] = SHAPE[S.id].front,
-    low = SHAPE[S.id].front[0],
-    set = kind === 'race' ? [[low + 0.1, 0.115], [low + 0.215, 0.095]] : [[low + 0.14, 0.105]];
-  for (const [y0, reach] of set) {
-    const N = 12,
-      radius = smooth(Array.from({ length: N + 1 }, (_, i) => R(mix(0.62, 1.42, i / N), y0 + 0.055 * (i / N))), 3);
+    [low, fz] = SHAPE[S.id].front,
+    race = kind === 'race',
+    // Height, projection, start and end angle, trailing edge rise.
+    blades = race
+      ? [[low + 0.095, 0.125, 0.61, 1.42, 0.07], [low + 0.21, 0.101, 0.74, 1.39, 0.058]]
+      : [[low + 0.135, 0.098, 0.69, 1.4, 0.05]];
+  for (const [y, reach, start, end, rise] of blades) {
+    // Use fewer sections on the shorter upper blade and the lite models.
+    const N = S.lite ? 6 : Math.round((end - start) * 10),
+      stations = Array.from({ length: N + 1 }, (_, i) => {
+        const t = i / N;
+        return { t, a: mix(start, end, t), h: y + rise * t ** 1.8 };
+      }),
+      radius = smooth(stations.map(({ a, h }) => R(a, h)), 2);
     if (radius.some(r => !r)) continue;
-    const at = (t, i, o, h) => {
-      const a = mix(0.62, 1.42, t),
-        r = radius[i] + o;
-      return [Math.sin(a) * r, y0 + 0.055 * t ** 1.4 + h, fz + Math.cos(a) * r];
-    };
-    const rings = Array.from({ length: N + 1 }, (_, i) => {
-      const t = i / N,
-        o = reach * ease(clamp(0.06 + t * 1.15, 0, 1));
-      return [at(t, i, -0.03, -0.004), at(t, i, o - 0.004, -0.003 + 0.012 * t), at(t, i, o, 0.012 * t), at(t, i, o, 0.004 + 0.03 * t), at(t, i, o - 0.006, 0.003 + 0.022 * t), at(t, i, -0.03, 0.005)];
+
+    const sections = stations.map(({ t, a, h }, i) => {
+      // Bury the root in the bumper and sweep the tip back around its corner.
+      const extension = reach * (0.04 + 0.96 * ease(Math.min(1, t * 1.25)) - 0.12 * t ** 10),
+        lift = (race ? 0.018 : 0.012) * t * t,
+        at = (o, dy) => [Math.sin(a) * (radius[i] + o), h + dy, fz + Math.cos(a) * (radius[i] + o)],
+        edge = (d, dy) => at(extension - d, lift + dy);
+      // A cambered blade with a bevel along the exposed edge.
+      const blade = [
+        at(-0.036, -0.005),
+        edge(0.007, -0.004), edge(0, -0.001), edge(0.001, 0.003),
+        at(extension * 0.45, lift * 0.25 + 0.009), at(-0.036, 0.006),
+      ];
+      const tip = (race ? 0.045 : 0.019) * ease(clamp((t - 0.42) / 0.58, 0, 1)) + 0.005;
+      const fence = [edge(0.009, 0), edge(0.001, 0), edge(-0.002, tip)];
+      return { blade, fence };
     });
-    kit.add(solid(rings), SATIN, { mirror: true, crease: 25 });
+    kit.add(solid(sections.map(s => s.blade)), SATIN, { mirror: true, crease: 32 });
+    kit.add(solid(sections.slice(Math.ceil(N * 0.42)).map(s => s.fence)), SATIN, { mirror: true, crease: 24 });
   }
 }
 
