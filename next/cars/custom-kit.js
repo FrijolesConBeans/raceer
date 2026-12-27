@@ -266,8 +266,8 @@ function tyre(S, i) {
 }
 function flares(kind, S, kit, metal) {
   const race = kind === 'race',
-    wide = race ? 0.092 : 0.056,
-    out = race ? 0.06 : 0.034;
+    wide = race ? 0.096 : 0.058,
+    out = race ? 0.064 : 0.035;
   for (const i of [0, 2]) {
     const A = arch(S, i);
     if (!A) continue;
@@ -276,33 +276,44 @@ function flares(kind, S, kit, metal) {
         const p = A.list[k];
         return [x, A.hub.y + Math.sin(p.a) * (p.r + r), A.hub.z + Math.cos(p.a) * (p.r + r)];
       };
-    // where the body turns away over the wheel, the band stops at the turn
-    const room = smooth(A.list.map((_, k) => { let w = wide; while (w > 0.03 && A.on(k, w) < A.on(k, 0.012) - w * 0.55) w -= 0.004; return w; }), 3);
-    // the outer edge goes back into the body, but not after it where the body is much narrower than the wheels
-    const inner = smooth(A.list.map((_, k) => Math.max(Math.min(A.on(k, room[k]), A.body(k, room[k]) || 9) - 0.03, A.least - 0.09)), 3);
-    const rings = A.list.map((p, k) => {
-      const wide = room[k],
-        end = ease(clamp(Math.min(k, n - k) / 5, 0, 1)),
-        o = out * mix(0.45, 1, end),
-        w = wide * mix(0.75, 1, end),
-        a = A.on(k, 0.012);
+    // Pull the shoulders in before the fender rolls over into the hood.
+    const room = smooth(A.list.map((_, k) => {
+      let w = wide;
+      while (w > 0.034 && A.on(k, w) < A.on(k, 0.012) - w * 0.55) w -= 0.004;
+      return w * mix(0.55, 1, ease(clamp(Math.min(k, n - k) / 6, 0, 1)));
+    }), 3);
+    const rings = A.list.map((_, k) => {
+      const w = room[k],
+        end = ease(clamp(Math.min(k, n - k) / 6, 0, 1)),
+        o = out * mix(0.26, 1, end),
+        base = A.on(k, w),
+        seat = Math.max(Math.min(base, A.body(k, w) || base) - 0.025, A.least - 0.09),
+        face = (t, depth) => at(k, t * w, A.on(k, t * w) + depth * o);
+      // Turn the lip under the arch, then roll it out to a flat brow.
+      // The race profile breaks sharply onto a separate mounting land.
       return [
-        at(k, -0.009, a - 0.05),
-        at(k, -0.009, a + o * 0.9),
-        at(k, -0.002, a + o),
-        at(k, 0.02, mix(a, A.on(k, 0.02), 1) + o * 0.97),
-        at(k, w * 0.6, A.on(k, w * 0.6) + o * (race ? 0.72 : 0.5)),
-        at(k, w, A.on(k, w) + (race ? o * 0.34 : 0.003)),
-        at(k, w + 0.002, inner[k]),
+        at(k, -0.006, A.on(k, 0.012) - 0.036),
+        at(k, -0.006, A.on(k, 0.012) + o * 0.85),
+        face(0, 0.97), face(0.12, 1),
+        ...(race
+          ? [face(0.29, 0.98), face(0.63, 0.41), face(0.72, 0.31), face(0.95, 0.26)]
+          : [face(0.36, 0.9), face(0.64, 0.54), face(0.86, 0.18), face(0.96, 0.12)]),
+        at(k, w, base + 0.002), at(k, w, seat),
       ];
     });
-    kit.add(solid(rings), SATIN, { mirror: true, crease: race ? 28 : 50 });
-    if (race && !S.lite)
-      for (let k = 3; k < n - 2; k += 4) {
-        const w = room[k] * 0.8,
-          x = A.on(k, w) + out * 0.5;
-        metal.add(rod(at(k, w, x - 0.012), at(k, w, x + 0.007), 0.0085, 0.007, 8), BOLT, { mirror: true });
-      }
+    kit.add(solid(rings), SATIN, { mirror: true, crease: race ? 26 : 52 });
+    if (!race || S.lite) continue;
+    // Locate each hex head on the actual tapered land, even at the ends.
+    const count = Math.max(3, Math.round(n / 5));
+    for (let j = 0; j < count; j++) {
+      const k = Math.round(3 + (n - 6) * j / (count - 1)),
+        x = mix(rings[k][6][0], rings[k][7][0], 0.5),
+        w = room[k] * 0.835,
+        r = Math.min(0.011, room[k] * 0.17),
+        point = d => at(k, w, x + d * r);
+      metal.add(rod(point(-0.8), point(0.22), r, r * 0.96, 8), HOLE, { mirror: true });
+      metal.add(rod(point(-0.1), point(0.54), r * 0.74, r * 0.65, 6), BOLT, { mirror: true });
+    }
   }
 }
 
