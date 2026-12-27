@@ -417,31 +417,60 @@ const BURNT = ['#c9b27a', '#b98242', '#8a4a6e', '#4a4fa8', '#3f7fb8', '#7fb0b8']
 function exhaust(kind, S, dark) {
   const P = PIPES[S.id],
     [x, y, z] = P.at,
-    n = S.lite ? 14 : 28,
-    ring = (cx, cy, r, zz) => Array.from({ length: n }, (_, i) => [cx + Math.cos((i / n) * Math.PI * 2) * r, cy + Math.sin((i / n) * Math.PI * 2) * r, zz]);
-  const pipe = (cx, r) => {
-    r *= P.big || 1;
-    const end = z - 0.035,
-      steps = kind === 'burnt' ? BURNT.map((look, i) => [look, end + 0.018 * i, end + 0.018 * (i + 1)]) : [[STEEL, end, end + 0.108]];
-    for (const [look, a, b] of steps) dark.add(solid([ring(cx, y, r, b), ring(cx, y, r, a)], { caps: false }), look, { crease: 50 });
-    dark.add(solid([ring(cx, y, r, end + 0.108), ring(cx, y, r * 0.86, z + 0.3)]), STEEL, { crease: 50 });
-    // the rolled edge, then the dark inside
-    const edge = kind === 'burnt' ? BURNT[0] : STEEL,
-      lip = [ring(cx, y, r, end), ring(cx, y, r * 1.03, end - 0.006), ring(cx, y, r * 0.98, end - 0.011), ring(cx, y, r * 0.88, end - 0.004), ring(cx, y, r * 0.84, end + 0.05)];
-    for (let i = 0; i < lip.length - 1; i++)
-      for (let j = 0; j < n; j++) {
-        const k = (j + 1) % n;
-        dark.add([lip[i][j], lip[i + 1][k], lip[i][k], lip[i][j], lip[i + 1][j], lip[i + 1][k]], i > 2 ? HOLE : edge, { crease: 60 });
-      }
-    const back = lip.at(-1);
-    for (let j = 0; j < n; j++) dark.add([[cx, y, end + 0.05], back[(j + 1) % n], back[j]], HOLE);
-  };
-  if (kind === 'cannon') return pipe(P.one ? x * P.one : x < 0.2 ? 0 : -x, 0.068);
-  const r = kind === 'quad' ? 0.038 : Math.min(0.052, x * 0.72),
-    gap = Math.max(r * 1.12, 0.042);
-  for (const e of [-1, 1])
-    if (kind === 'quad') for (const o of [-1, 1]) pipe(e * (Math.max(x, gap * 2.05) + o * gap), r);
-    else pipe(e * x, r);
+    quad = kind === 'quad',
+    cannon = kind === 'cannon',
+    burnt = kind === 'burnt',
+    n = S.lite ? 14 : quad ? 20 : 28,
+    radius = (cannon ? 0.068 : quad ? 0.038 : Math.min(0.052, x * 0.72)) * (P.big || 1);
+
+  function pipe(cx, stagger = 0) {
+    const end = z - (cannon ? 0.06 : 0.042) + stagger,
+      slash = cannon ? 0.07 : quad ? 0.32 : 0.21,
+      oval = kind === 'twin' ? 1.09 : 1,
+      ring = (depth, scale, slope = slash) => Array.from({ length: n }, (_, i) => {
+        // Clockwise in XY: the skin travels rearwards, then rolls into the bore.
+        const a = -2 * Math.PI * i / n,
+          r = scale * radius,
+          dy = Math.sin(a) * r;
+        return [cx + Math.cos(a) * r * oval, y + dy, end + depth - slope * dy];
+      }),
+      add = (rings, look) => dark.add(loft(rings, { caps: false }), look, { mirror: !cannon, crease: 48 });
+
+    // Neck, swaged shoulder and a narrow weld bead where the sleeve starts.
+    const joint = ring(0.09, 1, 0);
+    add([ring(0.34, 0.7, 0), ring(0.135, 0.74, 0), ring(0.101, 0.99, 0),
+      ring(0.096, 1.035, 0), joint], cannon ? SATIN : STEEL);
+
+    const edge = ring(0, 1);
+    if (burnt) {
+      // Straw at the weld, through violet to blue at the hot edge.
+      let last = joint;
+      BURNT.forEach((look, i) => {
+        const t = (i + 1) / BURNT.length,
+          next = i === BURNT.length - 1 ? edge : ring(0.09 * (1 - t), 1, slash * t);
+        add([last, next], look);
+        last = next;
+      });
+    } else add([joint, edge], STEEL);
+
+    const bore = cannon ? 0.925 : 0.86,
+      inner = ring(0, bore),
+      liner = ring(0.024, bore - 0.025),
+      back = ring(0.092, bore * 0.74, 0);
+    add([edge, ring(-0.003, 1.012), ring(-0.006, 0.975), inner], burnt ? BURNT.at(-1) : STEEL);
+    add([inner, liner], SATIN);
+    // Recess the soot-darkened end beyond the rolled lip.
+    const inside = loft([liner, back], { caps: false });
+    for (let j = 0; j < n; j++) inside.push([cx, y, end + 0.092], back[j], back[(j + 1) % n]);
+    dark.add(inside, HOLE, { mirror: !cannon });
+  }
+
+  if (cannon) return pipe(P.one ? x * P.one : x < 0.2 ? 0 : -x);
+  if (!quad) return pipe(x);
+  const gap = Math.max(radius * 1.12, 0.042),
+    center = Math.max(x, gap * 2.05);
+  pipe(center - gap);
+  pipe(center + gap, 0.014);
 }
 
 export const KIT = ['scoop', 'flares', 'canards'];
