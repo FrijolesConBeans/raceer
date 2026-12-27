@@ -159,63 +159,71 @@ function scoop(kind, S, paint, dark) {
   if (kind === 'vents') {
     if (!Z.vents) return;
     const [cx, cz] = Z.vents,
-      w = 0.105,
-      d = 0.14,
       at = (u, v, h) => {
-        const x = cx + u * w + v * 0.02,
-          z = cz + v * d - u * 0.03;
+        const x = cx + u * (0.106 - 0.012 * v) + v * 0.02,
+          z = cz + v * 0.15 - u * 0.03;
         return [x, top(x, z) + h, z];
-      },
-      plate = (s, h0, h1, n = 6) =>
-        solid(Array.from({ length: n + 1 }, (_, i) => [-1, -0.5, 0, 0.5, 1].map(u => at(u * s, mix(-s, s, i / n), h1)).concat([1, 0, -1].map(u => at(u * s, mix(-s, s, i / n), h0)))));
-    paint.add(plate(1.14, -0.02, 0.004), S.hoodPaint, { mirror: true });
-    dark.add(plate(1, -0.01, 0.0055), HOLE, { mirror: true });
+      };
+    // Chamfer the frame corners and follow the hood under the louver bed.
+    const panel = (scale, height) => solid([-1, -0.92, -0.6, -0.3, 0, 0.3, 0.6, 0.92, 1].map(v => {
+      const w = scale * (Math.abs(v) === 1 ? 0.84 : 1);
+      return [
+        ...[-1, -0.94, -0.5, 0, 0.5, 0.94, 1].map(u => at(u * w, v * scale, height - (Math.abs(u) === 1 ? 0.004 : 0))),
+        at(w, v * scale, -0.018), at(-w, v * scale, -0.018),
+      ];
+    }));
+    paint.add(panel(1.1, 0.007), S.hoodPaint, { mirror: true });
+    dark.add(panel(1, 0.009), HOLE, { mirror: true });
     for (let k = 0; k < 5; k++) {
       const v = -0.76 + k * 0.38;
-      paint.add(
-        solid([-0.98, -0.5, 0, 0.5, 0.98].map(u => [at(u, v - 0.13, 0.004), at(u, v + 0.05, 0.017), at(u, v + 0.09, 0.0165), at(u, v + 0.02, 0.003)])),
-        S.hoodPaint,
-        { mirror: true },
-      );
+      const blade = [-1, -0.85, -0.45, 0, 0.45, 0.85, 1].map(u => {
+        const t = v + 0.05 * u * u,
+          h = 0.011 + 0.016 * (1 - u ** 6);
+        return [at(u, t - 0.15, 0.006), at(u, t, h - 0.002), at(u, t + 0.09, h),
+          at(u, t + 0.1, h - 0.004), at(u, t - 0.04, 0.006)];
+      });
+      paint.add(solid(blade), S.hoodPaint, { mirror: true, crease: 36 });
     }
     return;
   }
+
   const [z0, z1, half] = Z.scoop,
     cowl = kind === 'cowl',
-    one = (mid, w, tall, back, front) => {
-      const N = 12,
-        across = [-1, -0.94, -0.84, -0.6, -0.3, 0, 0.3, 0.6, 0.84, 0.94, 1],
-        round = u => Math.sqrt(Math.max(0, 1 - Math.abs(u) ** 5)),
-        rise = t => (cowl ? ease(clamp(1 - t * 1.02, 0, 1)) ** 0.8 : ease(clamp(t * 1.25, 0, 1)) * (1 - 0.06 * t)); // t: 0 at the back, 1 in front
-      const ring = (t, grow = 1, sink = -0.012) => {
-        const z = mix(back, front, t),
-          wide = w * (cowl ? mix(1, 0.72, t) : mix(0.8, 1, ease(t))) * grow;
-        return [
-          ...across.map(u => {
-            const x = mid + u * wide;
-            return [x, top(x, z) + sink + (tall * rise(t) - sink) * round(u) * (grow === 1 ? 1 : 0.86), z];
-          }),
-          [mid + wide * 0.5, top(mid + wide * 0.5, z) + sink - 0.01, z],
-          [mid - wide * 0.5, top(mid - wide * 0.5, z) + sink - 0.01, z],
-        ];
+    ram = kind === 'ram',
+    mid = ram ? half * 0.61 : 0,
+    width = half * (ram ? 0.44 : cowl ? 1.12 : 1),
+    height = cowl ? 0.081 : ram ? 0.058 : 0.068,
+    tail = cowl ? z1 : ram ? mix(z0, z1, 0.12) : z0,
+    mouth = cowl ? z0 - 0.03 : z1,
+    dir = cowl ? -1 : 1,
+    across = [-1, -0.94, -0.83, -0.68, -0.38, 0, 0.38, 0.68, 0.83, 0.94, 1];
+  // Sweep from the shallow tail to the opening. The cowl faces the windshield.
+  const ring = (t, offset = 0, scale = 1, inset = 0, floor = -0.014) => {
+    const z = mix(tail, mouth, t) + dir * offset,
+      w = width * scale * mix(cowl ? 0.62 : 0.76, 1, ease(t)),
+      rise = height * ease(Math.min(t * (cowl ? 1.04 : 1.22), 1)) - inset,
+      point = (u, h) => {
+        const x = mid + w * u;
+        return [x, top(x, z) + h, z];
       };
-      const rings = Array.from({ length: N + 1 }, (_, i) => ring(i / N));
-      if (!cowl) rings.push(ring(1).map(([x, y, z]) => [mix(mid, x, 0.985), y - 0.002, z + 0.006]));
-      paint.add(solid(rings), S.hoodPaint, { crease: 40 });
-      // the open end: a dark face just proud of it, a little smaller all round
-      const t = cowl ? 0 : 1,
-        face = ring(t, 0.9, 0.004).slice(0, across.length),
-        off = cowl ? -0.002 : 0.0075,
-        ground = face.map(([x, , z]) => [x, top(x, z) + 0.004, z]).reverse(),
-        flat = d => [...face, ...ground].map(([x, y, z]) => [x, y, z + d]);
-      dark.add(solid([flat(0), flat(off)]), HOLE, { crease: 5 });
-    };
-  if (kind === 'street') one(0, half, 0.062, z0, z1);
-  else if (cowl) one(0, half * 1.12, 0.07, z0 - 0.03, z1);
-  else {
-    const w = half * 0.42;
-    for (const e of [-1, 1]) one(e * half * 0.62, w, 0.05, mix(z0, z1, 0.12), z1);
-  }
+    const roof = across.map(u => {
+      const a = Math.abs(u),
+        shoulder = 1 - ease(clamp((a - 0.69) / 0.36, 0, 1)),
+        crown = cowl ? 1 - 0.055 * a : 1 - 0.14 * u * u;
+      return point(u, mix(floor + 0.002, rise * crown, shoulder));
+    });
+    return [...roof, ...[1, 0.68, 0.38, 0, -0.38, -0.68, -1].map(u => point(u, floor))];
+  };
+  // Fold the painted edge back into the duct. Preserve winding through the
+  // return so the inside walls face the air passage on both orientations.
+  const skin = rings => loft(cowl ? rings : rings.map(r => [...r].reverse()), { caps: false }),
+    shell = Array.from({ length: S.lite ? 7 : 11 }, (_, i) => ring(i / (S.lite ? 6 : 10))),
+    rim = ring(1, 0.006, 0.974, 0.002, -0.009),
+    inlet = ring(1, 0.007, 0.87, 0.009, 0.006),
+    throat = ring(1, -0.032, 0.78, 0.016, 0.009);
+  paint.add(skin([...shell, rim, inlet]), S.hoodPaint, { mirror: ram, crease: 42 });
+  dark.add(skin([inlet, throat]), SATIN, { mirror: ram });
+  dark.add(solid([throat, ring(1, -0.037, 0.78, 0.016, 0.009)]), HOLE, { mirror: ram });
 }
 
 // ---- Fender flares: a band along each wheel arch that starts at its edge and lies on the body.
