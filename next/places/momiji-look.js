@@ -2,6 +2,7 @@
 // a damp gravel road, and the maples burn against the dark cedars. Trees, rails, lanterns and gates stand where the layout says.
 import * as T from 'three';
 import { createLight } from '../light/kit.js';
+import { roadside } from './roadside.js';
 import { buildGates, buildLand, fitBake } from './stage-look.js';
 import { ridgeY } from './momiji-layout.js';
 
@@ -32,7 +33,7 @@ vec4 track(float s,float o,vec3 g){ float n=texture2D(uN,vec2(o*.05,s*.012)).r,m
   float drift=smoothstep(2.4,4.9,w)*.85+(1.-smoothstep(.15,.75,abs(lane)))*.33+.05; c=mix(c,leaf,smoothstep(1.02,.80,q+1.-drift)*.92*(1.-pool*.8)); return vec4(mix(c,g,smoothstep(4.6,6.2,w)),max(pool*.95,(.03+.13*rut)*(1.-smoothstep(3.5,4.8,w)))); }`;
 
 export async function buildMomiji(scene, renderer, layout, say = async () => {}) {
-  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'momiji', seed: 1126, sky: SKY, sun: SUN, sunColor: 0xffd9a4, sunPower: 4.6, hemi: [0xb4cbf0, 0x7a5a48, 2.25], back: 0x8fa0b8, disc: [16, 12, 7], discSize: 1.1, aura: [1.5, 1, .5], leafGlow: [1.1, .62, .26], glint: [1, .78, .48], lamp: [1, .55, .2], lampReach: 5000,
+  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'momiji', leaf: 'maple', seed: 1126, sky: SKY, sun: SUN, sunColor: 0xffd9a4, sunPower: 4.6, hemi: [0xb4cbf0, 0x7a5a48, 2.25], back: 0x8fa0b8, disc: [16, 12, 7], discSize: 1.1, aura: [1.5, 1, .5], leafGlow: [1.1, .62, .26], glint: [1, .78, .48], lamp: [1, .55, .2], lampReach: 5000,
     mist: { density: .0034, fall: .0115, base: 14, cold: [.50, .55, .67], warm: [.98, .74, .47], burst: [1, .66, .32] }, eye: [120, 60, 262], bake: fitBake(pts, SUN, 60, 24, [4096, 3072]) });
   const { rnd, span, scatter, tint, join, M, flat, cube, dress, lambert, cards, cedar, glow } = K, H = layout.heightAt, B = layout.built, pick = a => a[Math.floor(rnd() * a.length)], roadOff = (x, z) => layout.nearest(x, z).dist;
   await say('Cutting the pass', .15);
@@ -91,5 +92,6 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }); const o = new T.Points(g, m); o.frustumCulled = false; o.renderOrder = 3; o.name = 'leaves'; scene.add(o); }
+  roadside(K, layout, 'momiji');
   K.finish(); return K.view;
 }

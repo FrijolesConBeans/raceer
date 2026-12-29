@@ -15,6 +15,7 @@ import { buildings } from './commerce-layout.js';
 import { dive, underpass } from './east-end-city.js';
 import { eastEnd, EAST_KINDS, EAST_MAP } from './east-end-look.js';
 import { TIMES } from './houston-times.js';
+import { streetLife } from './street-life.js';
 
 // What everything in the city is lit by: the lamp map, the player's headlights, and a little sky (night() is in houston-times.js).
 const FIELD = `
@@ -82,15 +83,20 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   add('sign', dress('sign', new T.MeshBasicMaterial({ map: texture(signs), vertexColors: true, side: T.FrontSide }), { sun: 0, c: 'diffuseColor.rgb*=.85;' }));
   const api = { box, wall, quad, strip, sign, glow, pool, fill }, len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
 
+  // Street furniture: lit by the lamps like the walls, and a little brighter on the side that faces the nearest light.
+  const PROP = '{ vec3 n=flatN(); vec3 L=night(vW); vec2 e=vec2(2.5,0.); vec2 g=vec2(dot(field(vW.xz+e)-field(vW.xz-e),vec3(1.)),dot(field(vW.xz+e.yx)-field(vW.xz-e.yx),vec3(1.))); float side=dot(n.xz,g/max(length(g),.04)); float glow=step(2.9,diffuseColor.r+diffuseColor.g+diffuseColor.b); diffuseColor.rgb*=mix(L*(.66+.40*max(n.y,0.)+.42*side)*(.85+.3*fb(vW.xz*.7+vW.y)),vec3(1.5,1.2,.8),glow); }';
+  const life = streetLife(K, city, plain('prop', PROP)); K.view.extras.push(life.P);
   await say('Paving the streets', .15);
   const CUT = [676, -24, 899, 82], ground = (x0, z0, x1, z1, c) => quad('street', [x0, -.3, z0], [x1, -.3, z0], [x1, -.3, z1], [x0, -.3, z1], c), W0 = 0x4b5061, G0 = 0x46563e; // concrete downtown, grass out east. The square round the underpass is cut out of it
   ground(-1700, -1700, CUT[0], 1700, W0); ground(CUT[0], -1700, 860, CUT[1], W0); ground(CUT[0], CUT[3], 860, 1700, W0); ground(CUT[0], CUT[1], CUT[2], CUT[3], W0); ground(860, -1700, 3600, CUT[1], G0); ground(CUT[2], CUT[1], 3600, CUT[3], G0); ground(860, CUT[3], 3600, 1700, G0);
   for (const p of data.parks) fill(p, -.16, 0x2c5a30); for (const p of data.lots) fill(p, -.22, 0x47474f); for (const p of data.water) fill(p, -.12, 0x0a1014);
   for (const p of data.rail) for (let i = 1; i < p.length; i++) for (const s of [-.73, .73]) strip(p[i - 1], p[i], .115, .026, 0x8793a1, s);
+  // A kerb: its face to the road, a worn top, and a step down to the pavement.
+  const kerb = (P, from, to, s, w, c, y = .075) => { const at = (u, l, h) => { const p = P(u, s * l); return [p[0], h, p[1]]; }, q = (l0, y0, l1, y1, c) => s > 0 ? quad('street', at(from, l0, y0), at(to, l0, y0), at(to, l1, y1), at(from, l1, y1), c) : quad('street', at(from, l1, y1), at(to, l1, y1), at(to, l0, y0), at(from, l0, y0), c); q(w / 2 - .02, -.02, w / 2 + .02, y, 0x6a665e); q(w / 2 + .02, y, w / 2 + .24, y, c); q(w / 2 + .24, y, w / 2 + .27, -.06, 0x74706a); };
   const local = r => (s, l = 0) => [r.a[0] + r.dx * s - r.dz * l, r.a[1] + r.dz * s + r.dx * l], many = p => city.junctions.get(p.join()).list.length > 2;
   for (const r of roads) {
     const { a, b, w, len: L, lanes, one, dx, dz } = r, P = local(r), from = many(a) ? 10 : 0, to = L - (many(b) ? 10 : 0); strip(a, b, w + 5.4, -.057, 0x81818c, 0, 'street', 2.1); strip(a, b, w, 0, 0x33343c, 0, 'street', .55);
-    if (to > from) { for (const s of [-1, 1]) { strip(P(from), P(to), .13, .03, 0xc9c4b4, s * (w / 2 - .29)); strip(P(from), P(to), .26, .035, 0x9b978f, s * (w / 2 + .12)); } for (let j = 1; j < lanes; j++) { const o = w * (j / lanes - .5); if (!one && j === Math.floor(lanes / 2)) for (const f of [-.13, .13]) strip(P(from), P(to), .11, .03, 0xe8a83a, o + f); else for (let s = from + 1; s < to; s += 9) strip(P(s), P(Math.min(s + 3, to)), .14, .03, 0xc6c9c7, o); } }
+    if (to > from) { for (const s of [-1, 1]) { strip(P(from), P(to), .13, .03, 0xc9c4b4, s * (w / 2 - .29)); kerb(P, from, to, s, w, 0x9b978f); } for (let j = 1; j < lanes; j++) { const o = w * (j / lanes - .5); if (!one && j === Math.floor(lanes / 2)) for (const f of [-.13, .13]) strip(P(from), P(to), .11, .03, 0xe8a83a, o + f); else for (let s = from + 1; s < to; s += 9) strip(P(s), P(Math.min(s + 3, to)), .14, .03, 0xc6c9c7, o); } }
     if (L < 21) continue; const n = Math.max(1, Math.round(L / 34)), ang = Math.atan2(dz, dx);
     for (let j = 0; j < n; j++) { const s = L * (j + .5) / n, q = (j + r.i) % 2 ? 1 : -1, at = P(s, q * (w / 2 + .87)), head = P(s, q * (w / 2 - 1.2)); if (clearFrontage(...at) || nearest(...at).dist < w * .41) continue;
       box(...at, 0, .14, .14, 8.1, 0x667084); city.props.push([at[0], at[1], .2]); box(...P(s, q * (w / 2 - .1)), 7.96, .16, 2.25, .14, 0x8490a1, ang); box(...head, 7.83, 1.18, .48, .19, 0xfff0cf, ang); pool(...head, 25, true, .9); glow(...head, 7.8, 0xffa246, 9); cones.push(head); lit.push(new T.Vector3(head[0], 7.7, head[1])); }
@@ -128,16 +134,26 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     bi++; const tone = [0xf4e2d8, 0xc6d4ee, 0xffeadb, 0xc4c6d2][Math.floor(rnd() * 4)];
     for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length], L = len(a, b), w = Math.max(1, Math.round(L / (k === 'glass' ? 2.9 : 3.9))) / 16, u = Math.floor(rnd() * 64) / 16, v = Math.floor(rnd() * 64) / 16, shop = h > 7 && L > 9 && k !== 'garage' && !park && !union, base = shop ? 4.55 : -.25;
       if (shop) { wall(a, b, -.25, base, 0xd8ccd0, 'shop', w, 1 / 16, u, v); if (rnd() < .5) { const n = nearest((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); if (n.edge < 16) pool((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 11, rnd() < .7, .34); } } if (park) { wall(a, b, base, 5.5, 0xa89c88); wall(a, b, 5.5, h, 0xd8ccc4, 'masonry', L / 5, 7); wall(a, b, 17, 17.7, 0xa89c88); } else wall(a, b, base, h, h > 100 ? 0xffffff : tone, h > 100 ? 'office' : k, w, Math.max(1, Math.round((h - base) / 3.8)) / 16, u, v);
+      if (L > 5 && !quiet) { // relief: a plinth, a belt over the shops, piers between them and a cornice, and what hangs on the wall
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ox = (b[1] - a[1]) / L, oz = -(b[0] - a[0]) / L, way = inside(pts, mx + ox * .4, mz + oz * .4) ? -1 : 1, nx = ox * way, nz = oz * way, edge = nearest(mx, mz).edge, cells = Math.round(w * 16), rows = Math.max(1, Math.round((h - base) / 3.8));
+        if (edge < 16 && h < 100) { const T1 = park ? 0xa89c88 : k === 'brick' ? 0x8a7a6a : k === 'glass' ? 0x4a4e58 : 0x7c7672, band = (y0, o0, y1, o1, c) => quad('solid', [a[0] + nx * o0, y0, a[1] + nz * o0], [b[0] + nx * o0, y0, b[1] + nz * o0], [b[0] + nx * o1, y1, b[1] + nz * o1], [a[0] + nx * o1, y1, a[1] + nz * o1], c);
+          if (k !== 'glass') { band(h - .55, .02, h - .12, .34, 0x4c4844); band(h - .12, .34, h + .1, .38, T1); band(h + .1, .38, h + .1, -.02, T1); }
+          if (shop) { band(base - .1, .02, base - .02, .16, 0x3c3a38); band(base - .02, .16, base + .24, .16, T1); band(base + .24, .16, base + .24, 0, T1); if (edge < 9) for (let i = 0; i <= cells; i += 2) { const s = Math.min(L - .2, Math.max(.2, i * L / cells)), c = [a[0] + (b[0] - a[0]) / L * s + nx * .07, a[1] + (b[1] - a[1]) / L * s + nz * .07]; box(...c, -.25, .38, .14, base + .15, T1, Math.atan2(b[1] - a[1], b[0] - a[0])); } }
+          else { band(-.25, .08, .5, .08, 0x5c5854); band(.5, .08, .56, 0, 0x7a766e); } }
+        life.facade({ a, b, L, nx, nz, base, h, rows, n: cells, brick: k === 'brick' && !park, shop, edge }); }
       if (L > 5) { wall(a, b, h, h + .52, park ? 0xa66c50 : 0x525264); if (shop) strip(a, b, 1.3, base + .04, 0x242033, 0, 'solid'); if ((h > 76 && h <= 100) || grb || park) wall(a, b, h + .52, h + .91, grb ? 0x40aeff : park ? 0xffbb73 : 0x7ddaf6); } }
     if (h > 100) crown(pts, h, name, { wall, box, glow }); if (h > 73) { const [x, z] = pts[0]; box(x, z, h + .6, .4, .4, .8, 0xff4040); glow(x, z, h + 1.4, 0xff3f37, 6); }
   } quiet = false;
   landmarks(api); commerceArt(api); shopArt(api); franklinCorner(api, data.buildings);
 
   await say('Planting the trees', .60);
-  const crowns = [], tree = (x, z) => { if (clearFrontage(x, z) || nearest(x, z).edge < 1.25 || x < bx0 - 130 || x > bx1 + 130 || Math.abs(z) > 940 || (x > -229 && x < -199 && z > 424 && z < 437)) return; const s = 4.6 + rnd() * 3.8, yaw = rnd() * 6; crowns.push([x, -.15, z, s, s, s, yaw, [0x4c6a3c, 0x5c7644, 0x43603a][Math.floor(rnd() * 3)]]); box(x, z, -.15, .3, .3, s * .62, 0x4a3a30); city.props.push([x, z, .4]); };
+  // A trunk that tapers and forks into four limbs, in a square of earth.
+  const limb = (p, q, r0, r1, n, c) => { const dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], l = Math.hypot(dx, dy, dz), u = Math.abs(dy / l) > .9 ? [1, 0, 0] : [0, 1, 0], ax = [dy * u[2] - dz * u[1], dz * u[0] - dx * u[2], dx * u[1] - dy * u[0]], al = Math.hypot(...ax), A = ax.map(v => v / al), B = [(dy * A[2] - dz * A[1]) / l, (dz * A[0] - dx * A[2]) / l, (dx * A[1] - dy * A[0]) / l], at = (e, r, i) => { const t = i / n * Math.PI * 2, k = Math.cos(t) * r, m = Math.sin(t) * r; return [e[0] + A[0] * k + B[0] * m, e[1] + A[1] * k + B[1] * m, e[2] + A[2] * k + B[2] * m]; }; for (let i = 0; i < n; i++) quad('solid', at(p, r0, i), at(p, r0, i + 1), at(q, r1, i + 1), at(q, r1, i), c); };
+  const trunk = (x, z, s, w = 1) => { const c = 0x43352b, h = s * .40, a0 = x * 1.7 + z; limb([x, -.2, z], [x, h, z], .20 * w, .13 * w, 6, c); for (let i = 0; i < 4; i++) { const a = a0 + i * 1.571, r = s * .17; limb([x, h - .15, z], [x + Math.cos(a) * r, s * (.62 + .05 * (i & 1)), z + Math.sin(a) * r], .085 * w, .03, 3, c); } };
+  const crowns = [], tree = (x, z) => { if (clearFrontage(x, z) || nearest(x, z).edge < 1.25 || x < bx0 - 130 || x > bx1 + 130 || Math.abs(z) > 940 || (x > -229 && x < -199 && z > 424 && z < 437)) return; const s = 4.6 + rnd() * 3.8, yaw = rnd() * 6; crowns.push([x, -.15, z, s, s, s, yaw, [0x4c6a3c, 0x5c7644, 0x43603a][Math.floor(rnd() * 3)]]); trunk(x, z, s); city.props.push([x, z, .4]); };
   for (const p of [...data.trees, ...CORNER]) tree(...p); for (const [i, [x, z, s]] of bushes.entries()) crowns.push([x, -.25 - s * .3, z, s, s, s, i * 1.7, [0x4c6a3c, 0x5c7644, 0x3a5434][i % 3]]); for (const p of data.parks) for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], L = len(a, b); for (let j = 3; j < L; j += 10) tree(a[0] + (b[0] - a[0]) * j / L, a[1] + (b[1] - a[1]) * j / L); }
   for (const r of roads) if (r.len > 55 && rnd() < .56) { const P = local(r); for (let j = 17; j < r.len - 12; j += 14) tree(...P(j, r.w / 2 + 2.24)); }
-  K.scatter(K.cards(15, .30, .72, .40), dress('leaves', new T.MeshBasicMaterial({ vertexColors: true, map: K.M.leaf.map, alphaTest: .42, side }), { ...K.sway('.014'), sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=(night(vW)*1.5+field(vW.xz)*exp(-abs(vW.y-5.)*.25)*1.6)*(.55+.45*smoothstep(1.5,5.,vW.y))*' + LOOK.leaves.toFixed(2) + ';' }), crowns, false);
+  K.scatter(K.cards(19, .30, .72, .37), dress('leaves', new T.MeshBasicMaterial({ vertexColors: true, map: K.M.leaf.map, alphaTest: .42, side }), { ...K.sway('.014'), sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=(night(vW)*1.5+field(vW.xz)*exp(-abs(vW.y-5.)*.25)*1.6)*(.55+.45*smoothstep(1.5,5.,vW.y))*' + LOOK.leaves.toFixed(2) + ';' }), crowns, false);
 
   // ---- hand the triangles to the graphics card: 250 m tiles, so blocks out of view cost nothing
   const inCut = (X, Z) => Math.max(...X) > CUT[0] && Math.min(...X) < CUT[2] && Math.max(...Z) > CUT[1] && Math.min(...Z) < CUT[3], shown = []; add('cut', cutMat);
@@ -159,9 +175,12 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
 
   const greenery = scene.children.filter(o => o.isInstancedMesh); // downtown's trees and light cones
   // ---- the East End: planned now, built later in slices
-  const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool,
+  const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, kerb, trunk, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool,
     swap(o) { const was = { into, glows, cones }; into = o.into; glows = o.glows; cones = o.cones; return was; } }, EE = await eastEnd(kit, say);
   const map = new T.CanvasTexture(lamps.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; U.uField.value = map;
+
+  // Furniture goes in last, when every pole and tree already stands.
+  for (const r of roads) life.downtown(r); for (const r of east) if (!/^Link/.test(r.name)) life.east(r);
 
   // ---- race dressing: arrows at the turns, a gantry. Built when a race first uses its route.
   const sets = new Map(), key = new T.PointLight(0xffb878, 0, 26, 1.6); scene.add(key);
@@ -211,6 +230,6 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     update(dt, p, q) {
       if (cameras.group.visible) cameras.update(dt, p);
       if (Math.hypot(p.x - seen.x, p.z - seen.z) > 12) { seen.copy(p); K.setLamps(lit.filter(l => Math.abs(l.x - p.x) < 130 && Math.abs(l.z - p.z) < 130)); const town = p.x < 700; for (const m of greenery) m.visible = Math.hypot(m.boundingSphere.center.x - p.x, m.boundingSphere.center.z - p.z) - m.boundingSphere.radius < (m.geometry === coneGeo ? 170 : town ? 700 : 320); for (const [m, key] of shown) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius < (town ? { street: 900, shop: 700, sign: 420, links: 280, solid: 760 }[key] ?? 9999 : REACH[key] ?? 900); } } // in the mist this far off nothing is missed. From the East End only the towers are left of downtown
-      EE.update(dt, p); base(dt, p); if (q) U.uHead.value.set(p.x, p.z, 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); let power = 0; near.set(0, 0, 0); for (const l of U.uL.value) { const d = Math.hypot(l.x - p.x, l.z - p.z), w = Math.exp(-d * d / 160); power += w; near.x += l.x * w; near.z += l.z * w; } if (power > 1e-4) key.position.set(near.x / power, 6.4, near.z / power); key.intensity = Math.min(1, power) * LOOK.key; },
+      EE.update(dt, p); base(dt, p, q); if (q) U.uHead.value.set(p.x, p.z, 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); let power = 0; near.set(0, 0, 0); for (const l of U.uL.value) { const d = Math.hypot(l.x - p.x, l.z - p.z), w = Math.exp(-d * d / 160); power += w; near.x += l.x * w; near.z += l.z * w; } if (power > 1e-4) key.position.set(near.x / power, 6.4, near.z / power); key.intensity = Math.min(1, power) * LOOK.key; },
   });
 }

@@ -3,6 +3,7 @@
 // buildCabin(modelScene, envMap) -> { group, steeringWheel, update(dt, car, info) }
 // The model's needles ("14 | Needle 0n") turn about their local Y; the wheel ("16 | ...wheel") about its local Y too.
 import * as THREE from 'three';
+import { weld } from './kit.js';
 
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
@@ -50,8 +51,8 @@ export function buildCabin(model, envMap) {
   const g = new THREE.Group(); g.visible = false;
   const shell = model.clone(true); shell.position.z = OFFSET_Z; g.add(shell);
   const needles = {}, Y = new THREE.Vector3(0, 1, 0), tmpQ = new THREE.Quaternion(); let wheel = null;
-  shell.traverse((o) => {
-    if (o.isMesh) { o.material = o.material.clone(); o.material.envMap = envMap; o.material.envMapIntensity = 0.8; }
+  const mine = new Map(); shell.traverse((o) => {
+    if (o.isMesh) { const from = o.material; o.material = mine.get(from) || mine.set(from, from.clone()).get(from); o.material.envMap = envMap; o.material.envMapIntensity = 0.8; }
     const m = /^14[ _]\|[ _]Needle[ _](\d\d)/.exec(o.name);
     if (m && DIALS[m[1]] && !needles[DIALS[m[1]][0]]) needles[DIALS[m[1]][0]] = { o, q0: o.quaternion.clone(), d: DIALS[m[1]] };
     if (/^16[ _]\|/.test(o.name) && !wheel) wheel = { o, q0: o.quaternion.clone() };
@@ -66,9 +67,19 @@ export function buildCabin(model, envMap) {
     c.position.copy(A).add(B).multiplyScalar(0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize()); g.add(c); };
   const trim = std({ color: '#1c1d22', roughness: 0.6 }), cloth = std({ color: '#26272c', roughness: 0.95 }), metal = std({ color: '#8d9098', metalness: 0.85, roughness: 0.3 });
   // things the cockpit model leaves to the car: headliner, door cards, mirror, cage
+  const named = (name, o) => { const m = std(o); m.name = name; return m; }, vinyl = named('Door vinyl', { color: '#1d1d22', roughness: 0.62 }), hide = named('Door leather', { color: '#2a2529', roughness: 0.6 }), thread = named('Red thread', { color: '#8d1c18', roughness: 0.6 }), alloy = named('Satin alloy', { color: '#9a9ea6', metalness: 0.75, roughness: 0.32 }), dark = named('Vent recess', { color: '#0c0c0f', roughness: 0.8 });
+  cloth.name = 'Headliner cloth'; trim.name = 'Trim plastic';
   box(cloth, 1.45, 0.03, 1.25, 0, 1.385, -0.36);
-  for (const sx of [1, -1]) { box(trim, 0.05, 0.55, 1.5, sx * 0.76, 0.78, -0.05); box(cloth, 0.02, 0.2, 0.85, sx * 0.732, 0.86, 0.0); box(trim, 0.08, 0.04, 1.3, sx * 0.72, 1.03, -0.05); }
-  box(trim, 0.22, 0.065, 0.03, 0, 1.285, 0.33); add(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 10), trim, 0, 1.33, 0.33);
+  for (const sx of [1, -1]) {
+    box(vinyl, 0.05, 0.55, 1.5, sx * 0.76, 0.78, -0.05); box(vinyl, 0.08, 0.035, 1.34, sx * 0.725, 1.035, -0.05, 0, 0, sx * -0.18); // the card and its shoulder
+    box(hide, 0.028, 0.17, 0.92, sx * 0.728, 0.925, 0.0); for (const y of [0.848, 1.002]) for (let i = 0; i < 22; i++) box(thread, 0.002, 0.0026, 0.022, sx * 0.7128, y, -0.44 + i * 0.041); // a leather panel with its seams
+    box(hide, 0.095, 0.045, 0.60, sx * 0.690, 0.800, 0.02); box(alloy, 0.018, 0.022, 0.24, sx * 0.700, 0.905, 0.22); for (const z of [0.11, 0.33]) box(alloy, 0.03, 0.022, 0.02, sx * 0.712, 0.905, z); // armrest and pull
+    box(dark, 0.05, 0.012, 0.17, sx * 0.690, 0.826, 0.22); for (let i = 0; i < 3; i++) box(trim, 0.02, 0.012, 0.03, sx * 0.690, 0.834, 0.165 + i * 0.05); // window switches
+    { const ring = add(new THREE.TorusGeometry(0.075, 0.006, 6, 24), alloy, sx * 0.733, 0.665, 0.33, 0, Math.PI / 2, 0); ring.scale.set(1, 1, 1.4); add(new THREE.CircleGeometry(0.073, 24), dark, sx * 0.732, 0.665, 0.33, 0, -sx * Math.PI / 2, 0); for (let i = -4; i < 5; i++) box(trim, 0.004, 0.004, 2 * Math.sqrt(0.0053 - (i * 0.015) ** 2), sx * 0.729, 0.665 + i * 0.015, 0.33); } // speaker
+    box(cloth, 0.40, 0.014, 0.165, sx * 0.38, 1.352, 0.225, 0.13); box(trim, 0.014, 0.012, 0.165, sx * 0.18, 1.350, 0.225, 0.13); // sun visor
+  }
+  box(trim, 0.13, 0.03, 0.10, 0, 1.362, 0.20); for (const sx of [1, -1]) add(new THREE.CylinderGeometry(0.017, 0.017, 0.006, 14), named('Lamp lens', { color: '#d8d2c0', roughness: 0.3 }), sx * 0.035, 1.345, 0.20); // map lights
+  { const glass = named('Silvered mirror', { color: '#aab4bf', metalness: 1, roughness: 0.04 }); box(trim, 0.235, 0.07, 0.022, 0, 1.285, 0.338); const m = add(new THREE.PlaneGeometry(0.22, 0.056), glass, 0, 1.285, 0.3255, 0, Math.PI, 0); m.rotation.x = 0.06; } add(new THREE.CylinderGeometry(0.008, 0.008, 0.07, 10), trim, 0, 1.33, 0.345);
   for (const sx of [1, -1]) bar(metal, 0.022, [sx * 0.58, 0.6, -0.85], [sx * 0.58, 1.35, -0.85]);
   bar(metal, 0.022, [-0.58, 1.35, -0.85], [0.58, 1.35, -0.85]);
   // lived-in extras laid on the real dash surface (found with a downward ray)
@@ -83,6 +94,7 @@ export function buildCabin(model, envMap) {
   add(new THREE.ShapeGeometry(tree), std({ color: '#2e8a3c', side: THREE.DoubleSide, roughness: 0.9 }), 0, -0.1, 0, 0, 0, 0, fr);
   const lamp = new THREE.PointLight('#ffd9b0', 1.4, 2.2, 1.5); lamp.position.set(0, 1.15, -0.3); g.add(lamp);
   const fill = new THREE.PointLight('#ff9a70', 0.7, 2.5, 1.5); fill.position.set(0.3, 1.05, 0.5); g.add(fill);
+  weld(g, new Set([fr, lamp, fill, wheel?.o, ...Object.values(needles).map(n => n.o)].filter(Boolean)));
   let swing = 0, swingV = 0;
   function update(dt, car, info = {}) {
     if (!g.visible) return;

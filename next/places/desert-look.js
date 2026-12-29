@@ -2,6 +2,7 @@
 // dry grass that glows against the sun, a line of old power poles beside the one stretch of tarmac.
 import * as T from 'three';
 import { createLight } from '../light/kit.js';
+import { roadside } from './roadside.js';
 import { buildGates, buildLand, fitBake } from './stage-look.js';
 
 const SUN = [.80, .235, .55];
@@ -78,5 +79,6 @@ export async function buildDesert(scene, renderer, layout, say = async () => {})
   scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y < -.05 ? [.35, .37, .42] : [1, 1, 1]), people, crowd); scatter(tint(new T.SphereGeometry(.5, 8, 6), (x, y) => y > .12 ? [.3, .22, .16] : [1, 1, 1]), people, heads);
   K.far(people, { hide: 230 }); K.far(cube, { hide: 650 }); scatter(cube, flat, boxes); buildGates(K, layout, { bar: 0xe06a2a, title: 'DESERT' });
   await say('Calling the storm', .88);
+  roadside(K, layout, 'desert');
   K.finish(); return K.view;
 }

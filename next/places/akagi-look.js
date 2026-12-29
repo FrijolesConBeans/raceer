@@ -3,6 +3,7 @@
 // Everything is generated here; the light comes from light/kit.js.
 import * as T from 'three';
 import { createLight } from '../light/kit.js';
+import { roadside } from './roadside.js';
 
 const LAKE = [165, 95], WATER = -.75, DOWN = -.25;
 const VERMILION = 0xd8381e, INK = 0x15181d, PAPER = 0xf3e7cf;
@@ -153,5 +154,6 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
       }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); }
 
   await say('Painting the sky', .88);
+  roadside(K, track, 'akagi');
   finish(); return view;
 }
