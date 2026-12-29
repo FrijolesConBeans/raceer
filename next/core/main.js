@@ -46,7 +46,7 @@ const app = { phone, tilt, menu, save, S, events, input, sound, career, street, 
     resume();
   },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, setTraffic() { if (game) traffic(game); }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
-app.volumes(); const screens = createScreens(app);
+sound.light = phone; app.volumes(); const screens = createScreens(app);
 // Gus's code: all the money, cars and parts in both careers, and from then on nothing is kept until the page is loaded again.
 const secret = listen(createSecret(() => {
   if (disk.shut) return;
@@ -176,7 +176,7 @@ function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.tr
 // The cars and rules of one session.
 async function prepare(session, say) {
   const g = game, { T } = g;
-  await say('Rolling the car out', .92);
+  await say('Rolling the car out', .92); sound.ready(session.car);
   g.look = session.career ? street.look(session.car) : null; const model = variant(session.car, g.look), key = [session.car, model.body, model.dash].join();
   if (g.carKey !== key) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car, model); g.carId = session.car; g.carKey = key; }
   g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
@@ -375,6 +375,8 @@ function frame(now) {
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   if (g.friend) { const s = g.friend.puppet.state, d = g.friend.at, side = d ? Math.max(-1, Math.min(1, d.z < 1 ? d.x : -d.x)) : 0; sound.friend(dt, s && !s.still ? g.friend.car : null, { throttle: s?.throttle, away: g.friend.away, side }); } else sound.friend(dt, null);
   flames(g, move); sound.update(dt, g.car, { blown: !g.session.career || g.look?.blower !== false, boost: !!g.nitrous?.active && !g.paused, inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
+  if (!g.paused) { const ears = { pos: g.pose.pos, vel: g.car.vel, yaw: Math.atan2(2 * (g.pose.quat.x * g.pose.quat.z + g.pose.quat.w * g.pose.quat.y), 1 - 2 * (g.pose.quat.x ** 2 + g.pose.quat.y ** 2)) }; // the others going by, and what you have just knocked over
+    sound.passing(dt, [...(g.traffic?.cars || []).map(c => c.car || c), ...(g.race && !g.duel ? g.race.rivals.map(r => r.car) : []), ...(g.police?.units || []).map(u => u.car)], ears); for (const k of g.world.knocks?.() || []) sound.knock(k.speed, k.heavy); }
   const action = mobile?.active ? 'Tap ' + (g.base.shops?.some(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5) ? 'Enter' : 'Join') : input.device === 'gamepad' ? 'Press X' : 'Press Enter';
   const ask = pals?.asking; if (ask && (!g.route || g.done)) { g.spot = { go: () => pals.accept() }; g.hud.hint(`${pals.friend.name}: ${RACES.find(r => r[0] === ask.route)[1]}?   ${mobile?.active ? action : action + ' to join'}`); }
   else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }

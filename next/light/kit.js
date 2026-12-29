@@ -235,7 +235,7 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   const post = live && renderer.domElement ? createPost(renderer, U, SUN, R.post) : null;
   const extras = []; // props and other things that live with the place: { update(dt, p, quat), setQuality(q), dispose() }
   const view = {
-    extras, present(camera) { post?.present(camera); }, get eye() { return post?.seen; }, // call it right after drawing a frame
+    extras, present(camera) { post?.present(camera); }, get eye() { return post?.seen; }, knocks: () => extras.flatMap(x => x.knocks || []), // call it right after drawing a frame
     // Cars take on this place's light: they reflect its sky and go dark in the shade of the trees.
     dressCar(group) { group.traverse(o => { const m = o.material; if (!o.isMesh || !m || m.isShaderMaterial || m.userData.lit) return; m.userData.lit = true; if (m.isMeshBasicMaterial) return; if (env && 'envMap' in m) { m.envMap = env; m.envMapIntensity = (m.envMapIntensity ?? 1) * (R.carShine ?? 1.15); }
       const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)', f: PAINTWORK }); }; m.customProgramCacheKey = () => R.id + '-car' + (own ? before.toString() : ''); m.needsUpdate = true; }); },
