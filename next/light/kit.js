@@ -28,31 +28,31 @@ export function createLight(scene, renderer, recipe) {
   const R = { ...RECIPE, ...recipe }, B = { ...RECIPE.bake, ...recipe.bake }, SUN = new T.Vector3(...R.sun).normalize(), live = !!renderer.setRenderTarget;
   const m = { fall: .013, density: .00115, base: 0, cold: [.23, .29, .37], warm: [.74, .31, .105], burst: [.9, .38, .10], ...recipe.mist };
   const LIB = `
-uniform float uT; uniform vec3 uSun; uniform sampler2D uN,uStone,uWear,uSoil,uWall, uBake; uniform mat4 uBakeM; uniform samplerCube uSky; uniform vec4 uL[6]; uniform sampler2D uPrev; uniform mat4 uPrevVP; uniform float uPrevOn,uDim;
+uniform float uT; uniform vec3 uSun; uniform sampler2D uN,uStone,uWear,uSoil,uWall, uBake; uniform mat4 uBakeM; uniform samplerCube uSky; uniform vec4 uL[6]; uniform sampler2D uPrev; uniform mat4 uPrevVP; uniform float uPrevOn,uDim,uFine; // uFine: 0 low, 1 medium, 2 high. The extra layers are skipped where they cost more than they show
 float n1(vec2 p){ return texture2D(uN,p).r; }
 float fb(vec2 p){ return texture2D(uN,p).r*.5+texture2D(uN,p*2.7+.31).g*.3+texture2D(uN,p*7.3+.77).b*.2; }
 // Tarmac at a spot: rgb = its colour, w = how smooth it is. o: metres from the middle of the lane; fresh: 0 = old and cracked, 1 = new.
 // Two sizes of the same stones, turned against each other, so the pattern never shows.
 vec3 tarmacLean; float tarmacGap;
-vec4 tarmac(vec2 p,float fresh){ vec4 s=texture2D(uStone,p*.526),s2=texture2D(uStone,mat2(.80,.60,-.60,.80)*p*.231+.37),w=texture2D(uWear,p*.0625),w2=texture2D(uWear,mat2(.28,.96,-.96,.28)*p*.041+.6); float old=1.-fresh;
+vec4 tarmac(vec2 p,float fresh){ vec4 s=texture2D(uStone,p*.526),s2=s,w=texture2D(uWear,p*.0625),w2=w; if(uFine>.5) w2=texture2D(uWear,mat2(.28,.96,-.96,.28)*p*.041+.6); if(uFine>1.5) s2=texture2D(uStone,mat2(.80,.60,-.60,.80)*p*.231+.37); float old=1.-fresh;
   float crack=w.r*step(w.b,.3)*old,oil=max(w.g,w2.g*.7),fill=step(.35,w.b)*old,seal=smoothstep(.75,.95,w.b)*old,thin=w.a*.5+w2.a*.5; tarmacLean=vec3(s.g-.5,0.,s.b-.5)*(1.-.6*fill); tarmacGap=s.a;
   float tone=mix(s.r,s2.r,.35)*(.70+.62*thin); vec3 c=vec3(.0545,.0535,.0555)*(.42+1.18*tone); c=mix(c,vec3(.034,.034,.037)*(.55+.9*s.r),fill*.85); c=mix(c,vec3(.012,.012,.013),seal*.85); c*=1.-.66*crack; c=mix(c,c*vec3(.42,.40,.43),oil*.75); return vec4(c,clamp(.30+.35*fill+.5*seal+.45*oil-.4*crack,0.,1.)); }
 // Paint on it: worn off first where the stones stand proud and the road is cracked.
-float paintLeft(vec2 p,float worn){ vec4 s=texture2D(uStone,p*.526),w=texture2D(uWear,p*.0625+.21); return clamp(1.-smoothstep(.40-worn*.25,.80-worn*.30,w.a*.62+s.a*.42)*.92-w.r*.9,0.,1.); }
-vec3 grassAt(vec2 p){ float a=texture2D(uSoil,p*.31).r,b=texture2D(uSoil,mat2(.6,.8,-.8,.6)*p*.117+.3).r,n=texture2D(uN,p*.013).r*.6+texture2D(uN,p*.06).g*.4; return mix(vec3(.030,.046,.015),vec3(.088,.100,.034),clamp(a*.75+b*.45-.25,0.,1.))*mix(vec3(.80,.95,.75),vec3(1.30,1.12,.95),smoothstep(.35,.68,n)); }
-vec3 earthAt(vec2 p){ float a=texture2D(uSoil,p*.31).g,b=texture2D(uSoil,mat2(.6,.8,-.8,.6)*p*.13+.3).g; return vec3(a*.62+b*.55); }
+float paintLeft(vec2 p,float worn){ vec4 w=texture2D(uWear,p*.0625+.21),s=w.aaaa; if(uFine>.5) s=texture2D(uStone,p*.526); return clamp(1.-smoothstep(.40-worn*.25,.80-worn*.30,w.a*.62+s.a*.42)*.92-w.r*.9,0.,1.); }
+vec3 grassAt(vec2 p){ float a=texture2D(uSoil,p*.31).r,b=a; if(uFine>.5) b=texture2D(uSoil,mat2(.6,.8,-.8,.6)*p*.117+.3).r; vec4 N=texture2D(uN,p*.016); float n=N.r*.6+N.g*.4; return mix(vec3(.030,.046,.015),vec3(.088,.100,.034),clamp(a*.75+b*.45-.25,0.,1.))*mix(vec3(.80,.95,.75),vec3(1.30,1.12,.95),smoothstep(.35,.68,n)); }
+vec3 earthAt(vec2 p){ float a=texture2D(uSoil,p*.31).g,b=a; if(uFine>.5) b=texture2D(uSoil,mat2(.6,.8,-.8,.6)*p*.13+.3).g; return vec3(a*.62+b*.55); }
 // Sunlight left after the trees and buildings (baked once; soft-edged by hand-blending four texels).
 float sunAt(vec3 p){ vec4 q=uBakeM*vec4(p,1.); vec3 c=q.xyz*.5+.5; if(any(lessThan(c,vec3(0.)))||any(greaterThan(c,vec3(1.))))return 1.;
   if(dot(p-cameraPosition,p-cameraPosition)>19600.)return step(c.z-.0011,texture2D(uBake,c.xy).r);
   vec2 S=vec2(textureSize(uBake,0)),t=c.xy*S-.5,f=fract(t); vec2 b=(floor(t)+.5)/S,e=1./S; float z=c.z-.0011;
   vec4 v=vec4(step(z,texture2D(uBake,b).r),step(z,texture2D(uBake,b+vec2(e.x,0.)).r),step(z,texture2D(uBake,b+vec2(0.,e.y)).r),step(z,texture2D(uBake,b+e).r));
   return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y); }
-${R.clouds?.shade ? `float cloudShade(vec3 p){ vec2 q=p.xz*.00125+vec2(uT*.0035,uT*.0018); float k=texture2D(uN,q).r*.65+texture2D(uN,q*2.3+.4).g*.35; return 1.-${f(R.clouds.shade)}*smoothstep(.42,.62,k); }` : 'float cloudShade(vec3 p){ return 1.; }'}
+${R.clouds?.shade ? `float cloudShade(vec3 p){ if(uFine<.5) return 1.; vec2 q=p.xz*.00125+vec2(uT*.0035,uT*.0018); vec4 N=texture2D(uN,q); float k=N.r*.65+N.g*.35; return 1.-${f(R.clouds.shade)}*smoothstep(.42,.62,k); }` : 'float cloudShade(vec3 p){ return 1.; }'}
 float sunQuick(vec3 p){ vec3 c=(uBakeM*vec4(p,1.)).xyz*.5+.5; return any(greaterThan(abs(c-.5),vec3(.5)))?1.:step(c.z-.0011,texture2D(uBake,c.xy).r); }
 // Galvanised steel: dull at arm's length, a mirror of the sky when you look along it.
 vec3 sheen(vec3 P,float k){ vec3 n=cross(dFdx(P),dFdy(P)); float l=length(n); if(l<1e-9) return vec3(0.); n/=l; vec3 V=P-cameraPosition; V/=max(length(V),1e-3); if(dot(n,V)>0.)n=-n; float e=1.+dot(n,V); e=clamp(e,0.,1.); return min(max(textureCube(uSky,reflect(V,n),3.2).rgb,0.),8.)*k*(.16+.84*e*e*e); }
 // Mist that pools low and catches the sun when you look toward it.
-vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/max(L,1e-3); float k=${f(m.fall)},y=r.y*L*k; float a=${f(m.density)}*exp(-k*max(cameraPosition.y-${f(m.base)},-2.))*L*(abs(y)<.001?1.:(1.-exp(-y))/y); a*=1.+${f(m.patchy ?? .35)}*(texture2D(uN,p.xz*.0031+vec2(uT*.0021,uT*.0013)).r-.5)*exp(-L*.0035);
+vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/max(L,1e-3); float k=${f(m.fall)},y=r.y*L*k; float a=${f(m.density)}*exp(-k*max(cameraPosition.y-${f(m.base)},-2.))*L*(abs(y)<.001?1.:(1.-exp(-y))/y); if(uFine>.5) a*=1.+${f(m.patchy ?? .35)}*(texture2D(uN,p.xz*.0031+vec2(uT*.0021,uT*.0013)).r-.5)*exp(-L*.0035);
   float s=max(dot(r,uSun),0.); vec3 m=mix(${v3(m.cold)},${v3(m.warm)},pow(s,2.4)*.8)+${v3(m.burst)}*pow(s,14.)*.5; return mix(c,m,1.-exp(-a*vec3(.86,1.,1.22))); } // blue light is lost first: far things go pale and cool
 `;
   let seed = R.seed; const rnd = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296), span = (a, b) => a + (b - a) * rnd();
@@ -60,7 +60,7 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   let dice = R.seed * 3 + 11; const art = () => ((dice = Math.imul(1664525, dice) + 1013904223 >>> 0) / 4294967296), between = (a, b) => a + (b - a) * art(), burn = n => { while (n-- > 0) rnd(); };
   const white = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
   const skins = live && renderer.domElement ? createSurfaces(renderer) : null; // stone, wear, soil and wall: see surfaces.js
-  const U = { uStone: { value: skins?.stone || white }, uWear: { value: skins?.wear || white }, uSoil: { value: skins?.soil || white }, uWall: { value: skins?.wall || white }, uT: { value: 0 }, uSun: { value: SUN }, uN: { value: noiseTexture() }, uBake: { value: white }, uBakeM: { value: new T.Matrix4() }, uSky: { value: null }, uPrev: { value: white }, uPrevVP: { value: new T.Matrix4() }, uPrevOn: { value: 0 }, uDim: { value: 1 }, uL: { value: Array.from({ length: 6 }, () => new T.Vector4(0, -99, 0, 0)) } };
+  const U = { uStone: { value: skins?.stone || white }, uWear: { value: skins?.wear || white }, uSoil: { value: skins?.soil || white }, uWall: { value: skins?.wall || white }, uT: { value: 0 }, uSun: { value: SUN }, uN: { value: noiseTexture() }, uBake: { value: white }, uBakeM: { value: new T.Matrix4() }, uSky: { value: null }, uPrev: { value: white }, uPrevVP: { value: new T.Matrix4() }, uPrevOn: { value: 0 }, uDim: { value: 1 }, uFine: { value: 1 }, uL: { value: Array.from({ length: 6 }, () => new T.Vector4(0, -99, 0, 0)) } };
   function noiseTexture() { // tiling value noise, a different grain per channel; mipmaps keep it calm in the distance
     const n = 256, data = new Uint8Array(n * n * 4);
     for (let ch = 0; ch < 4; ch++) { const g = [16, 32, 64, 256][ch], v = Array.from({ length: g * g }, rnd), q = n / g;
@@ -233,14 +233,15 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
 #endif`;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const post = live && renderer.domElement ? createPost(renderer, U, SUN, R.post) : null;
+  let lean = false; // on Low the paint is one layer: without the clear coat it costs half
   const extras = []; // props and other things that live with the place: { update(dt, p, quat), setQuality(q), dispose() }
   const view = {
     extras, present(camera) { post?.present(camera); }, get eye() { return post?.seen; }, knocks: () => extras.flatMap(x => x.knocks || []), // call it right after drawing a frame
     // Cars take on this place's light: they reflect its sky and go dark in the shade of the trees.
     dressCar(group) { group.traverse(o => { const m = o.material; if (!o.isMesh || !m || m.isShaderMaterial || m.userData.lit) return; m.userData.lit = true; if (m.isMeshBasicMaterial) return; if (env && 'envMap' in m) { m.envMap = env; m.envMapIntensity = (m.envMapIntensity ?? 1) * (R.carShine ?? 1.15); }
-      const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)', f: PAINTWORK }); }; m.customProgramCacheKey = () => R.id + '-car' + (own ? before.toString() : ''); m.needsUpdate = true; }); },
+      const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)', f: PAINTWORK }); if (lean && m.isMeshPhysicalMaterial) sh.fragmentShader = '#undef USE_CLEARCOAT\n' + sh.fragmentShader; }; m.customProgramCacheKey = () => R.id + '-car' + (lean ? '-lean' : '') + (own ? before.toString() : ''); m.needsUpdate = true; }); },
     get light() { return light; },
-    setQuality(q) { post?.setQuality(q); clouds?.setQuality(q); for (const x of extras) x.setQuality?.(q); grassTo = q.grass; reachBy = { low: .65, high: 1.4 }[q.level] || 1; farOf.set(1e9, 0, 0); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
+    setQuality(q) { U.uFine.value = { low: 0, high: 2 }[q.level] ?? 1; skins?.setQuality(q.level); const thinner = !U.uFine.value; if (thinner !== lean) { lean = thinner; scene.traverse(o => { if (o.material?.isMeshPhysicalMaterial) o.material.needsUpdate = true; }); } post?.setQuality(q); clouds?.setQuality(q); for (const x of extras) x.setQuality?.(q); grassTo = q.grass; reachBy = { low: .65, high: 1.4 }[q.level] || 1; farOf.set(1e9, 0, 0); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
     dispose() { post?.dispose(); clouds?.dispose(); for (const x of extras) x.dispose?.(); for (const r of rules.values()) r.swap?.dispose(); for (const r of ruled || []) r[3].dispose(); scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
     update(dt, p, quat) {
       for (const x of extras) x.update?.(dt, p, quat);
