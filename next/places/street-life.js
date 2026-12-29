@@ -58,6 +58,6 @@ export function streetLife(K, city, material) {
   function lawns(blades, inPark) {
     const tones = [0x4a5c38, 0x54683c, 0x5e6640, 0x425434]; return createTurf(K, K.carpet, blades, (x, z, dice) => {
       const a = dice(), b = dice(), c = dice(), n = city.nearest(x, z), park = inPark(x, z), wild = x > 866 && n.edge > 3.1; if (!park && !(wild && n.edge < 46) || n.edge < 2.9) return null; const patch = .5 + .5 * Math.sin(x * .21 + 2 * Math.sin(z * .13)) * Math.cos(z * .19); if (a > (park ? .97 : .55 + .5 * patch) || city.wallAt(x, z) || dive(x, z)) return null;
-      const h = park ? .07 + .05 * b : .10 + .08 * b + (b > .75 ? .26 * patch : 0); return [(park ? -.165 : -.305), h, tones[Math.floor(c * 4)], 1 + .25 * b]; }, { cell: 4, per: 18, reach: 17 }); }
+      const h = park ? .07 + .05 * b : .10 + .08 * b + (b > .75 ? .26 * patch : 0); return [(park ? -.165 : -.305), h, tones[Math.floor(c * 4)], 1 + .25 * b]; }, { cell: 4, per: 16, reach: 17 }); }
   return { P, downtown, east, facade, lampPost, signal, timber, signs, parking, lawns };
 }

@@ -19,7 +19,7 @@ export function createTurf(K, geometry, material, where, { cell = 8, per = 20, r
   }
   build(reach);
   return { get mesh() { return mesh; },
-    setQuality(q) { const R = q.level === 'low' ? low : q.level === 'high' ? reach * 1.35 : reach; if (R !== own) { own = R; build(R); } },
+    setQuality(q) { const R = q.level === 'low' ? low : q.level === 'high' ? reach * 1.15 : reach; if (R !== own) { own = R; build(R); } },
     update(dt, p) {
       if (!mesh) return; const i = Math.floor(p.x / cell), j = Math.floor(p.z / cell);
       if (i !== cx || j !== cz) { const jump = Math.abs(i - cx) + Math.abs(j - cz) > 4; cx = i; cz = j; const h = side >> 1; todo = []; for (let a = -h; a <= side - 1 - h; a++) for (let b = -h; b <= side - 1 - h; b++) if (slots[wrap(j + b, side) * side + wrap(i + a, side)] !== `${i + a},${j + b}`) todo.push([i + a, j + b, a * a + b * b]); todo.sort((a, b) => a[2] - b[2]); if (jump) { for (const t of todo) plant(t); todo = []; } }

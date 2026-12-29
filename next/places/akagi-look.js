@@ -25,7 +25,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   const K = createLight(scene, renderer, { id: 'akagi', sky: SKY, over: BOW,
     // The storm that has just gone through: a heavy broken deck, open under the sun
     clouds: { base: 900, thick: 1500, size: 7200, cover: .68, dense: 1.35, sun: [7.4, 3.5, 1.5], top: [.36, .42, .54], under: [.075, .095, .14], wind: [58, 24], shade: .35, haze: 17000, mask: '1.-.75*smoothstep(.55,1.,dot(d,uSun))*smoothstep(.62,.2,d.y)' },
-    mist: { density: .00135, patchy: .75 }, post: { bloom: .42, threshold: .70, shafts: .30, vignette: .20, key: .36 } }), { U, SUN, rnd, span, dress, lambert, glow, LIB, WET, along, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, lampsAt, finish, view } = K;
+    mist: { density: .00135, patchy: .75 }, post: { bloom: .42, threshold: .70, shafts: .30, vignette: .18, key: .43 } }), { U, SUN, rnd, span, dress, lambert, glow, LIB, WET, along, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, lampsAt, finish, view } = K;
   const pts = track.centerline, N = pts.length - 1, at = (p, o) => [p.x + p.dirZ * o, p.z - p.dirX * o], ribbon = (...a) => K.ribbon(pts, { loop: true, extra: i => line[i] }, ...a);
   await say('Shaping the valley', 0.15);
   // ---- land: distance to the road shapes everything, on a coarse grid
@@ -42,7 +42,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   { const g = new T.PlaneGeometry((NX - 1) * STEP, (NZ - 1) * STEP, NX - 1, NZ - 1); g.rotateX(-Math.PI / 2); g.translate(X0 + (NX - 1) * STEP / 2, 0, Z0 + (NZ - 1) * STEP / 2);
     const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i))); g.computeVertexNormals();
     const m = new T.Mesh(g, dress('land', new T.MeshLambertMaterial({ color: 0xffffff }), { c: `{ vec4 A=texture2D(uN,vW.xz*.011),B=texture2D(uN,vW.xz*.094+.3); float a=A.r*.6+A.g*.3+.05,b=B.r*.55+B.b*.45,q=texture2D(uN,vW.xz*.31).r; vec3 g=mix(vec3(.045,.068,.026),vec3(.135,.125,.040),smoothstep(.38,.66,a+b*.3-.12)); g*=.62+.6*q+.25*b;
-        g=mix(g,vec3(.040,.034,.026),smoothstep(.1,-.55,vW.y+b*.5)); diffuseColor.rgb=g; }` })), at = g.index.array, W = NX - 1, C = 26; g.computeBoundingSphere(); // in blocks, so the half behind you is not drawn
+        g=mix(g,grassAt(vW.xz)*(.55+.9*b),.55); g=mix(g,vec3(.040,.034,.026),smoothstep(.1,-.55,vW.y+b*.5)); diffuseColor.rgb=g; }` })), at = g.index.array, W = NX - 1, C = 26; g.computeBoundingSphere(); // in blocks, so the half behind you is not drawn
     for (let bj = 0; bj < NZ - 1; bj += C) for (let bi = 0; bi < W; bi += C) { const idx = []; for (let j = bj; j < Math.min(NZ - 1, bj + C); j++) for (let i = bi; i < Math.min(W, bi + C); i++) for (let k = 0; k < 6; k++) idx.push(at[(j * W + i) * 6 + k]); const o = new T.BufferGeometry(), pos = g.attributes.position, box = new T.Box3(), v = new T.Vector3(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(idx); for (const k of idx) box.expandByPoint(v.fromBufferAttribute(pos, k)); o.boundingSphere = box.getBoundingSphere(new T.Sphere()); const q = new T.Mesh(o, m.material); q.name = 'terrain'; q.renderOrder = 2; scene.add(q); } }
 
   await say('Drying the racing line', 0.3);
@@ -52,21 +52,21 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
 
   const asphalt = dress('road', lambert(), { ...along, lift: '+vec3(0.,.05,0.)', fHead: 'varying vec3 vR;' + WET + 'float wet,pool;', c: `{ float s=vR.x,o=vR.y,w=fwidth(o),e=fwidth(s);
       vec4 A=texture2D(uN,vW.xz*.021),B=texture2D(uN,vW.xz*vec2(.11,.09)+.4); float grain=texture2D(uN,vW.xz*1.9).a,patchy=A.r*.6+A.g*.25+.075,m=B.r*.55+B.g*.3+B.b*.15;
-      vec3 a=vec3(.060,.062,.066)*(.72+.5*grain)*(.82+.36*patchy);
+      vec4 t=tarmac(vW.xz,.80); vec3 a=t.rgb*vec3(1.06,1.10,1.14)*(.84+.36*patchy);
       float d=abs(o-vR.z+(m-.5)*1.1),dry=(1.-smoothstep(.75,2.3,d))*smoothstep(.30,.52,patchy+.16);
       pool=smoothstep(.565,.66,m+.10*smoothstep(4.5,6.9,abs(o)))*(1.-dry); wet=mix(.80,.13,dry); wet=mix(wet,1.,pool);
       a*=mix(1.5,.72,wet); a*=1.-.42*(1.-smoothstep(.12,.42,abs(abs(o-vR.z)-.78)))*dry; // rubber, two wheel tracks
       float paint=(1.-smoothstep(.09,.09+w,abs(abs(o)-6.72))); float L=${(N * 2).toFixed(1)},sg=s>L-120.?s-L:s; // start line and grid
       float cheq=step(abs(sg),.85)*step(.5,fract((floor(sg/.425+.01)+floor(o/.425))*.5)); float slot=mod(-sg-4.,6.),row=floor((-sg-4.)/6.),ox=o-(mod(row,2.)<.5?3.:-3.);
       float box=step(sg,-4.)*step(row,15.)*step(abs(ox),1.5)*max(step(abs(slot-.6),.09),step(1.38,abs(ox))*step(.5,slot)*step(slot,1.9));
-      a=mix(a,vec3(.60,.58,.53)*(.75+.35*grain),max(max(paint,cheq*step(abs(o),6.6)),box)*(.72+.28*m)); diffuseColor.rgb=a; }`,
+      a=mix(a,vec3(.60,.58,.53)*(.72+.38*grain),max(max(paint,cheq*step(abs(o),6.6)),box)*(.35+.65*paintLeft(vW.xz,.28))); diffuseColor.rgb=a; }`,
     e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW);',
-    f: `{ vec2 r=(texture2D(uN,vW.xz*.55+uT*.004).ba-.5)*.055*(1.-pool)+(texture2D(uN,vW.xz*.23+uT*.013).rg-.5)*.012; float k=clamp(fresnel(vW)*1.25,0.,.9)*wet; gl_FragColor.rgb=mix(gl_FragColor.rgb,shine(vW,r,mix(2.6,.3,pool)),k); }` });
+    f: `{ vec2 r=(texture2D(uN,vW.xz*.55+uT*.004).ba-.5)*.055*(1.-pool)+(texture2D(uN,vW.xz*.23+uT*.013).rg-.5)*.012+tarmacLean.xz*.09*(1.-pool); float k=clamp(fresnel(vW)*1.25,0.,.9)*wet; gl_FragColor.rgb=mix(gl_FragColor.rgb,shine(vW,r,mix(2.6,.3,pool)),k); }` });
   const damp = (key, c, k) => dress(key, lambert({ side: T.DoubleSide }), { ...along, lift: '+vec3(0.,.05,0.)', fHead: 'varying vec3 vR;' + WET, c, e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW);', f: k ? `gl_FragColor.rgb=mix(gl_FragColor.rgb,shine(vW,(texture2D(uN,vW.xz*.6).rg-.5)*.09,2.5),fresnel(vW)*${k});` : '' });
   ribbon(7, -7, 0, 0, 0xffffff, asphalt, 'road');
-  const kerb = damp('kerb', 'diffuseColor.rgb*=.8+.3*texture2D(uN,vW.xz*.8).a;', '.7'), turf = damp('turf', '{ vec4 A=texture2D(uN,vW.xz*.12); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*.9).a; diffuseColor.rgb=mix(vec3(.040,.072,.022),vec3(.105,.120,.034),a)*(.55+.8*b); }', ''),
-    gravel = damp('gravel', '{ vec4 A=texture2D(uN,vW.xz*.07); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*2.3).a,g=A.b; diffuseColor.rgb=mix(vec3(.105,.098,.090),vec3(.185,.168,.148),a)*(.45+.55*b+.35*g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.075,.024),smoothstep(14.,16.,abs(vR.y)+a*1.5-.7)); }', '.5*smoothstep(.52,.68,texture2D(uN,vW.xz*.06+.4).r)'),
-    steel = dress('steel', lambert({ side: T.DoubleSide }), { ...along, fHead: 'varying vec3 vR;' + WET, c: 'diffuseColor.rgb*=.75+.4*fb(vW.xz*.2+vW.y);', e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW)*1.5;', f: 'gl_FragColor.rgb+=sheen(vW,.42);' });
+  const kerb = damp('kerb', '{ vec4 w=texture2D(uWall,vW.xz*.4); float left=paintLeft(vW.xz*.8,.18); diffuseColor.rgb=mix(vec3(.17,.165,.155),diffuseColor.rgb,.5+.5*left)*(.62+.60*w.r); diffuseColor.rgb*=1.-.45*smoothstep(.5,.75,texture2D(uN,vec2(vR.x*.02,vR.y*.3)).r)*(1.-smoothstep(7.,7.7,abs(vR.y))); }', '.7'), turf = damp('turf', '{ float worn=smoothstep(.55,.72,texture2D(uN,vW.xz*.12).r*.6+texture2D(uN,vW.xz*.33).g*.4)*(1.-smoothstep(8.6,9.6,abs(vR.y))); diffuseColor.rgb=mix(grassAt(vW.xz)*1.12,earthAt(vW.xz)*vec3(.105,.080,.055),worn*.8); }', ''),
+    gravel = damp('gravel', '{ vec4 A=texture2D(uN,vW.xz*.07); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*2.3).a,g=A.b; vec4 st=texture2D(uStone,vW.xz*.17),s3=texture2D(uStone,vW.xz.yx*.071+.3); diffuseColor.rgb=mix(vec3(.105,.098,.090),vec3(.185,.168,.148),a)*(.22+1.15*st.r+.35*s3.r)*(.55+.5*st.a)*(.85+.3*g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.075,.024),smoothstep(14.,16.,abs(vR.y)+a*1.5-.7)); }', '.5*smoothstep(.52,.68,texture2D(uN,vW.xz*.06+.4).r)'),
+    steel = dress('steel', lambert({ side: T.DoubleSide }), { ...along, fHead: 'varying vec3 vR;' + WET, c: '{ vec4 w=texture2D(uWall,vec2(vR.x*.11,vW.y*.9)); diffuseColor.rgb*=(.62+.55*w.r)*(1.-.3*w.g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.075,.035)*(.6+.8*w.r),smoothstep(.70,.95,w.a)*.55); }', e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW)*1.5;', f: 'gl_FragColor.rgb+=sheen(vW,.42);' });
   for (const s of [-1, 1]) {
     const lay = (a, b, ya, yb, c, m) => s > 0 ? ribbon(b, a, yb, ya, c, m) : ribbon(-a, -b, ya, yb, c, m);
     lay(7, 7.95, .004, .055, i => (i >> 1) % 2 ? VERMILION : PAPER, kerb); lay(7.95, 10, .055, 0, 0xffffff, turf); lay(10, 16.3, 0, -.02, 0xffffff, gravel); lay(16.3, 26, -.02, DOWN - .15, 0xffffff, turf);
@@ -97,7 +97,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   for (const [R, H, c, k] of [[1550, 330, 0x4a5a6e, 3], [1200, 215, 0x3a4a52, 5], [930, 120, 0x2c3d38, 7]]) { const g = new T.CylinderGeometry(R * .66, R, 1, 200, 9, true), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), t = p.getY(i) + .5; let r = .34, f = k, m = .3; for (let o = 0; o < 6; o++) { r += m * Math.sin(a * f + o * 2.3 + R + 1.2 * Math.sin(a * (f - 1) + o)); f = Math.round(f * 1.9); m *= .56; }
       const akagi = R > 1500 ? 1.15 * Math.exp(-(((a - 1.72) / .2) ** 2)) : 0, gully = 1 - .13 * Math.sin(t * Math.PI) * (1 + Math.sin(a * 47 + Math.sin(a * 13) * 3)); p.setXYZ(i, 320 + x * (1 + .03 * Math.sin(a * 31 + t * 4)), -25 + H * (Math.max(.12, r) + akagi) * t ** 1.5 * gully, 140 + z); }
-    g.computeVertexNormals(); const m = new T.Mesh(g, dress('ridge', new T.MeshLambertMaterial({ side: T.DoubleSide }), { sun: 0, c: 'diffuseColor.rgb*=.6+.8*texture2D(uN,vW.xz*.003+vW.y*.005).g;' })); m.material.color.set(c); m.renderOrder = 3; scene.add(m); }
+    g.computeVertexNormals(); const m = new T.Mesh(g, dress('ridge', new T.MeshLambertMaterial({ side: T.DoubleSide }), { sun: 0, c: '{ float b=texture2D(uN,vec2((vW.x+vW.z)*.0045,vW.y*.0016)).r,c=texture2D(uN,vec2((vW.x-vW.z)*.013,vW.y*.006)).g; diffuseColor.rgb*=.45+.75*b+.45*c; }' })); m.material.color.set(c); m.renderOrder = 3; scene.add(m); }
 
   // ---- lake, torii and its reflection
   const torii = (x, y, z, w, h, yaw, flip) => { const c = Math.cos(yaw), s = Math.sin(yaw), P = (u, Y, a, b, d, col, lean = 0) => box(x + c * u, y + flip * Y, z - s * u, a, b, d, col, yaw, lean * flip); const red = flip < 0 ? 0x8a2a1a : VERMILION, k = w * .045;

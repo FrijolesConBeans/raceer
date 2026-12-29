@@ -3,6 +3,7 @@
 // A place gives a recipe (sun, colours, mist, its own sky shader), adds its scenery, then calls finish().
 import * as T from 'three';
 import { createPost } from './post.js';
+import { createSurfaces } from './surfaces.js';
 import { createClouds, CLOUD_LOOKUP } from './clouds.js';
 
 const f = x => Number(x).toFixed(5), v3 = a => `vec3(${a.map(f)})`;
@@ -27,9 +28,19 @@ export function createLight(scene, renderer, recipe) {
   const R = { ...RECIPE, ...recipe }, B = { ...RECIPE.bake, ...recipe.bake }, SUN = new T.Vector3(...R.sun).normalize(), live = !!renderer.setRenderTarget;
   const m = { fall: .013, density: .00115, base: 0, cold: [.23, .29, .37], warm: [.74, .31, .105], burst: [.9, .38, .10], ...recipe.mist };
   const LIB = `
-uniform float uT; uniform vec3 uSun; uniform sampler2D uN, uBake; uniform mat4 uBakeM; uniform samplerCube uSky; uniform vec4 uL[6]; uniform sampler2D uPrev; uniform mat4 uPrevVP; uniform float uPrevOn,uDim;
+uniform float uT; uniform vec3 uSun; uniform sampler2D uN,uStone,uWear,uSoil,uWall, uBake; uniform mat4 uBakeM; uniform samplerCube uSky; uniform vec4 uL[6]; uniform sampler2D uPrev; uniform mat4 uPrevVP; uniform float uPrevOn,uDim;
 float n1(vec2 p){ return texture2D(uN,p).r; }
 float fb(vec2 p){ return texture2D(uN,p).r*.5+texture2D(uN,p*2.7+.31).g*.3+texture2D(uN,p*7.3+.77).b*.2; }
+// Tarmac at a spot: rgb = its colour, w = how smooth it is. o: metres from the middle of the lane; fresh: 0 = old and cracked, 1 = new.
+// Two sizes of the same stones, turned against each other, so the pattern never shows.
+vec3 tarmacLean; float tarmacGap;
+vec4 tarmac(vec2 p,float fresh){ vec4 s=texture2D(uStone,p*.526),s2=texture2D(uStone,mat2(.80,.60,-.60,.80)*p*.231+.37),w=texture2D(uWear,p*.0625),w2=texture2D(uWear,mat2(.28,.96,-.96,.28)*p*.041+.6); float old=1.-fresh;
+  float crack=w.r*step(w.b,.3)*old,oil=max(w.g,w2.g*.7),fill=step(.35,w.b)*old,seal=smoothstep(.75,.95,w.b)*old,thin=w.a*.5+w2.a*.5; tarmacLean=vec3(s.g-.5,0.,s.b-.5)*(1.-.6*fill); tarmacGap=s.a;
+  float tone=mix(s.r,s2.r,.35)*(.70+.62*thin); vec3 c=vec3(.0545,.0535,.0555)*(.42+1.18*tone); c=mix(c,vec3(.034,.034,.037)*(.55+.9*s.r),fill*.85); c=mix(c,vec3(.012,.012,.013),seal*.85); c*=1.-.66*crack; c=mix(c,c*vec3(.42,.40,.43),oil*.75); return vec4(c,clamp(.30+.35*fill+.5*seal+.45*oil-.4*crack,0.,1.)); }
+// Paint on it: worn off first where the stones stand proud and the road is cracked.
+float paintLeft(vec2 p,float worn){ vec4 s=texture2D(uStone,p*.526),w=texture2D(uWear,p*.0625+.21); return clamp(1.-smoothstep(.40-worn*.25,.80-worn*.30,w.a*.62+s.a*.42)*.92-w.r*.9,0.,1.); }
+vec3 grassAt(vec2 p){ float a=texture2D(uSoil,p*.31).r,b=texture2D(uSoil,mat2(.6,.8,-.8,.6)*p*.117+.3).r,n=texture2D(uN,p*.013).r*.6+texture2D(uN,p*.06).g*.4; return mix(vec3(.030,.046,.015),vec3(.088,.100,.034),clamp(a*.75+b*.45-.25,0.,1.))*mix(vec3(.80,.95,.75),vec3(1.30,1.12,.95),smoothstep(.35,.68,n)); }
+vec3 earthAt(vec2 p){ float a=texture2D(uSoil,p*.31).g,b=texture2D(uSoil,mat2(.6,.8,-.8,.6)*p*.13+.3).g; return vec3(a*.62+b*.55); }
 // Sunlight left after the trees and buildings (baked once; soft-edged by hand-blending four texels).
 float sunAt(vec3 p){ vec4 q=uBakeM*vec4(p,1.); vec3 c=q.xyz*.5+.5; if(any(lessThan(c,vec3(0.)))||any(greaterThan(c,vec3(1.))))return 1.;
   if(dot(p-cameraPosition,p-cameraPosition)>19600.)return step(c.z-.0011,texture2D(uBake,c.xy).r);
@@ -48,7 +59,8 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   // Pictures and shapes draw from their own dice, and throw the old number of dice on the shared ones: what they look like never moves a tree.
   let dice = R.seed * 3 + 11; const art = () => ((dice = Math.imul(1664525, dice) + 1013904223 >>> 0) / 4294967296), between = (a, b) => a + (b - a) * art(), burn = n => { while (n-- > 0) rnd(); };
   const white = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
-  const U = { uT: { value: 0 }, uSun: { value: SUN }, uN: { value: noiseTexture() }, uBake: { value: white }, uBakeM: { value: new T.Matrix4() }, uSky: { value: null }, uPrev: { value: white }, uPrevVP: { value: new T.Matrix4() }, uPrevOn: { value: 0 }, uDim: { value: 1 }, uL: { value: Array.from({ length: 6 }, () => new T.Vector4(0, -99, 0, 0)) } };
+  const skins = live && renderer.domElement ? createSurfaces(renderer) : null; // stone, wear, soil and wall: see surfaces.js
+  const U = { uStone: { value: skins?.stone || white }, uWear: { value: skins?.wear || white }, uSoil: { value: skins?.soil || white }, uWall: { value: skins?.wall || white }, uT: { value: 0 }, uSun: { value: SUN }, uN: { value: noiseTexture() }, uBake: { value: white }, uBakeM: { value: new T.Matrix4() }, uSky: { value: null }, uPrev: { value: white }, uPrevVP: { value: new T.Matrix4() }, uPrevOn: { value: 0 }, uDim: { value: 1 }, uL: { value: Array.from({ length: 6 }, () => new T.Vector4(0, -99, 0, 0)) } };
   function noiseTexture() { // tiling value noise, a different grain per channel; mipmaps keep it calm in the distance
     const n = 256, data = new Uint8Array(n * n * 4);
     for (let ch = 0; ch < 4; ch++) { const g = [16, 32, 64, 256][ch], v = Array.from({ length: g * g }, rnd), q = n / g;
@@ -142,14 +154,14 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
       if (plume) for (let k = 0; k < 26; k++) { const t = k / 26; c.strokeStyle = `rgba(255,240,214,${.9 - t * .4})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + lean * (1 - t * .35), top + t * 38); c.lineTo(x + lean * (1 - t * .35) + (rnd() - .35) * 15, top + t * 38 + 7); c.stroke(); } } });
   const tuft = join(...[0, 1.05, 2.1].map(a => { const g = new T.PlaneGeometry(1, 1); g.translate(0, .5, 0); g.rotateY(a); const n = g.attributes.normal; for (let i = 0; i < 4; i++) n.setXYZ(i, 0, 1, 0); return tint(g, (x, y) => { const k = .8 + 1.1 * y; return [k, k, k]; }); }));
   // A square metre of grass as single blades, no picture: they carry the ground's own colour, so together with it they read as turf (turf.js).
-  const carpet = (() => { const pos = [], col = [], nor = []; for (let i = 0; i < 15; i++) { const x = between(-.62, .62), z = between(-.62, .62), a = art() * 6.283, w = between(.012, .024), h = between(.45, 1), l = between(.10, .42), b = art() * 6.283, c = Math.cos(a) * w, d = Math.sin(a) * w, k = between(.8, 1.25); pos.push(x - c, 0, z - d, x + c, 0, z + d, x + Math.cos(b) * l * .3, h, z + Math.sin(b) * l * .3); for (const q of [.55, .55, 1.35]) col.push(k * q, k * q, k * q); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
+  const carpet = (() => { const pos = [], col = [], nor = []; for (let i = 0; i < 12; i++) { const x = between(-.62, .62), z = between(-.62, .62), a = art() * 6.283, w = between(.012, .024), h = between(.45, 1), l = between(.10, .42), b = art() * 6.283, c = Math.cos(a) * w, d = Math.sin(a) * w, k = between(.8, 1.25); pos.push(x - c, 0, z - d, x + c, 0, z + d, x + Math.cos(b) * l * .3, h, z + Math.sin(b) * l * .3); for (const q of [.55, .55, 1.35]) col.push(k * q, k * q, k * q); nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0); }
     const g = new T.BufferGeometry(); for (const [k, v] of [['position', pos], ['normal', nor], ['color', col]]) g.setAttribute(k, new T.Float32BufferAttribute(v, 3)); return g; })();
   const sway = k => ({ v: `{ vec3 o=vec3(0.);\n#ifdef USE_INSTANCING\no=instanceMatrix[3].xyz;\n#endif\nfloat g=sin(uT*1.3+o.x*.05+o.z*.04)*.6+sin(uT*3.1+o.x*.4)*.25; transformed.xz+=vec2(.8,.6)*g*${k}*position.y*position.y; }` });
   const M = {
     cedar: dress('cedar', lambert({ side: T.DoubleSide, map: bough, alphaTest: .38 }), { ...sway('.012'), e: glow('1.3'), sun: 'sunQuick' }), leaf: dress('leaf', lambert({ side: T.DoubleSide, map: leaf, alphaTest: .42 }), { ...sway('.02'), e: glow('2.6'), sun: 'sunQuick', lift: '+uSun*1.2' }),
     grass: dress('grass', lambert({ side: T.DoubleSide, map: blade(false), alphaTest: .4 }), { ...sway('.2'), e: glow('1.5'), sun: 'sunQuick', lift: '+uSun*.4' }), plume: dress('plume', lambert({ side: T.DoubleSide, map: blade(true), alphaTest: .42 }), { ...sway('.16'), e: glow('.7'), sun: 'sunQuick', lift: '+uSun*.4' }),
     turf: dress('turf', lambert({ side: T.DoubleSide }), { ...sway('.25'), e: glow('.8'), sun: 'sunQuick', lift: '+uSun*.4' }),
-    trunk: dress('trunk', lambert(), { c: 'diffuseColor.rgb*=mix(1.,.16,step(.72,texture2D(uN,vec2(vW.x+vW.z,vW.y*2.2)*.21).b));' }),
+    trunk: dress('trunk', lambert(), { c: '{ float pale=smoothstep(.45,.7,diffuseColor.g); vec2 q=vec2(vW.x+vW.z,vW.y); float bark=texture2D(uWall,q*vec2(.55,.30)).b; diffuseColor.rgb*=mix(.45+.85*bark,mix(1.,.16,step(.72,texture2D(uN,q*vec2(.21,.46)).b))*(.86+.2*bark),pale); }' }),
     room: dress('room', new T.MeshBasicMaterial({ vertexColors: true }), { sun: 0, c: `{ float u=vW.z+vW.x*.37,v=vW.y,k=n1(vec2(floor(u/2.15)*.137,floor(v/4.)*.31)); vec2 g=abs(fract(vec2(u/.72,v/.78))-.5); diffuseColor.rgb*=mix(vec3(.30,.20,.13),vec3(1.05,.80,.52),smoothstep(.22,.62,k))*(1.1-.35*fract(v/4.))*(1.-.75*smoothstep(.455,.475,max(g.x,g.y))); }` }),
     lit: dress('lit', new T.MeshBasicMaterial({ vertexColors: true }), { sun: 0 }),
   };
@@ -159,9 +171,9 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     const tiles = new Map(); for (const r of rows) { const k = Math.floor(r[0] / size) + ',' + Math.floor(r[2] / size); (tiles.get(k) || tiles.set(k, []).get(k)).push(r); }
     for (const list of tiles.values()) { const m = new T.InstancedMesh(geo, mat, list.length); list.forEach(([x, y, z, a, b, c, yaw = 0, color = 0xffffff, lean = 0], i) => { dummy.position.set(x, y, z); dummy.scale.set(a, b, c); dummy.rotation.set(0, yaw, lean); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); m.setColorAt(i, tone.set(color)); }); m.computeBoundingSphere(); if (into === scene) scattered.push(m); m.renderOrder = mat === M.cedar || mat === M.leaf || mat === M.grass || mat === M.plume ? 1 : 0; if (cast) casters.push(m); if (mat === M.grass || mat === M.plume) turfs.push(m); into.add(m); }
   }
-  const flat = dress('flat', lambert({ flatShading: true })), cube = tint(new T.BoxGeometry(), () => [1, 1, 1]), soft = canvas(128, 128, c => { const g = c.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.18, 'rgba(255,255,255,.32)'); g.addColorStop(.5, 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }, false);
+  const flat = dress('flat', lambert({ flatShading: true }), { c: '{ vec3 n=cross(dFdx(vW),dFdy(vW)); n=abs(n); vec2 q=n.y>n.x&&n.y>n.z?vW.xz:vec2(vW.x+vW.z,vW.y); vec4 w=texture2D(uWall,q*.31); diffuseColor.rgb*=(.66+.62*w.r)*(1.-.25*w.g)*(1.-.12*w.a); }' }), cube = tint(new T.BoxGeometry(), () => [1, 1, 1]), soft = canvas(128, 128, c => { const g = c.createRadialGradient(64, 64, 2, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.18, 'rgba(255,255,255,.32)'); g.addColorStop(.5, 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }, false);
   const add = (geo, mat, order = 0, casts = false) => { const o = new T.Mesh(geo, mat); o.renderOrder = order; if (casts) casters.push(o); scene.add(o); return o; };
-  let halo = [], env = null, light = 'reflections: ok'; const junk = [U.uN.value, white], focus = new T.Vector3();
+  let halo = [], env = null, light = 'reflections: ok'; const junk = [U.uN.value, white, ...(skins ? [skins] : [])], focus = new T.Vector3();
   const setLamps = points => { halo = points; };
   // Lamps: a soft halo at each point, and the six nearest light the road and streak in the wet.
   function lampsAt(points, color, size = 3.4) { halo = points; const haloG = new T.BufferGeometry().setFromPoints(halo), haloM = new T.PointsMaterial({ map: soft, color, size, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: .8, fog: false }); const halos = new T.Points(haloG, haloM); halos.frustumCulled = false; halos.renderOrder = 3; scene.add(halos); }

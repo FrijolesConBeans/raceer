@@ -21,14 +21,14 @@ vec3 sky(vec3 d,vec3 sun){
   vec3 haze=mix(vec3(.50,.55,.67),vec3(.98,.74,.47),pow(s,2.4)*.8)+vec3(1.,.66,.32)*pow(s,14.)*.5; return mix(c,haze,1.-smoothstep(.0,.05,up)); } // the same haze as the mist, so land and sky meet
 `;
 const LAND = `
-vec3 litter(vec2 p,out float leafy){ vec4 L=texture2D(uN,p*.055),Q=texture2D(uN,p*.055+.37); float h=Q.a*.75+texture2D(uN,p*.03+.6).r*.4; leafy=L.a; return mix(mix(vec3(.300,.030,.014),vec3(.470,.140,.022),smoothstep(.25,.62,h)),vec3(.520,.300,.050),smoothstep(.62,.95,h))*(.55+.75*Q.b); }
+vec3 litter(vec2 p,out float leafy){ vec4 L=texture2D(uN,p*.055),Q=texture2D(uN,p*.055+.37); float h=Q.a*.75+texture2D(uN,p*.03+.6).r*.4; leafy=L.a*.62+texture2D(uSoil,p*.47).a*.42; return mix(mix(vec3(.300,.030,.014),vec3(.470,.140,.022),smoothstep(.25,.62,h)),vec3(.520,.300,.050),smoothstep(.62,.95,h))*(.55+.75*Q.b)*(.62+.62*texture2D(uSoil,p*.47).a+.2*texture2D(uSoil,p*.8).r); }
 vec3 land(vec3 p,float steep){ vec4 A=texture2D(uN,p.xz*.0093),B=texture2D(uN,p.xz*.083+.3); float a=A.r*.6+A.g*.4,b=B.r*.55+B.b*.45,f=texture2D(uN,p.xz*.9).a,q; vec3 leaf=litter(p.xz,q);
-  vec3 c=mix(vec3(.052,.040,.026),vec3(.050,.070,.024),smoothstep(.42,.62,a+b*.25-.12))*(.6+.55*f+.25*b); float thick=smoothstep(.30,.68,a*.75+b*.35); c=mix(c,leaf,smoothstep(.78,.62,q+(1.-thick)*.42)*.9);
-  c=mix(c,vec3(.105,.098,.092)*(.45+.8*b)*(.7+.5*f),smoothstep(.20,.42,steep+b*.10)); return c; }`;
+  vec3 c=mix(vec3(.052,.040,.026),vec3(.050,.070,.024),smoothstep(.42,.62,a+b*.25-.12))*(.30+.95*earthAt(p.xz).r)*(.7+.35*f+.25*b); float thick=smoothstep(.30,.68,a*.75+b*.35); c=mix(c,leaf,smoothstep(.78,.62,q+(1.-thick)*.42)*.9);
+  vec4 rk=texture2D(uWall,vec2(p.x+p.z,p.y*1.3)*.13),r2=texture2D(uWall,vec2(p.x-p.z,p.y)*.041); c=mix(c,vec3(.112,.104,.097)*(.30+.75*rk.r+.45*r2.b)*(1.-.4*rk.g)*(.75+.5*b),smoothstep(.20,.42,steep+b*.10)); return c; }`;
 const ROAD = `
 vec4 track(float s,float o,vec3 g){ float n=texture2D(uN,vec2(o*.05,s*.012)).r,m=texture2D(uN,vec2(o*.31,s*.043)+.2).g,f=texture2D(uN,vW.xz*1.1).a,f2=texture2D(uN,vW.xz*2.7+.4).a,q; vec3 leaf=litter(vW.xz*1.25+3.,q);
-  float lane=o+(n-.5)*1.1,rut=exp(-pow(abs(abs(lane)-.88)/.40,2.)),w=abs(o)+(m-.5)*1.7; vec4 G=texture2D(uN,vW.xz*.21),Q2=texture2D(uN,vW.xz*.17+.7); float grit=G.b*.45+f*.55; vec3 c=mix(vec3(.150,.122,.094),vec3(.262,.226,.184),n*.6+Q2.g*.4)*(.42+.55*grit+.38*f2); c=mix(c,vec3(.34,.315,.28)*(.7+.5*f2),smoothstep(.74,.90,Q2.a+(1.-rut)*.06)*.6); c=mix(c,vec3(.105,.080,.058)*(.45+.95*grit),rut*.80);
-  float p=texture2D(uN,vec2(o*.045+.1,s*.021)).r*.65+texture2D(uN,vW.xz*.09).g*.35,pool=smoothstep(.640,.685,p+rut*.075)*(1.-smoothstep(3.2,4.2,w)); c=mix(c,vec3(.030,.027,.024),pool*.85);
+  float lane=o+(n-.5)*1.1,rut=exp(-pow(abs(abs(lane)-.88)/.40,2.)),w=abs(o)+(m-.5)*1.7; vec4 G=texture2D(uN,vW.xz*.21),Q2=texture2D(uN,vW.xz*.17+.7); vec4 st=texture2D(uStone,vW.xz*.23),s3=texture2D(uStone,vW.xz.yx*.094+.4); float grit=G.b*.15+f*.15+st.r*.55+s3.r*.45; vec3 c=mix(vec3(.150,.122,.094),vec3(.262,.226,.184),n*.6+Q2.g*.4)*(.42+.55*grit+.38*f2); c=mix(c,vec3(.34,.315,.28)*(.7+.5*f2),smoothstep(.74,.90,Q2.a+(1.-rut)*.06)*.6); c=mix(c,vec3(.105,.080,.058)*(.45+.95*grit),rut*.80);
+  float p=texture2D(uN,vec2(o*.045+.1,s*.021)).r*.65+texture2D(uN,vW.xz*.09).g*.35,pool=smoothstep(.640,.685,p+rut*.075)*(1.-smoothstep(3.2,4.2,w)); c*=.72+.42*st.a; c=mix(c,vec3(.030,.027,.024),pool*.85);
   float drift=smoothstep(2.4,4.9,w)*.85+(1.-smoothstep(.15,.75,abs(lane)))*.33+.05; c=mix(c,leaf,smoothstep(1.02,.80,q+1.-drift)*.92*(1.-pool*.8)); return vec4(mix(c,g,smoothstep(4.6,6.2,w)),max(pool*.95,(.03+.13*rut)*(1.-smoothstep(3.5,4.8,w)))); }`;
 
 export async function buildMomiji(scene, renderer, layout, say = async () => {}) {
@@ -60,7 +60,7 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
   scatter(K.tuft, M.grass, grass, false); scatter(low, M.leaf, bush, false);
   const stone = tint((() => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, v = new T.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .17 * Math.sin(v.x * 4 + 1) * Math.cos(v.z * 3.4) + .12 * Math.sin(v.y * 5 + v.x * 3); p.setXYZ(i, v.x * k, v.y * k * .8, v.z * k); } g.computeVertexNormals(); return g; })(), (x, y) => y > .35 ? [.62, .78, .42] : [.8, .82, .86]), rocks = []; // moss on top
   for (let i = 0; i < 420; i++) { const p = pick(pts), o = pick([-1, 1]) * span(10, 60), x = p.x + p.dirZ * o, z = p.z - p.dirX * o, r = span(.4, 1.9); if (roadOff(x, z) > 25 + r) rocks.push([x, H(x, z) + r * .1, z, r, r * span(.7, 1.1), r, rnd() * 6, pick([0x8a8e94, 0x74797f, 0x9a9a98])]); }
-  scatter(stone, flat, rocks); K.far(wood, { hide: 210 }); K.far(low, { hide: 130 }); K.far(big, { swap: wild2, at: 75, hide: 340 }); K.far(tall, { swap: spire2, at: 75, hide: 340 }); K.far(wild, { hide: 430 }); K.far(spire, { swap: cedar(3, 4), at: 110, hide: 430 }); K.far(stone, { hide: 170 }); K.far(M.lit, { hide: 420 }); K.far(cube, { hide: 380 });
+  scatter(stone, flat, rocks); K.far(wood, { hide: 210 }); K.far(low, { hide: 130 }); K.far(big, { swap: wild2, at: 62, hide: 340 }); K.far(tall, { swap: spire2, at: 52, hide: 340 }); K.far(wild, { hide: 430 }); K.far(spire, { swap: cedar(3, 4), at: 110, hide: 430 }); K.far(stone, { hide: 170 }); K.far(M.lit, { hide: 420 }); K.far(cube, { hide: 380 });
 
   await say('Setting the rails', .65);
   { // ---- guard rails: a folded steel beam on posts, one strip per run
