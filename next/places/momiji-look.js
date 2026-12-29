@@ -13,7 +13,6 @@ vec3 sky(vec3 d,vec3 sun){
   float up=max(d.y,0.),s=max(dot(d,sun),0.),l=max(length(d.xz),1e-4),toward=pow(clamp(.5+.5*dot(d.xz/l,normalize(sun.xz)),0.,1.),1.6),a=atan(d.x,d.z);
   vec3 low=mix(vec3(.60,.50,.58),vec3(1.12,.80,.46),toward),mid=mix(vec3(.36,.47,.66),vec3(.72,.70,.66),toward),top=vec3(.115,.225,.42);
   vec3 c=mix(mix(low,mid,smoothstep(0.,.20,up)),top,smoothstep(.12,.80,up)); c+=vec3(1.2,.72,.30)*pow(s,24.)*.55+vec3(.9,.55,.25)*pow(s,5.)*.16;
-  vec2 p=d.xz/(up+.14); float k=cl(vec2(p.x*.5+p.y*.2,p.y*1.5-p.x*.6)+5.),v=smoothstep(.50,.84,k)*smoothstep(.06,.28,up); c=mix(c,mix(vec3(.66,.62,.70),vec3(1.30,.92,.60),toward),v*.55); // thin high cloud
   // the snow peak, front-lit across the valley
   float q=a+2.02; q=atan(sin(q),cos(q)); float side=abs(q),n=cl(vec2(q*22.,up*26.)),peak=.265*exp(-side*4.4)-.018+.012*(n-.5); peak=min(peak,.232+.010*n);
   if(up<peak&&side<.9){ float face=.5+.5*sin(q*46.+n*7.+up*30.),snow=smoothstep(.095,.135,up+.05*(n-.5)+.02*face),lit=clamp(.55+q*3.2+(face-.5)*.8,0.,1.); vec3 rock=mix(vec3(.17,.23,.36),vec3(.40,.36,.42),lit),ice=mix(vec3(.42,.52,.74),vec3(1.12,.88,.74),lit); c=mix(mix(rock,ice,snow),low,(1.-smoothstep(0.,.13,up))*.45); }
@@ -33,8 +32,11 @@ vec4 track(float s,float o,vec3 g){ float n=texture2D(uN,vec2(o*.05,s*.012)).r,m
   float drift=smoothstep(2.4,4.9,w)*.85+(1.-smoothstep(.15,.75,abs(lane)))*.33+.05; c=mix(c,leaf,smoothstep(1.02,.80,q+1.-drift)*.92*(1.-pool*.8)); return vec4(mix(c,g,smoothstep(4.6,6.2,w)),max(pool*.95,(.03+.13*rut)*(1.-smoothstep(3.5,4.8,w)))); }`;
 
 export async function buildMomiji(scene, renderer, layout, say = async () => {}) {
-  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'momiji', leaf: 'maple', seed: 1126, sky: SKY, sun: SUN, sunColor: 0xffd9a4, sunPower: 4.6, hemi: [0xb4cbf0, 0x7a5a48, 2.25], back: 0x8fa0b8, disc: [16, 12, 7], discSize: 1.1, aura: [1.5, 1, .5], leafGlow: [1.1, .62, .26], glint: [1, .78, .48], lamp: [1, .55, .2], lampReach: 5000,
-    mist: { density: .0034, fall: .0115, base: 14, cold: [.50, .55, .67], warm: [.98, .74, .47], burst: [1, .66, .32] }, eye: [120, 60, 262], bake: fitBake(pts, SUN, 60, 24, [4096, 3072]) });
+  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'momiji', leaf: 'maple', seed: 1126, sky: SKY,
+    // Fair weather clouds, lit from the side, drifting behind the peak
+    clouds: { base: 1500, thick: 850, size: 5200, cover: .43, dense: .9, sun: [6.6, 5.0, 3.4], top: [.80, .90, 1.10], under: [.42, .48, .60], wind: [46, -18], shade: .45, haze: 24000, mask: 'smoothstep(.0,.03,d.y-max(.125,.262*exp(-abs(atan(sin(atan(d.x,d.z)+2.02),cos(atan(d.x,d.z)+2.02)))*4.4)))' },
+    post: { bloom: .30, threshold: .80, shafts: .55, vignette: .18, key: .34 }, sun: SUN, sunColor: 0xffd9a4, sunPower: 4.6, hemi: [0xb4cbf0, 0x7a5a48, 2.25], back: 0x8fa0b8, disc: [16, 12, 7], discSize: 1.1, aura: [1.5, 1, .5], leafGlow: [1.1, .62, .26], glint: [1, .78, .48], lamp: [1, .55, .2], lampReach: 5000,
+    mist: { density: .0036, patchy: .8, fall: .0115, base: 14, cold: [.50, .55, .67], warm: [.98, .74, .47], burst: [1, .66, .32] }, eye: [120, 60, 262], bake: fitBake(pts, SUN, 60, 24, [4096, 3072]) });
   const { rnd, span, scatter, tint, join, M, flat, cube, dress, lambert, cards, cedar, glow } = K, H = layout.heightAt, B = layout.built, pick = a => a[Math.floor(rnd() * a.length)], roadOff = (x, z) => layout.nearest(x, z).dist;
   await say('Cutting the pass', .15);
   buildLand(K, layout, { land: LAND, road: ROAD, reach: 260, step: 4, far: (mat, hole) => { // the mountain goes on: valley floor in front, high forest behind
@@ -83,6 +85,10 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
   for (const [s, side] of [[26, 1], [26, -1], [B.gates[0].s + 34, 1], [1246, 1], [3690, 1], [3690, -1]]) { const c = pts[s >> 1]; for (let i = 0; i < 15; i++) { const o = side * span(7.8, 11), v = span(-15, 15), x = c.x + c.dirZ * o + c.dirX * v, z = c.z - c.dirX * o + c.dirZ * v; if (roadOff(x, z) < 7.4 || layout.obstacles.some(t => Math.hypot(t.x - x, t.z - z) < t.r + .5)) continue; const h = span(1.5, 1.82), y = H(x, z); crowd.push([x, y + h * .42, z, .5, h * .82, .36, rnd() * 6, pick(coats)]); heads.push([x, y + h * .93, z, .26, .3, .26, 0, pick([0xc99a78, 0x9a6b4c, 0xe0b594])]); } }
   scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y < -.05 ? [.32, .34, .4] : [1, 1, 1]), people, crowd); scatter(tint(new T.SphereGeometry(.5, 8, 6), (x, y) => y > .1 ? [.35, .16, .14] : [1, 1, 1]), people, heads);
   scatter(cube, flat, boxes); scatter(cube, M.lit, glowing, false); buildGates(K, { ...layout, checkpoints: layout.checkpoints.filter(c => c.finish) }, { bar: VERMILION, title: 'MOMIJI' });
+
+  { // ---- mist between the trees: sheets that lie in the hollows beside and below the road
+    const rows = []; for (let i = 20; i < pts.length - 20; i += 24) for (const s of [-1, 1]) { const o = s * (22 + (i * 7 % 5) * 9), x = pts[i].x + pts[i].dirZ * o, z = pts[i].z - pts[i].dirX * o, y = H(x, z); if (roadOff(x, z) > 17 && y < pts[i].y + 7) rows.push([x, y + 2.5, z, 46 + i % 4 * 9, 8 + i % 3 * 2.5]); }
+    K.sheets(rows, { cold: [.62, .67, .78], warm: [1.05, .82, .56], alpha: .34, from: 16, to: 60, far: 420 }); }
 
   await say('Letting the leaves fall', .85);
   { // ---- leaves in the air: a box of them that travels with the camera, one draw

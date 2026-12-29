@@ -33,8 +33,11 @@ vec4 paved(float s,float o,vec3 g){ float f=texture2D(uN,vW.xz*1.7).a,n=texture2
   float sand=smoothstep(.52,.75,n+smoothstep(2.6,4.6,abs(o))*.4); c=mix(c,g*1.02,sand*.75); return vec4(mix(c,g,smoothstep(4.3,4.9,e)),0.); }`;
 
 export async function buildDesert(scene, renderer, layout, say = async () => {}) {
-  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'desert', seed: 4410, sky: SKY, sun: SUN, sunColor: 0xffb070, sunPower: 5.2, hemi: [0xb9b4d8, 0x8a5636, 1.35], back: 0xc08a60, disc: [15, 10, 5], discSize: 1.6, aura: [1.6, .8, .3], leafGlow: [1, .66, .30], glint: [1, .6, .28],
-    mist: { density: .00055, fall: .010, base: 0, cold: [.52, .36, .32], warm: [1.0, .52, .22], burst: [1, .45, .14] }, eye: [420, 14, 330], bake: fitBake(pts, SUN, 95, 22, [4096, 2048]) });
+  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'desert', seed: 4410, sky: SKY,
+    // A few high heaps of cloud, never in front of the dust storm
+    clouds: { base: 2100, thick: 900, size: 6400, cover: .36, dense: .85, sun: [7.6, 4.2, 1.9], top: [.72, .62, .66], under: [.42, .30, .28], wind: [70, 20], shade: .38, haze: 30000, mask: '1.-smoothstep(.30,.80,.5+.5*cos(atan(d.x,d.z)+1.15))*smoothstep(.42,.24,d.y)' },
+    post: { bloom: .34, threshold: .78, shafts: .22, shimmer: 1, vignette: .16, key: .38, grade: [1.01, 1, .985] }, sun: SUN, sunColor: 0xffb070, sunPower: 5.2, hemi: [0xb9b4d8, 0x8a5636, 1.35], back: 0xc08a60, disc: [15, 10, 5], discSize: 1.6, aura: [1.6, .8, .3], leafGlow: [1, .66, .30], glint: [1, .6, .28],
+    mist: { density: .00072, patchy: .9, fall: .010, base: 0, cold: [.52, .36, .32], warm: [1.0, .52, .22], burst: [1, .45, .14] }, eye: [420, 14, 330], bake: fitBake(pts, SUN, 95, 22, [4096, 2048]) });
   const { rnd, span, scatter, tint, join, M, flat, cube, dress, lambert } = K, H = layout.heightAt;
   await say('Raking the dunes', .15);
   const { away } = buildLand(K, layout, { land: LAND, road: ROAD, tarmac: PAVED, reach: 380, far: mat => { const g = new T.RingGeometry(300, 2900, 96, 14).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 700, z = p.getZ(i) + 350, d = Math.hypot(p.getX(i), p.getZ(i)); p.setXYZ(i, x, -14 + 26 * K.smooth(900, 2700, d) + 5 * Math.sin(x * .006) * Math.cos(z * .005), z); } g.computeVertexNormals(); K.add(g, mat, 2).name = 'terrain'; } });

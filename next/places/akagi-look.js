@@ -14,22 +14,18 @@ vec3 sky(vec3 d,vec3 sun){
   // the clear strip under the storm: molten near the sun, cold jade away from it
   vec3 low=mix(vec3(.30,.41,.50),vec3(1.02,.36,.085),toward),high=mix(vec3(.15,.27,.42),vec3(.42,.30,.25),toward);
   vec3 c=mix(low,high,smoothstep(.0,.27,up)); c+=vec3(1.4,.58,.15)*pow(s,40.)*.75+vec3(.9,.34,.08)*pow(s,6.)*.22;
-  // cloud deck on a flat ceiling, lit from below on the side facing the sun
-  vec2 p=d.xz/(up+.11)*.82; vec2 w=vec2(cl(p*.7+3.),cl(p*.7+9.)); float k=cl(p+w*1.5),k2=cl(p+w*1.5+normalize(sun.xz)*.28);
-  float cover=mix(.34,.52,toward)-smoothstep(.10,.55,up)*.25+pow(s,60.)*.12, den=smoothstep(cover,cover+.24,k)*smoothstep(.015,.11,up);
-  float lit=clamp((k-k2)*3.2+.36,0.,1.); vec3 body=mix(vec3(.052,.070,.105),vec3(.19,.23,.30),lit);
-  body+=vec3(1.30,.40,.12)*pow(toward,2.6)*lit*lit*exp(-up*2.1)*1.5+vec3(.5,.13,.15)*toward*lit*exp(-up*4.)*.5;
-  c=mix(c,body,den*.96);
   // rain curtain and rainbow opposite the sun
   float away=1.-toward; c=mix(c,vec3(.115,.15,.205)*(1.+.4*vn(vec2(atan(d.x,d.z)*26.,up*2.))),away*away*exp(-up*4.5)*.62);
-  float a=degrees(acos(clamp(dot(d,-sun),-1.,1.))),r=(a-39.6)/2.9; vec3 bow=clamp(vec3(1.-abs(r-.86)*2.6,1.-abs(r-.5)*2.6,1.-abs(r-.16)*2.6),0.,1.);
-  c+=(bow*vec3(.30,.27,.36)+(1.-smoothstep(36.,40.,a))*vec3(.018))*smoothstep(.02,.12,up)*(1.-.45*den);
   return c; }
 `;
+const BOW = `vec3 over(vec3 d,vec3 sun){ float a=degrees(acos(clamp(dot(d,-sun),-1.,1.))),r=(a-39.6)/2.9; vec3 bow=clamp(vec3(1.-abs(r-.86)*2.6,1.-abs(r-.5)*2.6,1.-abs(r-.16)*2.6),0.,1.); return (bow*vec3(.21,.19,.26)+(1.-smoothstep(36.,40.,a))*vec3(.018))*smoothstep(.02,.12,d.y)*smoothstep(.75,.25,d.y); }`;
 
 // say(text, share) reports loading progress and lets the browser breathe between chunks.
 export async function buildAkagi(scene, renderer, track, say = async () => {}) {
-  const K = createLight(scene, renderer, { id: 'akagi', sky: SKY }), { U, SUN, rnd, span, dress, lambert, glow, LIB, WET, along, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, lampsAt, finish, view } = K;
+  const K = createLight(scene, renderer, { id: 'akagi', sky: SKY, over: BOW,
+    // The storm that has just gone through: a heavy broken deck, open under the sun
+    clouds: { base: 900, thick: 1500, size: 7200, cover: .68, dense: 1.35, sun: [7.4, 3.5, 1.5], top: [.36, .42, .54], under: [.075, .095, .14], wind: [58, 24], shade: .35, haze: 17000, mask: '1.-.75*smoothstep(.55,1.,dot(d,uSun))*smoothstep(.62,.2,d.y)' },
+    mist: { density: .00135, patchy: .75 }, post: { bloom: .42, threshold: .70, shafts: .30, vignette: .20, key: .36 } }), { U, SUN, rnd, span, dress, lambert, glow, LIB, WET, along, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, lampsAt, finish, view } = K;
   const pts = track.centerline, N = pts.length - 1, at = (p, o) => [p.x + p.dirZ * o, p.z - p.dirX * o], ribbon = (...a) => K.ribbon(pts, { loop: true, extra: i => line[i] }, ...a);
   await say('Shaping the valley', 0.15);
   // ---- land: distance to the road shapes everything, on a coarse grid
@@ -145,13 +141,8 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   scatter(cube, flat, boxes); scatter(cube, M.room, lights, false);
   // Soft light around each lantern, and sheets of mist over the lake and at the forest edge.
   lampsAt(halo, 0xff9a45);
-  { const at3 = [], n = 20; for (let i = 0; i < n; i++) { const a = i * 2.4, onLake = i < 11; const x = onLake ? LAKE[0] + Math.cos(a) * span(5, 72) : 320 + Math.cos(a) * span(240, 420), z = onLake ? LAKE[1] + Math.sin(a) * span(5, 66) : 140 + Math.sin(a) * span(260, 440); if (!onLake && away(x, z) < 45) continue; at3.push([x, ground(x, z) < WATER ? .7 : ground(x, z) + 3, z, onLake ? span(46, 80) : span(90, 160), onLake ? span(3.5, 6) : span(12, 22), 1, rnd() * 9]); }
-    const g = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1)); g.instanceCount = at3.length; g.setAttribute('p', new T.InstancedBufferAttribute(new Float32Array(at3.flatMap(r => [r[0], r[1], r[2], r[6]])), 4)); g.setAttribute('s', new T.InstancedBufferAttribute(new Float32Array(at3.flatMap(r => [r[3], r[4]])), 2));
-    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'attribute vec4 p; attribute vec2 s; varying vec2 q; varying vec4 w; void main(){ q=uv; vec3 r=vec3(viewMatrix[0][0],0.,viewMatrix[2][0]); vec3 P=p.xyz+normalize(r)*position.x*s.x+vec3(0.,position.y*s.y,0.); w=vec4(P,p.w); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }',
-      fragmentShader: `varying vec2 q; varying vec4 w; ${LIB} void main(){ vec2 e=q*2.-1.; float n=n1(vec2(q.x*.5+w.w+uT*.004,q.y*.16+w.w)),a=smoothstep(1.,.1,length(e*vec2(1.,1.05)))*smoothstep(.28,.75,n)*.42; vec3 d=w.xyz-cameraPosition; float L=length(d); a*=smoothstep(14.,70.,L); float s=max(dot(d/L,uSun),0.); gl_FragColor=vec4(mix(vec3(.34,.40,.47),vec3(.95,.46,.19),pow(s,2.5)),a);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); }
+  { const at3 = [], n = 34; for (let i = 0; i < n; i++) { const a = i * 2.4, onLake = i < 14; const x = onLake ? LAKE[0] + Math.cos(a) * span(5, 72) : 320 + Math.cos(a) * span(240, 420), z = onLake ? LAKE[1] + Math.sin(a) * span(5, 66) : 140 + Math.sin(a) * span(260, 440); if (!onLake && away(x, z) < 45) continue; at3.push([x, ground(x, z) < WATER ? .7 : ground(x, z) + 3, z, onLake ? span(46, 80) : span(90, 160), onLake ? span(3.5, 6) : span(12, 22), 1, rnd() * 9]); }
+    K.sheets(at3).renderOrder = 2; }
 
   await say('Painting the sky', .88);
   roadside(K, track, 'akagi', ground);

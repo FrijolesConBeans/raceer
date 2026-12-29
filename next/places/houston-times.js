@@ -2,21 +2,27 @@
 // night: the way it was built, just after a storm. sunset: from two photos Gus took in his car (Dec 24, 2026): the sun has just gone down, blue grey above, orange at the end of
 // the road, everything else almost black. The sky's colours were measured on his photos. The sun goes down where it does in a Houston summer, which is straight down Navigation, Canal, Commerce and Texas.
 const NIGHT = {
+  steam: .55,
+  // The back of the storm: broken low cloud, the moon on its top and the city's sodium light on its belly.
+  clouds: { base: 700, thick: 800, size: 4600, cover: .60, dense: 1.15, sun: [.50, .58, .74], top: [.050, .058, .080], under: [.200, .112, .058], wind: [40, 16], haze: 15000 },
+  post: { bloom: .55, threshold: .62, vignette: .22, key: .20, eye: [.92, 1.16] },
   sky: `
 vec3 sky(vec3 d,vec3 sun){
   float up=max(d.y,0.),s=max(dot(d,sun),0.); vec3 c=mix(vec3(.105,.074,.066),vec3(.014,.018,.034),smoothstep(0.,.60,up)); c+=vec3(.17,.088,.036)*exp(-up*6.);
   vec2 u=d.xz/max(up,.02)*170.; float star=h2(floor(u)); c+=vec3(.55,.6,.75)*step(.9965,star)*smoothstep(.16,.5,up)*(1.-smoothstep(.05,.30,length(fract(u)-.5)));
   c+=vec3(.20,.24,.32)*pow(s,24.)+vec3(.5,.6,.75)*pow(s,420.)*.8;
-  vec2 p=d.xz/(up+.14)*.9; vec2 w=vec2(cl(p*.6+3.),cl(p*.6+9.)); float k=cl(p+w*1.4),k2=cl(p+w*1.4+normalize(sun.xz)*.25),den=smoothstep(.44,.68,k)*smoothstep(.02,.16,up),lit=clamp((k-k2)*3.+.35,0.,1.);
-  vec3 cloud=mix(vec3(.075,.046,.032),vec3(.030,.028,.036),smoothstep(.05,.7,up)); cloud+=vec3(.16,.080,.034)*exp(-up*3.2)*(.4+.6*(1.-lit))+vec3(.13,.16,.21)*pow(s,5.)*lit; return mix(c,cloud,den*.93); }
+return c; }
 `,
   light: { sun: [-.66, .36, -.60], sunColor: 0xa9c0ea, sunPower: .75, hemi: [0xa89cc0, 0x9a6a48, 1.9], back: 0x1a1518, disc: [3.2, 3.8, 4.6], discSize: 9, aura: [.4, .5, .65], glint: [.30, .36, .46], lamp: [1, .52, .19], leafGlow: [.3, .3, .3], carShine: 2.6,
-    mist: { density: .0019, fall: .017, base: 0, cold: [.128, .080, .056], warm: [.140, .100, .082], burst: [.05, .06, .08] } },
+    mist: { patchy: .6, density: .0021, fall: .017, base: 0, cold: [.128, .080, .056], warm: [.140, .100, .082], burst: [.05, .06, .08] } },
   // Light on a surface: the lamps' map, the player's headlights, and a little sky.
   lit: 'vec3 night(vec3 p){ vec3 f=field(p.xz); return vec3(.200,.170,.185)+f*3.1*exp(-max(p.y-2.,0.)*.075)+vec3(.16,.085,.04)*exp(-p.y*.03)+vec3(2.1,2.0,1.85)*uBeam*beam(p); }',
   wet: 1, windows: 1, warm: 1, cones: .42, key: 170, leaves: 1, halo: 1, wires: .75,
 };
 const SUNSET = {
+  steam: .22,
+  clouds: { base: 2600, thick: 700, size: 7600, cover: .40, dense: .8, sun: [3.0, .85, .20], top: [.20, .22, .26], under: [.30, .17, .13], wind: [40, 12], haze: 26000 },
+  post: { bloom: .46, threshold: .66, shafts: .16, vignette: .14, key: .25, eye: [1, 1.42] },
   sky: `
 vec3 sky(vec3 d,vec3 sun){
   float e=asin(clamp(d.y,-1.,1.))*57.2958,a=dot(normalize(d.xz+1e-5),normalize(sun.xz))*.5+.5,w=a*a*a;

@@ -46,7 +46,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   const { nearest } = city, data = { ...downtown, buildings: buildings(downtown) }, [bx0, bz0, bx1, bz1] = data.box, byEnds = new Map(city.roads.map(r => [r.a.join() + ';' + r.b.join(), r])), east = city.roads.slice(-city.eastRoads), crossings = city.crossings.filter(c => c.p[0] <= bx1),
     roads = data.roads.map(([a, b], i) => ({ r: byEnds.get(a.join() + ';' + b.join()), i })).filter(q => q.r && !(dive((q.r.a[0] + q.r.b[0]) / 2, (q.r.a[1] + q.r.b[1]) / 2)?.deep > 0 && /^Navigation/.test(q.r.name))).map(q => ({ ...q.r, i: q.i })),
     FX = bx0 - 220, FZ = bz0 - 220, FW = Math.max(bx1 - bx0, bz1 - bz0) + 440, FP = 2048, px = FP / FW;
-  const K = createLight(scene, renderer, { id: 'houston', seed: 279, sky: LOOK.sky, minLight: .04, ...LOOK.light, lampReach: 5200,
+  const K = createLight(scene, renderer, { id: 'houston', seed: 279, sky: LOOK.sky, clouds: LOOK.clouds, post: LOOK.post, minLight: .04, ...LOOK.light, lampReach: 5200,
     eye: [-470, 5, -30], bake: { at: [0, 0, 0], half: [900, 200], depth: 2400, size: [64, 64] } });
   const { rnd, dress, WET, U } = K, rgbOf = new Map(), rgb = c => rgbOf.get(c) || rgbOf.set(c, new T.Color(c).toArray()).get(c);
   U.uField = { value: null }; U.uField2 = { value: null }; U.uMap2 = { value: new T.Vector4(...EAST_MAP) }; U.uHead = { value: new T.Vector4(0, 0, 0, 1) }; U.uBeam = { value: new T.Vector3(1, 1, 1) }; U.uMap = { value: new T.Vector4(FX, FZ, FW, FW) };
@@ -179,6 +179,8 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     swap(o) { const was = { into, glows, cones }; into = o.into; glows = o.glows; cones = o.cones; return was; } }, EE = await eastEnd(kit, say);
   const map = new T.CanvasTexture(lamps.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; U.uField.value = map;
 
+  // Steam from the drains, lit by the street lamps. Only downtown.
+  { const rows = []; for (const r of roads) if (r.len > 60 && (r.i * 7) % 5 < 2) { const P = local(r), at = P(18 + (r.i * 13) % 20, (r.i % 2 ? 1 : -1) * (r.w / 2 + .9)); if (nearest(...at).edge > .4 && !clearFrontage(...at)) rows.push([at[0], 1.55, at[1], 2.3, 3.4]); } if (rows.length) K.sheets(rows, { cold: [.42, .27, .17], warm: [.42, .27, .17], alpha: LOOK.steam, rise: .16, from: 3, to: 9, far: 120 }); }
   // Furniture goes in last, when every pole and tree already stands.
   for (const r of roads) life.downtown(r); for (const r of east) if (!/^Link/.test(r.name)) life.east(r); for (const r of [...roads, ...east]) life.signs(r); for (const q of spaces) life.parking(...q);
   const boxes = data.parks.map(p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))]), inPark = (x, z) => boxes.some(([a, b, c, d], i) => x > a && x < c && z > b && z < d && inside(data.parks[i], x, z));

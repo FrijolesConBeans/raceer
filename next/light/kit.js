@@ -3,6 +3,7 @@
 // A place gives a recipe (sun, colours, mist, its own sky shader), adds its scenery, then calls finish().
 import * as T from 'three';
 import { createPost } from './post.js';
+import { createClouds, CLOUD_LOOKUP } from './clouds.js';
 
 const f = x => Number(x).toFixed(5), v3 = a => `vec3(${a.map(f)})`;
 const NOISE = `
@@ -11,6 +12,8 @@ float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2
 float cl(vec2 p){ float a=.5,s=0.; for(int i=0;i<6;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.1; a*=.5; } return s; }
 `;
 const RECIPE = {
+  clouds: null, // { cover, base, thick, sun, top, under, wind, mask, shade }: see clouds.js. shade = how much sun a cloud takes from the ground
+  over: '', // GLSL `vec3 over(vec3 d, vec3 sun)`: what hangs in front of the clouds, such as a rainbow
   mirror: 4, // metres up where a wet road looks for what it reflects
   post: {}, // bloom, sun shafts and the rest: see post.js
   id: 'place', seed: 7321, sun: [.47, .31, .83], sunColor: 0xffae62, sunPower: 4.4, hemi: [0xa9bedd, 0x4b4a3e, 1.5], back: 0x59636d,
@@ -33,12 +36,13 @@ float sunAt(vec3 p){ vec4 q=uBakeM*vec4(p,1.); vec3 c=q.xyz*.5+.5; if(any(lessTh
   vec2 S=vec2(textureSize(uBake,0)),t=c.xy*S-.5,f=fract(t); vec2 b=(floor(t)+.5)/S,e=1./S; float z=c.z-.0011;
   vec4 v=vec4(step(z,texture2D(uBake,b).r),step(z,texture2D(uBake,b+vec2(e.x,0.)).r),step(z,texture2D(uBake,b+vec2(0.,e.y)).r),step(z,texture2D(uBake,b+e).r));
   return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y); }
+${R.clouds?.shade ? `float cloudShade(vec3 p){ vec2 q=p.xz*.00125+vec2(uT*.0035,uT*.0018); float k=texture2D(uN,q).r*.65+texture2D(uN,q*2.3+.4).g*.35; return 1.-${f(R.clouds.shade)}*smoothstep(.42,.62,k); }` : 'float cloudShade(vec3 p){ return 1.; }'}
 float sunQuick(vec3 p){ vec3 c=(uBakeM*vec4(p,1.)).xyz*.5+.5; return any(greaterThan(abs(c-.5),vec3(.5)))?1.:step(c.z-.0011,texture2D(uBake,c.xy).r); }
 // Galvanised steel: dull at arm's length, a mirror of the sky when you look along it.
 vec3 sheen(vec3 P,float k){ vec3 n=cross(dFdx(P),dFdy(P)); float l=length(n); if(l<1e-9) return vec3(0.); n/=l; vec3 V=P-cameraPosition; V/=max(length(V),1e-3); if(dot(n,V)>0.)n=-n; float e=1.+dot(n,V); e=clamp(e,0.,1.); return min(max(textureCube(uSky,reflect(V,n),3.2).rgb,0.),8.)*k*(.16+.84*e*e*e); }
 // Mist that pools low and catches the sun when you look toward it.
-vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/max(L,1e-3); float k=${f(m.fall)},y=r.y*L*k; float a=${f(m.density)}*exp(-k*max(cameraPosition.y-${f(m.base)},-2.))*L*(abs(y)<.001?1.:(1.-exp(-y))/y);
-  float s=max(dot(r,uSun),0.); vec3 m=mix(${v3(m.cold)},${v3(m.warm)},pow(s,2.4)*.8)+${v3(m.burst)}*pow(s,14.)*.5; return mix(c,m,1.-exp(-a)); }
+vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/max(L,1e-3); float k=${f(m.fall)},y=r.y*L*k; float a=${f(m.density)}*exp(-k*max(cameraPosition.y-${f(m.base)},-2.))*L*(abs(y)<.001?1.:(1.-exp(-y))/y); a*=1.+${f(m.patchy ?? .35)}*(texture2D(uN,p.xz*.0031+vec2(uT*.0021,uT*.0013)).r-.5)*exp(-L*.0035);
+  float s=max(dot(r,uSun),0.); vec3 m=mix(${v3(m.cold)},${v3(m.warm)},pow(s,2.4)*.8)+${v3(m.burst)}*pow(s,14.)*.5; return mix(c,m,1.-exp(-a*vec3(.86,1.,1.22))); } // blue light is lost first: far things go pale and cool
 `;
   let seed = R.seed; const rnd = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296), span = (a, b) => a + (b - a) * rnd();
   // Pictures and shapes draw from their own dice, and throw the old number of dice on the shared ones: what they look like never moves a tree.
@@ -60,7 +64,7 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     Object.assign(sh.uniforms, U);
     sh.vertexShader = 'varying vec3 vW; uniform float uT;\n' + (o.vHead || '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (o.v || ''))
       .replace('#include <fog_vertex>', '{ vec4 w4=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nw4=instanceMatrix*w4;\n#endif\n#ifdef USE_BATCHING\nw4=batchingMatrix*w4;\n#endif\nvW=(modelMatrix*w4).xyz; }');
-    sh.fragmentShader = 'varying vec3 vW;\n' + LIB + (o.fHead || '') + '\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat arSun=' + (o.sun === 0 ? '1.' : `${o.sun || 'sunAt'}(vW${o.lift || ''})`) + ';\n' + (o.c || ''))
+    sh.fragmentShader = 'varying vec3 vW;\n' + LIB + (o.fHead || '') + '\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\nfloat arSun=' + (o.sun === 0 ? '1.' : `${o.sun || 'sunAt'}(vW${o.lift || ''})*cloudShade(vW)`) + ';\n' + (o.c || ''))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (o.e || '')).replace('#include <lights_fragment_begin>', sunlit)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + (o.f || '') + (o.clear ? '' : 'gl_FragColor.rgb=mist(gl_FragColor.rgb,vW);'));
   }
@@ -74,10 +78,11 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   scene.background = new T.Color(R.back); scene.add(new T.HemisphereLight(...R.hemi));
   const sun = new T.DirectionalLight(R.sunColor, R.sunPower); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.normalBias = .03; sun.shadow.bias = -.0006;
   Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 11, bottom: -11, near: 1, far: 90 }); scene.add(sun, sun.target); // only the cars move, so only they need a live shadow
-  const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, uSky: { value: null }, baked: { value: 0 } },
+  const clouds = live && R.clouds && renderer.domElement ? createClouds(renderer, SUN, R.clouds) : null;
+  const dome = new T.Mesh(new T.SphereGeometry(1, 48, 24), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, uSky: { value: null }, baked: { value: 0 }, ...(clouds?.uniforms || {}) },
     vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=(projectionMatrix*vec4(mat3(viewMatrix)*position,1.)).xyww; gl_Position.z*=.999999; }',
-    fragmentShader: `varying vec3 v; uniform vec3 sun; uniform float baked; uniform samplerCube uSky; ${NOISE} ${R.sky}
-      void main(){ vec3 d=normalize(v); vec3 c=min(max(baked>.5?textureCube(uSky,d).rgb:sky(d,sun),0.),60.); if(baked>.5)c+=${v3(R.disc)}*smoothstep(1.-.00032*${f(R.discSize)},1.-.00016*${f(R.discSize)},dot(d,sun))+${v3(R.aura)}*pow(max(dot(d,sun),0.),700.); gl_FragColor=vec4(c,1.);
+    fragmentShader: `varying vec3 v; uniform vec3 sun; uniform float baked; uniform samplerCube uSky; ${NOISE} ${R.sky} ${clouds ? CLOUD_LOOKUP : ''} ${R.over}
+      void main(){ vec3 d=normalize(v); vec3 c=min(max(baked>.5?textureCube(uSky,d).rgb:sky(d,sun),0.),60.); if(baked>.5)c+=${v3(R.disc)}*smoothstep(1.-.00032*${f(R.discSize)},1.-.00016*${f(R.discSize)},dot(d,sun))+${v3(R.aura)}*pow(max(dot(d,sun),0.),700.); ${clouds ? '{ vec4 k=cloudAt(d); c=c*k.a+k.rgb; }' : ''} ${R.over ? 'c+=over(d,sun);' : ''} c=min(max(c,0.),60.); gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
@@ -161,11 +166,21 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   // Lamps: a soft halo at each point, and the six nearest light the road and streak in the wet.
   function lampsAt(points, color, size = 3.4) { halo = points; const haloG = new T.BufferGeometry().setFromPoints(halo), haloM = new T.PointsMaterial({ map: soft, color, size, transparent: true, depthWrite: false, blending: T.AdditiveBlending, opacity: .8, fog: false }); const halos = new T.Points(haloG, haloM); halos.frustumCulled = false; halos.renderOrder = 3; scene.add(halos); }
 
+  // Sheets of mist, or steam when `rise` is set: soft flat pictures that always face you. rows: [x, y, z, width, height]
+  function sheets(rows, { cold = [.34, .40, .47], warm = [.95, .46, .19], alpha = .42, rise = 0, from = 14, to = 70, far = 1e9 } = {}) {
+    const g = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1)); g.instanceCount = rows.length; g.setAttribute('p', new T.InstancedBufferAttribute(new Float32Array(rows.flatMap(r => [r[0], r[1], r[2], art() * 9])), 4)); g.setAttribute('s', new T.InstancedBufferAttribute(new Float32Array(rows.flatMap(r => [r[3], r[4]])), 2));
+    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'attribute vec4 p; attribute vec2 s; varying vec2 q; varying vec4 w; void main(){ q=uv; vec3 r=vec3(viewMatrix[0][0],0.,viewMatrix[2][0]); r/=max(length(r),1e-3); vec3 P=p.xyz+r*position.x*s.x+vec3(0.,position.y*s.y,0.); w=vec4(P,p.w); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }',
+      fragmentShader: `varying vec2 q; varying vec4 w; ${LIB} void main(){ vec2 e=q*2.-1.; vec3 d=w.xyz-cameraPosition; float L=max(length(d),.01),n=n1(vec2(q.x*.5+w.w+uT*.004,q.y*${rise ? '.34-uT*' + f(rise) : '.16'}+w.w)); ${rise ? 'e.x*=1.9-.9*q.y; float a=smoothstep(1.,.0,abs(e.x))*smoothstep(0.,.08,q.y)*(1.-smoothstep(.35,1.,q.y))*smoothstep(.30,.72,n);' : 'float a=smoothstep(1.,.1,length(e*vec2(1.,1.05)))*smoothstep(.28,.75,n);'} a*=${f(alpha)}*smoothstep(${f(from)},${f(to)},L)*(1.-smoothstep(${f(far * .6)},${f(far)},L)); float s=max(dot(d/L,uSun),0.); gl_FragColor=vec4(mix(${v3(cold)},${v3(warm)},pow(s,2.5)),a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` })); m.frustumCulled = false; m.renderOrder = 3; m.name = 'mist'; scene.add(m); return m;
+  }
+
   // ---- paint the sky, bake the sun, then photograph the valley for reflections. Once, at load.
   function finish() { if (!live) return;
     const keep = [renderer.getRenderTarget(), renderer.toneMapping, renderer.shadowMap.autoUpdate], shot = (size, hide) => { const rt = new T.WebGLCubeRenderTarget(size, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), cam = new T.CubeCamera(1, 4000, rt); cam.position.set(...R.eye); const off = hide ? scene.children.filter(o => o !== dome && !o.isLight && o.visible) : []; off.forEach(o => o.visible = false); cam.update(renderer, scene); off.forEach(o => o.visible = true); return rt; };
     renderer.toneMapping = T.NoToneMapping; renderer.shadowMap.autoUpdate = false;
-    const sky = shot(1024, true); U.uSky.value = sky.texture; dome.material.uniforms.uSky.value = sky.texture; dome.material.uniforms.baked.value = 1;
+    const sky = shot(1024, true); U.uSky.value = sky.texture; dome.material.uniforms.uSky.value = sky.texture; dome.material.uniforms.baked.value = 1; clouds?.first();
     const cam = new T.OrthographicCamera(-B.half[0], B.half[0], B.half[1], -B.half[1], 1, B.depth), mid = new T.Vector3(...B.at); cam.position.copy(mid).addScaledVector(SUN, B.depth / 2); cam.lookAt(mid); cam.updateMatrixWorld(); cam.layers.set(1); casters.forEach(m => m.layers.enable(1));
     const rt = new T.WebGLRenderTarget(...B.size, { depthTexture: new T.DepthTexture(...B.size, T.UnsignedIntType), generateMipmaps: false }); rt.depthTexture.minFilter = rt.depthTexture.magFilter = T.NearestFilter;
     const bg = scene.background; scene.background = null; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); scene.background = bg;
@@ -208,19 +223,19 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   const post = live && renderer.domElement ? createPost(renderer, U, SUN, R.post) : null;
   const extras = []; // props and other things that live with the place: { update(dt, p, quat), setQuality(q), dispose() }
   const view = {
-    extras, present(camera) { post?.present(camera); }, // call it right after drawing a frame
+    extras, present(camera) { post?.present(camera); }, get eye() { return post?.seen; }, // call it right after drawing a frame
     // Cars take on this place's light: they reflect its sky and go dark in the shade of the trees.
     dressCar(group) { group.traverse(o => { const m = o.material; if (!o.isMesh || !m || m.isShaderMaterial || m.userData.lit) return; m.userData.lit = true; if (m.isMeshBasicMaterial) return; if (env && 'envMap' in m) { m.envMap = env; m.envMapIntensity = (m.envMapIntensity ?? 1) * (R.carShine ?? 1.15); }
       const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)', f: PAINTWORK }); }; m.customProgramCacheKey = () => R.id + '-car' + (own ? before.toString() : ''); m.needsUpdate = true; }); },
     get light() { return light; },
-    setQuality(q) { post?.setQuality(q); for (const x of extras) x.setQuality?.(q); grassTo = q.grass; reachBy = { low: .65, high: 1.4 }[q.level] || 1; farOf.set(1e9, 0, 0); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
-    dispose() { post?.dispose(); for (const x of extras) x.dispose?.(); for (const r of rules.values()) r.swap?.dispose(); for (const r of ruled || []) r[3].dispose(); scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
+    setQuality(q) { post?.setQuality(q); clouds?.setQuality(q); for (const x of extras) x.setQuality?.(q); grassTo = q.grass; reachBy = { low: .65, high: 1.4 }[q.level] || 1; farOf.set(1e9, 0, 0); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
+    dispose() { post?.dispose(); clouds?.dispose(); for (const x of extras) x.dispose?.(); for (const r of rules.values()) r.swap?.dispose(); for (const r of ruled || []) r[3].dispose(); scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
     update(dt, p, quat) {
       for (const x of extras) x.update?.(dt, p, quat);
-      thin(p); for (const m of turfs) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < grassTo;
+      clouds?.update(dt); thin(p); for (const m of turfs) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < grassTo;
       U.uT.value += dt; focus.copy(p); sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(SUN, 45); sun.target.updateMatrixWorld();
       const close = []; for (const h of halo) { const d = h.distanceToSquared(focus); if (close.length < 6 || d < close.at(-1)[1]) { close.push([h, d]); close.sort((a, b) => a[1] - b[1]); if (close.length > 6) close.pop(); } } for (let i = 0; i < Math.min(6, close.length); i++) { const [h, d] = close[i]; U.uL.value[i].set(h.x, h.y, h.z, Math.max(0, 1 - d / R.lampReach) * (.94 + .06 * Math.sin(U.uT.value * 7 + h.x))); } // the six nearest lanterns light the road
     },
   };
-  return { T, R, U, up: new T.Vector3(0, 1, 0), smooth, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, carpet, sway, M, scatter, far, flat, cube, soft, add, lampsAt, setLamps, finish, view, casters, get low() { return reachBy < 1; } };
+  return { T, R, U, up: new T.Vector3(0, 1, 0), smooth, SUN, scene, live, rnd, span, dress, patch, lambert, glow, LIB, WET, along, ribbon, tint, join, cedar, cards, canvas, tuft, carpet, sway, M, scatter, far, flat, cube, soft, add, lampsAt, setLamps, sheets, finish, view, casters, get low() { return reachBy < 1; } };
 }
