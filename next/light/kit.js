@@ -2,6 +2,7 @@
 // reflections in the road and the shine on the cars. Shadows of things that never move are baked once from the sun.
 // A place gives a recipe (sun, colours, mist, its own sky shader), adds its scenery, then calls finish().
 import * as T from 'three';
+import { createPost } from './post.js';
 
 const f = x => Number(x).toFixed(5), v3 = a => `vec3(${a.map(f)})`;
 const NOISE = `
@@ -10,6 +11,8 @@ float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2
 float cl(vec2 p){ float a=.5,s=0.; for(int i=0;i<6;i++){ s+=a*vn(p); p=mat2(1.6,1.2,-1.2,1.6)*p+7.1; a*=.5; } return s; }
 `;
 const RECIPE = {
+  mirror: 4, // metres up where a wet road looks for what it reflects
+  post: {}, // bloom, sun shafts and the rest: see post.js
   id: 'place', seed: 7321, sun: [.47, .31, .83], sunColor: 0xffae62, sunPower: 4.4, hemi: [0xa9bedd, 0x4b4a3e, 1.5], back: 0x59636d,
   disc: [14, 8, 3.4], discSize: 1, aura: [1.3, .62, .2],          // the sun itself, drawn over the painted sky
   glint: [1, .55, .22], lamp: [1, .47, .15], leafGlow: [1, .62, .26], lampReach: 14400,
@@ -21,7 +24,7 @@ export function createLight(scene, renderer, recipe) {
   const R = { ...RECIPE, ...recipe }, B = { ...RECIPE.bake, ...recipe.bake }, SUN = new T.Vector3(...R.sun).normalize(), live = !!renderer.setRenderTarget;
   const m = { fall: .013, density: .00115, base: 0, cold: [.23, .29, .37], warm: [.74, .31, .105], burst: [.9, .38, .10], ...recipe.mist };
   const LIB = `
-uniform float uT; uniform vec3 uSun; uniform sampler2D uN, uBake; uniform mat4 uBakeM; uniform samplerCube uSky; uniform vec4 uL[6];
+uniform float uT; uniform vec3 uSun; uniform sampler2D uN, uBake; uniform mat4 uBakeM; uniform samplerCube uSky; uniform vec4 uL[6]; uniform sampler2D uPrev; uniform mat4 uPrevVP; uniform float uPrevOn,uDim;
 float n1(vec2 p){ return texture2D(uN,p).r; }
 float fb(vec2 p){ return texture2D(uN,p).r*.5+texture2D(uN,p*2.7+.31).g*.3+texture2D(uN,p*7.3+.77).b*.2; }
 // Sunlight left after the trees and buildings (baked once; soft-edged by hand-blending four texels).
@@ -31,6 +34,8 @@ float sunAt(vec3 p){ vec4 q=uBakeM*vec4(p,1.); vec3 c=q.xyz*.5+.5; if(any(lessTh
   vec4 v=vec4(step(z,texture2D(uBake,b).r),step(z,texture2D(uBake,b+vec2(e.x,0.)).r),step(z,texture2D(uBake,b+vec2(0.,e.y)).r),step(z,texture2D(uBake,b+e).r));
   return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y); }
 float sunQuick(vec3 p){ vec3 c=(uBakeM*vec4(p,1.)).xyz*.5+.5; return any(greaterThan(abs(c-.5),vec3(.5)))?1.:step(c.z-.0011,texture2D(uBake,c.xy).r); }
+// Galvanised steel: dull at arm's length, a mirror of the sky when you look along it.
+vec3 sheen(vec3 P,float k){ vec3 n=cross(dFdx(P),dFdy(P)); float l=length(n); if(l<1e-9) return vec3(0.); n/=l; vec3 V=P-cameraPosition; V/=max(length(V),1e-3); if(dot(n,V)>0.)n=-n; float e=1.+dot(n,V); e=clamp(e,0.,1.); return min(max(textureCube(uSky,reflect(V,n),3.2).rgb,0.),8.)*k*(.16+.84*e*e*e); }
 // Mist that pools low and catches the sun when you look toward it.
 vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/max(L,1e-3); float k=${f(m.fall)},y=r.y*L*k; float a=${f(m.density)}*exp(-k*max(cameraPosition.y-${f(m.base)},-2.))*L*(abs(y)<.001?1.:(1.-exp(-y))/y);
   float s=max(dot(r,uSun),0.); vec3 m=mix(${v3(m.cold)},${v3(m.warm)},pow(s,2.4)*.8)+${v3(m.burst)}*pow(s,14.)*.5; return mix(c,m,1.-exp(-a)); }
@@ -39,7 +44,7 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   // Pictures and shapes draw from their own dice, and throw the old number of dice on the shared ones: what they look like never moves a tree.
   let dice = R.seed * 3 + 11; const art = () => ((dice = Math.imul(1664525, dice) + 1013904223 >>> 0) / 4294967296), between = (a, b) => a + (b - a) * art(), burn = n => { while (n-- > 0) rnd(); };
   const white = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
-  const U = { uT: { value: 0 }, uSun: { value: SUN }, uN: { value: noiseTexture() }, uBake: { value: white }, uBakeM: { value: new T.Matrix4() }, uSky: { value: null }, uL: { value: Array.from({ length: 6 }, () => new T.Vector4(0, -99, 0, 0)) } };
+  const U = { uT: { value: 0 }, uSun: { value: SUN }, uN: { value: noiseTexture() }, uBake: { value: white }, uBakeM: { value: new T.Matrix4() }, uSky: { value: null }, uPrev: { value: white }, uPrevVP: { value: new T.Matrix4() }, uPrevOn: { value: 0 }, uDim: { value: 1 }, uL: { value: Array.from({ length: 6 }, () => new T.Vector4(0, -99, 0, 0)) } };
   function noiseTexture() { // tiling value noise, a different grain per channel; mipmaps keep it calm in the distance
     const n = 256, data = new Uint8Array(n * n * 4);
     for (let ch = 0; ch < 4; ch++) { const g = [16, 32, 64, 256][ch], v = Array.from({ length: g * g }, rnd), q = n / g;
@@ -81,7 +86,10 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   // ---- wet surfaces mirror the sky cube, more at shallow angles; lamps smear into long streaks
   const WET = `
     vec3 shine(vec3 P,vec2 tilt,float blur){ vec3 V=normalize(cameraPosition-P),n=normalize(vec3(tilt.x,1.,tilt.y)),R=reflect(-V,n); R.y=abs(R.y)+.012; R=normalize(R);
-      vec3 c=min(max(textureCube(uSky,R,blur).rgb,0.),60.); float s=max(dot(R,uSun),0.); c+=${v3(R.glint)}*(pow(s,900.)*16.+pow(s,90.)*1.5)*sunAt(P+vec3(0.,.05,0.));
+      vec3 c=min(max(textureCube(uSky,R,blur).rgb,0.),60.);
+      // What stands around the road: look it up in the picture of a moment ago, where this ray comes out about four metres up.
+      if(uPrevOn>.5){ vec4 h=uPrevVP*vec4(P+R*clamp(${f(R.mirror)}/R.y,5.,110.),1.); if(h.w>.5){ vec2 q=h.xy/h.w*.5+.5; vec2 e=smoothstep(vec2(0.),vec2(.09),q)*smoothstep(vec2(0.),vec2(.05),1.-q); vec3 y=min(texture2D(uPrev,q).rgb,.985); y*=y; c=mix(c,y/(1.-.75*y*y),e.x*e.y*.9); } }
+      float s=max(dot(R,uSun),0.); c+=${v3(R.glint)}*(pow(s,900.)*16.+pow(s,90.)*1.5)*sunAt(P+vec3(0.,.05,0.));
       for(int i=0;i<6;i++){ vec3 L=uL[i].xyz-P; float d=length(L); L/=max(d,1e-3); float side=dot(L.xz,vec2(-R.z,R.x)/max(length(R.xz),1e-3)),tall=L.y-R.y; c+=${v3(R.lamp)}*uL[i].w*exp(-side*side*(900.+d*30.)-tall*tall*9.)*2.6*step(0.,dot(L.xz,R.xz)); }
       return c; }
     float fresnel(vec3 P){ float f=1.-max(normalize(cameraPosition-P).y,0.); return .025+.975*f*f*f*f*f; }
@@ -106,9 +114,10 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     burn(tiers * sides); const pos = [], col = [], uv = [], tri = (...v) => v.forEach(([x, y, z, c, a, b]) => { pos.push(x, y, z); col.push(c, c, c); uv.push(a, b); }), n = Math.max(3, sides >> 1) + (sides > 7 ? 1 : 0);
     for (let t = 0; t < tiers; t++) { const u = t / tiers, y = .11 + .76 * u, r = (.262 * (1 - u) ** .85 + .034) * between(.92, 1.06), top = y + .34 - .15 * u, spin = t * 1.9, half = Math.PI / n * 1.28;
       for (let j = 0; j < n; j++) { const a = spin + j / n * Math.PI * 2 + between(-.12, .12), k = r * between(.84, 1.14), dip = y - .035 * between(.2, 1.6), P = (w, R, h, c, U, V) => [Math.cos(a + w) * R, h, Math.sin(a + w) * R, c, U, V], tip = P(0, k * 1.05, dip, 1.32, .5, 0), L = P(-half, k * .98, dip + .012, 1.0, 0, .1), Q = P(half, k * .98, dip + .012, 1.0, 1, .1), T = [0, top, 0, .46, .5, 1];
-        tri(T, tip, L); tri(T, Q, tip); } }
+        if (sides < 4) tri(T, [Q[0], Q[1], Q[2], 1.15, 1, .02], [L[0], L[1], L[2], 1.15, 0, .02]); else { tri(T, tip, L); tri(T, Q, tip); } } }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); { const N = g.attributes.normal; for (let i = 0; i < N.count; i++) { const v = new T.Vector3(pos[i * 3] * 3.4 + N.getX(i) * .25, .42, pos[i * 3 + 2] * 3.4 + N.getZ(i) * .25).normalize(); N.setXYZ(i, v.x, v.y, v.z); } } // lit as one round tree, not as flat shingles
-    const stem = tint(new T.CylinderGeometry(.006, .021, .92, 5, 1, true).translate(0, .46, 0), () => [.75, .42, .3]), q = stem.attributes.uv; for (let i = 0; i < q.count; i++) q.setXY(i, .5, .6); return join(g, stem); // the trunk reads the solid middle of the picture
+    if (sides < 4) return g; // far off nobody sees the trunk
+    const stem = tint(new T.CylinderGeometry(.006, .021, .92, sides < 7 ? 3 : 6, 1, true).translate(0, .46, 0), () => [.75, .42, .3]), q = stem.attributes.uv; for (let i = 0; i < q.count; i++) q.setXY(i, .5, .6); return join(g, stem); // the trunk reads the solid middle of the picture
   }
   function cards(n, r, y, size) { // leaf clusters: each card is lit as if it were part of a round crown
     const gs = []; for (let i = 0; i < n; i++) { const a = i * 2.4, h = 1 - 2 * (i + .5) / n, q = Math.sqrt(1 - h * h), s = size * span(.8, 1.25), g = new T.PlaneGeometry(s, s); g.rotateX(span(-.7, .7)); g.rotateY(span(0, 6.3)); g.translate(Math.cos(a) * q * r * .72, y + h * r * 1.25, Math.sin(a) * q * r * .72);
@@ -181,16 +190,27 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     for (const [o, s, r, near] of ruled) { const d = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius; o.visible = d < (r.hide || 1e9) * Math.min(reachBy, 1.15); if (r.swap) o.geometry = d > r.at * reachBy ? r.swap : near; }
   }
 
+  // The nearest lamps run over the paint as you drive under them: a sharp streak in the clear coat, a soft one on rubber and cloth.
+  const PAINTWORK = `
+#ifdef STANDARD
+  { vec3 Nw=(vec4(normal,0.)*viewMatrix).xyz,Vw=cameraPosition-vW; Vw/=max(length(Vw),1e-3); vec3 Rw=reflect(-Vw,Nw); float gloss=1.-clamp(roughnessFactor,0.,1.),edge=1.-clamp(dot(Nw,Vw),0.,1.); edge*=edge; vec3 tone=mix(vec3(.05+.95*edge*edge*(1.-clamp(dot(Nw,Vw),0.,1.))),diffuseColor.rgb,metalnessFactor*.8);
+  #ifdef USE_CLEARCOAT
+  gloss=mix(gloss,.95,clamp(material.clearcoat,0.,1.)); tone=max(tone,vec3(.07)*clamp(material.clearcoat,0.,1.));
+  #endif
+  float g2=gloss*gloss,tight=12.+900.*g2*g2; vec3 add=vec3(0.); for(int i=0;i<6;i++){ vec3 L=uL[i].xyz-vW; float d=max(length(L),.5); float s=clamp(dot(Rw,L/d),0.,1.); add+=uL[i].w*pow(s,tight)*step(.5,s)*vec3(${R.lamp.map(f)})*min(1.,26./d); }
+  gl_FragColor.rgb+=min(add*tone*(.4+15.*g2*g2),vec3(6.)); gl_FragColor.rgb*=uDim; }
+#endif`;
   const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const post = live && renderer.domElement ? createPost(renderer, U, SUN, R.post) : null;
   const extras = []; // props and other things that live with the place: { update(dt, p, quat), setQuality(q), dispose() }
   const view = {
-    extras,
+    extras, present(camera) { post?.present(camera); }, // call it right after drawing a frame
     // Cars take on this place's light: they reflect its sky and go dark in the shade of the trees.
     dressCar(group) { group.traverse(o => { const m = o.material; if (!o.isMesh || !m || m.isShaderMaterial || m.userData.lit) return; m.userData.lit = true; if (m.isMeshBasicMaterial) return; if (env && 'envMap' in m) { m.envMap = env; m.envMapIntensity = (m.envMapIntensity ?? 1) * (R.carShine ?? 1.15); }
-      const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)' }); }; m.customProgramCacheKey = () => R.id + '-car' + (own ? before.toString() : ''); m.needsUpdate = true; }); },
+      const before = m.onBeforeCompile, own = before && before !== T.Material.prototype.onBeforeCompile; m.onBeforeCompile = (sh, r) => { if (own) before.call(m, sh, r); patch(sh, { clear: true, lift: '+vec3(0.,.35,0.)', f: PAINTWORK }); }; m.customProgramCacheKey = () => R.id + '-car' + (own ? before.toString() : ''); m.needsUpdate = true; }); },
     get light() { return light; },
-    setQuality(q) { for (const x of extras) x.setQuality?.(q); grassTo = q.grass; reachBy = { low: .65, high: 1.4 }[q.level] || 1; farOf.set(1e9, 0, 0); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
-    dispose() { for (const x of extras) x.dispose?.(); for (const r of rules.values()) r.swap?.dispose(); for (const r of ruled || []) r[3].dispose(); scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
+    setQuality(q) { post?.setQuality(q); for (const x of extras) x.setQuality?.(q); grassTo = q.grass; reachBy = { low: .65, high: 1.4 }[q.level] || 1; farOf.set(1e9, 0, 0); if (sun.shadow.mapSize.x !== q.shadow) { sun.shadow.mapSize.set(q.shadow, q.shadow); sun.shadow.map?.dispose(); sun.shadow.map = null; } },
+    dispose() { post?.dispose(); for (const x of extras) x.dispose?.(); for (const r of rules.values()) r.swap?.dispose(); for (const r of ruled || []) r[3].dispose(); scene.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { m?.map?.dispose(); m?.dispose?.(); } }); for (const t of junk) t.dispose(); scene.clear(); },
     update(dt, p, quat) {
       for (const x of extras) x.update?.(dt, p, quat);
       thin(p); for (const m of turfs) m.visible = m.boundingSphere.center.distanceTo(p) - m.boundingSphere.radius < grassTo;

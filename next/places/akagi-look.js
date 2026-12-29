@@ -70,7 +70,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   ribbon(7, -7, 0, 0, 0xffffff, asphalt, 'road');
   const kerb = damp('kerb', 'diffuseColor.rgb*=.8+.3*texture2D(uN,vW.xz*.8).a;', '.7'), turf = damp('turf', '{ vec4 A=texture2D(uN,vW.xz*.12); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*.9).a; diffuseColor.rgb=mix(vec3(.040,.072,.022),vec3(.105,.120,.034),a)*(.55+.8*b); }', ''),
     gravel = damp('gravel', '{ vec4 A=texture2D(uN,vW.xz*.07); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*2.3).a,g=A.b; diffuseColor.rgb=mix(vec3(.105,.098,.090),vec3(.185,.168,.148),a)*(.45+.55*b+.35*g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.075,.024),smoothstep(14.,16.,abs(vR.y)+a*1.5-.7)); }', '.5*smoothstep(.52,.68,texture2D(uN,vW.xz*.06+.4).r)'),
-    steel = dress('steel', lambert({ side: T.DoubleSide }), { ...along, fHead: 'varying vec3 vR;' + WET, c: 'diffuseColor.rgb*=.75+.4*fb(vW.xz*.2+vW.y);', e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW)*1.5;' });
+    steel = dress('steel', lambert({ side: T.DoubleSide }), { ...along, fHead: 'varying vec3 vR;' + WET, c: 'diffuseColor.rgb*=.75+.4*fb(vW.xz*.2+vW.y);', e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW)*1.5;', f: 'gl_FragColor.rgb+=sheen(vW,.42);' });
   for (const s of [-1, 1]) {
     const lay = (a, b, ya, yb, c, m) => s > 0 ? ribbon(b, a, yb, ya, c, m) : ribbon(-a, -b, ya, yb, c, m);
     lay(7, 7.95, .004, .055, i => (i >> 1) % 2 ? VERMILION : PAPER, kerb); lay(7.95, 10, .055, 0, 0xffffff, turf); lay(10, 16.3, 0, -.02, 0xffffff, gravel); lay(16.3, 26, -.02, DOWN - .15, 0xffffff, turf);

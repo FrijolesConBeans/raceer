@@ -380,7 +380,7 @@ function frame(now) {
   else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }
   if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.hud.nitro(g.nitrous ? g.nitrous.share : null); g.hud.career(g.session.career && !g.route ? street : null, g.bounty?.amount); g.map.update(g);
-  g.renderer.render(g.scene, g.camera);
+  g.renderer.render(g.scene, g.camera); g.world.present?.(g.camera);
   if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.traffic?.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
 }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start());

@@ -11,8 +11,9 @@ export const model = name => files[name] ||= Promise.all([import('three/addons/l
 let haloMap = null;
 export const halo = () => haloMap ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 1, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.2, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
 export function underShadow(length) {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(32, 64, 4, 32, 64, 62);
-  g.addColorStop(0, 'rgba(0,0,0,.75)'); g.addColorStop(.55, 'rgba(0,0,0,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 128);
+  // Dark under the body, and darkest where each tyre meets the road.
+  const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d'), blob = (u, v, r, sx, sy, a) => { x.save(); x.translate(u, v); x.scale(sx, sy); const g = x.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(.55, `rgba(0,0,0,${a * .72})`); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(-r, -r, r * 2, r * 2); x.restore(); };
+  blob(64, 128, 60, .98, 2.02, .72); blob(64, 128, 46, .95, 2.35, .45); for (const u of [-1, 1]) for (const v of [-1, 1]) blob(64 + u * 42, 128 + v * 73, 20, .72, 1.35, .72);
   const m = new T.Mesh(new T.PlaneGeometry(2.5, length + .8), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, color: 0x0c1016, polygonOffset: true, polygonOffsetFactor: -2 }));
   m.rotation.x = -Math.PI / 2; m.position.y = m.userData.ground = .03; m.renderOrder = 1; return m;
 }
