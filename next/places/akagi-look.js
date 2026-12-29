@@ -154,6 +154,6 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
       }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); }
 
   await say('Painting the sky', .88);
-  roadside(K, track, 'akagi');
+  roadside(K, track, 'akagi', ground);
   finish(); return view;
 }

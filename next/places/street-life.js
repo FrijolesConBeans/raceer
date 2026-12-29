@@ -1,6 +1,7 @@
 // Houston's street furniture and what hangs on its walls: where everything stands. The models are in furniture.js, the drawing in light/props.js.
 // Nothing here is solid: loose things fall over when you hit them, the rest is on walls you can't reach. So collisions, races and rivals are as they were.
 import { createProps } from '../light/props.js';
+import { createTurf } from '../light/turf.js';
 import { cityKinds } from './furniture.js';
 import { clearFrontage } from './commerce-layout.js';
 import { dive } from './east-end-city.js';
@@ -44,5 +45,19 @@ export function streetLife(K, city, material) {
     if (brick && rnd() < .6) for (let y = -.1; y < h - 6; y += 6) at('vent', .5, y);
     if (!shop && edge > 3.5 && rnd() < .3) { const s = 2 + rnd() * (L - 4), x = a[0] + ux * s + nx * .9, z = a[1] + uz * s + nz * .9; if (free(x, z, 1.4)) { P.put('dumpster', x, -.05, z, yaw, 1, pick([0xffffff, 0xa8b8d8, 0xd8b0a0])); P.put('bags', x + ux * 1.7, -.05, z + uz * 1.7, rnd() * 6); } }
   }
-  return { P, downtown, east, facade };
+  // Close-up parts on poles that already stand: from far off the plain pole is enough.
+  const lampPost = (at, head) => P.put('cobra', at[0], -.02, at[1], Math.atan2(head[0] - at[0], head[1] - at[1])), signal = (at, ang) => P.put('visor', at[0], 5.72, at[1], -ang + Math.PI / 2);
+  function timber({ at, ang, metal, head }) { if (metal) { lampPost(at, head); return; } const nx = -Math.sin(ang), nz = Math.cos(ang), yaw = Math.atan2(nx, nz); P.put('timber', at[0], -.1, at[1], yaw); if (rnd() < .4) P.put('drum9', at[0] + nx * .42, 7.2, at[1] + nz * .42, yaw); }
+  // Signs at the start of each street, and what stands about in the car parks.
+  function signs(r) { if (r.len < 40) return; if (r.one) on(r, 1)('oneway', 12, .75, { turn: Math.PI / 2 }); else if (rnd() < .45) on(r, rnd() < .5 ? 1 : -1)('limit', 16 + rnd() * 6, .8, { turn: Math.PI / 2 * (rnd() < .5 ? 1 : -1) }); }
+  function parking(x, z, ux, uz, s) { // one marked space: (ux, uz) along the row, s = which side the space lies
+    const q = [x - s * uz * 1.0 + ux * 1.4, z + s * ux * 1.0 + uz * 1.4]; if (!free(...q, .8)) return; if (rnd() < .85) P.put('stop', q[0], -.2, q[1], Math.atan2(-s * uz, s * ux), [1, 1, 1], [0xffffff, 0xd8d8d8, 0xe8d8a0][Math.floor(rnd() * 3)]);
+    const k = rnd(), a = [q[0] - s * uz * (2 + rnd() * 2), q[1] + s * ux * (2 + rnd() * 2)]; if (k < .05 && free(...a, 1)) P.put('cart', a[0], -.2, a[1], rnd() * 6); else if (k < .09 && free(...a, 1)) P.put('cone', a[0], -.2, a[1], rnd() * 6); else if (k < .11 && free(...a, 1)) P.put('bags', a[0], -.2, a[1], rnd() * 6);
+  }
+  // Grass on every lawn, park and empty lot the car comes near.
+  function lawns(blades, inPark) {
+    const tones = [0x4a5c38, 0x54683c, 0x5e6640, 0x425434]; return createTurf(K, K.carpet, blades, (x, z, dice) => {
+      const a = dice(), b = dice(), c = dice(), n = city.nearest(x, z), park = inPark(x, z), wild = x > 866 && n.edge > 3.1; if (!park && !(wild && n.edge < 46) || n.edge < 2.9) return null; const patch = .5 + .5 * Math.sin(x * .21 + 2 * Math.sin(z * .13)) * Math.cos(z * .19); if (a > (park ? .97 : .55 + .5 * patch) || city.wallAt(x, z) || dive(x, z)) return null;
+      const h = park ? .07 + .05 * b : .10 + .08 * b + (b > .75 ? .26 * patch : 0); return [(park ? -.165 : -.305), h, tones[Math.floor(c * 4)], 1 + .25 * b]; }, { cell: 4, per: 18, reach: 17 }); }
+  return { P, downtown, east, facade, lampPost, signal, timber, signs, parking, lawns };
 }

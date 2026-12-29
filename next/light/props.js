@@ -26,7 +26,7 @@ export function createProps(K, kinds, material, { most = { low: 130, medium: 300
   pool.frustumCulled = false; pool.sortObjects = false; pool.name = 'props'; pool.receiveShadow = false; for (let i = 0; i < most.high; i++) { pool.addInstance(id.get(unique[0])); pool.setVisibleAt(i, false); pool.setColorAt(i, white); }
   K.scene.add(pool);
   const cells = new Map(), key = (x, z) => Math.floor(x / CELL) * 4096 + Math.floor(z / CELL), all = [], dummy = new T.Object3D(), last = new T.Vector3(1e9, 0, 0), was = new T.Vector3(), v = new T.Vector3(), q = new T.Quaternion(), turn = new T.Quaternion(), reachMost = Math.max(...names.map(k => kinds[k].hide));
-  let level = 'medium', by = 1, close = [], flying = new Set(), shown = 0, knocks = [];
+  let level = 'medium', by = 1, close = [], flying = new Set(), fallen = new Set(), shown = 0, knocks = [];
   function put(kind, x, y, z, yaw = 0, size = 1, color = 0xffffff, lean = 0) {
     const s = Array.isArray(size) ? size : [size, size, size], o = { kind: kinds[kind], x, y, z, s, color, m: null, slot: -1 }; if (!o.kind) throw new Error('no such thing: ' + kind);
     o.yaw = yaw; o.lean = lean; const c = key(x, z); (cells.get(c) || cells.set(c, []).get(c)).push(o); all.push(o); last.x = 1e9; return o;
@@ -34,8 +34,9 @@ export function createProps(K, kinds, material, { most = { low: 130, medium: 300
   const matrix = o => { if (o.m) return o.m; dummy.position.set(o.x, o.y, o.z); dummy.rotation.set(0, o.yaw, o.lean, 'YXZ'); dummy.scale.set(...o.s); dummy.updateMatrix(); return dummy.matrix; };
   const tone = new T.Color();
   function refresh(p) {
-    last.copy(p); const cap = most[level], R = reachMost * by, list = []; close = [];
-    for (let i = Math.floor((p.x - R) / CELL); i <= Math.floor((p.x + R) / CELL); i++) for (let j = Math.floor((p.z - R) / CELL); j <= Math.floor((p.z + R) / CELL); j++) for (const o of cells.get(i * 4096 + j) || []) { o.slot = -1; const d = Math.hypot(o.x - p.x, o.z - p.z); if (o.m && d > 150 && !flying.has(o)) o.m = null; /* set up again once nobody can see it */ if (d < o.kind.hide * by) list.push([d / o.kind.hide, d, o]); if (d < 12 && o.kind.loose && !o.m) close.push(o); }
+    last.copy(p); for (const o of fallen) if (!flying.has(o) && Math.hypot(o.x - p.x, o.z - p.z) > 150) { o.m = null; fallen.delete(o); } // set up again once nobody can see it
+    const cap = most[level], R = reachMost * by, list = []; close = [];
+    for (let i = Math.floor((p.x - R) / CELL); i <= Math.floor((p.x + R) / CELL); i++) for (let j = Math.floor((p.z - R) / CELL); j <= Math.floor((p.z + R) / CELL); j++) for (const o of cells.get(i * 4096 + j) || []) { o.slot = -1; const d = Math.hypot(o.x - p.x, o.z - p.z); if (d < o.kind.hide * by) list.push([d / o.kind.hide, d, o]); if (d < 12 && o.kind.loose && !o.m) close.push(o); }
     if (list.length > cap) { list.sort((a, b) => a[0] - b[0]); list.length = cap; }
     list.forEach(([, d, o], i) => { o.slot = i; pool.setGeometryIdAt(i, id.get(d > o.kind.at * by && o.kind.far ? o.kind.far : o.kind.near)); pool.setMatrixAt(i, matrix(o)); pool.setColorAt(i, tone.set(o.color)); pool.setVisibleAt(i, true); });
     for (let i = list.length; i < shown; i++) pool.setVisibleAt(i, false); shown = list.length;
@@ -44,7 +45,7 @@ export function createProps(K, kinds, material, { most = { low: 130, medium: 300
     const speed = vel.length(); if (speed < 1.2) return; q.copy(quat).invert();
     for (const o of close) { if (o.m) continue; v.set(o.x - p.x, 0, o.z - p.z).applyQuaternion(q); const r = (o.kind.r || .25) * o.s[0]; if (Math.abs(v.x) > HALF[0] + r || Math.abs(v.z) > HALF[1] + r + speed * dt || Math.abs(o.y - p.y) > 2.2) continue;
       const push = Math.min(1, 14 / (o.kind.loose + 10)), m = matrix(o).clone(), side = Math.sign(v.x || 1) * (.6 + Math.abs(v.x)); o.m = m; const f = o.fly = { pos: new T.Vector3(o.x, o.y, o.z), quat: new T.Quaternion().setFromAxisAngle(K.up, o.yaw), vel: vel.clone().multiplyScalar(.45 + .75 * push), spin: new T.Vector3(vel.z, (Math.random() - .5) * 4, -vel.x).multiplyScalar(.28 + .4 * push), t: 0 };
-      f.vel.x += side * quat.w * speed * .10; f.vel.y = 1.2 + speed * (.05 + .12 * push); flying.add(o); knocks.push({ speed, heavy: o.kind.loose }); }
+      f.vel.x += side * quat.w * speed * .10; f.vel.y = 1.2 + speed * (.05 + .12 * push); flying.add(o); fallen.add(o); knocks.push({ speed, heavy: o.kind.loose }); }
   }
   function fly(dt) {
     for (const o of flying) { const f = o.fly; f.t += dt; f.vel.y -= 9.81 * dt; f.pos.addScaledVector(f.vel, dt); const floor = ground(f.pos.x, f.pos.z) + (o.kind.r || .25) * .6 * Math.min(1, f.t * 4); if (f.pos.y < floor) { f.pos.y = floor; f.vel.y = Math.abs(f.vel.y) * .28; f.vel.x *= .72; f.vel.z *= .72; f.spin.multiplyScalar(.62); if (f.vel.length() < .5) f.t += 9; }

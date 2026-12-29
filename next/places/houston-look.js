@@ -86,7 +86,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   // Street furniture: lit by the lamps like the walls, and a little brighter on the side that faces the nearest light.
   const PROP = '{ vec3 n=flatN(); vec3 L=night(vW); vec2 e=vec2(2.5,0.); vec2 g=vec2(dot(field(vW.xz+e)-field(vW.xz-e),vec3(1.)),dot(field(vW.xz+e.yx)-field(vW.xz-e.yx),vec3(1.))); float side=dot(n.xz,g/max(length(g),.04)); float glow=step(2.9,diffuseColor.r+diffuseColor.g+diffuseColor.b); diffuseColor.rgb*=mix(L*(.66+.40*max(n.y,0.)+.42*side)*(.85+.3*fb(vW.xz*.7+vW.y)),vec3(1.5,1.2,.8),glow); }';
   const life = streetLife(K, city, plain('prop', PROP)); K.view.extras.push(life.P);
-  await say('Paving the streets', .15);
+  const spaces = []; await say('Paving the streets', .15);
   const CUT = [676, -24, 899, 82], ground = (x0, z0, x1, z1, c) => quad('street', [x0, -.3, z0], [x1, -.3, z0], [x1, -.3, z1], [x0, -.3, z1], c), W0 = 0x4b5061, G0 = 0x46563e; // concrete downtown, grass out east. The square round the underpass is cut out of it
   ground(-1700, -1700, CUT[0], 1700, W0); ground(CUT[0], -1700, 860, CUT[1], W0); ground(CUT[0], CUT[3], 860, 1700, W0); ground(CUT[0], CUT[1], CUT[2], CUT[3], W0); ground(860, -1700, 3600, CUT[1], G0); ground(CUT[2], CUT[1], 3600, CUT[3], G0); ground(860, CUT[3], 3600, 1700, G0);
   for (const p of data.parks) fill(p, -.16, 0x2c5a30); for (const p of data.lots) fill(p, -.22, 0x47474f); for (const p of data.water) fill(p, -.12, 0x0a1014);
@@ -99,14 +99,14 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     if (to > from) { for (const s of [-1, 1]) { strip(P(from), P(to), .13, .03, 0xc9c4b4, s * (w / 2 - .29)); kerb(P, from, to, s, w, 0x9b978f); } for (let j = 1; j < lanes; j++) { const o = w * (j / lanes - .5); if (!one && j === Math.floor(lanes / 2)) for (const f of [-.13, .13]) strip(P(from), P(to), .11, .03, 0xe8a83a, o + f); else for (let s = from + 1; s < to; s += 9) strip(P(s), P(Math.min(s + 3, to)), .14, .03, 0xc6c9c7, o); } }
     if (L < 21) continue; const n = Math.max(1, Math.round(L / 34)), ang = Math.atan2(dz, dx);
     for (let j = 0; j < n; j++) { const s = L * (j + .5) / n, q = (j + r.i) % 2 ? 1 : -1, at = P(s, q * (w / 2 + .87)), head = P(s, q * (w / 2 - 1.2)); if (clearFrontage(...at) || nearest(...at).dist < w * .41) continue;
-      box(...at, 0, .14, .14, 8.1, 0x667084); city.props.push([at[0], at[1], .2]); box(...P(s, q * (w / 2 - .1)), 7.96, .16, 2.25, .14, 0x8490a1, ang); box(...head, 7.83, 1.18, .48, .19, 0xfff0cf, ang); pool(...head, 25, true, .9); glow(...head, 7.8, 0xffa246, 9); cones.push(head); lit.push(new T.Vector3(head[0], 7.7, head[1])); }
+      box(...at, 0, .14, .14, 8.1, 0x667084); city.props.push([at[0], at[1], .2]); box(...P(s, q * (w / 2 - .1)), 7.96, .16, 2.25, .14, 0x8490a1, ang); box(...head, 7.83, 1.18, .48, .19, 0xfff0cf, ang); pool(...head, 25, true, .9); glow(...head, 7.8, 0xffa246, 9); cones.push(head); life.lampPost(at, head); lit.push(new T.Vector3(head[0], 7.7, head[1])); }
   }
   // Bayou bridges: parapets along the deck, piers at the banks.
   const boxOf = data.water.map(w => w.reduce(([a, b, c, d], [x, z]) => [Math.min(a, x), Math.min(b, z), Math.max(c, x), Math.max(d, z)], [1e9, 1e9, -1e9, -1e9])), within = (w, x, z) => { let o = false; for (let i = 0, j = w.length - 1; i < w.length; j = i++) { const p = w[i], q = w[j]; if ((p[1] > z) !== (q[1] > z) && x < (q[0] - p[0]) * (z - p[1]) / (q[1] - p[1]) + p[0]) o = !o; } return o; };
   const wet = (x, z) => data.water.some((w, k) => { const [a, b, c, d] = boxOf[k]; return x >= a && x <= c && z >= b && z <= d && within(w, x, z); });
   for (const r of roads) { const P = local(r), L = r.len, ang = Math.atan2(r.dz, r.dx), spans = []; for (let s = 0; s <= L; s++) if (wet(...P(s))) { const t = spans.at(-1); if (t && s - t[1] < 9) t[1] = s; else spans.push([s, s]); }
     for (const [s0, s1] of spans) { const a = Math.max(0, s0 - 4), b = Math.min(L, s1 + 4), blocked = m => { const n = nearest(...m); return n.r !== r && n.dist < n.r.w / 2 + 2.5; }; for (const q of [-1, 1]) { const o = q * (r.w / 2 + 2.75); for (let s = a; s < b - .01; s += 4) { const e = Math.min(b, s + 4), m = P((s + e) / 2, o); if (blocked(m)) continue; box(...m, -.3, e - s + .02, .56, .55, 0x34323f, ang); box(...m, .25, e - s + .02, .4, .72, 0x7b7784, ang); box(...m, .97, e - s + .02, .5, .11, 0xb3ada0, ang); } for (const s of [a, b]) { const m = P(s, o); if (!wet(...P(s)) && !blocked(m)) box(...m, -.3, 1.3, 1.3, 1.75, 0x8f8a93, ang); } } } }
-  for (const pts of data.lots) { if (pts.length < 4) continue; const mid = pts.slice(1).reduce(([a, b], [x, z]) => [a + x / (pts.length - 1), b + z / (pts.length - 1)], [0, 0]); for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = len(a, b); if (L < 23) continue; const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, s = Math.sign((mid[1] - a[1]) * dx - (mid[0] - a[0]) * dz); for (let j = 6; j < L - 5; j += 2.8) { const Q = d => [a[0] + dx * j - s * dz * d, a[1] + dz * j + s * dx * d]; if (nearest(...Q(5)).edge > 1) strip(Q(.7), Q(5.65), .105, -.19, 0xb2ab94); } } }
+  for (const pts of data.lots) { if (pts.length < 4) continue; const mid = pts.slice(1).reduce(([a, b], [x, z]) => [a + x / (pts.length - 1), b + z / (pts.length - 1)], [0, 0]); for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = len(a, b); if (L < 23) continue; const dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, s = Math.sign((mid[1] - a[1]) * dx - (mid[0] - a[0]) * dz); for (let j = 6; j < L - 5; j += 2.8) { const Q = d => [a[0] + dx * j - s * dz * d, a[1] + dz * j + s * dx * d]; if (nearest(...Q(5)).edge > 1) spaces.push([...Q(.7), dx, dz, s]), strip(Q(.7), Q(5.65), .105, -.19, 0xb2ab94); } } }
 
   await say('Hanging the signals', .28);
   const done = [], crossing = ({ p, list, light }, sign) => {
@@ -115,7 +115,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     for (const e of list) { const t = e.a === p ? 1 : -1; if (e.len < 15 || (e.one && e.w < 5)) continue; const Q = (u, v) => [p[0] + u * e.dx * t - v * e.dz * t, p[1] + u * e.dz * t + v * e.dx * t]; for (let j = -e.w / 2 + .55; j < e.w / 2; j += 1.15) strip(Q(8.35, j), Q(10.6, j), .54, .05, 0xccccbd); strip(Q(11.6, -e.w / 2 + .35), Q(11.6, e.w / 2 - .35), .32, .05, 0xc6c3b4); }
     if (!light) return; for (const t of [-1, 1]) {
       const pole = P(t * 9, t * s); box(...pole, 0, .21, .21, 6.75, 0x454658); city.props.push([pole[0], pole[1], .25]); box(...P(t * 9, t * (s - 5)), 6.42, .17, 10, .18, 0x616478, ang);
-      for (const d of [-2.4, 2.4]) { const m = P(t * 9, d), color = Math.abs(r.dx) > .71 ? 0x46ffb1 : 0xff4430, l = P(t * 9, d + (color === 0x46ffb1 ? .41 : -.41)); box(...m, 5.72, .5, 1.32, .59, 0xb8742a, ang); box(...m, 5.77, .56, 1.24, .48, 0x131a26, ang); box(...l, 5.88, .59, .24, .24, color, ang); glow(...l, 6, color, 2.8); }
+      for (const d of [-2.4, 2.4]) { const m = P(t * 9, d), color = Math.abs(r.dx) > .71 ? 0x46ffb1 : 0xff4430, l = P(t * 9, d + (color === 0x46ffb1 ? .41 : -.41)); box(...m, 5.72, .5, 1.32, .59, 0xb8742a, ang); box(...m, 5.77, .56, 1.24, .48, 0x131a26, ang); box(...l, 5.88, .59, .24, .24, color, ang); glow(...l, 6, color, 2.8); life.signal(m, ang); }
       const other = list.find(e => e.name !== r.name), short = n => n.replace(' Street', ' St').replace(' Avenue', ' Ave').replace(' Boulevard', ' Blvd'); if (!other) continue; const here = (a, b) => [pole[0] + a * r.dx - b * r.dz, pole[1] + a * r.dz + b * r.dx];
       sign(here(t * .12, -t * .17), here(-t * 3.7, -t * .17), 4.06, .61, short(r.name), '#006657'); sign(here(-t * .17, -t * 3.7), here(-t * .17, t * .12), 3.4, .61, short(other.name), '#006657'); sign(P(t * 8.77, t * Math.max(s - 5.6, 2.98)), P(t * 8.77, t * (s - .4)), 5.59, .8, short(other.name)); }
   }; for (const c of crossings) crossing(c, sign);
@@ -175,12 +175,14 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
 
   const greenery = scene.children.filter(o => o.isInstancedMesh); // downtown's trees and light cones
   // ---- the East End: planned now, built later in slices
-  const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, kerb, trunk, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool,
+  const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, kerb, trunk, life, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool,
     swap(o) { const was = { into, glows, cones }; into = o.into; glows = o.glows; cones = o.cones; return was; } }, EE = await eastEnd(kit, say);
   const map = new T.CanvasTexture(lamps.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; U.uField.value = map;
 
   // Furniture goes in last, when every pole and tree already stands.
-  for (const r of roads) life.downtown(r); for (const r of east) if (!/^Link/.test(r.name)) life.east(r);
+  for (const r of roads) life.downtown(r); for (const r of east) if (!/^Link/.test(r.name)) life.east(r); for (const r of [...roads, ...east]) life.signs(r); for (const q of spaces) life.parking(...q);
+  const boxes = data.parks.map(p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))]), inPark = (x, z) => boxes.some(([a, b, c, d], i) => x > a && x < c && z > b && z < d && inside(data.parks[i], x, z));
+  K.view.extras.push(life.lawns(dress('lawn', new T.MeshBasicMaterial({ vertexColors: true, side }), { ...K.sway('.25'), sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=night(vW)*(.75+.7*n1(vW.xz*.3));' }), inPark));
 
   // ---- race dressing: arrows at the turns, a gantry. Built when a race first uses its route.
   const sets = new Map(), key = new T.PointLight(0xffb878, 0, 26, 1.6); scene.add(key);
