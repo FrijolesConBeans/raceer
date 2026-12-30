@@ -66,7 +66,7 @@ export function build(canvas: HTMLCanvasElement) {
   }
 
   // Shows where the sound test is, only while flying
-  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff4a2e })); marker.visible = false; scene.add(marker);
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff4a2e, depthTest: false, transparent: true })); marker.visible = false; scene.add(marker);
 
   const torch = (shadow: boolean) => {
     const s = new THREE.SpotLight(0xfff3dc, 60, 26, 0.46, 0.65, 1.7);
