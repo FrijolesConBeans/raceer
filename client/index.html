@@ -24,7 +24,7 @@
   <div id="state" role="status" hidden><p></p><b></b><p></p></div>
   <div id="heard" hidden><i></i><span></span></div>
   <p id="prompt" hidden></p>
-  <div id="vital"><div id="shield" class="meter" role="img" hidden></div><div id="health" class="meter" role="img" hidden></div><div id="bag" hidden><div id="slugs"></div><span id="worth"></span></div></div>
+  <div id="vital"><div id="shield" class="meter" role="img" hidden></div><div id="health" class="meter" role="img" hidden></div><div id="cards" hidden></div><div id="bag" hidden><div id="slugs"></div><span id="worth"></span></div></div>
   <div id="arms"><div id="other" hidden></div><div id="ammo" hidden><div id="rounds"></div><p><b id="mag" role="img"></b> <span id="spare" role="img"></span></p></div><div id="gear" hidden></div><div id="powers" hidden></div></div>
 </div>
 
@@ -38,6 +38,7 @@
 </div>
 
 <div id="inv" role="dialog" aria-label="Your bag" hidden></div>
+<div id="bench" role="dialog" aria-label="Workbench" hidden></div>
 
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
@@ -81,6 +82,7 @@
       <button id="fly" type="button" data-shape="arch" data-metal="zinc" aria-pressed="false" hidden>Fly through walls: off</button>
       <button id="sound" type="button" data-shape="arch" data-metal="zinc" aria-pressed="false" hidden>Sound test: off</button>
       <button id="settingsbtn" type="button" data-shape="round" data-metal="zinc">Settings</button>
+      <button id="powersbtn" type="button" data-shape="six" data-metal="zinc" hidden>Monster powers</button>
       <button id="leave" type="button" data-shape="six" data-metal="zinc" hidden>Leave</button>
     </nav>
     <ul id="tally" aria-label="What everyone brought out" hidden></ul>
@@ -109,8 +111,9 @@
       <tr><th scope="row">Heal</th><td>H</td><td>D-pad up</td></tr>
       <tr><th scope="row">Gear, next gear</th><td>G, T</td><td>LB, RB</td></tr>
       <tr><th scope="row">Bag</th><td>Tab or I</td><td>View</td></tr>
-      <tr><th scope="row">Monster lunge</th><td>Space, right click</td><td>LT, RB</td></tr>
-      <tr><th scope="row">Monster goes silent</th><td>Q</td><td>LB</td></tr>
+      <tr><th scope="row">Monster movement power</th><td>Space, right click</td><td>LT, RB</td></tr>
+      <tr><th scope="row">Monster hunting power</th><td>Q</td><td>LB</td></tr>
+      <tr><th scope="row">Monster disruption</th><td>G</td><td>D-pad right</td></tr>
       <tr><th scope="row">Menu</th><td>Esc</td><td>Start</td></tr>
       <tr class="alone"><th scope="row">Looking around</th><td></td><td></td></tr>
       <tr><th scope="row">Fly</th><td>V</td><td>D-pad up</td></tr>
@@ -124,6 +127,7 @@
   </aside>
 </div>
 <div id="settings" role="dialog" aria-label="Settings" hidden></div>
+<div id="monsterkit" role="dialog" aria-label="Monster powers" hidden></div>
 </main>
 <script type="module" src="./src/main.ts"></script>
 </body>

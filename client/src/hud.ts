@@ -1,9 +1,11 @@
 // What you see while playing: small plain drawings and numbers in the lower corners, and nothing in the middle unless it matters.
 import type { Match, Player } from "../../shared/state.ts";
-import { AMMO_KINDS, GEAR, WEAPONS } from "../../shared/items.ts";
+import { AMMO_KINDS, CARDS, GEAR, WEAPONS } from "../../shared/items.ts";
 import { MONSTER } from "../../shared/tuning.ts";
 import { track, waiting } from "./board.ts";
 import { gun, icon } from "./icons.ts";
+import { kit, POWERS } from "./kit.ts";
+import type { Extra } from "./parts-stub.ts";
 
 export type HudView = {
   m: Match | null; me: Player | null; id: string; prompt: string; aiming: boolean; touch: boolean; pad: boolean; watching: string;
@@ -16,7 +18,7 @@ export type HudView = {
 /** Button names shown next to things you can do: keyboard and mouse, then controller. */
 export const KEYS = {
   use: ["E", "X"], swing: ["Click", "RT"], aim: ["Right click", "LT"], lunge: ["Space", "LT"], sneak: ["Q", "LB"], reload: ["R", "X"], menu: ["Esc", "Start"],
-  bag: ["Tab", "View"], swap: ["Q", "Y"], heal: ["H", "D-pad up"], gear: ["G", "LB"], nextGear: ["T", "RB"], crouch: ["C", "B"], light: ["F", "R3"],
+  bag: ["Tab", "View"], disrupt: ["G", "D-pad right"], swap: ["Q", "Y"], heal: ["H", "D-pad up"], gear: ["G", "LB"], nextGear: ["T", "RB"], crouch: ["C", "B"], light: ["F", "R3"],
 };
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -32,7 +34,7 @@ export const gearOf = (me: Player) => (me.gear ? me.gear.split(",").map((s) => {
 let picked = "";
 /** The bag screen and the next-gear key both say which gear is in hand. */
 export const chooseGear = (kind: string) => { picked = kind; };
-export const chosenGear = (me: Player, told = "") => { const l = gearOf(me); return (l.find((g) => g.kind === (told || picked)) ?? l[0])?.kind ?? ""; };
+export const chosenGear = (me: Player, told = "") => { const l = gearOf(me); return (l.find((g) => g.kind === (told || me.chosen || picked)) ?? l[0])?.kind ?? ""; };
 /** The one after the chosen gear, now chosen. */
 export function nextGear(me: Player) { const l = gearOf(me), i = l.findIndex((g) => g.kind === chosenGear(me)); picked = l[(i + 1) % (l.length || 1)]?.kind ?? ""; return picked; }
 
@@ -118,6 +120,14 @@ function state(v: HudView) {
 }
 
 const DOING: Record<string, string> = { "g:vault": "Wrecking the vault generator", "g:exits": "Wrecking the exit generator", "h:bandage": "Bandaging", "h:medkit": "Using the medkit" };
+/** Fills an element with words, putting a small drawing by the things that have one and a colour chip by each card. The word stays. */
+function worded(e: HTMLElement, text: string) {
+  e.replaceChildren(...text.split(/((?:green|blue|yellow|red|black) card)/i).map((part) => {
+    const card = /^(\w+) card$/i.exec(part)?.[1].toLowerCase(); if (!card || !CARDS[card]) return part;
+    const s = document.createElement("span"), chip = document.createElement("i"); s.className = "card-word"; chip.style.background = CARDS[card].colour; s.append(chip, part); return s;
+  }));
+  const thing = /barricade|jammer|workbench/i.exec(text)?.[0].toLowerCase(); if (thing) e.insertAdjacentHTML("afterbegin", icon(thing));
+}
 /** The thing you could use, or the thing you're in the middle of. */
 function prompt(v: HudView, live: boolean) {
   const me = v.me, using = live ? me!.using : "";
@@ -127,21 +137,27 @@ function prompt(v: HudView, live: boolean) {
   if (!same("prompt", `${key}|${line}`)) {
     const e = $("prompt"); e.hidden = !line; e.replaceChildren();
     if (key) { const k = document.createElement("kbd"); if (v.touch) k.innerHTML = icon("use"); else k.textContent = key; e.append(k); }
-    const s = document.createElement("span"); s.textContent = line; e.append(s, document.createElement("i"));
+    const s = document.createElement("span"); worded(s, line); e.append(s, document.createElement("i"));
   }
   if (!same("progress", `${p}|${line}`)) { $("prompt").classList.toggle("doing", p >= 0); $("prompt").style.setProperty("--p", String(Math.max(0, p) / 100)); }
 }
 
-const POWERS = [["swing", "claw", "t-fire", "Swing"], ["lunge", "lunge", "t-lunge", "Lunge"], ["sneak", "mute", "t-sneak2", "Go silent"]] as const;
+const TOUCH = ["t-fire", "t-lunge", "t-sneak2", "t-gear"], PRESS = ["swing", "lunge", "sneak", "disrupt"] as const;
+/** Swing, then the three powers this monster picked, each with the seconds until it is ready. */
 function powers(me: Player, v: HudView) {
-  const waits = [me.cooldown ? (me.cooldown / 10).toFixed(1) : "", me.lungeWait > 0 ? String(Math.ceil(me.lungeWait)) : "", !me.sneak && me.sneakWait ? String(me.sneakWait) : ""];
-  if (same("powers", `${waits}|${me.sneak}|${v.pad}|${v.touch}`)) return;
-  html("powers", `${v.pad}`, () => POWERS.map(([key, pic, , name]) => `<span role="img">${icon(pic)}<b></b><kbd>${KEYS[key][+v.pad]}</kbd><em>${name}</em></span>`).join(""));
-  POWERS.forEach(([, , touch, name], i) => {
-    const on = i === 2 && me.sneak > 0, n = on ? String(me.sneak) : waits[i], e = $("powers").children[i] as HTMLElement;
-    e.className = on ? "on" : n ? "wait" : ""; e.children[1].textContent = n; e.ariaLabel = `${name}: ${on ? `silent for ${n} seconds` : n ? `ready in ${n} seconds` : "ready"}`;
+  const x = me as Extra, mine = (x.kit || kit()).split(",");
+  // Until the rules send the seconds for all three, lunge and silence have their own fields
+  const left = x.powers === undefined ? [me.lungeWait, me.sneakWait, 0] : typeof x.powers === "string" ? x.powers.split(",").map(Number) : Array.from(x.powers);
+  const waits = [me.cooldown ? (me.cooldown / 10).toFixed(1) : "", ...[0, 1, 2].map((i) => (left[i] > 0 ? String(Math.ceil(left[i])) : ""))];
+  if (same("powers", `${waits}|${me.sneak}|${mine}|${v.pad}|${v.touch}`)) return;
+  const names = ["Swing", ...mine.map((k) => POWERS[k]?.name ?? k)], pics = ["claw", ...mine];
+  html("powers", `${v.pad}|${mine}`, () => names.map((name, i) => `<span role="img">${icon(pics[i])}<b></b><kbd>${KEYS[PRESS[i]][+v.pad]}</kbd><em>${name}</em></span>`).join(""));
+  names.forEach((name, i) => {
+    const on = mine[i - 1] === "stalker" && me.sneak > 0, n = on ? String(me.sneak) : waits[i], e = $("powers").children[i] as HTMLElement;
+    e.className = on ? "on" : n ? "wait" : ""; e.children[1].textContent = n; e.ariaLabel = `${name}: ${on ? `on for ${n} seconds` : n ? `ready in ${n} seconds` : "ready"}`;
     // On a phone the buttons themselves say when they're ready
-    const b = $(touch); b.dataset.wait = n; b.classList.toggle("wait", !!n && !on);
+    const b = $(TOUCH[i]); b.dataset.wait = n; b.classList.toggle("wait", !!n && !on);
+    if (i && b.dataset.power !== mine[i - 1]) { b.dataset.power = mine[i - 1]; b.innerHTML = icon(mine[i - 1]); b.ariaLabel = name; }
   });
 }
 
@@ -163,7 +179,8 @@ export function drawHud(v: HudView) {
   if (!same("touch", v.touch)) $("hud").classList.toggle("thumbs", v.touch); // leaves room for the buttons
   if (!same("beast", !!beast)) {
     $("hud").classList.toggle("beast", !!beast); const b = $("t-fire"); b.innerHTML = icon(beast ? "claw" : "fire"); b.ariaLabel = beast ? "Swing" : "Fire";
-    if (!beast) delete b.dataset.wait, b.classList.remove("wait");
+    // The gear button is a power for the monster; give it its drawing and name back
+    if (!beast) { delete b.dataset.wait; b.classList.remove("wait"); const g = $("t-gear"); g.innerHTML = icon("flash"); g.ariaLabel = "Use gear"; delete g.dataset.wait; delete g.dataset.power; g.classList.remove("wait"); }
   }
   top(v); state(v);
   // One more hit of either kind would finish you
@@ -171,9 +188,11 @@ export function drawHud(v: HudView) {
   meter("health", "health", live ? me!.hp : 0, live ? me!.maxHp : 0, "Health", hurt);
   meter("shield", beast ? "shield" : "vest", beast ? me!.shield : human ? me!.vest : 0, beast ? me!.maxShield : human && me!.vest ? me!.vestMax : 0, beast ? "Shield" : "Armour", false);
   show("low", hurt);
-  show("bag", human);
+  show("bag", human); if (!human) show("cards", false);
   if (human) {
     html("slugs", `${me!.bandages}/${me!.medkits}`, () => ([["bandage", me!.bandages, "Bandages"], ["medkit", me!.medkits, "Medkits"]] as const).map(([k, n, name]) => `<span class="${n ? "" : "none"}" role="img" aria-label="${name}: ${n}">${icon(k)}<b>${n}</b></span>`).join(""));
+    html("cards", me!.cards, () => me!.cards.split(",").filter(Boolean).map((c) => `<span class="card-word"><i style="background:${CARDS[c]?.colour}"></i>${c[0].toUpperCase()}${c.slice(1)}<span class="sr"> card</span></span>`).join(""));
+    show("cards", !!me!.cards);
     html("worth", String(me!.bagValue), () => (me!.bagValue ? `${icon("bag")}<b>${money(me!.bagValue)}</b>` : ""));
   }
   show("arms", human || (beast && !v.touch));
@@ -198,6 +217,6 @@ export function flash(kind: "hurt" | "hit" | "heal", angle?: number) {
 
 let fade = 0;
 export function say(text: string) {
-  const e = $("event"); clearTimeout(fade); e.textContent = text; e.hidden = !text; e.classList.remove("gone");
+  const e = $("event"); clearTimeout(fade); worded(e, text); e.hidden = !text; e.classList.remove("gone");
   fade = window.setTimeout(() => { e.classList.add("gone"); fade = window.setTimeout(() => { e.hidden = true; }, 500); }, 4000);
 }
