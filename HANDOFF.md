@@ -1,3 +1,21 @@
+# Quest 2 VR • Dec 30, 2026 • Local ZIP only
+
+Read QUEST-2.md for controls. Based on the shared vr archive. Nothing published.
+The menu is above and to the right. Gloves close on the measured rim. vr-wheel.js
+measures visible cockpit geometry in car space. vr-display.js draws the existing
+menu rows, notes and maps. The flat game's actions still handle choices, purchases
+and route edits. Same-world loads retain the cockpit. Leaving the scene ends XR.
+The two dashboard variants of the Charger and both GT bodies are in the fleet test.
+
+Test with Node 24 and CHROME_PATH pointing to Chromium. Install dependencies as
+described in next/tests/vr.mjs. Run node --test next/tests/*.mjs and then
+node next/tools/drive.mjs. For software-rendered previews use
+node next/tests/vr.mjs pictures and node next/tests/vr-houston.mjs pictures.
+The Houston check uses a simulated finish table to exercise the results menu.
+Real headset comfort, alignment, frame rate, multiplayer and stereo remain unverified.
+
+## Original handoff for reference (superseded)
+
 # VR handoff (branch `vr`, Dec 30, 2026)
 
 Gus asked for VR on a Quest 2, in the Quest browser with no computer. He stopped Claude here so ChatGPT can finish. **Not merged, not on the live site.** The version before it is `backup/before-vr-bfe2052`.

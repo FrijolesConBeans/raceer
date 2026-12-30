@@ -32,7 +32,7 @@ async function open(url) {
   });
   await page.goto('http://127.0.0.1' + url); return { page, errors, size: () => +([...files.values()].reduce((a, b) => a + b, 0) / 1e6).toFixed(2) };
 }
-const shot = async (page, name) => writeFile(out + name + '.jpg', await page.screenshot({ type: 'jpeg', quality: 88 }));
+const shot = async (page, name) => writeFile(out + name + '.jpg', await page.screenshot({ type: 'jpeg', quality: 88, timeout: 150000 }));
 // Milliseconds to draw one frame, waiting for the pixels. Software drawing here, so only compare numbers from the same run.
 const cost = page => page.evaluate(() => { const gl = document.querySelector('canvas').getContext('webgl2'), px = new Uint8Array(4), a = []; for (let i = 0; i < 7; i++) { const t = performance.now(); window.__tick(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); a.push(performance.now() - t); } return Math.round(a.sort((x, y) => x - y)[3]); });
 // Put a car on the centre line at s metres, rolling at v m/s.

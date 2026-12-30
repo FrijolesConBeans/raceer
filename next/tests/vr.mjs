@@ -2,6 +2,7 @@
 // the stick steers, the triggers drive, Y opens the VR menu where the seat moves at once, and Exit VR gives the pause menu back.
 // Setup as in tools/drive.mjs, plus iwer: npm install --prefix next/tools --no-save --no-package-lock three@0.170.0 playwright iwer
 // node next/tests/vr.mjs pictures   also saves next/tools/out/vr-*.jpg to look at.
+import { captureOnDemand, capture } from '../tools/xr-capture.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,17 +11,19 @@ const need = createRequire(new URL('../tools/x.js', import.meta.url)), chrome = 
 if (!chromium || !iwer || !existsSync(chrome)) console.log('vr: no browser or iwer here, nothing checked');
 else {
   const browser = await chromium.launch({ executablePath: chrome, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), page = await browser.newPage({ viewport: { width: 900, height: 500 } }), problems = [], CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/';
+  page.on('pageerror', e => console.error(e));
   page.on('console', m => m.type() === 'error' && problems.push(m.text())); page.on('pageerror', e => problems.push(String(e)));
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json' };
   await page.route('**/*', r => { const u = new URL(r.request().url()), p = u.pathname.endsWith('/') ? u.pathname + 'index.html' : u.pathname, file = u.href.startsWith(CDN) ? three + u.pathname.split('three@0.170.0/')[1] : p === '/iwer.js' ? iwer : u.origin === 'http://127.0.0.1' ? new URL('../..' + p, import.meta.url) : null; if (!file) return r.abort(); try { r.fulfill({ body: readFileSync(file), contentType: types[extname(String(file))] || 'application/octet-stream' }); } catch { r.fulfill({ status: 404, body: '' }); } });
   await page.goto('http://127.0.0.1/rally/'); await page.waitForSelector('.rows button');
   await page.evaluate(async () => { const { XRDevice, metaQuest2 } = await import('/iwer.js'); const d = window.__xr = new XRDevice(metaQuest2); d.installRuntime({ forceInstall: true }); window.__dusk.stay = true; window.__dusk.start({ place: 'akagi', route: null, car: 'kaze' }); });
-  await page.waitForFunction(() => window.__dusk.game?.cabin && !window.__dusk.menu.open && window.__dusk.app.vrOK, null, { timeout: 180000 });
-  const shot = async name => { if (process.argv[2]) { mkdirSync(new URL('../tools/out/', import.meta.url), { recursive: true }); writeFileSync(new URL(`../tools/out/vr-${name}.jpg`, import.meta.url), await page.screenshot({ type: 'jpeg', quality: 85 })); } };
+  await page.waitForFunction(() => window.__dusk.game?.cabin && !window.__dusk.menu.open && window.__dusk.app.vrOK, null, { timeout: 300000 });
+  const shot = async name => { if (process.argv[2]) { mkdirSync(new URL('../tools/out/', import.meta.url), { recursive: true }); writeFileSync(new URL(`../tools/out/vr-${name}.jpg`, import.meta.url), await capture(page)); } };
   const frames = (n = 3) => page.evaluate(n => new Promise(ok => { let left = n; const go = () => --left <= 0 ? ok() : requestAnimationFrame(go); requestAnimationFrame(go); }), n);
   const wait = (f, a) => page.waitForFunction(f, a, { timeout: 60000 });
   assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('vr-go')).display !== 'none'), true, 'the Enter VR button shows while driving');
   if (!process.argv[2]) await page.evaluate(() => { const x = window.__dusk.game.renderer.xr, f = x.setFramebufferScaleFactor; x.setFramebufferScaleFactor = () => f.call(x, .25); }); // no graphics card here: a small picture is enough to check
+  if (process.argv[2]) await captureOnDemand(page);
   await page.evaluate(() => window.__dusk.app.enterVR()); await wait(() => window.__dusk.app.vr && window.__dusk.game.renderer.xr.isPresenting); await frames(8);
   const state = () => page.evaluate(() => { const g = window.__dusk.game, c = g.camera, p = c.getWorldPosition(new g.T.Vector3()); return { inside: g.rig.view, parent: !!c.parent, level: g.quality.now.level, y: p.y, steer: g.input?.steer ?? 0, throttle: g.input?.throttle ?? 0, brake: g.input?.brake ?? 0, angle: g.car.steerAngle, paused: g.paused, open: window.__dusk.app.vr?.open, eye: g.car3d.eye.clone().applyQuaternion(g.pose.quat).add(g.pose.pos).y }; });
   let s = await state(); assert.equal(s.inside, 'cockpit'); assert.equal(s.level, 'low'); assert(Math.abs(s.y - s.eye) < .03, `the headset sits at the driver's eye: ${s.y} vs ${s.eye}`); await shot('1-seat');
@@ -34,6 +37,11 @@ else {
   await hold(0); const straight = await drawn(); for (let t = 0; t >= -60; t -= 10) await hold(t); await frames(20); s = await state(); // hands turn the wheel clockwise by 60 degrees
   assert(Math.abs(s.steer - 60 / 149) < .05, 'both hands steer right: ' + s.steer); assert(s.angle < -.05, 'the front wheels turn right: ' + s.angle);
   assert(Math.abs(await page.evaluate(() => window.__dusk.app.vr.wheel) - Math.PI / 3) < .05, 'the wheel follows the hands'); const now = await drawn(), swung = 2 * Math.acos(Math.min(1, Math.abs(now.reduce((n, x, i) => n + x * straight[i], 0)))); assert(Math.abs(swung - Math.PI / 3) < .06, 'the drawn wheel turns as far as the hands: ' + swung); await shot('2-turned');
+  assert(await page.evaluate(() => [0,1].every(i => __dusk.game.renderer.xr.getControllerGrip(i).userData.glove.morphTargetInfluences[0] > .9)), 'both gloves close');
+  await hand('left', ...await rim(120), { squeeze: 0 }); await frames(4);
+  await hand('right', ...await rim(-30), { squeeze: 1 }); await frames(5);
+  assert(Math.abs((await state()).steer - 30 / 149) < .05, 'right hand alone unwinds the turn');
+  await shot('one-hand');
   await hold(-60, 0); await frames(60); s = await state(); assert(Math.abs(s.steer) < .05, 'let go and the wheel comes back: ' + s.steer);
   await page.evaluate(() => { window.__dusk.save.set('vrSteer', 'stick'); const c = window.__xr.controllers; c.left.updateAxes('thumbstick', 1, 0); c.right.updateButtonValue('trigger', 1); }); await frames(6); s = await state();
   assert(s.steer > .95 && s.throttle > .95, 'stick steers and the right trigger is gas: ' + JSON.stringify(s));
@@ -46,8 +54,12 @@ else {
   await flick(0, 1); await flick(0, 1); for (let i = 0; i < 3; i++) await flick(1, 0); await frames(3); s = await state();
   assert.equal(await page.evaluate(() => window.__dusk.save.settings.vrUp), 6); assert(Math.abs(s.y - low - .06) < .01, `the seat rose 6 cm: ${s.y - low}`); await shot('3-menu');
   await press('right', 'b-button'); s = await state(); assert(!s.open && !s.paused, 'B closes it and the drive goes on');
+  await press('left','y-button'); await flick(0,-1); await flick(0,-1); await press('right','a-button');
+  assert(await page.evaluate(() => __dusk.menu.open && __dusk.game.renderer.xr.isPresenting), 'pause stays in VR');
+  await shot('paused'); await press('right','b-button');
+  assert(await page.evaluate(() => !__dusk.menu.open && !!__dusk.app.vr), 'resume in VR');
   // Exit VR from the menu: the flat game comes back with its pause menu, its camera and its own graphics level
-  await press('left', 'y-button'); for (let i = 0; i < 7; i++) await flick(0, 1); await press('right', 'a-button'); await wait(() => !window.__dusk.app.vr);
+  await press('left', 'y-button'); for (let i = 0; i < 8; i++) await flick(0, 1); await press('right', 'a-button'); await wait(() => !window.__dusk.app.vr);
   s = await page.evaluate(() => ({ presenting: window.__dusk.game.renderer.xr.isPresenting, parent: !!window.__dusk.game.camera.parent, menu: window.__dusk.menu.open, level: window.__dusk.game.quality.now.level, view: window.__dusk.game.rig.view }));
   assert.deepEqual(s, { presenting: false, parent: false, menu: true, level: 'medium', view: 'chase' }); await frames(3); await shot('4-after');
   await browser.close(); assert.deepEqual(problems, []); console.log('vr passed');

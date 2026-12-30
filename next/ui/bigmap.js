@@ -33,7 +33,9 @@ export function createBigMap(root, place, course, { units, sound, close, patrols
   const add = p => { if (course.stops.length >= 9) { sound('deny'); return; } const m = near(p) || p; course.add(m.x, m.z); sound('go'); dirty = true; }, undo = () => { if (course.stops.length) sound('back'); course.undo(); dirty = true; }, clear = () => { course.clear(); sound('back'); dirty = true; };
   cv.onpointerdown = e => { device = 'mouse'; cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, far: false }; }; cv.onpointermove = e => { device = 'mouse'; if (drag) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 5) drag.far = true; if (drag.far) { at.x -= e.movementX / zoom; at.z -= e.movementY / zoom; hold(); } } hot = toMap(e); dirty = true; };
   cv.onpointerup = e => { if (drag && !drag.far && e.button === 0) add(toMap(e)); drag = null; }; cv.oncontextmenu = e => { e.preventDefault(); undo(); }; cv.onwheel = e => { e.preventDefault(); const p = toMap(e); zoom *= Math.exp(-e.deltaY * .0015); hold(); const q = toMap(e); at.x += p.x - q.x; at.z += p.z - q.z; hold(); };
+  let revision = 0;
   function draw() {
+    revision++;
     const P = v => [(v.x - at.x) * zoom + W / 2, (v.z - at.z) * zoom + H / 2], big = Math.max(1, zoom), touch = device === 'mouse' ? hot || at : at, over = near(touch), street = course.snap(touch.x, touch.z);
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = COL.ground; c.fillRect(0, 0, W, H); c.save(); c.translate(W / 2, H / 2); c.scale(zoom, zoom); c.translate(-at.x, -at.z); c.lineCap = c.lineJoin = 'round';
     poly(D.parks, COL.park); poly(D.water, COL.water); c.setLineDash([9, 7]); c.lineCap = 'butt'; lines([...D.rail.map(r => Array.isArray(r[0][0]) ? r[0] : r)], 2.4 / big, COL.rail); c.setLineDash([]); c.lineCap = 'round';
@@ -52,6 +54,7 @@ export function createBigMap(root, place, course, { units, sound, close, patrols
   }
   const size = () => { dpr = Math.min(2, devicePixelRatio); W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; hold(); };
   return {
+    get revision() { return revision; },
     get open() { return open; },
     show(x, z, h) { open = true; root.hidden = false; car = { x, z, h }; at = { x, z }; hot = null; course.from(x, z); zoom = .75; size(); addEventListener('resize', size); draw(); },
     hide() { open = false; root.hidden = true; removeEventListener('resize', size); },

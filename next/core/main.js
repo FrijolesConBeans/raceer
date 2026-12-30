@@ -60,12 +60,12 @@ const secret = listen(createSecret(() => {
 // The picked car, in the garage behind the menu: Bay 01 for Rally, Gus the Barber for Free Roam. null = back to the sea. If the garage can't be made, the sea just stays.
 // The career has two more rooms, the dealership and the parts shop, and can open them over a paused drive (shopping).
 let roomKind = null, shopping = false;
-async function showcase(id, { room: kind = 'garage', style, middle, inside, focus } = {}) { shopping = !!(game && id && atCareer); if (game && !shopping) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style, middle, inside, focus).catch(e => console.warn('no car in the garage', e)); }
+async function showcase(id, { room: kind = 'garage', style, middle, inside, focus } = {}) { shopping = !!(game && id && atCareer); if (vr || (game && !shopping)) id = null; if (!id) { room?.then(r => r?.hide()); return; } if (room && roomKind !== kind) empty(); roomKind = kind; room ??= (app.which === 'rally' ? import('../ui/rally-garage.js') : import('../ui/showroom.js')).then(m => m.createShowroom($('room'), LOOKS, kind)).catch(e => { console.warn('no garage', e); return null; }); (await room)?.show(id, style, middle, inside, focus).catch(e => console.warn('no car in the garage', e)); }
 function empty() { const r = room; room = null; r?.then(x => x?.stop()); }
 
 function setView(v) {
   save.set('view', v); if (!game) return;
-  game.rig.view = v === 'cockpit' && game.cabin ? v : 'chase'; game.rig.snap(); game.car3d.setInside(game.rig.view === 'cockpit');
+  game.rig.view = (vr || v === 'cockpit') && game.cabin ? 'cockpit' : 'chase'; game.rig.snap(); game.car3d.setInside(game.rig.view === 'cockpit');
 }
 function pause() { game.paused = !game.duel || !!game.done; screens.pause(); } // a race against a friend doesn't wait
 // The big map, only in free roam: plot a course, then drive it.
@@ -145,8 +145,8 @@ async function load(session) {
     if (!game) await open(session, say);
     game.paused = true; await prepare(session, say); begin(session); await game.world.ready?.(game.car.pos);
     await say('Warming up', .98); const { renderer, scene, camera, world, car3d } = game;
-    if (!game.cabin) await car3d.cabin().then(c => { world.dressCar(c); game.cabin = true; car3d.setInside(true); return renderer.compileAsync(scene, camera); }).catch(e => console.warn('cabin unavailable', e)); // its lamps change every shader, so those are made ready too
-    car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view); checkVR(); if (game.duel) pals.ready(); pals?.hello(); listed();
+    if (!game.cabin) await car3d.cabin().then(c => { world.dressCar(c); game.cabin = true; car3d.setInside(true); if (!vr) return renderer.compileAsync(scene, camera); }).catch(e => console.warn('cabin unavailable', e)); // its lamps change every shader, so those are made ready too
+    if (!vr) { car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); } setView(S.view); checkVR(); if (game.duel) pals.ready(); pals?.hello(); listed();
     if (app.which === 'roam' && session.race && !session.race.friend && !session.event && !session.career) save.markStreet(session.route);
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
@@ -340,13 +340,13 @@ function meetOnRoad(g, dt, night, when) { // when: the moment our own car is dra
 // ---- VR on a headset (core/vr.js). The browser only opens it from a click or tap, so it starts from a button on the screen or in Settings > VR.
 let vr = null, vrBusy = false; app.vrOK = false;
 const vrGo = Object.assign(document.createElement('button'), { id: 'vr-go', type: 'button', textContent: 'Enter VR', hidden: true, onclick: () => { vrGo.blur(); enterVR(); } }); document.body.append(vrGo);
-function checkVR() { if (!phone) navigator.xr?.isSessionSupported('immersive-vr').then(ok => { app.vrOK = ok; }, () => {}); }
+function checkVR() { navigator.xr?.isSessionSupported('immersive-vr').then(ok => { app.vrOK = ok; }, () => {}); }
 async function enterVR() {
   const g = game; if (!g?.cabin || vr || vrBusy || !navigator.xr) return; vrBusy = true; let session = null;
   try {
     session = await navigator.xr.requestSession('immersive-vr'); const { startVR } = await import('./vr.js');
     g.rig.view = 'cockpit'; g.car3d.setInside(true); sound.start();
-    vr = await startVR(session, { game: g, S, save, input, tick: run, recover, click: k => sound.click(k), alive: () => game === g, done: paused => { vr = null; last = null; if (game !== g) return; setView(S.view); if (paused) pause(); } });
+    vr = await startVR(session, { game: g, S, save, input, menu, tick: run, recover, click: k => sound.click(k), alive: () => game === g, done: paused => { vr = null; last = null; if (game !== g) return; setView(S.view); if (paused) pause(); } });
   } catch (e) { console.warn('no VR', e); session?.end().catch(() => {}); } finally { vrBusy = false; }
 }
 checkVR();
@@ -359,13 +359,15 @@ function frame(now) {
   if (!vr && !vrBusy) run(now); // in VR the headset times the frames (core/vr.js)
 }
 function run(now) {
-  if (vr && (menu.open || game?.chart?.open)) vr.stop(); // menus are flat pages: take the headset off for them
+
   last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
   const { taps, moves } = input.poll(dt); pals?.tick(); secret.poll(input.pad());
   mobile?.update(S.mobile, menu.open ? null : game);
+  if (vr && busy) { vr.loading(); return; }
+  const mapStick = vr?.navigate(dt, taps, moves);
   if (taps.has('fps')) app.setFps(!S.fps);
   if (taps.size || moves.size) sound.start();
-  if (game?.chart?.open) { game.chart.update(dt, { taps, moves }, input.stick()); sound.update(dt, game.car, { paused: true, place: game.place, throttle: 0 }); return; }
+  if (game?.chart?.open) { game.chart.update(dt, { taps, moves }, mapStick || input.stick()); if (vr) { vr.frame(dt); game.renderer.render(game.scene, game.camera); } sound.update(dt, game.car, { paused: true, place: game.place, throttle: 0 }); return; }
   if (!game || menu.open) {
     if (game && !busy && taps.has('pause') && !moves.has('back') && !game.outcome && !game.police?.heat.busted) resume(); else { if (moves.size && menu.open) sound.click(moves.has('ok') ? 'go' : moves.has('back') ? 'back' : 'move'); menu.move(moves); }
     if (!game?.car) return;
@@ -379,7 +381,7 @@ function run(now) {
   const g = game; if (!g) return;
   // A controller alone may not turn the sound on: browsers wait for a key, a click or a tap.
   if (!menu.open && !g.paused && sound.silent && S.volume) { if ((g.mute = (g.mute || 0) + dt) > 1.5 && !app.told) { app.told = true; g.hud.call(phone ? 'Tap the screen once for sound' : 'Press any key or click once for sound', '', 6000); } } else g.mute = 0;
-  if (shopping) { sound.update(dt, g.car, { paused: true, place: g.place, throttle: 0 }); return; } // the room covers the street: don't draw both
+  if (shopping && !vr) { sound.update(dt, g.car, { paused: true, place: g.place, throttle: 0 }); return; } // the room covers the street: don't draw both
   if (!g.paused) { g.acc += dt; while (g.acc >= DT && !g.paused) { g.acc -= DT; step(); } }
   if (pals?.here && g.base.roam) pals.beat(g.car, { throttle: g.input?.throttle, brake: g.input?.brake, still: g.paused, racing: !!g.route, progress: g.run?.progress || 0 }, now - g.acc * 1000);
   if (!tools.draw) return;
