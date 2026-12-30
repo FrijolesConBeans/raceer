@@ -157,7 +157,7 @@ export const VALUABLES: Record<string, { name: string; slots: number; value: num
 };
 export const VAULT_LOOT = ["gem", "intel", "tech", "classified"];
 /** Common things turn up more often. */
-export const FLOOR_LOOT = ["watch", "watch", "watch", "phone", "phone", "phone", "chain", "chain", "ring", "laptop", "laptop", "bar", "papers", "artifact"];
+export const FLOOR_LOOT = Object.entries({ watch: 18, phone: 14, chain: 8, ring: 3, laptop: 2, bar: 1, papers: 1, artifact: 1 }).flatMap(([k, n]) => Array<string>(n).fill(k));
 
 /** The computer monster. headStart: seconds it waits before it sets off. */
 export const BOT = {

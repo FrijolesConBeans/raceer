@@ -83,13 +83,19 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
     return { at, locked, colour, worth: (d < Infinity ? d : Math.hypot(at[0] - sx, at[2] - sz)) + (locked ? LOCKED_BONUS : 0) };
   });
   let free = [...places];
-  const claim = (q: Place) => { free.splice(free.indexOf(q), 1); return q; };
+  const room = ({ at: [x, y, z] }: Place) => w.roomAt({ x, y: y + 0.3, z }), used = new Set<Room | null>(); // rooms with something in already
+  const claim = (q: Place) => { free.splice(free.indexOf(q), 1); used.add(room(q)); return q; };
   /** n places spread from the nearest to the furthest, in that order. A small map runs out and doubles up. */
   const spread = (n: number) => {
     const open = places.filter((q) => !q.colour); // doubling up never crowds what is behind a door
     while (free.length < n) free = [...free, ...(open.length ? open : places)];
     const sorted = [...free].sort((a, b) => a.worth - b.worth);
-    return Array.from({ length: n }, (_, i) => claim(sorted[Math.floor(((i + rnd()) / n) * sorted.length)]));
+    return Array.from({ length: n }, (_, i) => {
+      // One step of the way out each, an empty room if that step has one
+      const step = sorted.slice(Math.floor((i / n) * sorted.length), Math.max(Math.floor((i / n) * sorted.length) + 1, Math.floor(((i + 1) / n) * sorted.length)));
+      const empty = step.filter((q) => !used.has(room(q)));
+      return claim(pick(empty.length ? empty : step));
+    });
   };
 
   // Cards first. Each goes somewhere the cards before it can already open, so none is ever stuck behind itself
@@ -105,37 +111,40 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   out.push(["pistol", claim(near.length ? pick(near) : free[0]).at]);
   const guns: string[] = [], most = Math.max(1, Math.floor(humans / 2)); // rifles and shotguns
   let big = 0;
-  while (guns.length < humans - 1) {
+  while (guns.length < humans + 1) { // two to spare, the pistol makes three when alone
     const pool = Object.keys(WEAPONS).filter((k) => !(big >= most && WEAPONS[k].slot === "primary" && k !== "smg")).flatMap((k) => Array<string>(5 - WEAPONS[k].rarity).fill(k));
     const k = pick(pool); if (WEAPONS[k].slot === "primary" && k !== "smg") big++;
     guns.push(k);
   }
   const mix = <T>(list: T[]) => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
   const some = <T>(n: number, from: () => T) => Array.from({ length: n }, from);
-  const ammo = ["pistol", ...guns].flatMap((k) => [WEAPONS[k].ammo, WEAPONS[k].ammo]);
+  const fits = ["pistol", ...guns].map((k) => WEAPONS[k].ammo);
+  const ammo = Array.from({ length: 16 + humans * 2 }, (_, i) => fits[i % fits.length]); // every gun gets its boxes, turn about
   ammo.push(pick(AMMO_KINDS));
-  const vests = some(Math.ceil(humans / 2), () => pick(["vest1", "vest1", "vest1", "vest2", "vest2", "vest3"])).sort((a, b) => fresh(b) - fresh(a));
-  const parts = some(2 + humans, () => `part:${pick(Object.keys(PARTS))}`), tools = some(1 + humans, () => pick(Object.keys(GEAR)));
-  const bandages = Array<string>(1 + humans).fill("bandage"), medkits = Array<string>(Math.ceil(humans / 3)).fill("medkit"), rounds = ammo.map((a) => `ammo:${a}`);
+  const vests = some(1 + Math.ceil(humans / 2), () => pick(["vest1", "vest1", "vest1", "vest2", "vest2", "vest3"])).sort((a, b) => fresh(b) - fresh(a));
+  const parts = some(4 + humans, () => `part:${pick(Object.keys(PARTS))}`), tools = some(5 + humans, () => pick(Object.keys(GEAR)));
+  const bandages = Array<string>(12 + humans * 2).fill("bandage"), medkits = Array<string>(1 + Math.ceil(humans / 2)).fill("medkit"), rounds = ammo.map((a) => `ammo:${a}`);
   const value = (k: string) => VALUABLES[k].value;
-  const valuables = some(9 + humans * 2, () => pick(FLOOR_LOOT)).sort((a, b) => value(a) - value(b));
+  const valuables = some(33 + humans * 2, () => pick(FLOOR_LOOT)).sort((a, b) => value(a) - value(b));
 
   // Behind each colour of door, what that colour is for. Whatever finds no room there is spread like before
   const left = [guns, vests, parts, tools, bandages, medkits, rounds, valuables];
   const behind = (colour: Clearance, ...lists: string[][]) => {
+    const held = new Map<Room | null, number>();
     for (const q of mix(free.filter((p) => p.colour === colour))) {
+      const here = held.get(room(q)) ?? 0; if (here >= 3) continue; // enough in one room, the rest is for the others
       // Turn about, so a small room holds a bit of each
       const list = lists.find((l) => l.length); if (!list) return;
       lists.push(...lists.splice(lists.indexOf(list), 1));
-      out.push([list.pop()!, claim(q).at]);
+      out.push([list.pop()!, claim(q).at]); held.set(room(q), here + 1);
     }
   };
   guns.sort((a, b) => WEAPONS[a].rarity - WEAPONS[b].rarity); vests.reverse(); // both are taken from the end: best first
   behind("red", guns, vests, parts);
-  const black = free.filter((q) => q.colour === "black").length;
-  for (let i = 0; i < Math.min(black, valuables.length); i++) valuables[i] = pick(RARE);
-  valuables.sort((a, b) => value(a) - value(b));
-  behind("black", valuables);
+  // Only a few rare finds, all behind black. They take the place of common ones
+  const black = free.filter((q) => q.colour === "black").length, rare = some(Math.min(black, 3 + Math.floor(humans / 3)), () => pick(RARE)).sort((a, b) => value(a) - value(b));
+  valuables.splice(0, rare.length);
+  behind("black", rare);
   behind("blue", medkits, rounds, bandages);
   behind("yellow", tools);
   // Common things only: cheapest first
@@ -149,7 +158,8 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   // Mixed up, so no kind always ends up furthest out
   const things = mix([...r, ...b, ...m, ...t, ...p]);
   spread(things.length).forEach((q, i) => out.push([things[i], q.at]));
-  spread(val.length).forEach((q, i) => out.push([val[i], q.at]));
+  const worth = [...val, ...rare].sort((a, b) => value(a) - value(b));
+  spread(worth.length).forEach((q, i) => out.push([worth[i], q.at]));
   return out;
 }
 
