@@ -15,10 +15,32 @@
   <p id="top"></p>
   <p id="note" role="status"></p>
   <div id="sprint" aria-hidden="true"></div>
+  <div id="goal"><b id="clock" hidden></b><p id="aim" hidden></p><p id="count" hidden></p></div>
+  <p id="event" role="status" hidden></p>
+  <i id="dot" hidden></i>
+  <div id="heard" hidden><i></i><span></span></div>
+  <p id="prompt" hidden></p>
+  <div id="vital"><canvas id="shield" width="128" height="128" role="img" hidden></canvas><canvas id="health" width="128" height="128" role="img" hidden></canvas><div id="bag" hidden><div id="slugs"></div><span id="worth"></span></div></div>
+  <div id="arms"><div id="ammo" hidden><div id="rounds" aria-hidden="true"></div><p><b id="mag"></b> <span id="spare"></span></p></div><table id="powers" hidden><tr><th>Swing</th><td></td><td></td></tr><tr><th>Lunge</th><td></td><td></td></tr><tr><th>Go silent</th><td></td><td></td></tr></table></div>
+  <div id="hurt"></div>
+</div>
+
+<div id="puzzle" role="dialog" aria-label="Switch panel" hidden>
+  <div id="panel">
+    <p id="how">Turn the switches until power crosses to the lamp.</p>
+    <div id="tiles"></div>
+    <p id="left"></p>
+    <button id="quit" type="button">Step away</button>
+  </div>
 </div>
 
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
+  <button id="t-fire" type="button" hidden>Fire</button>
+  <button id="t-use" type="button" hidden>Use</button>
+  <button id="t-reload" type="button" hidden>Reload</button>
+  <button id="t-lunge" type="button" hidden>Lunge</button>
+  <button id="t-sneak2" type="button" hidden>Go silent</button>
   <button id="t-sneak" type="button" hidden>Silence it</button>
   <button id="t-fly" type="button">Fly</button>
   <button id="t-crouch" type="button">Crouch</button>
@@ -30,8 +52,14 @@
   <canvas id="board" aria-hidden="true"></canvas>
   <section id="up" aria-labelledby="up-top">
     <h2 id="up-top" class="sign">Up top</h2>
+    <p id="own" class="sign" hidden></p>
+    <p id="fate" class="sign" hidden></p>
+    <ul id="back" class="hang" aria-label="Got out" hidden></ul>
     <nav>
-      <button id="solo" type="button" data-shape="eight">Walk around alone</button>
+      <button id="practice" type="button" data-shape="eight">Play alone</button>
+      <button id="solo" type="button" data-shape="arch" data-metal="zinc">Look around</button>
+      <button id="ready" type="button" data-shape="eight" aria-pressed="false" hidden>Not ready</button>
+      <button id="vsbot" type="button" data-shape="oblong" data-metal="zinc" aria-pressed="false" hidden>Monster: one of us</button>
       <button id="resume" type="button" data-shape="eight" hidden>Resume</button>
       <button id="host" type="button" data-shape="round">Host a private room</button>
       <form id="join">
@@ -43,12 +71,13 @@
       <button id="sound" type="button" data-shape="arch" data-metal="zinc" aria-pressed="false" hidden>Sound test: off</button>
       <button id="leave" type="button" data-shape="six" data-metal="zinc" hidden>Leave</button>
     </nav>
+    <p id="when" role="status" hidden></p>
     <p id="error" role="alert"></p>
     <div id="level"><label for="volume" class="sign">Volume</label><input id="volume" type="range" min="0" max="1" step="0.05" value="0.9"></div>
   </section>
   <section id="down" aria-labelledby="title">
     <h1 id="title">Below</h1>
-    <ul id="crew" aria-label="Who is down there"></ul>
+    <ul id="crew" class="hang" aria-label="Who is down there"></ul>
   </section>
   <aside id="card">
     <table id="keys">

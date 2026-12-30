@@ -1,6 +1,7 @@
 // The tag board. The page's real buttons decide where things hang; this paints them as metal on a steel board and lights it.
 // Drawn only when something changed, so an open menu costs a weak laptop nothing while nobody touches it.
 import * as THREE from "three";
+import type { Match, Player } from "../../shared/state.ts";
 import { fit, measure, write } from "./letters.ts";
 
 type Rect = { x: number; y: number; w: number; h: number };
@@ -137,7 +138,7 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
       ink.globalCompositeOperation = "destination-out"; dot(ink, w / 2, HOLE, 5, "#000"); ink.globalCompositeOperation = "source-over";
       for (const [d, v] of [[9, 118], [7.5, 128], [6, 60]] as const) dot(cut, w / 2, HOLE, d, grey(v, metal === "red" ? 0.4 : 1));
       const [head, sub] = text.split("|"), side = shape === "round" ? 0.72 : shape === "eight" ? 0.84 : shape === "six" ? 0.74 : 0.86, top = HOLE + 9, room = h - top - (shape === "round" ? h * 0.13 : 9);
-      const f = fit(head, w * side, sub ? room * 0.5 : room, small ? 17 : 21), g = sub ? fit(sub, w * 0.88, room * 0.44, 13) : null, tall = (f.lines.length - 1) * f.step + f.size, all = tall + (g ? 7 + (g.lines.length - 1) * g.step + g.size : 0);
+      const f = fit(head, w * side, sub ? room * 0.5 : room, small ? 17 : 21), g = sub ? fit(sub, w * (shape === "round" ? 0.74 : 0.88), room * 0.44, 13) : null, tall = (f.lines.length - 1) * f.step + f.size, all = tall + (g ? 7 + (g.lines.length - 1) * g.step + g.size : 0);
       let y = top + Math.max(0, (room - all) / 2); const ink2 = metal === "red" ? "#f6eedd" : INK;
       for (const l of f.lines) { strike(ink, cut, l, w / 2 - measure(l, f.size) / 2, y, f.size, ink2); y += f.step; }
       if (g) { y += 7 + f.size - f.step; for (const l of g.lines) { strike(ink, cut, l, w / 2 - measure(l, g.size) / 2, y, g.size, ink2); y += g.step; } }
@@ -161,7 +162,7 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
   const wipe = (g: THREE.Group) => { for (const m of g.children as THREE.Mesh[]) (m.material as THREE.Material).dispose(); g.clear(); };
   /** The steel sheet itself: pale paint for up top, dark below, and everything lettered on by brush. */
   function back() {
-    const down = rect(document.getElementById("down")!), t = rect(document.getElementById("title")!), signs = shown(".sign"), card = rect(document.getElementById("card")!), pegs = shown("#menu nav button, #crew li").map(rect), full = W >= innerWidth - 2;
+    const down = rect(document.getElementById("down")!), t = rect(document.getElementById("title")!), signs = shown(".sign"), card = rect(document.getElementById("card")!), pegs = shown("#menu nav button, .hang li").map(rect), full = W >= innerWidth - 2;
     const line = down.y, spots = [t, card, ...signs.map(rect), ...pegs].map((r) => Object.values(r).map(Math.round)).join();
     const maps = keep(["back", W, H, K, line, spots, signs.map((s) => s.textContent)].join("|"), () => sheet(W, H, K, (ink, cut) => {
       const all = new Path2D(); all.rect(0, 0, W, H);
@@ -192,7 +193,7 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
     if (gl.getPixelRatio() !== k || canvas.width !== Math.floor(W * k) || canvas.height !== Math.floor(H * k)) { K = k; gl.setPixelRatio(k); gl.setSize(W, H, false); }
     cam.right = W; cam.bottom = H; cam.updateProjectionMatrix();
     const old = new Map(tags.map((t) => [t.el, t])); for (const t of tags) { wipe(t.group); scene.remove(t.group); } tags.length = 0; wipe(extras); wipe(slab0);
-    back(); shown("button, [data-wells], #crew li").forEach((el, i) => { if (el.classList.contains("free")) { const r = rect(el); hook(r.x + r.w / 2, r.y + HOLE); } else tag(el, i, old.get(el)); });
+    back(); shown("button, [data-wells], .hang li").forEach((el, i) => { if (el.classList.contains("free")) { const r = rect(el); hook(r.x + r.w / 2, r.y + HOLE); } else tag(el, i, old.get(el)); });
     for (const [key, t] of kept) if (!used.has(key)) { for (const x of t) x.dispose(); kept.delete(key); }
     const line = rect(document.getElementById("down")!).y;
     shared.lamp.value.set(W * 0.52, Math.min(line * 0.25, 90), Math.max(170, Math.min(W, H) * 0.3)); shared.hand.value.set(W * 0.62, H * 1.05, 520); shared.line.value = line; shared.reach.value = Math.max(300, Math.min(480, Math.hypot(W, H) * 0.42)); shared.beam.value.z = Math.max(105, Math.min(170, W * 0.16));
@@ -221,5 +222,72 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
     }
     gl.render(scene, cam);
   }
+  repaint = refresh;
   return { refresh, aim, aimAt, spot, frame, get at() { return goal; }, rect };
+}
+
+// ---- What the board says about a round. Safe to call every frame: nothing is touched until something it shows has changed.
+
+let repaint = () => {}, said = "";
+const $ = (id: string) => document.getElementById(id)!;
+const put = (id: string, text: string) => { const e = $(id); e.hidden = !text; if (e.textContent !== text) e.textContent = text; };
+type Hung = { name: string; sub?: string; metal?: "brass" | "zinc" | "red" } | null; // null is an empty hook
+function hang(ul: string, list: Hung[]) {
+  $(ul).hidden = !list.length;
+  $(ul).replaceChildren(...list.map((t) => {
+    const li = document.createElement("li"); if (!t) { li.className = "free"; li.ariaHidden = "true"; return li; }
+    li.textContent = t.sub ? `${t.name}, ${t.sub.toLowerCase()}` : t.name; li.dataset.stamp = t.sub ? `${t.name}|${t.sub}` : t.name; li.dataset.shape = "round"; li.dataset.metal = t.metal ?? "brass"; return li;
+  }));
+}
+const changed = (key: string) => { const e = $("crew").firstElementChild as HTMLElement | null; if (said === key && e?.dataset.key === key) return false; said = key; return true; };
+const settle = (phase: string, key: string) => { $("menu").dataset.phase = phase; ($("crew").firstElementChild as HTMLElement).dataset.key = key; repaint(); };
+const eight = (list: Hung[]) => [...list, ...Array<null>(Math.max(0, 8 - list.length)).fill(null)];
+const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+const names = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
+/** Everyone in the match with you first and called "You". */
+const everyone = (m: Match, id: string) => [...m.players.entries()].map(([k, p]) => ({ p: p as Player, me: k === id, name: k === id ? "You" : p.name })).sort((a, b) => Number(b.me) - Number(a.me));
+/** Who the lobby is still waiting for, as a sentence. The HUD shows the same one. */
+export function waiting(m: Match, id: string) {
+  if (m.countdown) return `Starting in ${m.countdown}`;
+  const l = everyone(m, id).filter(({ p }) => p.connected && !p.ready).map((e) => (e.me ? "you" : e.name));
+  return l.length ? `Waiting for ${names(l)}` : "";
+}
+
+export function drawLobby(m: Match, id: string) {
+  const all = everyone(m, id), me = m.players.get(id), alone = all.length < 2, bot = m.vsBot || alone;
+  put("when", waiting(m, id));
+  const key = JSON.stringify(["lobby", bot, alone, all.map(({ p, name }) => [name, p.ready, p.connected])]); if (!changed(key)) return;
+  put("ready", me?.ready ? "Ready" : "Not ready"); $("ready").dataset.metal = me?.ready ? "brass" : "zinc"; $("ready").ariaPressed = String(!!me?.ready);
+  // With nobody else in the room the computer has to be the monster, so there is nothing to choose
+  put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone;
+  put("own", ""); put("fate", ""); hang("back", []);
+  hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: p.ready ? "Ready" : "Not ready", metal: p.ready ? "brass" : "zinc" }))));
+  settle("lobby", key);
+}
+
+/** The board as a tally: tags that came back up hang on the pale half with what they carried, the rest never left the dark one. */
+export function drawResults(m: Match, id: string) {
+  put("when", m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "");
+  const all = everyone(m, id), people = all.filter(({ p }) => !p.monster), beast = all.find(({ p }) => p.monster), out = people.filter(({ p }) => p.status === "out"), lost = people.filter(({ p }) => p.status !== "out"), me = all.find((e) => e.me);
+  const key = JSON.stringify(["results", m.monsterDead, all.map(({ p, name }) => [name, p.status, p.banked, p.monster])]); if (!changed(key)) return;
+  const end = m.monsterDead ? "was killed" : "is still down there", n = lost.length;
+  const fate = !beast ? "" : beast.me ? `${n} of ${people.length} never came back up.` : `The monster ${end}.`;
+  put("own", `${!me ? "" : me.p.monster ? (m.monsterDead ? "You were killed." : "You hunted them.") : me.p.status === "out" ? (me.p.banked ? `You got out with ${money(me.p.banked)}.` : "You got out with nothing.") : "You never came back up."}`); put("fate", fate);
+  put("ready", ""); put("vsbot", "");
+  hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
+  hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
+  settle("results", key);
+}
+
+/** During a round: who is still in there. */
+export function drawCrew(m: Match, id: string) {
+  const all = everyone(m, id), key = JSON.stringify(["play", all.map(({ p, name }) => [name, p.status, p.connected, p.monster])]); if (!changed(key)) return;
+  put("when", ""); put("own", ""); put("fate", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
+  hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
+  settle("play", key);
+}
+/** Back to the main menu: empty hooks and none of the round's tags. */
+export function clearRound() {
+  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = "";
+  for (const i of ["when", "own", "fate", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
 }
