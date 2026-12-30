@@ -2,6 +2,7 @@
 // on wooden poles, the dive under the railway and the trains above it. Everything is planned at load, then drawn in 200 m tiles, a couple of
 // milliseconds a frame, as the car gets near. Shop names and murals are invented. Streets come from the map data (c) OpenStreetMap contributors.
 import { dive, underpass } from './east-end-city.js';
+import { inView } from '../light/blocks.js';
 import { ground, ownLook, paintings, signsOf } from './navigation-look.js';
 export const EAST_KINDS = { wood: [.32, .46, .40, .90], works: [.62, .30, .13, .60] }; // wood siding and old brick works, for the wall shader: window width, height, share lit, share warm
 export const EAST_MAP = [800, -520, 1860, 1560]; // the East End's own lamp map: x, z, width, depth
@@ -10,7 +11,7 @@ const SHOPS = [['TACOS EL COMETA', '#a3201c', '#ffe9b8'], ['LLANTERA LUNA AZUL',
 const seeded = s => () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296), hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 
 export async function eastEnd(kit, say) {
-  const { T, K, LOOK, city, east, mats, basic, texture, paper, plain, api, crossing, rgb, CITY, SOLID, lit, street, pool: downtownPool, kerb, trunk, life, swap, pointsOf, conesOf } = kit, { box, wall, quad, strip, fill, glow } = api, { nearest, own } = city, rnd = seeded(5151), span = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)], inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [e, f] = p[j]; if ((b > z) !== (f > z) && x < (e - a) * (z - b) / (f - b) + a) c = !c; } return c; };
+  const { T, K, LOOK, city, east, mats, basic, texture, paper, plain, api, crossing, rgb, CITY, SOLID, lit, street, pool: downtownPool, kerb, trunk, life, swap, pointsOf, conesOf, hidden, treeBoxes } = kit, { box, wall, quad, strip, fill, glow } = api, { nearest, own } = city, rnd = seeded(5151), span = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)], inside = (p, x, z) => { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [e, f] = p[j]; if ((b > z) !== (f > z) && x < (e - a) * (z - b) / (f - b) + a) c = !c; } return c; };
   await say('Driving out east', .72);
   const tiles = new Map(), tileOf = (x, z) => { const i = Math.floor(x / TILE), j = Math.floor(z / TILE), k = i + ',' + j; return tiles.get(k) || tiles.set(k, { x: (i + .5) * TILE, z: (j + .5) * TILE, roads: [], houses: [], corners: [], poles: [], oaks: [], palms: [], fences: [], trucks: [], extras: [], state: 0 }).get(k); };
   // Things near a point, kept in 30 m cells.
@@ -133,11 +134,11 @@ export async function eastEnd(kit, say) {
     for (const [list, make] of [[t.roads, road], [t.corners, corner], [t.houses, building], [t.trucks, truck], [t.palms, palm], [t.poles, p => pole(p, wires, o.cones)]]) { let n = 0; for (const x of list) { make(x, n++); yield; } }
     for (const b of t.houses) if (b.kind !== 'house' && b.kind !== 'shed' && b.pts.length) { const s = 1 + 9 / Math.max(12, b.x1 - b.x0, b.z1 - b.z0); fill(b.pts.map(p => [b.cx + (p[0] - b.cx) * s, b.cz + (p[1] - b.cz) * s]), -.24, 0x55555c); yield; } // yards of old concrete
     for (const [a, b] of t.fences) { wall(a, b, 0, 1.9, 0xffffff, 'links', 6, 1); for (let j = 0; j <= 4; j++) box(...mix(a, b, j / 4), 0, .06, .06, 2, 0x7a7e84); yield; }
-    for (const [x, z, size] of t.oaks) trunk(x, z, size || 6.4, 1.15); yield; for (const fn of t.extras) { fn(); yield; } const keep = (m, key) => { parts.push([m, REACH[key] || SEEN]); g.add(m); };
-    for (const [key, b] of o.into) if (b.idx.length) { const g2 = new T.BufferGeometry(); for (const [name, from, size] of [['position', b.p, 3], ['color', b.c, 3], ['uv', b.uv, 2]]) { g2.setAttribute(name, new T.Float32BufferAttribute(from, size)); yield; } g2.setIndex(b.idx); yield; g2.computeBoundingSphere(); const m = new T.Mesh(g2, mats.get(key)); m.renderOrder = key === 'street' ? 2 : key === 'links' ? 3 : 0; keep(m, key); o.into.set(key, null); yield; }
+    for (const [x, z, size] of t.oaks) trunk(x, z, size || 6.4, 1.15); yield; for (const fn of t.extras) { fn(); yield; } const keep = (m, key, fills) => { parts.push([m, REACH[key] || SEEN, fills]); g.add(m); };
+    for (const [key, b] of o.into) if (b.idx.length) { const g2 = new T.BufferGeometry(); for (const [name, from, size] of [['position', b.p, 3], ['color', b.c, 3], ['uv', b.uv, 2]]) { g2.setAttribute(name, new T.Float32BufferAttribute(from, size)); yield; } g2.setIndex(b.idx); yield; g2.computeBoundingSphere(); const m = new T.Mesh(g2, mats.get(key)); m.renderOrder = key === 'street' ? 2 : key === 'links' ? 3 : 0; const fills = yield* hidden.filling(b.idx.length, i => { const v = b.idx[i] * 3; return [b.p[v], b.p[v + 1], b.p[v + 2]]; }); keep(m, key, fills); o.into.set(key, null); yield; }
     if (wires.length) { const w = new T.BufferGeometry(); w.setAttribute('position', new T.Float32BufferAttribute(wires, 3)); const m = new T.LineSegments(w, wireMat); m.renderOrder = 3; keep(m, 'wires'); yield; }
-    if (t.oaks.length) { K.scatter(leafGeo, leafMat, t.oaks.map(([x, z, size, wide = 1]) => { const s = size ? size * (.88 + .24 * hash(x, z)) : 5 + hash(x, z) * 4; return [x, -.1, z, s * wide, s, s * wide, hash(z, x) * 6, [0x4c6a3c, 0x43603a, 0x55703f][Math.floor(hash(x, 3) * 3)]]; }), false, g); for (const m of g.children) if (m.isInstancedMesh) { m.userData.tree = true; parts.push([m, REACH.oaks]); } yield; }
-    if (o.glows.length) { parts.push([pointsOf(o.glows, g), REACH.glows]); yield; } if (o.cones.length) { parts.push([conesOf(o.cones, g), REACH.cones]); yield; } t.o = null; g.visible = true; t.state = 2; for (const [m] of parts) unsent.push(m);
+    if (t.oaks.length) { K.scatter(leafGeo, leafMat, t.oaks.map(([x, z, size, wide = 1]) => { const s = size ? size * (.88 + .24 * hash(x, z)) : 5 + hash(x, z) * 4; return [x, -.1, z, s * wide, s, s * wide, hash(z, x) * 6, [0x4c6a3c, 0x43603a, 0x55703f][Math.floor(hash(x, 3) * 3)]]; }), false, g); for (const m of g.children) if (m.isInstancedMesh) { m.userData.tree = true; parts.push([m, REACH.oaks, treeBoxes(m)]); } yield; }
+    if (o.glows.length) { parts.push([pointsOf(o.glows, g), REACH.glows]); yield; } if (o.cones.length) { parts.push([conesOf(o.cones, g), REACH.cones]); yield; } t.o = null; g.visible = true; t.state = 2; for (const [m] of parts) { m.userData.tile = t; unsent.push(m); } t.left = parts.length;
   }
 
   // ---- the underpass: ramp, walls, deck, parapets, height signs
@@ -192,6 +193,9 @@ export async function eastEnd(kit, say) {
   const map = new T.CanvasTexture(g.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; K.U.uField2.value = map;
   { const warm = new T.Group(); warm.visible = false; for (const k of KEYS) { const b = { p: [0, 0, 0, 1, 0, 0, 0, 1, 0], c: [1, 1, 1, 1, 1, 1, 1, 1, 1], uv: [0, 0, 1, 0, 0, 1], idx: [0, 1, 2] }; warm.add(new T.Mesh(geometry(b), mats.get(k))); } warm.add(new T.LineSegments(new T.BufferGeometry(), wireMat)); group.add(warm); } // so every shader is ready before the first tile appears
 
+  // Which houses stand in the way of what is behind them: only those with plain walls all round, up to the eaves, and only while they are drawn.
+  for (const b of blocks) if (b.kind !== 'own' && b.kind !== 'roof' && b.name !== 'East Early College High School' && b.pts.length > 2) { const t = tileOf(b.cx, b.cz), church = b.kind !== 'house' && /Church/.test(b.name || ''); hidden.block(b.pts, b.kind === 'house' ? b.h > 7.5 ? 5.7 : 3.1 : church ? 6.5 : b.h, () => t.state === 2 && t.group.visible && !t.left); }
+  function hide() { for (const t of order) if (t.state === 2 && t.group.visible) for (const part of t.parts) { const [m, , fills] = part; if (!fills || !m.visible || m === sent) continue; const s = m.boundingSphere || m.geometry.boundingSphere, c = s.center; if (!inView(c.x, c.y, c.z, s.radius) || hidden.gone(part.ask ||= { boxes: fills })) m.visible = false; } }
   const order = [...tiles.values()], far = (t, p) => Math.hypot(t.x - p.x, t.z - p.z) - (t.first ? 260 : 0), next = p => { let best = null, d = NEAR; for (const t of order) if (!t.state) { const q = far(t, p); if (q < d) { d = q; best = t; } } return best; };
   function slice(ms) { // carry on with the tile being built, for about this long
     const from = performance.now(); do { const was = working.t.o && swap(working.t.o), step = working.run.next(); if (was) swap(was); if (step.done) { working = null; return; } } while (performance.now() - from < ms);
@@ -200,14 +204,14 @@ export async function eastEnd(kit, say) {
   // Build what is near a point now, while the loading screen is up. The first few tiles also warm the code up, so later ones come smoothly.
   async function ready(p, reach = 330, most = 99) { for (let n = 0; n < most && p.x > 100; n++) { if (!working) { const t = next(p); if (!t || far(t, p) > reach) return; begin(t); } while (working) slice(40); await say('Opening the East End', .8); } }
   await ready({ x: 780, z: 40 }, 400, 4);
-  return { ready, sentAll() { unsent.length = 0; },
+  return { ready, hide, sentAll() { unsent.length = 0; for (const t of order) t.left = 0; },
     waiting: p => p.x >= 100 && !!(working || next(p)), get tiles() { return order; },
     update(dt, p) {
       trains(dt, p); crossings(dt, p); if (p.x < 100 && !working) { for (const t of order) if (t.state === 2) t.group.visible = false; return; }
       if (!working) { const t = next(p); if (t) begin(t); } if (working) slice(SLICE);
       for (const t of order) if (t.state === 2) { const d = Math.hypot(t.x - p.x, t.z - p.z) - TILE * .71; t.group.visible = d < SEEN; if (t.group.visible) for (const [m, r] of t.parts) { m.visible = d < r; if (m.userData.tree) m.geometry = K.low ? thinGeo : leafGeo; } }
       // One new part a frame goes to the graphics card, seen or not, so a whole block never arrives in one go.
-      if (sent) sent.frustumCulled = true; sent = unsent.shift() || null; for (const m of unsent) m.visible = false; if (sent) { sent.visible = sent.parent.visible = true; sent.frustumCulled = false; }
+      if (sent) { sent.frustumCulled = true; sent.userData.tile.left--; } sent = unsent.shift() || null; for (const m of unsent) m.visible = false; if (sent) { sent.visible = sent.parent.visible = true; sent.frustumCulled = false; }
     },
   };
 }

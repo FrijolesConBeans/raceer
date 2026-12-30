@@ -16,6 +16,8 @@ import { dive, underpass } from './east-end-city.js';
 import { eastEnd, EAST_KINDS, EAST_MAP } from './east-end-look.js';
 import { TIMES } from './houston-times.js';
 import { streetLife } from './street-life.js';
+import { createHidden } from '../light/hidden.js';
+import { createBlocks, lookThrough, inView } from '../light/blocks.js';
 
 // What everything in the city is lit by: the lamp map, the player's headlights, and a little sky (night() is in houston-times.js).
 const FIELD = `
@@ -157,9 +159,11 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     for (let at = 15; at < L; at += 32) { const cols = w > 14 ? [-.4, 0, .4] : [-.3, .3], clear = j => j > 1 && j < L - 1 && cols.every(q => nearest(...U(j, q * w)).edge > 1.7), j = [0, 4, -4, 8, -8, 12, -12].map(o => at + o).find(clear); if (j === undefined) { box(...U(at, 0), y - 2.16, .5, .5, .15, 0xffe9c0); glow(...U(at, 0), y - 2.3, 0xffcf90, 4); pool(...U(at, 0), 17, true, .5); continue; } box(...U(j, 0), y - 3, 1.25, w - .4, 1.02, 0x94928a, Math.atan2(dz, dx)); for (const q of cols) { const c = U(j, q * w); city.props.push([...c, .62]); for (let n = 0; n < 8; n++) { const r = t => [c[0] + .6 * Math.cos(t * Math.PI / 4), c[1] + .6 * Math.sin(t * Math.PI / 4)]; wall(r(n), r(n + 1), -.2, y - 2.95, n % 2 ? 0xa5a39b : 0x9a9890); } } if (at % 64 < 32) glow(...U(j, 0), y + 7, 0xffa246, 6); } }
 
   await say('Lighting the windows', .42);
+  const hidden = createHidden(); // which blocks stand in front of which
   let bi = 0; const inside = (p, x, z) => within(p, x, z);
   for (const [pts, height, kind, name] of data.buildings) {
     if (kind === 'custom') continue; quiet = city.own.taken.has(pts) || OLD.includes(downtown.buildings.findIndex(b => b[0] === pts)); const park = kind === '129025430', shell = kind === '261098257', grb = kind === '44129959', union = kind === '44129794', h = park ? 26 : shell ? 19 : height, k = park || union ? 'brick' : shell ? 'garage' : grb || kind === '44130644' ? 'glass' : kind === '25312761' ? 'stone' : kind;
+    if (!quiet && !shell) hidden.block(pts, h);
     if (!shell) fill(pts, h, grb ? 0x2e3242 : [0x373749, 0x3e3a44, 0x33394a][bi % 3], 'solid'); const cx = pts.reduce((t, q) => t + q[0], 0) / pts.length, cz = pts.reduce((t, q) => t + q[1], 0) / pts.length; if (!shell && !park && !grb && h > 12 && bi % 3 === 0 && inside(pts, cx, cz)) box(cx, cz, h, 4 + bi % 5, 3 + bi % 4, 1.6 + bi % 3 * .7, 0x4b4a57);
     if (grb) for (let u = -260; u < 260; u += 26) for (let v = -260; v < 260; v += 30) { const x = cx + Math.cos(.601) * u + Math.sin(.601) * v, z = cz + Math.sin(.601) * u - Math.cos(.601) * v; if (inside(pts, x, z) && inside(pts, x + 8, z + 8) && inside(pts, x - 8, z - 8)) box(x, z, h, 5, 14, 1.1, 0x7fb6dc, .601); }
     bi++; const tone = [0xf4e2d8, 0xc6d4ee, 0xffeadb, 0xc4c6d2][Math.floor(rnd() * 4)];
@@ -186,13 +190,15 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   for (const r of roads) if (r.len > 55 && rnd() < .56) { const P = local(r); for (let j = 17; j < r.len - 12; j += 14) tree(...P(j, r.w / 2 + 2.24)); }
   K.scatter(K.cards(19, .30, .72, .37), dress('leaves', new T.MeshBasicMaterial({ vertexColors: true, map: K.M.leaf.map, alphaTest: .42, side }), { ...K.sway('.014'), sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=(night(vW)*1.5+field(vW.xz)*exp(-abs(vW.y-5.)*.25)*1.6)*(.55+.45*smoothstep(1.5,5.,vW.y))*' + LOOK.leaves.toFixed(2) + ';' }), crowns, false);
 
-  // ---- hand the triangles to the graphics card: 250 m tiles, so blocks out of view cost nothing
+  // ---- hand the triangles to the graphics card: cut into small blocks, one draw for each material (light/blocks.js)
+  const BLOCK = 80, plots = new Map(), plot = (k, b) => { if (!plots.has(k)) plots.set(k, { box: [1e9, 1e9, -1e9, -1e9, -1e9] }); const p = plots.get(k), q = p.box; q[0] = Math.min(q[0], b[0]); q[1] = Math.min(q[1], b[1]); q[2] = Math.max(q[2], b[2]); q[3] = Math.max(q[3], b[3]); q[4] = Math.max(q[4], b[4]); return p; };
   const inCut = (X, Z) => Math.max(...X) > CUT[0] && Math.min(...X) < CUT[2] && Math.max(...Z) > CUT[1] && Math.min(...Z) < CUT[3], shown = []; add('cut', cutMat);
   const cellOf = (s, x, z) => s + ':' + Math.floor(x / s) + ',' + Math.floor(z / s);
   for (const [key, { mat, p, c, idx, uv }] of batches) {
-    const cells = new Map(), put = (k, t) => (cells.get(k) || cells.set(k, []).get(k)).push(t); for (let t = 0; t < idx.length; t += 3) { const [a, b, d] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], X = [p[a], p[b], p[d]], Z = [p[a + 2], p[b + 2], p[d + 2]], x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z), e = Math.max(x1 - x0, z1 - z0); if (key === 'street' && inCut(X, Z)) { put('cut', t); continue; } put(e > 1000 ? 'all' : cellOf(key === 'trim' ? 125 : e > 250 ? 1000 : 250, (x0 + x1) / 2, (z0 + z1) / 2), t); }
-    for (const [k, list] of [...cells]) { if (!k.startsWith('250:') || list.length >= 1500) continue; const [i, j] = k.slice(4).split(',').map(Number); for (const t of list) put('1000:' + Math.floor(i / 4) + ',' + Math.floor(j / 4), t); cells.delete(k); }
-    for (const [cell, list] of cells) { const map = new Map(), P = [], C = [], V = [], I = []; for (const t of list) for (let j = 0; j < 3; j++) { const v = idx[t + j]; let n = map.get(v); if (n === undefined) { n = P.length / 3; map.set(v, n); P.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); C.push(c[v * 3], c[v * 3 + 1], c[v * 3 + 2]); V.push(uv[v * 2], uv[v * 2 + 1]); } I.push(n); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('color', new T.Float32BufferAttribute(C, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(V, 2)); g.setIndex(I); shown.push([K.add(g, cell === 'cut' ? cutMat : mat, key === 'street' ? 2 : key === 'links' ? 3 : 0), key]); }
+    const cells = new Map(), put = (k, t) => (cells.get(k) || cells.set(k, []).get(k)).push(t); for (let t = 0; t < idx.length; t += 3) { const [a, b, d] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], X = [p[a], p[b], p[d]], Z = [p[a + 2], p[b + 2], p[d + 2]], x0 = Math.min(...X), x1 = Math.max(...X), z0 = Math.min(...Z), z1 = Math.max(...Z), e = Math.max(x1 - x0, z1 - z0); if (key === 'street' && inCut(X, Z)) { put('cut', t); continue; } put(e > 1000 ? 'all' : cellOf(e > BLOCK * 2 ? 1000 : BLOCK, (x0 + x1) / 2, (z0 + z1) / 2), t); }
+    const parts = [], cut = [];
+    for (const [cell, list] of cells) { const map = new Map(), P = [], C = [], V = [], I = []; for (const t of list) for (let j = 0; j < 3; j++) { const v = idx[t + j]; let n = map.get(v); if (n === undefined) { n = P.length / 3; map.set(v, n); P.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]); C.push(c[v * 3], c[v * 3 + 1], c[v * 3 + 2]); V.push(uv[v * 2], uv[v * 2 + 1]); } I.push(n); } const boxes = hidden.boxes(I.length, i => { const v = I[i] * 3; return [P[v], P[v + 1], P[v + 2]]; }); (cell === 'cut' ? cut : parts).push({ P, C, V, I, boxes, block: plot(cell, boxes) }); }
+    for (const [list, m] of [[parts, mat], [cut, cutMat]]) if (list.length) shown.push([createBlocks(scene, m, list, key === 'street' ? 2 : key === 'links' ? 3 : 0), key]);
   }
   const mats = new Map([...batches].map(([k, b]) => [k, b.mat])); batches.clear();
 
@@ -204,9 +210,9 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   pointsOf(glows).frustumCulled = false; { const groups = new Map(); for (const c of cones) { const k = cellOf(500, c[0], c[1]); (groups.get(k) || groups.set(k, []).get(k)).push(c); } for (const list of groups.values()) conesOf(list); }
 
 
-  const greenery = scene.children.filter(o => o.isInstancedMesh); // downtown's trees and light cones
+  const treeBoxes = m => { const e = m.instanceMatrix.array, s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere), out = [1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < m.count; i++) { const o = i * 16, x = e[o + 12], z = e[o + 14], k = Math.hypot(e[o], e[o + 2]), up = e[o + 5], r = (Math.hypot(s.center.x, s.center.z) + s.radius) * k; out.push(x - r, z - r, x + r, z + r, e[o + 13] + (s.center.y + s.radius) * up); for (let j = 0; j < 2; j++) { out[j] = Math.min(out[j], out[out.length - 5 + j]); out[j + 2] = Math.max(out[j + 2], out[out.length - 3 + j]); } out[4] = Math.max(out[4], out.at(-1)); } return Float32Array.from(out); };
   // ---- the East End: planned now, built later in slices
-  const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, kerb, trunk, life, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool,
+  const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, kerb, trunk, life, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool, hidden, treeBoxes,
     swap(o) { const was = { into, glows, cones }; into = o.into; glows = o.glows; cones = o.cones; return was; } }, EE = await eastEnd(kit, say);
   const map = new T.CanvasTexture(lamps.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; U.uField.value = map;
 
@@ -255,16 +261,20 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     }
   }
   await say('Painting the sky', .86);
-  markers.visible = false; K.finish(); markers.visible = true; const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { trim: 150, street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
+  // greenery: downtown's trees and light cones
+  markers.visible = false; K.finish(); markers.visible = true; const greenery = scene.children.filter(o => o.isInstancedMesh && (o.geometry === coneGeo || o.material.alphaTest > .4)), trees = greenery.map(m => ({ m, boxes: treeBoxes(m) })); const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { trim: 150, street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
   return Object.assign(view, {
     refreshMarkers,
     headlights(c) { const k = c ? new T.Color(c) : null, most = k ? Math.max(k.r, k.g, k.b) : 1; k ? U.uBeam.value.set(k.r / most, k.g / most, k.b / most).lerp(new T.Vector3(1, 1, 1), .25) : U.uBeam.value.set(1, 1, 1); }, // the colour they throw on the road
     trapFlash: cameras.flash,
     setRoute(id) { markers.visible = cameras.group.visible = !id; if (!id) refreshMarkers(); if (id && !sets.has(id)) sets.set(id, dressRoute(id)); for (const [k, g] of sets) g.visible = k === id; },
+    hidden, // the same question for things that move: hidden.box(x0, z0, x1, z1, top)
+    // Just before a frame is drawn: leave out what stands wholly behind other buildings from here.
+    hide(camera) { lookThrough(camera); { const e = camera.matrixWorld.elements, n = Math.hypot(e[8], e[10]), side = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + .15; hidden.look(camera.position, seen.x < 700 ? 420 : 260, n > .5 ? -e[8] / n : 0, n > .5 ? -e[10] / n : 0, n > .5 ? Math.cos(Math.min(3, side / n)) : -2); } for (const [b] of shown) b.pick(camera.position, hidden); for (const t of trees) if (t.m.userData.near) { const s = t.m.boundingSphere, c = s.center; t.m.visible = inView(c.x, c.y, c.z, s.radius) && !hidden.gone(t); } EE.hide(); },
     streaming: p => EE.waiting(p), sentAll: () => EE.sentAll(), ready: p => EE.ready(p), // ready: build the East End round a starting point before the first frame
     update(dt, p, q) {
       if (cameras.group.visible) cameras.update(dt, p);
-      if (Math.hypot(p.x - seen.x, p.z - seen.z) > 12) { seen.copy(p); K.setLamps(lit.filter(l => Math.abs(l.x - p.x) < 130 && Math.abs(l.z - p.z) < 130)); const town = p.x < 700; for (const m of greenery) m.visible = Math.hypot(m.boundingSphere.center.x - p.x, m.boundingSphere.center.z - p.z) - m.boundingSphere.radius < (m.geometry === coneGeo ? 170 : town ? 700 : 320); for (const [m, key] of shown) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius < (town ? { trim: 150, street: 900, shop: 700, sign: 420, links: 280, solid: 760 }[key] ?? 9999 : REACH[key] ?? 900); } } // in the mist this far off nothing is missed. From the East End only the towers are left of downtown
+      if (Math.hypot(p.x - seen.x, p.z - seen.z) > 12) { seen.copy(p); K.setLamps(lit.filter(l => Math.abs(l.x - p.x) < 130 && Math.abs(l.z - p.z) < 130)); const town = p.x < 700; for (const m of greenery) m.userData.near = m.visible = Math.hypot(m.boundingSphere.center.x - p.x, m.boundingSphere.center.z - p.z) - m.boundingSphere.radius < (m.geometry === coneGeo ? 170 : town ? 700 : 320); for (const [b, key] of shown) { const reach = town ? { trim: 150, street: 900, shop: 700, sign: 420, links: 280, solid: 760 }[key] ?? 9999 : REACH[key] ?? 900; for (const c of b.cells) c.near = Math.hypot(c.x - p.x, c.z - p.z) - c.r < reach; } } // in the mist this far off nothing is missed. From the East End only the towers are left of downtown
       EE.update(dt, p); base(dt, p, q); U.uDim.value = 1 - .55 * Math.min(1, Math.max(0, -p.y - .6) / 3) * (dive(p.x, p.z) ? 1 : 0); /* it is darker down in the underpass */ if (q) U.uHead.value.set(p.x, p.z, 2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y)); let power = 0; near.set(0, 0, 0); for (const l of U.uL.value) { const d = Math.hypot(l.x - p.x, l.z - p.z), w = Math.exp(-d * d / 160); power += w; near.x += l.x * w; near.z += l.z * w; } if (power > 1e-4) key.position.set(near.x / power, 6.4, near.z / power); key.intensity = Math.min(1, power) * LOOK.key; },
   });
 }
