@@ -457,3 +457,9 @@ body:has(#hud.beast) #t-gear { left: auto; right: 32px; bottom: 176px; }
 /* Shown while a map is being put together */
 #loading { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0b0b0a; color: #e9e6de; font-size: 18px; }
 #loading[hidden] { display: none; }
+
+/* Phones are played sideways only. The menu still works upright, so a room code is easy to type. */
+#turn { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  body:has(#menu[hidden]) #turn { position: fixed; inset: 0; z-index: 55; display: grid; place-items: center; padding: 24px; background: #0b0b0a; color: #e9e6de; font-size: 20px; text-align: center; }
+}

@@ -91,7 +91,9 @@ const show = () => {
   setPick(null); tally(); board?.refresh(); if (menu) board?.aimAt(items()[0]);
 };
 const openMenu = () => { menu = true; clear(); if (document.pointerLockElement) document.exitPointerLock(); show(); };
-const resume = () => { menu = false; (document.activeElement as HTMLElement | null)?.blur(); show(); lockMouse(canvas); };
+/** Where a phone allows it, go full screen and hold it sideways. iPhones don't, so they get a message instead. */
+const sideways = () => { if (!isTouch) return; const o = screen.orientation as ScreenOrientation & { lock?: (w: string) => Promise<void> }; document.documentElement.requestFullscreen?.().then(() => o.lock?.("landscape")).catch(() => {}); };
+const resume = () => { menu = false; sideways(); (document.activeElement as HTMLElement | null)?.blur(); show(); lockMouse(canvas); };
 const fail = (t: string) => { $("error").textContent = t; $("error").classList.toggle("wait", t.endsWith("...")); board?.refresh(); };
 const settle = () => { slip.x = slip.y = slip.z = 0; copyBody(before, body); camY = body.y; };
 
