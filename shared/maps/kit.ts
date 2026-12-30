@@ -103,7 +103,7 @@ export class Kit {
       if (way === "door") this.doors.push({ at: [cx, y, cz], along: e.axis, w, h: hh, ...(lock ? { lock } : {}) });
       // Names over doors, readable from the side you come from. Locked ones get a panel in the card's colour
       const first = e.axis === "x" ? e.c[1] < e.line : e.c[0] < e.line;
-      for (const [r, other, s] of [[A, B, first ? -1 : 1], [B, A, first ? 1 : -1]] as const) {
+      for (const [other, s] of [[B, first ? -1 : 1], [A, first ? 1 : -1]] as const) {
         const nx = e.axis === "x" ? 0 : s, nz = e.axis === "x" ? s : 0, face = Math.atan2(nx, nz);
         if (way === "gate") { const g: Facing = { at: [cx + nx * 0.22, y + 2.85, cz + nz * 0.22], yaw: face }; if (other.kind === "exit") this.signs[other.id] = g; else if (other.kind === "vault") this.signs.vault = g; continue; }
         if (way === "vent" || way === "window") continue;
