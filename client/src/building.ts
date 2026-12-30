@@ -50,7 +50,7 @@ export function raise(world: World): Building {
           diffuseColor.rgb *= 0.62 + 0.72 * worn; diffuseColor.rgb *= 0.9 + 0.2 * mid.g; vec4 close = texture2D(dirt, g * 6.7); diffuseColor.rgb *= 0.9 + 0.2 * close.g; // still something to see with your nose against it
           ${band ? `float edge = (big.r - 0.5) * 0.02, inside = smoothstep(${band[0].toFixed(2)}, ${band[0].toFixed(2)} + 0.012, vRise + edge) * (1.0 - smoothstep(${band[1].toFixed(2)}, ${band[1].toFixed(2)} + 0.012, vRise + edge)); float chip = smoothstep(0.30, 0.36, sampledDiffuseColor.g) * (1.0 - smoothstep(0.7, 0.74, mid.r * 0.6 + big.b * 0.4));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vTint * 1.55, inside * chip * ${band[2].toFixed(2)});
-          diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.35, vRise)) * (0.4 + big.g); if (vRise < -5.0) diffuseColor.rgb = vTint * (0.5 + 0.7 * worn); // skirting board` : "diffuseColor.rgb *= vTint;"} }`)
+          diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.35, vRise)) * (0.4 + big.g); if (vRise < -5.0) diffuseColor.rgb = vTint * (0.5 + 0.7 * worn);` : "diffuseColor.rgb *= vTint;"} }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(texture2D(normalMap, vNormalMapUv).a * (0.8 + 0.45 * worn), 0.04, 1.0);")
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           float weak = 1.0 - bad.w * max(0.0, 1.0 - distance(vAt, bad.xyz) / 9.0); irradiance *= weak * mix(0.05, 1.0, power);`)
