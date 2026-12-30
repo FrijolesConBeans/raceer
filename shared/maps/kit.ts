@@ -1,6 +1,6 @@
 // Builds a big floor plan from a short list of rooms on a 2 m grid. Walls, doors, stairs, signs, lamps and loot places are worked out from it.
 // Everything comes out as a plain MapDef: upright boxes and positions, nothing else.
-import { DRESS } from "./dress.ts";
+import { DRESS, MORE, SPLIT } from "./dress.ts";
 import { THINGS } from "./things.ts";
 import type { Box, Clearance, DoorDef, Facing, Lamp, MapDef, Prop, Room as RoomDef, Spot } from "./types.ts";
 
@@ -15,7 +15,7 @@ type Hole = { from: number; to: number; y0: number; y1: number };
 type Taken = { x0: number; x1: number; z0: number; z1: number; soft: boolean; h: number };
 /** A straight stretch of wall seen from inside a room. n points into the room. */
 export type Run = { axis: "x" | "z"; line: number; from: number; to: number; nx: number; nz: number };
-export type R = { id: string; i: number; name: string; kind: string; lv: number; cells: [number, number][]; look: Look; opts: Opts; taken: Taken[]; hung: { run: string; from: number; to: number }[]; runs: Run[]; up?: Side; tall?: number; locked?: boolean; rects: Rect[] };
+export type R = { id: string; i: number; name: string; kind: string; lv: number; cells: [number, number][]; look: Look; opts: Opts; taken: Taken[]; hung: { run: string; from: number; to: number }[]; runs: Run[]; up?: Side; tall?: number; locked?: boolean; rects: Rect[]; ways: { x: number; z: number }[] };
 
 export const STOREY = 4.4, HALF = 0.15; // floor to floor, and half a wall
 const STEPS = 22, DOOR = { w: 1.3, h: 2.45 }, VENT = { w: 0.9, h: 1.2 };
@@ -41,7 +41,7 @@ export class Kit {
 
   room(id: string, lv: number, name: string, kind: string, rects: Rect[], opts: Opts = {}, more: Partial<R> = {}) {
     const look: Look = { floor: "concrete", wall: "concrete", ceil: "concrete", tint: "grey", h: 3.2, cold: false, light: "dim", ...this.base.all, ...this.base[kind], ...opts };
-    const r: R = { id, i: this.rooms.length, name, kind, lv, cells: [], look, opts, taken: [], hung: [], runs: [], rects, ...more };
+    const r: R = { id, i: this.rooms.length, name, kind, lv, cells: [], look, opts, taken: [], hung: [], runs: [], ways: [], rects, ...more };
     if (this.byId.has(id)) throw new Error(`two rooms called ${id}`);
     for (const [x, z, w, d] of rects) for (let i = x; i < x + w; i++) for (let j = z; j < z + d; j++) {
       if (r.cells.some(([a, b]) => a === i && b === j)) continue;
@@ -101,6 +101,7 @@ export class Kit {
       const trim = { door: "frame", arch: "frame", wide: "framewide", gate: "framegate", vent: "framevent", window: "framewindow" }[way as "door"];
       this.props.push({ kind: `${trim}${lock ? ":" + lock : ""}`, at: [cx, y, cz], yaw });
       if (way === "door") this.doors.push({ at: [cx, y, cz], along: e.axis, w, h: hh, ...(lock ? { lock } : {}) });
+      if (way !== "vent" && way !== "window") { const f = (e.axis === "x" ? e.c[1] < e.line : e.c[0] < e.line) ? -1 : 1; A.ways.push(e.axis === "x" ? { x: cx, z: cz + f } : { x: cx + f, z: cz }); B.ways.push(e.axis === "x" ? { x: cx, z: cz - f } : { x: cx - f, z: cz }); }
       // Names over doors, readable from the side you come from. Locked ones get a panel in the card's colour
       const first = e.axis === "x" ? e.c[1] < e.line : e.c[0] < e.line;
       for (const [other, s] of [[B, first ? -1 : 1], [A, first ? 1 : -1]] as const) {
@@ -202,7 +203,7 @@ export class Kit {
   put(r: R, kind: string, x: number, z: number, yaw: number, y = 0) {
     const T = THINGS[kind.split(":")[0]], cos = Math.cos(yaw), sin = Math.sin(yaw), Y = r.lv * STOREY + y, turn = (a: number, b: number) => [x + a * cos + b * sin, z - a * sin + b * cos];
     if (!T) throw new Error(`no thing called ${kind}`);
-    this.props.push({ kind, at: [x, Y, z], yaw });
+    this.steps?.push([this.boxes.length, this.props.length, r.taken.length, this.tops.length, this.hides.length]); this.props.push({ kind, at: [x, Y, z], yaw });
     const flat = Math.abs(cos) > 0.5;
     for (const [a, h, b, w, t, d] of T.solid ?? [[0, T.s[1] / 2, 0, ...T.s]]) { const [px, pz] = turn(a, b); this.boxes.push({ c: [px, Y + h, pz], s: flat ? [w, t, d] : [d, t, w], unseen: true }); }
     const [w, d] = flat ? [T.s[0], T.s[2]] : [T.s[2], T.s[0]];
@@ -256,6 +257,52 @@ export class Kit {
   /** A place to fit gun parts. */
   workplace(r: R) { const was = this.props.length; if (!this.spread(r, "gunbench", 1, 1.3)) throw new Error(`no space for a bench in ${r.id}`); const p = this.props[was]; this.benches.push({ at: [p.at[0] + Math.sin(p.yaw) * 1.05, p.at[1], p.at[2] + Math.cos(p.yaw) * 1.05], yaw: p.yaw + Math.PI }); }
 
+  /** Rows of something tall across a big room, each leaving a gap at the opposite end from the last. */
+  private split(r: R) {
+    const kinds = SPLIT[r.kind], n = r.cells.length; if (!kinds || n < 20) return; const use = kinds.slice(0, n < 36 ? 1 : 2), [x, z, w, d] = r.rects[0], along = w >= d, side = this.rnd() < 0.5 ? 0 : 1;
+    use.forEach((kind, i) => {
+      const len = (along ? w : d) * 2, from = (along ? this.Z(z) : this.X(x)) + HALF, to = from + (along ? d : w) * 2 - HALF * 2, wide = THINGS[kind].s[0], deep = THINGS[kind].s[2]; let line = Math.round(len * (use.length === 1 ? 0.45 : i ? 0.69 : 0.32)) + (along ? this.X(x) : this.Z(z));
+      // Slide the row a little if doors or machines are in the way, and take the place where most of it fits
+      const fits = (l: number) => { const out: number[] = []; for (let t = (i + side) % 2 ? from + wide / 2 + 0.02 : from + 2.1 + wide / 2; t + wide / 2 < ((i + side) % 2 ? to - 2.1 : to); t += wide + 0.02) if (along ? this.free(r, l - deep / 2, l + deep / 2, t - wide / 2, t + wide / 2) : this.free(r, t - wide / 2, t + wide / 2, l - deep / 2, l + deep / 2)) out.push(t); return out; };
+      let best = fits(line); for (const s of [1, -1, 2, -2, 3, -3]) { const f = fits(line + s); if (f.length > best.length) { best = f; line += s; break; } }
+      const yaw = (along ? Math.PI / 2 : 0) + (this.rnd() < 0.5 ? Math.PI : 0); for (const t of best) { along ? this.put(r, kind, line, t, yaw) : this.put(r, kind, t, line, yaw); }
+      if (best.length) r.taken.push(along ? { x0: line - 1.4, x1: line + 1.4, z0: from, z1: to, soft: true, h: 0 } : { x0: from, x1: to, z0: line - 1.4, z1: line + 1.4, soft: true, h: 0 });
+    });
+  }
+  /** The spots in a room a monster-sized body can walk to from its first doorway, on the same 1 m grid the game uses. */
+  private walk(r: R) {
+    const hard = r.taken.filter((t) => !t.soft), ok = (x: number, z: number) => this.inRoom(r, x - 0.24, x + 0.24, z - 0.24, z + 0.24) && !hard.some((t) => x + 0.41 > t.x0 && x - 0.41 < t.x1 && z + 0.41 > t.z0 && z - 0.41 < t.z1), out = new Map<number, { x: number; z: number }>(), id = (x: number, z: number) => Math.round(x * 2 + 500) * 2000 + Math.round(z * 2 + 500), todo = r.ways.slice(0, 1);
+    for (const p of todo) out.set(id(p.x, p.z), p);
+    for (let i = 0; i < todo.length; i++) for (const [dx, dz] of Object.values(DIRS)) { const x = todo[i].x + dx, z = todo[i].z + dz; if (out.has(id(x, z)) || !ok(x - dx / 2, z - dz / 2) || !ok(x, z)) continue; const p = { x, z }; out.set(id(x, z), p); todo.push(p); }
+    return { list: todo, has: (x: number, z: number, far: number) => todo.some((p) => Math.abs(p.x - x) < far && Math.abs(p.z - z) < far) };
+  }
+  /** Can you still get from every doorway to every other, and to the computers, lockers and benches in here? */
+  private whole(r: R) {
+    if (!r.ways.length || r.up) return true; const w = this.walk(r), here = (f: Facing) => this.inRoom(r, f.at[0], f.at[0], f.at[2], f.at[2]) && Math.abs(f.at[1] - r.lv * STOREY) < 2;
+    return r.ways.every((p) => w.has(p.x, p.z, 0.1)) && this.terminals.every((t) => { const f = { at: [t.at[0] + Math.sin(t.yaw) * 0.9, t.at[1], t.at[2] + Math.cos(t.yaw) * 0.9] as Spot, yaw: 0 }; return !here(f) || w.has(f.at[0], f.at[2], 0.8); }) && [...this.hides, ...this.benches].every((h) => !here(h) || w.has(h.at[0], h.at[2], 1.05));
+  }
+  /** Does something to a room, then takes back the last things put down until the room can be walked again. */
+  private safely(r: R, act: () => void) {
+    this.steps = []; act(); const steps = this.steps; this.steps = null;
+    while (steps.length && !this.whole(r)) { const [a, b, c, d, e] = steps.pop()!; this.boxes.length = a; this.props.length = b; r.taken.length = c; this.tops.length = d; this.hides.length = e; }
+  }
+  private steps: number[][] | null = null;
+  /** Tops a room up until it looks used: about one thing every two or three metres of wall, and one per 18 square metres of floor. */
+  private fill(r: R) {
+    const more = MORE[r.kind]; if (!more) return; const round = r.runs.reduce((a, u) => a + u.to - u.from, 0), stood = r.taken.filter((t) => !t.soft).length;
+    for (let i = 0, n = Math.round(round / 2.3) - stood * 0.5; i < n; i++) this.spread(r, this.pick(more[0]), 1);
+    if (more[1].length) for (let i = 0, n = Math.round(r.cells.length / 4.5), done = 0; i < 40 && done < n; i++) if (this.stand(r, this.pick(more[1]), 0.12 + this.rnd() * 0.76, 0.12 + this.rnd() * 0.76, this.rnd() < 0.5 ? 0 : Math.PI / 2, 1.15)) done++;
+  }
+  /** Big rooms get pillars and the beams they carry. */
+  private pillars() {
+    for (const r of this.rooms) {
+      if (HALLS.has(r.kind) || ["range", "cistern", "chapel", "brig", "records", "pharmacy", "store", "lab"].includes(r.kind)) continue; const [x, z, w, d] = r.rects[0]; if (Math.max(w, d) < 7 || Math.min(w, d) < 5) continue;
+      const cut = (n: number) => (n < 7 ? [n >> 1] : n < 11 ? [Math.round(n / 3), n - Math.round(n / 3)] : [Math.round(n / 4), n >> 1, n - Math.round(n / 4)]), y = r.lv * STOREY, top = y + r.look.h, mat = `${r.look.wall}:${r.look.tint}`, P = 0.26, beam = r.look.ceil === "ceiltile" ? "plaster" : r.look.ceil, xs = cut(w), zs = cut(d);
+      for (const i of xs) for (const j of zs) { const px = this.X(x + i), pz = this.Z(z + j); if (!this.free(r, px - P, px + P, pz - P, pz + P)) continue; this.box(px - P, px + P, y, top, pz - P, pz + P, `${mat}|${mat}`); r.taken.push({ x0: px - P, x1: px + P, z0: pz - P, z1: pz + P, soft: false, h: 3 }); }
+      if (w >= d) for (const i of xs) this.box(this.X(x + i) - 0.18, this.X(x + i) + 0.18, top - 0.35, top, this.Z(z), this.Z(z + d), beam, { roof: true }); else for (const j of zs) this.box(this.X(x), this.X(x + w), top - 0.35, top, this.Z(z + j) - 0.18, this.Z(z + j) + 0.18, beam, { roof: true });
+    }
+  }
+
   private computers() {
     for (const r of this.rooms) for (let n = r.opts.pc ?? 0, tries = 0; n > 0; tries++) {
       if (tries > 200) throw new Error(`no wall for a computer in ${r.id}`);
@@ -284,13 +331,12 @@ export class Kit {
   /** Pipes, cable trays and ducts under the ceiling, following the walls. */
   private overhead() {
     for (const r of this.rooms) {
-      const { h } = r.look, big = r.cells.length > 24; if (r.up || ["crawl", "exit", "chapel", "shaft"].includes(r.kind) || (!HALLS.has(r.kind) && !["plant", "garage", "workshop", "store", "laundry", "kitchen"].includes(r.kind))) continue;
+      const { h } = r.look; if (r.up || ["crawl", "exit", "chapel", "shaft"].includes(r.kind) || (!HALLS.has(r.kind) && !["plant", "garage", "workshop", "store", "laundry", "kitchen"].includes(r.kind))) continue;
       for (const u of r.runs) {
         const n = Math.round((u.to - u.from) / 2), kind = this.rnd() < 0.55 ? "pipes" : this.rnd() < 0.5 ? "tray" : "duct"; if (n < 2 || this.rnd() < (u.nx + u.nz > 0 ? 0.1 : 0.55)) continue;
         for (let i = 0; i < n; i++) { const t = u.from + 1 + i * 2; this.props.push({ kind, at: [u.axis === "x" ? t : u.line + u.nx * HALF, r.lv * STOREY + h, u.axis === "x" ? u.line + u.nz * HALF : t], yaw: Math.atan2(u.nx, u.nz) }); }
         if (kind === "pipes") for (const [t, s] of [[u.from, 1], [u.to, -1]]) this.props.push({ kind: "pipesup", at: [u.axis === "x" ? t + s * 0.2 : u.line + u.nx * HALF, r.lv * STOREY + h, u.axis === "x" ? u.line + u.nz * HALF : t + s * 0.2], yaw: Math.atan2(u.nx, u.nz) });
       }
-      if (big) for (const [x, z, w, d] of this.blocks(r.cells)) { if (Math.min(w, d) < 4) continue; const along = w > d, y = r.lv * STOREY + h; for (let i = 2; i < (along ? w : d); i += 3) along ? this.box(this.X(x + i) - 0.18, this.X(x + i) + 0.18, y - 0.4, y, this.Z(z), this.Z(z + d), r.look.ceil, { roof: true }) : this.box(this.X(x), this.X(x + w), y - 0.4, y, this.Z(z + i) - 0.18, this.Z(z + i) + 0.18, r.look.ceil, { roof: true }); }
     }
   }
 
@@ -328,12 +374,13 @@ export class Kit {
     const S = this.get(o.spawn), [sx, sz, sw, sd] = S.rects[0], mx = this.X(sx) + sw, mz = this.Z(sz) + sd, spawns: Spot[] = Array.from({ length: 8 }, (_, i) => [mx + ((i % 4) - 1.5) * 1.1, S.lv * STOREY, mz + (i < 4 ? -0.6 : 0.6)]);
     S.taken.push({ x0: mx - 2.4, x1: mx + 2.4, z0: mz - 1.3, z1: mz + 1.3, soft: true, h: 0 });
     const M = this.get(o.monster), [ax, az, aw, ad] = M.rects[0], monsterSpawn: Spot = [this.X(ax) + (aw >> 1) * 2 + 1, M.lv * STOREY, this.Z(az) + (ad >> 1) * 2 + 1]; M.taken.push({ x0: monsterSpawn[0] - 1.5, x1: monsterSpawn[0] + 1.5, z0: monsterSpawn[2] - 1.5, z1: monsterSpawn[2] + 1.5, soft: true, h: 0 });
-    this.computers(); o.custom?.(this);
-    for (const r of this.rooms) DRESS[r.kind]?.(this, r);
+    this.computers(); this.pillars(); o.custom?.(this);
+    for (const r of this.rooms) { DRESS[r.kind]?.(this, r); this.safely(r, () => this.split(r)); this.safely(r, () => this.fill(r)); }
     this.guide(o.marks); this.lights(); this.overhead();
     // Loot: no more than a few places a room, more behind locked doors, and those come first in the list
+    const paths = new Map<R, ReturnType<Kit["walk"]>>(), near = (t: { at: Spot; room: R }) => { if (HALLS.has(t.room.kind)) return true; let w = paths.get(t.room); if (!w) paths.set(t.room, (w = this.walk(t.room))); return w.list.some((p) => Math.hypot(p.x - t.at[0], p.z - t.at[2]) < 1.7); };
     const count = new Map<R, number>(), vaultLoot: Spot[] = [], loot: Spot[][] = [[], []];
-    for (const t of this.tops.map((v) => ({ v, k: this.rnd() })).sort((a, b) => a.k - b.k)) { const { at, room } = t.v, n = count.get(room) ?? 0; if (room.kind === "vault") { if (vaultLoot.length < 6) vaultLoot.push(at); continue; } if (n >= (room.locked ? 6 : HALLS.has(room.kind) ? 1 : 3)) continue; count.set(room, n + 1); loot[room.locked ? 0 : 1].push(at); }
+    for (const t of this.tops.map((v) => ({ v, k: this.rnd() })).sort((a, b) => a.k - b.k)) { const { at, room } = t.v, n = count.get(room) ?? 0; if (!near(t.v)) continue; if (room.kind === "vault") { if (vaultLoot.length < 6) vaultLoot.push(at); continue; } if (n >= (room.locked ? 6 : HALLS.has(room.kind) ? 1 : 3)) continue; count.set(room, n + 1); loot[room.locked ? 0 : 1].push(at); }
     const V = this.get(o.vault).rects[0], rect = ([x, z, w, d]: Rect): [number, number, number, number] => [this.X(x), this.X(x + w), this.Z(z), this.Z(z + d)];
     // Hollow shafts and stairs belong to every floor they pass through
     const rooms: RoomDef[] = this.rooms.flatMap((r) => this.blocks(r.cells).map((b) => ({ name: r.name, kind: r.kind, area: rect(b), y: r.lv * STOREY, h: (r.tall ?? 0) * STOREY + r.look.h })));
