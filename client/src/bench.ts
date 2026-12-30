@@ -4,7 +4,7 @@ import type { Match, Player } from "../../shared/state.ts";
 import { hideGun, showGun, turnGun } from "./gunview.ts";
 import { icon } from "./icons.ts";
 import { moveFocus, type BagAct } from "./inventory.ts";
-import { PARTS, SLOTS, fitted, partsOn, spares, type Slot } from "./parts-stub.ts";
+import { PARTS, SLOTS, fitted, partsOn, spares, type Slot } from "./parts.ts";
 
 type Dir = "up" | "down" | "left" | "right" | "accept" | "back";
 const box = document.getElementById("bench")!;

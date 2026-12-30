@@ -5,7 +5,6 @@ import { MONSTER } from "../../shared/tuning.ts";
 import { track, waiting } from "./board.ts";
 import { gun, icon } from "./icons.ts";
 import { kit, POWERS } from "./kit.ts";
-import type { Extra } from "./parts-stub.ts";
 
 export type HudView = {
   m: Match | null; me: Player | null; id: string; prompt: string; aiming: boolean; touch: boolean; pad: boolean; watching: string;
@@ -145,9 +144,8 @@ function prompt(v: HudView, live: boolean) {
 const TOUCH = ["t-fire", "t-lunge", "t-sneak2", "t-gear"], PRESS = ["swing", "lunge", "sneak", "disrupt"] as const;
 /** Swing, then the three powers this monster picked, each with the seconds until it is ready. */
 function powers(me: Player, v: HudView) {
-  const x = me as Extra, mine = (x.kit || kit()).split(",");
-  // Until the rules send the seconds for all three, lunge and silence have their own fields
-  const left = x.powers === undefined ? [me.lungeWait, me.sneakWait, 0] : typeof x.powers === "string" ? x.powers.split(",").map(Number) : Array.from(x.powers);
+  const x = me as Player, mine = (x.kit || kit()).split(",");
+  const left = Array.from(x.powers);
   const waits = [me.cooldown ? (me.cooldown / 10).toFixed(1) : "", ...[0, 1, 2].map((i) => (left[i] > 0 ? String(Math.ceil(left[i])) : ""))];
   if (same("powers", `${waits}|${me.sneak}|${mine}|${v.pad}|${v.touch}`)) return;
   const names = ["Swing", ...mine.map((k) => POWERS[k]?.name ?? k)], pics = ["claw", ...mine];

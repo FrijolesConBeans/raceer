@@ -134,7 +134,7 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => unknow
     if (role.looking) { if (hit(12)) act("fly"); if (hit(13)) act("sound"); if (hit(14)) act("sneak"); }
   }
   pad.buttons = playing ? (now[7] ? FIRE : 0) | (now[0] ? USE : 0) | (now[2] ? (role.ready ? USE : RELOAD | USE) : 0) | (now[12] ? HEAL : 0)
-    | (role.hunter ? (now[5] || now[6] ? LUNGE : 0) | (now[4] ? SNEAK : 0) : (now[6] ? AIM : 0) | (now[3] ? SWAP : 0) | (now[4] ? GEAR : 0)) : 0;
+    | (role.hunter ? (now[5] || now[6] ? LUNGE : 0) | (now[4] ? SNEAK : 0) | (now[15] ? GEAR : 0) : (now[6] ? AIM : 0) | (now[3] ? SWAP : 0) | (now[4] ? GEAR : 0)) : 0;
   held = now;
   [pad.mx, pad.mz] = stickCurve(g.axes[0] ?? 0, -(g.axes[1] ?? 0), 1);
   if (pad.mz < 0.3) sprintToggle = false; // letting go of forward ends the sprint

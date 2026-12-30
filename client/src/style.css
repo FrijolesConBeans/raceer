@@ -453,3 +453,7 @@ body:has(#hud.beast) #t-gear { left: auto; right: 32px; bottom: 176px; }
   [data-phase] #when { margin-top: 10px; } [data-phase=results] #tally { grid-column: 1 / -1; margin: 8px 0 0; } [data-phase=results] #up > #when { grid-area: 1 / 2; margin: -4px 0 0; justify-self: end; }
   #title { height: 88px; font-size: 88px; margin-top: 34px; } #crew { grid-template-columns: repeat(8, 1fr); } .hang li { width: 76px; height: 76px; }
 }
+
+/* Shown while a map is being put together */
+#loading { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: #0b0b0a; color: #e9e6de; font-size: 18px; }
+#loading[hidden] { display: none; }

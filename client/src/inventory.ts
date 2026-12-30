@@ -4,7 +4,7 @@ import type { Match, Player } from "../../shared/state.ts";
 import { HUMAN, ROUND, VALUABLES } from "../../shared/tuning.ts";
 import { chooseGear, chosenGear, gearOf, money } from "./hud.ts";
 import { gun, icon } from "./icons.ts";
-import { PARTS, partsOn, spares } from "./parts-stub.ts";
+import { PARTS, partsOn, spares } from "./parts.ts";
 
 export type BagAct = (doWhat: string, what: string) => void;
 type Dir = "up" | "down" | "left" | "right" | "accept" | "back" | "drop";
