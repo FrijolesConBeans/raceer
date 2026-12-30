@@ -30,13 +30,16 @@ test("every card can be got, none only behind its own door", () => {
   }
 });
 test("better things lie behind locked doors", () => {
-  const shut = walking(w, new Set()); let inside = 0, a = 0, outside = 0, b = 0;
-  for (const loot of rounds(4)) for (const [k, at] of loot) if (VALUABLES[k]) { if (shut(at) === Infinity) { inside += VALUABLES[k].value; a++; } else { outside += VALUABLES[k].value; b++; } }
+  // Guns, armour, parts and medkits gather there; valuables too where the colour is for them
+  const shut = walking(w, new Set()), good = (k: string) => !!WEAPONS[k] || k.startsWith("vest") || k.startsWith("part:") || k === "medkit" || (VALUABLES[k]?.value ?? 0) >= 600;
+  let inside = 0, a = 0, outside = 0, b = 0;
+  for (const loot of rounds(4)) for (const [k, at] of loot) if (!k.startsWith("card:")) { if (shut(at) === Infinity) { inside += +good(k); a++; } else { outside += +good(k); b++; } }
   assert.ok(a && b); assert.ok(inside / a > (outside / b) * 1.5, `${inside / a} inside, ${outside / b} outside`);
 });
-test("about one gun each, a pistol by the start, few big guns, ammo for what is there", () => {
+test("guns to spare, a pistol by the start, few big guns, ammo for what is there", () => {
   for (const humans of [1, 2, 4, 7]) for (const loot of rounds(humans)) {
-    const guns = loot.filter(([k]) => WEAPONS[k]); assert.equal(guns.length, humans);
+    const guns = loot.filter(([k]) => WEAPONS[k]); assert.equal(guns.length, humans + 2);
+    assert.ok(loot.filter(([k]) => k.startsWith("part:")).length >= 4);
     assert.ok(guns.filter(([k]) => long(k)).length <= Math.max(1, Math.floor(humans / 2)), guns.map(([k]) => k).join());
     assert.ok(guns.some(([k, at]) => k === "pistol" && Math.hypot(at[0] - w.def.spawns[0][0], at[2] - w.def.spawns[0][2]) < 16));
     const fits = new Set(guns.map(([k]) => WEAPONS[k].ammo)), boxes = loot.filter(([k]) => k.startsWith("ammo:")).map(([k]) => k.slice(5));
@@ -72,4 +75,31 @@ test("what lies behind a door follows its colour", () => {
   assert.ok(b.west(rich) > 0.6, `black ${b.west(rich)}`); assert.ok(b.east(gearOnly) > a.east(gearOnly) * 2, `yellow ${b.east(gearOnly)} against ${a.east(gearOnly)}`);
   const c = found("green", "red");
   assert.ok(c.east((k) => k === "bandage" || !!VALUABLES[k] || k.startsWith("ammo:")) > 0.8, "green");
+});
+
+test("rooms further in behind a locked door count as locked too", () => {
+  // Medical has no door of its own here: it is only reached through the west corridor, which is shut in red
+  const a = found("blue", "red");
+  assert.ok(a.share(armoury, "Medical") > 0.7, `${a.share(armoury, "Medical")}`);
+});
+
+test("there is something to find in about half the rooms, without making anyone rich", () => {
+  const PASSAGE = ["corridor", "hall", "tunnel", "stairs", "crawl", "shaft", "vault"];
+  for (const map of ["bunker", "hospital"]) {
+    const real = world(map), rooms = real.def.rooms.filter((r) => !PASSAGE.includes(r.kind))
+      .filter((r) => real.def.loot.some(([x, y, z]) => inside(r.area, { x, z }) && y > r.y - 0.5 && y < r.y + r.h));
+    for (const [humans, least, most, share] of [[1, 85, 100, 0.5], [7, 140, 160, 0.65]]) {
+      const all = Array.from({ length: 8 }, (_, s) => lootRound(real, random(s + 1), humans));
+      let cash = 0, rare = 0;
+      for (const loot of all) {
+        assert.ok(loot.length >= least && loot.length <= most, `${map} ${humans}: ${loot.length}`);
+        assert.equal(new Set(loot.map(([, at]) => at)).size, loot.length, "one to a spot");
+        const used = rooms.filter((r) => loot.some(([, [x, y, z]]) => inside(r.area, { x, z }) && y > r.y - 0.5 && y < r.y + r.h));
+        assert.ok(used.length >= rooms.length * share, `${map} ${humans}: ${used.length} of ${rooms.length} rooms`);
+        for (const [k] of loot) { cash += VALUABLES[k]?.value ?? 0; rare += +((VALUABLES[k]?.value ?? 0) >= 4000); }
+      }
+      assert.ok(cash / all.length < (humans === 1 ? 22000 : 30000), `${map} ${humans}: ${cash / all.length} a round`);
+      assert.ok(rare / all.length <= 3, `${map} ${humans}: ${rare / all.length} rare finds a round`);
+    }
+  }
 });
