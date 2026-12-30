@@ -27,6 +27,9 @@ export const HUMAN = {
   standEye: 1.65,
   crouchEye: 0.85,
   stepHeight: 0.3,
+  hp: 100,
+  bagSlots: 10,
+  friendlyFire: 0.5, // Gus: reduced, not off
   fly: 6, // look-around mode, solo only
   flyFast: 18,
 };
@@ -35,6 +38,30 @@ export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {
   walk: 5,
+  sprint: 8.2,
+  sprintSeconds: 12,
+  recoverSeconds: 14, // not in the brief
+  recoverDelay: 1,
+  tiredUntil: 2,
+  accel: 40,
+  sprintAccel: 15, // low on purpose: at full speed it swings wide, so a sharp turn saves you
+  radius: 0.4,
+  standHeight: 2.3,
+  standEye: 2.05,
+  hp: 100, hpPerHuman: 50, // per starting human after the first
+  shield: 40, shieldPerHuman: 20,
+  shieldDelay: 8,
+  shieldPerSecond: 0.05, // share of the current maximum
+  hit: 35,
+  hitRange: 2.2,
+  hitCone: 0.55, // cosine: how far off centre a swing still lands
+  hitCooldown: 1.4,
+  missCooldown: 1.8,
+  lungeHit: 40,
+  lungeSpeed: 13,
+  lungeSeconds: 0.5,
+  lungeRest: 0.7, // stuck landing
+  lungeCooldown: 12,
   stalkerCooldown: 35,
   stalkerSeconds: 8, // how long Stalker silences it; the brief gives no length
 };
@@ -54,3 +81,38 @@ export const SOUND = {
   monsterStride: 1.7,
   testPace: 0.7, // the sound test walks a bit slower than the real monster
 };
+
+export const PISTOL = {
+  damage: 5, headshot: 1.25, magazine: 12, reserveMax: 94, startReserve: 12,
+  interval: 0.2, // the brief has no fire rates
+  reload: 1.5, range: 60, ammoBox: 24,
+  perHumans: 2, // one pistol for every two humans, so a big team can't melt the monster
+};
+
+export const ROUND = {
+  countdown: 3,
+  maxSeconds: 1200, // then the exits seal by themselves
+  lockdown: 90, // Gus: trapped humans lose when this runs out. The length is Claude's pick
+  vaultEvacuation: 10,
+  breakExits: 12, breakVault: 8, // seconds of uninterrupted sabotage
+  results: 25,
+  reach: 2.1, // how close you must be to use something
+  hackSeconds: 45, // too slow counts as a mistake
+  jam: 5,
+  minHack: 2, // nobody honestly solves one faster
+};
+
+export const VALUABLES: Record<string, { name: string; slots: number; value: number }> = {
+  watch: { name: "Watch", slots: 1, value: 75 }, phone: { name: "Phone", slots: 1, value: 120 },
+  chain: { name: "Gold chain", slots: 1, value: 250 }, ring: { name: "Diamond ring", slots: 1, value: 600 },
+  laptop: { name: "Laptop", slots: 3, value: 850 }, bar: { name: "Gold bar", slots: 2, value: 1000 },
+  papers: { name: "Documents", slots: 2, value: 1500 }, artifact: { name: "Rare artifact", slots: 4, value: 4500 },
+  gem: { name: "Rare gem", slots: 1, value: 2500 }, intel: { name: "Military intelligence", slots: 2, value: 3000 },
+  tech: { name: "Experimental technology", slots: 4, value: 4500 }, classified: { name: "Classified artifact", slots: 4, value: 7500 },
+};
+export const VAULT_LOOT = ["gem", "intel", "tech", "classified"];
+/** Common things turn up more often. */
+export const FLOOR_LOOT = ["watch", "watch", "watch", "phone", "phone", "phone", "chain", "chain", "ring", "laptop", "laptop", "bar", "papers", "artifact"];
+
+/** The computer monster. headStart: seconds it waits before it sets off. */
+export const BOT = { see: 24, hear: 16, cone: 0.3, forget: 5, react: 0.35, aimSlop: 0.12, headStart: 12 };
