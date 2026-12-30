@@ -7,8 +7,15 @@ import { enters, type World } from "./world.ts";
 
 const LOCKED_BONUS = 40; // metres: how much further a locked spot counts
 
+const found = new WeakMap<World, Map<Spot, number>>(); // the same spots are asked about every round
+
 /** The grid point for a spot on a desk or shelf: the closest one that isn't the other side of a wall. */
-function node(w: World, [x, y, z]: Spot) {
+function node(w: World, spot: Spot) {
+  let known = found.get(w); if (!known) found.set(w, (known = new Map()));
+  let i = known.get(spot); if (i === undefined) known.set(spot, (i = lookFor(w, spot)));
+  return i;
+}
+function lookFor(w: World, [x, y, z]: Spot) {
   const { p, at } = w.nav(), eye = { x, y: y + 1, z };
   let best = -1, far = Infinity;
   for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (const i of at.get(`${Math.floor(x) + dx},${Math.floor(z) + dz}`) ?? []) {
