@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { world, MAPS } from "../shared/maps/index.ts";
 import { inside, type Spot } from "../shared/maps/types.ts";
 import { toSolid, type Point, type World } from "../shared/world.ts";
+import { layout } from "../shared/lightmap.ts";
 import { HUMAN } from "../shared/tuning.ts";
 
 const P = ([x, y, z]: Spot): Point => ({ x, y, z });
@@ -50,6 +51,12 @@ for (const { id } of MAPS) {
   test(`${id}: loot, hiding places and benches can be stood next to`, () => {
     for (const l of [...d.loot, ...d.vaultLoot]) assert.ok(reach(all, P(l), 1.9), `loot at ${l}`);
     for (const h of d.hides) assert.ok(reach(free, P(h.at), 0.5) || reach(all, P(h.at), 0.5), `hide at ${h.at}`); for (const b of d.benches) assert.ok(reach(all, P(b.at), 0.5), `bench at ${b.at}`);
+  });
+  test(`${id}: every room has a floor and a ceiling that catch light`, () => {
+    const { faces } = layout(w);
+    for (const r of d.rooms) { const x = (r.area[0] + r.area[1]) / 2, z = (r.area[2] + r.area[3]) / 2, over = (s: { x0: number; x1: number; z0: number; z1: number }) => x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1;
+      assert.ok(faces.some((f) => f.axis === 1 && f.sign < 0 && d.boxes[f.box].roof && over(w.solids[f.box]) && Math.abs(w.solids[f.box].y0 - r.y - r.h) < 0.5), `ceiling of ${r.name}`);
+      if (r.kind !== "stairs") assert.ok(faces.some((f) => f.axis === 1 && f.sign > 0 && over(w.solids[f.box]) && Math.abs(w.solids[f.box].y1 - r.y) < 0.02), `floor of ${r.name}`); }
   });
   test(`${id}: cards`, () => {
     const count: Record<string, number> = {}; for (const q of d.doors) if (q.lock) count[q.lock] = (count[q.lock] ?? 0) + 1;

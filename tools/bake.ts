@@ -49,15 +49,16 @@ const each = (step: number, fn: (f: Face, i: number, j: number, p: [number, numb
 
 let face: Face | null = null, close: KitLamp[] = [];
 each(1, (f, _i, _j, p, at) => {
-  if (f !== face) { face = f; const s = S[f.box], gap = (v: number, a: number, b: number) => Math.max(0, a - v, v - b); close = lamps.filter((l) => Math.hypot(gap(l.at[0], s.x0, s.x1), gap(l.at[1], s.y0, s.y1), gap(l.at[2], s.z0, s.z1)) < REACH); }
+  if (f !== face) { face = f; const s = S[f.box], gap = (v: number, a: number, b: number) => Math.max(0, a - v, v - b); close = lamps.filter((l) => Math.hypot(gap(l.at[0], s.x0, s.x1), gap(l.at[1], s.y0, s.y1), gap(l.at[2], s.z0, s.z1)) < REACH && (l.at[f.axis] - B[f.box * 6 + f.axis + (f.sign > 0 ? 3 : 0)]) * f.sign > 0); }
   if (W.solidAt(...p)) return;
   known[at] = 1;
   for (const l of close) {
     const d3 = [l.at[0] - p[0], l.at[1] - p[1], l.at[2] - p[2]], d = Math.hypot(...d3); if (d > REACH) continue;
     const cos = (d3[f.axis] * f.sign) / d; if (cos <= 0) continue;
+    const fade = (1 - (d / REACH) ** 4) ** 2, full = (24 * (l.power ?? 1) * cos * fade) / Math.max(0.12, d * d); if (full < 0.012) continue; // too faint to see
     let open = 0; for (let n = 0; n < jitter.length; n++) { const [x, y, z] = jitter[n]; if (trace(p[0], p[1], p[2], l.at[0] + x, l.at[1] + y, l.at[2] + z, true) === 1) open++; if (n === 2 && (open === 0 || open === 3)) { open *= 2; break; } }
     if (!open) continue;
-    const fade = (1 - (d / REACH) ** 4) ** 2, e = (24 * (l.power ?? 1) * cos * fade * open) / jitter.length / Math.max(0.12, d * d), c = l.red ? RED : l.cold ? COLD : WARM;
+    const e = (full * open) / jitter.length, c = l.red ? RED : l.cold ? COLD : WARM;
     for (let k = 0; k < 3; k++) light[at * 3 + k] += e * c[k];
   }
 });

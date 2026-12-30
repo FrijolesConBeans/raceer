@@ -21,11 +21,13 @@ export const STOREY = 4.4, HALF = 0.15; // floor to floor, and half a wall
 const STEPS = 22, DOOR = { w: 1.3, h: 2.45 }, VENT = { w: 0.9, h: 1.2 };
 const key = (x: number, z: number) => (x + 100) * 1000 + z + 100;
 const DIRS: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+/** One number for a square on a floor, and for stepping out of it in one of the four directions. */
+const spot = (lv: number, x: number, z: number) => (lv + 4) * 1e6 + key(x, z), WAYS = [[0, -1], [0, 1], [1, 0], [-1, 0]] as const, stepOut = (lv: number, [x, z]: readonly number[], [a, b]: readonly number[]) => spot(lv, x, z) * 4 + (a > x ? 2 : a < x ? 3 : b > z ? 1 : 0);
 export const HALLS = new Set(["corridor", "hall", "stairs", "shaft", "tunnel", "exit", "crawl"]);
 
 export class Kit {
   rooms: R[] = []; private byId = new Map<string, R>(); private grid = new Map<number, Map<number, R>>();
-  private holes = new Map<string, Hole[]>(); private cuts = new Map<string, Way>(); private locks = new Set<string>();
+  private holes = new Map<string, Hole[]>(); private cuts = new Map<number, Way>(); private locks = new Set<number>();
   private links: { a: string; b: string; way: Way; at: number; lock?: Clearance }[] = [];
   boxes: Box[] = []; props: Prop[] = []; lamps: KitLamp[] = []; doors: DoorDef[] = []; hides: Facing[] = []; terminals: Facing[] = []; benches: Facing[] = [];
   private gates: Record<string, Box> = {}; private signs: Record<string, Facing> = {}; private tops: { at: Spot; room: R }[] = [];
@@ -80,7 +82,7 @@ export class Kit {
     for (const { a, b, way, at, lock } of this.links) {
       const A = this.get(a), B = this.get(b), E = this.edges(A, B, way), top = A.tall || B.tall || A.look.h !== B.look.h ? Math.min(A.look.h, B.look.h) : 99;
       const e = E[Math.min(E.length - 1, Math.round(at * (E.length - 1)))], base = (r: "x" | "z") => (r === "x" ? this.X : this.Z), y = e.lv * STOREY;
-      const cut = (f: typeof e) => { this.cuts.set(`${f.lv}|${f.c}|${f.d}`, way); this.cuts.set(`${f.lv}|${f.d}|${f.c}`, way); if (lock) { this.locks.add(`${f.lv}|${f.c}|${f.d}`); this.locks.add(`${f.lv}|${f.d}|${f.c}`); } };
+      const cut = (f: typeof e) => { for (const k of [stepOut(f.lv, f.c, f.d), stepOut(f.lv, f.d, f.c)]) { this.cuts.set(k, way); if (lock) this.locks.add(k); } };
       const mid = (pos: number, line: number): [number, number] => (e.axis === "x" ? [this.X(pos) , this.Z(line)] : [this.X(line), this.Z(pos)]);
       const clear = (from: number, to: number, deep: number) => { // nothing may stand in front of an opening
         for (const [r, c] of [[A, e.c], [B, e.d]] as const) {
@@ -133,7 +135,7 @@ export class Kit {
           const node = (p: number, dir: number) => { const mine = solid(axis, line, dir > 0 ? p : p - 1), cross = axis === "x" ? solid("z", p, line - 1) || solid("z", p, line) : solid("x", p, line - 1) || solid("x", p, line); return axis === "x" ? (mine ? 0 : cross ? HALF : 0) : cross ? -HALF : 0; };
           const from = M(pos) - node(pos, -1), to = M(end) + node(end, 1), c = N(line), mat = `${this.wallMat(a, b)}|${this.wallMat(b, a)}`;
           const over = this.grid.has(lv + 1) && [a, b].some((r) => r && r.cells.some(([i, j]) => this.at(lv + 1, i, j)));
-          const top = over || (a?.tall && lv < a.lv + a.tall) || (b?.tall && lv < b.lv + b.tall) ? y0 + STOREY - 0.01 : y0 + Math.max(a?.look.h ?? 0, b?.look.h ?? 0) + 0.1;
+          const top = over || (a?.tall && lv < a.lv + a.tall) || (b?.tall && lv < b.lv + b.tall) ? y0 + Math.max(STOREY - 0.01, ...[a, b].map((r) => (r && !r.tall ? r.look.h + 0.1 : 0))) : y0 + Math.max(a?.look.h ?? 0, b?.look.h ?? 0) + 0.1;
           const put = (p0: number, p1: number, h0: number, h1: number) => (axis === "x" ? this.box(p0, p1, h0, h1, c - HALF, c + HALF, mat) : this.box(c - HALF, c + HALF, h0, h1, p0, p1, mat));
           let p = from; const cuts = (this.holes.get(`${lv}${axis}${line}`) ?? []).filter((h) => h.from >= M(pos) - 0.01 && h.to <= M(end) + 0.01).sort((h, k) => h.from - k.from);
           for (const h of cuts) { const a0 = Math.max(h.from, from), a1 = Math.min(h.to, to); if (a0 > p) put(p, a0, y0, top); put(a0, a1, y0, y0 + h.y0); put(a0, a1, y0 + h.y1, top); p = Math.max(p, a1); }
@@ -260,12 +262,16 @@ export class Kit {
   /** Rows of something tall across a big room, each leaving a gap at the opposite end from the last. */
   private split(r: R) {
     const kinds = SPLIT[r.kind], n = r.cells.length; if (!kinds || n < 20) return; const use = kinds.slice(0, n < 36 ? 1 : 2), [x, z, w, d] = r.rects[0], along = w >= d, side = this.rnd() < 0.5 ? 0 : 1;
-    use.forEach((kind, i) => {
-      const len = (along ? w : d) * 2, from = (along ? this.Z(z) : this.X(x)) + HALF, to = from + (along ? d : w) * 2 - HALF * 2, wide = THINGS[kind].s[0], deep = THINGS[kind].s[2]; let line = Math.round(len * (use.length === 1 ? 0.45 : i ? 0.69 : 0.32)) + (along ? this.X(x) : this.Z(z));
-      // Slide the row a little if doors or machines are in the way, and take the place where most of it fits
-      const fits = (l: number) => { const out: number[] = []; for (let t = (i + side) % 2 ? from + wide / 2 + 0.02 : from + 2.1 + wide / 2; t + wide / 2 < ((i + side) % 2 ? to - 2.1 : to); t += wide + 0.02) if (along ? this.free(r, l - deep / 2, l + deep / 2, t - wide / 2, t + wide / 2) : this.free(r, t - wide / 2, t + wide / 2, l - deep / 2, l + deep / 2)) out.push(t); return out; };
-      let best = fits(line); for (const s of [1, -1, 2, -2, 3, -3]) { const f = fits(line + s); if (f.length > best.length) { best = f; line += s; break; } }
-      const yaw = (along ? Math.PI / 2 : 0) + (this.rnd() < 0.5 ? Math.PI : 0); for (const t of best) { along ? this.put(r, kind, line, t, yaw) : this.put(r, kind, t, line, yaw); }
+    use.forEach((mix, i) => {
+      const names = mix.split(" "), len = (along ? w : d) * 2, from = (along ? this.Z(z) : this.X(x)) + HALF, to = from + (along ? d : w) * 2 - HALF * 2, deep = Math.max(...names.map((n) => THINGS[n].s[2])), start = Math.round(len * (use.length === 1 ? 0.45 : i ? 0.69 : 0.32)) + (along ? this.X(x) : this.Z(z)), end = (i + side) % 2;
+      // Four or five metres of something, then a gap to slip through, then more. Slides a little if doors or machines are in the way
+      const fits = (l: number) => { const out: [string, number, boolean][] = []; let t = end ? from + 0.02 : from + 2.1, run = 0, k = 0; for (;;) { const kind = names[k++ % names.length], wide = THINGS[kind].s[0]; if (t + wide > (end ? to - 2.1 : to)) break; if (run > 3.2) { t += 2; run = 0; continue; } const c = t + wide / 2; if (along ? this.free(r, l - deep / 2, l + deep / 2, c - wide / 2, c + wide / 2) : this.free(r, c - wide / 2, c + wide / 2, l - deep / 2, l + deep / 2)) out.push([kind, c, run === 0]); t += wide + 0.02; run += wide; } return out; };
+      let line = start, best = fits(start); for (const q of [1, -1, 2, -2, 3, -3]) { const f = fits(start + q); if (f.length > best.length) { best = f; line = start + q; } }
+      const yaw = (along ? Math.PI / 2 : 0) + (this.rnd() < 0.5 ? Math.PI : 0), out = this.rnd() < 0.5 ? 1 : -1;
+      for (const [kind, t, first] of best) {
+        along ? this.put(r, kind, line, t, yaw) : this.put(r, kind, t, line, yaw); if (!first || (kind !== "curtain" && kind !== "screenwall" && kind !== "mesh")) continue;
+        const e = t - THINGS[kind].s[0] / 2, c = line + out * 1.1, [px, pz] = along ? [c, e] : [e, c], hw = along ? 1 : 0.1, hd = along ? 0.1 : 1; if (this.free(r, px - hw, px + hw, pz - hd, pz + hd)) this.put(r, kind, px, pz, yaw + Math.PI / 2); // a short return at the end makes a bay of it
+      }
       if (best.length) r.taken.push(along ? { x0: line - 1.4, x1: line + 1.4, z0: from, z1: to, soft: true, h: 0 } : { x0: from, x1: to, z0: line - 1.4, z1: line + 1.4, soft: true, h: 0 });
     });
   }
@@ -342,11 +348,11 @@ export class Kit {
 
   // ---- ways through, in cells: used for signs and to know which rooms are behind a locked door
   private flood(from: R, locked: boolean) {
-    const far = new Map<string, number>(), todo: [number, number, number][] = from.cells.map(([x, z]) => [from.lv, x, z]); for (const c of todo) far.set(c.join(), 0);
+    const far = new Map<number, number>(), todo: [number, number, number][] = from.cells.map(([x, z]) => [from.lv, x, z]); for (const c of todo) far.set(spot(...c), 0);
     for (let i = 0; i < todo.length; i++) {
-      const [lv, x, z] = todo[i], me = this.at(lv, x, z)!, d = far.get(todo[i].join())!, go = (l: number, a: number, b: number) => { const k = [l, a, b].join(); if (!far.has(k)) { far.set(k, d + 1); todo.push([l, a, b]); } };
+      const [lv, x, z] = todo[i], me = this.at(lv, x, z)!, code = spot(lv, x, z), d = far.get(code)!, go = (l: number, a: number, b: number) => { const k = spot(l, a, b); if (!far.has(k)) { far.set(k, d + 1); todo.push([l, a, b]); } };
       if (me.up) for (const l of [me.lv, me.lv + 1]) if (l !== lv) go(l, x, z);
-      for (const [dx, dz] of Object.values(DIRS)) { const o = this.at(lv, x + dx, z + dz), k = `${lv}|${[x, z]}|${[x + dx, z + dz]}`, way = this.cuts.get(k); if (o && (o === me || (way && way !== "vent" && (locked || (way !== "gate" && !this.locks.has(k)))))) go(lv, x + dx, z + dz); }
+      for (let w = 0; w < 4; w++) { const [dx, dz] = WAYS[w], o = this.at(lv, x + dx, z + dz); if (!o) continue; if (o === me) { go(lv, x + dx, z + dz); continue; } const way = this.cuts.get(code * 4 + w); if (way && way !== "vent" && (locked || (way !== "gate" && !this.locks.has(code * 4 + w)))) go(lv, x + dx, z + dz); }
     }
     return far;
   }
@@ -358,7 +364,7 @@ export class Kit {
       const was = this.props.length; this.hang(r, "sign:grey:?", r.cells.length > 30 ? 2 : 1, 1.75);
       for (const p of this.props.slice(was)) {
         const nx = Math.round(Math.sin(p.yaw)), nz = Math.round(Math.cos(p.yaw)), cx = Math.floor((p.at[0] + nx * 0.6 - this.ox - 0.5) / 2), cz = Math.floor((p.at[2] + nz * 0.6 - this.oz - 0.5) / 2);
-        const lines = maps.map(({ r: m, far }) => { const d = (k: number) => far.get([r.lv, cx + nz * -k, cz + nx * k].join()) ?? 1e9, here = d(0); return { m, here, left: d(1) < d(-1) }; }).filter((l) => l.here < 1e9 && l.here > 3).sort((a, b) => a.here - b.here).slice(0, 3);
+        const lines = maps.map(({ r: m, far }) => { const d = (k: number) => far.get(spot(r.lv, cx + nz * -k, cz + nx * k)) ?? 1e9, here = d(0); return { m, here, left: d(1) < d(-1) }; }).filter((l) => l.here < 1e9 && l.here > 3).sort((a, b) => a.here - b.here).slice(0, 3);
         if (!lines.length) { this.props.splice(this.props.indexOf(p), 1); continue; }
         p.kind = `sign:${r.look.tint}:${lines.map((l) => (l.left ? `< ${l.m.name}` : `${l.m.name} >`)).join("|")}`;
       }
@@ -367,7 +373,7 @@ export class Kit {
 
   finish(id: string, name: string, o: { spawn: string; monster: string; exits: string[]; vault: string; generators: { exits: string; vault: string }; marks: string[]; custom?: (k: Kit) => void }): MapDef & { lamps: KitLamp[]; rich: number } {
     this.open(); this.walls(); this.slabs(); this.findRuns(); this.baffles();
-    const reach = this.flood(this.get(o.spawn), false); for (const r of this.rooms) r.locked = !r.cells.some(([x, z]) => reach.has([r.lv, x, z].join()));
+    const reach = this.flood(this.get(o.spawn), false); for (const r of this.rooms) r.locked = !r.cells.some(([x, z]) => reach.has(spot(r.lv, x, z)));
     // Generators first: they are solid, 2.4 m wide, and the monster needs the floor on both sides
     const gen = (rid: string): { at: Spot } => { const r = this.get(rid), [x, z, w, d] = r.rects[0]; const at: Spot = [this.X(x) + w, r.lv * STOREY, this.Z(z) + d + 0.5]; this.boxes.push({ c: [at[0], at[1] + 0.76, at[2]], s: [2.4, 1.52, 1.2], unseen: true }); r.taken.push({ x0: at[0] - 1.2, x1: at[0] + 1.2, z0: at[2] - 0.6, z1: at[2] + 0.6, soft: false, h: 2 }, { x0: at[0] - 2.2, x1: at[0] + 2.2, z0: at[2] - 2.1, z1: at[2] + 2.1, soft: true, h: 0 }); return { at }; };
     const generators = { exits: gen(o.generators.exits), vault: gen(o.generators.vault) };

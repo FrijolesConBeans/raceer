@@ -50,7 +50,7 @@ export function raise(world: World): Building {
           diffuseColor.rgb *= 0.62 + 0.72 * worn; diffuseColor.rgb *= 0.9 + 0.2 * mid.g; vec4 close = texture2D(dirt, g * 6.7); diffuseColor.rgb *= 0.9 + 0.2 * close.g; // still something to see with your nose against it
           ${band ? `float edge = (big.r - 0.5) * 0.02, inside = smoothstep(${band[0].toFixed(2)}, ${band[0].toFixed(2)} + 0.012, vRise + edge) * (1.0 - smoothstep(${band[1].toFixed(2)}, ${band[1].toFixed(2)} + 0.012, vRise + edge)); float chip = smoothstep(0.30, 0.36, sampledDiffuseColor.g) * (1.0 - smoothstep(0.7, 0.74, mid.r * 0.6 + big.b * 0.4));
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vTint * 1.55, inside * chip * ${band[2].toFixed(2)});
-          diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.35, vRise)) * (0.4 + big.g);` : "diffuseColor.rgb *= vTint;"} }`)
+          diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.35, vRise)) * (0.4 + big.g); if (vRise < -5.0) diffuseColor.rgb = vTint * (0.5 + 0.7 * worn); // skirting board` : "diffuseColor.rgb *= vTint;"} }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(texture2D(normalMap, vNormalMapUv).a * (0.8 + 0.45 * worn), 0.04, 1.0);")
         .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           float weak = 1.0 - bad.w * max(0.0, 1.0 - distance(vAt, bad.xyz) / 9.0); irradiance *= weak * mix(0.05, 1.0, power);`)
@@ -60,11 +60,11 @@ export function raise(world: World): Building {
     };
     m.customProgramCacheKey = () => name; mats.set(name, m); return m;
   };
-  const skirt = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, lightMap: baked, lightMapIntensity: RANGE }), stain = new THREE.MeshStandardMaterial({ map: decals(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.8, lightMap: baked, lightMapIntensity: RANGE });
+  const stain = new THREE.MeshStandardMaterial({ map: decals(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.8, lightMap: baked, lightMapIntensity: RANGE });
 
   // ---- walls, cut into patches so whatever is out of sight can be skipped
   type Patch = { x: number; z: number; lv: number; bufs: Map<string, Buf>; meshes: THREE.Mesh[] };
-  const patches = new Map<string, Patch>(), at = (x: number, y: number, z: number) => { const room = world.roomAt({ x, y, z }), i = Math.floor(x / PATCH), j = Math.floor(z / PATCH), lv = floorOf(room && room.h < 7.2 ? room.y : y), k = `${i},${j},${lv}`; let p = patches.get(k); if (!p) patches.set(k, (p = { x: i, z: j, lv, bufs: new Map(), meshes: [] })); return p; };
+  const patches = new Map<string, Patch>(), at = (x: number, y: number, z: number) => { const room = world.def.rooms.find(({ area: [a, b, e, g], y: q, h }) => x > a && x < b && z > e && z < g && y > q - 0.1 && y < q + h), i = Math.floor((x - 0.5) / PATCH), j = Math.floor((z - 0.5) / PATCH), lv = floorOf(room && room.h < 7.2 ? room.y : y), k = `${i},${j},${lv}`; let p = patches.get(k); if (!p) patches.set(k, (p = { x: i, z: j, lv, bufs: new Map(), meshes: [] })); return p; };
   const into = (p: Patch, name: string) => { let b = p.bufs.get(name); if (!b) p.bufs.set(name, (b = buf())); return b; };
   let seed = 23; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, c = new THREE.Color();
   const lightUv = (f: Face, u: number, v: number): [number, number] => [(f.x + 0.5 + u * (f.w - 1)) / WIDTH, 1 - (f.y + 0.5 + v * (f.h - 1)) / height];
@@ -79,15 +79,15 @@ export function raise(world: World): Building {
     const parts = (def.mat ?? "concrete").split("|"), [name, hue] = (parts.length > 1 && f.axis !== 1 && f.sign > 0 && w > 0.4 ? parts[1] : parts[0]).split(":"), wall = parts.length > 1 && f.axis !== 1, base = Math.floor((s.y0 + s.y1) / 2 / STOREY + 1e-6) * STOREY;
     const tint = wall || !hue ? c.setHex(COLOURS[hue ?? "grey"] ?? 0x6d6f6c).clone() : c.setHex(COLOURS[hue] ?? 0xffffff).clone().multiplyScalar(2.1); if (!wall && !hue) tint.copy(white); else if (!wall) tint.lerp(white, 0.42);
     // Long faces are cut at patch borders
-    const cuts = (k: number) => { const lo = k === 0 ? s.x0 : k === 1 ? s.y0 : s.z0, hi = lo + len(k), l = [0]; if (k !== 1) for (let q = (Math.floor(lo / PATCH) + 1) * PATCH; q < hi - 0.01; q += PATCH) l.push((q - lo) / (hi - lo)); l.push(1); return l; }, U = cuts(a), V = cuts(b);
+    const cuts = (k: number) => { const lo = k === 0 ? s.x0 : k === 1 ? s.y0 : s.z0, hi = lo + len(k), l = [0]; if (k !== 1) for (let q = (Math.floor((lo - 0.5) / PATCH) + 1) * PATCH + 0.5; q < hi - 0.01; q += PATCH) l.push((q - lo) / (hi - lo)); l.push(1); return l; }, U = cuts(a), V = cuts(b);
     for (let i = 0; i + 1 < U.length; i++) for (let j = 0; j + 1 < V.length; j++) {
       const uv = CORNERS.map(([p, q]) => [p ? U[i + 1] : U[i], q ? V[j + 1] : V[j]]), ps = uv.map(([p, q]) => pointOn(world, f, p, q, 0)), m = pointOn(world, f, (U[i] + U[i + 1]) / 2, (V[j] + V[j + 1]) / 2, 0.05);
       const patch = at(m[0], m[1], m[2]), key = def.roof ? `^${name}` : name, l1 = uv.map(([p, q]) => lightUv(f, p, q));
       quad(into(patch, key), ps, n, ps.map((p) => [p[a], p[b]]), l1, tint, ps.map((p) => p[1] - base));
       if (wall && h > 1.8 && Math.abs(s.y0 - base) < 0.05 && w > 0.4) { // skirting board, lit like the foot of the wall behind it
         const ink = c.setHex(name === "tile" || name === "plaster" ? 0x68726a : name === "paint" ? 0x55504a : 0x6d685f).clone(), high = name === "brick" || name === "concrete" ? 0.1 : 0.14, foot = Math.min(0.99, 0.35 / h), q = (u: number, y: number, o: number) => { const p = pointOn(world, f, u, 0, o); p[1] = s.y0 + y; return p; }, lu = [U[i], U[i + 1]];
-        quad(into(patch, "skirt"), [q(lu[0], 0, 0.02), q(lu[1], 0, 0.02), q(lu[1], high, 0.02), q(lu[0], high, 0.02)], n, CORNERS, [lightUv(f, lu[0], foot / 3), lightUv(f, lu[1], foot / 3), lightUv(f, lu[1], foot), lightUv(f, lu[0], foot)], ink, [0, 0, 0, 0]);
-        quad(into(patch, "skirt"), [q(lu[0], high, 0), q(lu[1], high, 0), q(lu[1], high, 0.02), q(lu[0], high, 0.02)], [0, 1, 0], CORNERS, lu.concat(lu[1], lu[0]).map((u) => lightUv(f, u, foot)), ink, [0, 0, 0, 0]);
+        quad(into(patch, key), [q(lu[0], 0, 0.02), q(lu[1], 0, 0.02), q(lu[1], high, 0.02), q(lu[0], high, 0.02)], n, CORNERS, [lightUv(f, lu[0], foot / 3), lightUv(f, lu[1], foot / 3), lightUv(f, lu[1], foot), lightUv(f, lu[0], foot)], ink, [-9, -9, -9, -9]);
+        quad(into(patch, key), [q(lu[0], high, 0), q(lu[1], high, 0), q(lu[1], high, 0.02), q(lu[0], high, 0.02)], [0, 1, 0], CORNERS, lu.concat(lu[1], lu[0]).map((u) => lightUv(f, u, foot)), ink, [-9, -9, -9, -9]);
       }
     }
     if (!kit) continue;
@@ -105,14 +105,14 @@ export function raise(world: World): Building {
     for (let i = 0; i < 4; i++) { const at0 = i / 4, at1 = (i + 1) / 4, ps = [[at0, 0], [at1, 0], [at1, 1], [at0, 1]].map(([p, q]) => box[0].map((_, k) => box[0][k] + (box[1][k] - box[0][k]) * p + (box[3][k] - box[0][k]) * q)); quad(into(at(x, y + 0.05, z), "stain"), ps, [0, 1, 0], CORNERS.map(([p, q]) => [(0.01 + p * 0.98) / 4, (0.01 + q * 0.98) / 4]), ps.map((p) => lightUv(f, (p[0] - s.x0) / (s.x1 - s.x0), (p[2] - s.z0) / (s.z1 - s.z0))), white, [0, 0, 0, 0]); }
   }
   for (const p of patches.values()) for (const [name, b] of p.bufs) {
-    const g = new THREE.BufferGeometry(); g.setIndex(b.idx); for (const [k, v, n] of [["position", b.pos, 3], ["normal", b.nor, 3], ["uv", b.uv, 2], ["uv1", b.uv1, 2], [name === "skirt" ? "color" : "tint", b.tint, 3], ["rise", b.rise, 1]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
-    const m = new THREE.Mesh(g, name === "skirt" ? skirt : name === "stain" ? stain : matFor(name.replace("^", ""))); m.userData.roof = name[0] === "^"; m.receiveShadow = true; if (name === "stain") m.renderOrder = 1; p.meshes.push(m); root.add(m);
+    const g = new THREE.BufferGeometry(); g.setIndex(b.idx); for (const [k, v, n] of [["position", b.pos, 3], ["normal", b.nor, 3], ["uv", b.uv, 2], ["uv1", b.uv1, 2], ["tint", b.tint, 3], ["rise", b.rise, 1]] as const) g.setAttribute(k, new THREE.Float32BufferAttribute(v, n));
+    const m = new THREE.Mesh(g, name === "stain" ? stain : matFor(name.replace("^", ""))); m.name = `wall ${name}`; m.userData.roof = name[0] === "^"; m.receiveShadow = true; if (name === "stain") m.renderOrder = 1; p.meshes.push(m); root.add(m);
   }
 
   // One plain copy of the walls does all the shadow casting: drawing every patch again for the flashlight would cost far more
   const cast: number[] = [], castIdx: number[] = []; for (const f of faces) { if (f.axis === 1 || boxes[f.box].roof) continue; const k = cast.length / 3; for (const [u, v] of CORNERS) cast.push(...pointOn(world, f, u, v, 0)); castIdx.push(k, k + 1, k + 2, k, k + 2, k + 3); }
   const castGeo = new THREE.BufferGeometry(); castGeo.setIndex(castIdx); castGeo.setAttribute("position", new THREE.Float32BufferAttribute(cast, 3));
-  const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }), ghost = new THREE.Mesh(castGeo, ghostMat); ghost.castShadow = true; root.add(ghost);
+  const ghostMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }), ghost = new THREE.Mesh(castGeo, ghostMat); ghost.castShadow = true; ghost.name = "ghost"; root.add(ghost);
 
   // ---- furniture, signs, lamp glow
   const bare = new World({ ...world.def, doors: [], boxes: boxes.filter((b) => !b.unseen && !b.roof) }); // the map without furniture or ceilings, for quick sight lines
@@ -120,31 +120,31 @@ export function raise(world: World): Building {
   const plates = signs(world, bare, blot, power, bad); if (plates) root.add(plates);
   const halo = document.createElement("canvas"); halo.width = halo.height = 64; { const g = halo.getContext("2d")!, q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "rgba(255,255,255,0.9)"); q.addColorStop(0.12, "rgba(255,255,255,0.34)"); q.addColorStop(0.4, "rgba(255,255,255,0.09)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
   const HUE = [[1, 0.72, 0.4], [0.7, 0.88, 1], [1, 0.16, 0.08]], hueOf = (l: KitLamp) => HUE[l.red ? 2 : l.cold ? 1 : 0], glowGeo = new THREE.BufferGeometry(); glowGeo.setAttribute("position", new THREE.Float32BufferAttribute(lamps.flatMap((l) => [l.at[0], l.at[1] - 0.05, l.at[2]]), 3)); glowGeo.setAttribute("color", new THREE.Float32BufferAttribute(lamps.flatMap((l) => hueOf(l).map((v) => v * Math.min(1, l.power ?? 1))), 3));
-  const glowMat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(halo), size: 1.9, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }), glow = new THREE.Points(glowGeo, glowMat); glow.renderOrder = 2; root.add(glow);
+  const glowMat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(halo), size: 1.9, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }), glow = new THREE.Points(glowGeo, glowMat); glow.renderOrder = 2; glow.name = "glow"; root.add(glow);
 
   // ---- what can be seen from here: rays all round, twice: at eye height and near the floor
-  const seen = new Map<number, number>(), key = (x: number, z: number) => Math.floor(x / SPOT + 500) * 1000 + Math.floor(z / SPOT + 500); let stamp = 0;
-  const open = world.def.rooms.filter((q) => q.kind === "stairs" || q.kind === "shaft" || !kit); let holes: typeof open = [];
+  // The floor is counted in 2 m squares that line up with the rooms, so a square is never on both sides of a wall.
+  const seen = new Set<number>(), side = new Map<number, boolean>(), key = (x: number, z: number, lv: number) => (lv + 4) * 1e6 + Math.floor((x - 0.5) / SPOT + 500) * 1000 + Math.floor((z - 0.5) / SPOT + 500);
+  const open = world.def.rooms.filter((q) => q.kind === "stairs" || q.kind === "shaft");
+  const sweep = (x: number, y: number, z: number, lv: number, rays: number, far: number) => { const end = { x: 0, y, z: 0 }, from = { x, y, z }; for (let i = 0; i < rays; i++) { const g = ((i + (y % 1)) / rays) * 6.28319, dx = Math.cos(g), dz = Math.sin(g); end.x = x + dx * far; end.z = z + dz * far; const stop = bare.firstHit(from, end) * far; for (let d = 0; d < stop; d += 1) seen.add(key(x + dx * d, z + dz * d, lv)); seen.add(key(x + dx * (stop - 0.05), z + dz * (stop - 0.05), lv)); } };
   const look = (cam: THREE.Vector3) => {
-    stamp++; const feet = floorOf(cam.y) * STOREY, end = { x: 0, y: 0, z: 0 };
-    for (const y of [cam.y, Math.max(feet + 0.5, Math.min(cam.y, feet + 0.7))]) for (let i = 0; i < 240; i++) {
-      const g = (i / 240) * 6.28319 + (y === cam.y ? 0 : 0.013), dx = Math.cos(g) * 50, dz = Math.sin(g) * 50, from = { x: cam.x, y, z: cam.z }; end.x = cam.x + dx; end.y = y; end.z = cam.z + dz; const far = bare.firstHit(from, end) * 50;
-      for (let d = 0; d <= far + 1; d += SPOT) { const k = key(cam.x + (dx * d) / 50, cam.z + (dz * d) / 50); if (seen.get(k) !== stamp) seen.set(k, stamp); }
-    }
-    for (const [k, v] of [...seen]) { if (v !== stamp) { seen.delete(k); continue; } } for (const k of [...seen.keys()]) for (const d of [1, -1, 1000, -1000, 1001, 999, -999, -1001]) seen.set(k + d, stamp);
-    holes = open.filter(({ area: [a, b, e, f], y, h }) => cam.y > y - 1 && cam.y < y + h && (seen.has(key((a + b) / 2, (e + f) / 2)) || (cam.x > a && cam.x < b && cam.z > e && cam.z < f)));
+    seen.clear(); const lv = floorOf(cam.y), feet = lv * STOREY; sweep(cam.x, cam.y, cam.z, lv, 260, 50); sweep(cam.x, Math.max(feet + 0.5, Math.min(cam.y, feet + 0.7)), cam.z, lv, 130, 30);
+    // Up and down any stairs in sight: look round again from both ends, on the other floor
+    for (const { area: [a, b, e, f], y, h } of open) { if (cam.y < y - 1 || cam.y > y + h || ![[a + 1, e + 1], [b - 1, f - 1]].some(([x, z]) => seen.has(key(x, z, lv)))) continue; for (let q = y; q < y + h - 1.5; q += STOREY) { const l = floorOf(q); if (l !== lv) for (const [x, z] of b - a > f - e ? [[a + 0.5, (e + f) / 2], [b - 0.5, (e + f) / 2]] : [[(a + b) / 2, e + 0.5], [(a + b) / 2, f - 0.5]]) sweep(x, q + 1.3, z, l, 60, 12); } }
+    // A square next to a seen one counts too, unless a wall is between them: things stick out past their own square
+    for (const k of [...seen]) { const l = Math.floor(k / 1e6) - 4, i = Math.floor((k % 1e6) / 1000), j = k % 1000; for (const [d, dx, dz] of [[1000, 1, 0], [-1000, -1, 0], [1, 0, 1], [-1, 0, -1]]) { if (seen.has(k + d)) continue; const name = Math.min(k, k + d) * 2 + (dx ? 1 : 0); let clear = side.get(name); if (clear === undefined) { const x = (i - 500) * SPOT + 1.5, z = (j - 500) * SPOT + 1.5, y = l * STOREY + 1.65; side.set(name, (clear = bare.firstHit({ x, y, z }, { x: x + dx * SPOT, y, z: z + dz * SPOT }) === 1)); } if (clear) seen.add(k + d); } }
   };
-  const near = (x: number, z: number, far: number) => holes.some(({ area: [a, b, e, f] }) => Math.max(a - x, x - b) < far && Math.max(e - z, z - f) < far);
   const was = new THREE.Vector3(1e9, 0, 0), tall = world.def.rooms.filter((q) => q.h > STOREY && q.h < 7.2); let up = false;
-  const ok = (x: number, y: number, z: number) => { if (up || near(x, z, 14)) return true; const lv = floorOf(was.y); return seen.has(key(x, z)) && (floorOf(y - 0.05) === lv || tall.some(({ area: [a, b, e, f], y: g, h }) => floorOf(g) === lv && x > a && x < b && z > e && z < f && y < g + h + 0.1 && y >= g)); };
+  const level = (x: number, y: number, z: number) => { const lv = floorOf(y - 0.05), t = tall.find(({ area: [a, b, e, f], y: g, h }) => x > a && x < b && z > e && z < f && y >= g && y < g + h + 0.1); return t ? floorOf(t.y) : lv; };
+  const ok = (x: number, y: number, z: number) => up || seen.has(key(x, z, level(x, y, z)));
   const worst = lamps.filter((l) => l.flicker); let lampTime = 0;
   return {
     root,
     update(cam, above, _dt, now) {
       if (was.distanceToSquared(cam) > 0.8 || above !== up) {
-        was.copy(cam); up = above; if (!above) look(cam); const lv = floorOf(cam.y); stuff.see(cam, ok);
+        was.copy(cam); up = above; if (!above) look(cam); stuff.see(cam, ok);
         for (const p of patches.values()) {
-          const x0 = p.x * PATCH, z0 = p.z * PATCH; let show = above; if (!show) { show = near(x0 + PATCH / 2, z0 + PATCH / 2, PATCH / 2 + 12); if (!show && p.lv === lv) for (let i = SPOT / 2; i < PATCH && !show; i += SPOT) for (let j = SPOT / 2; j < PATCH && !show; j += SPOT) show = seen.has(key(x0 + i, z0 + j)); }
+          const x0 = p.x * PATCH + 0.5, z0 = p.z * PATCH + 0.5; let show = above; if (!show) for (let i = 1; i <= PATCH && !show; i += SPOT) for (let j = 1; j <= PATCH && !show; j += SPOT) show = seen.has(key(x0 + i, z0 + j, p.lv));
           for (const m of p.meshes) m.visible = show && !(above && m.userData.roof && cam.y > p.lv * STOREY + 3.6) && !(above && cam.y > p.lv * STOREY + 3.6 && p.lv > Math.floor((cam.y - 3.6) / STOREY));
         }
       }
@@ -156,9 +156,9 @@ export function raise(world: World): Building {
       // A tired tube: mostly steady, then a few quick dips
       if (bad.value.y > -900) { const t = now / 1000, dip = Math.sin(t * 1.3) + Math.sin(t * 0.47 + 2) > 0.7 ? Math.max(0, Math.sin(t * 31) * Math.sin(t * 17.3 + 1)) : 0; bad.value.w += (dip * 0.9 - bad.value.w) * 0.5; }
     },
-    sees: ok,
+    sees: (x, y, z) => ok(x + 0.6, y, z) || ok(x - 0.6, y, z) || ok(x, y, z + 0.6) || ok(x, y, z - 0.6), // doors stand between two rooms
     dim(k) { power.value = k; glowMat.opacity = 0.55 * k; },
-    dispose() { root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); stuff.dispose(); baked.dispose(); for (const m of [...mats.values(), skirt, stain, ghostMat, propMat, glowMat]) m.dispose(); (plates?.material as THREE.MeshStandardMaterial | undefined)?.map?.dispose(); },
+    dispose() { root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); stuff.dispose(); baked.dispose(); for (const m of [...mats.values(), stain, ghostMat, propMat, glowMat]) m.dispose(); (plates?.material as THREE.MeshStandardMaterial | undefined)?.map?.dispose(); },
   };
 }
 
