@@ -16,7 +16,7 @@ export const PIECE_NOTES = {
   },
   springs: {
     stock: ['Factory springs and bars', ''], street: ['Rolls less and settles sooner', 'Rides a little harder'], rally: ['Soft. Soaks up curbs and bumps', 'Leans more, and answers slower'],
-    drift: ['A stiff rear bar, so the tail comes round easily', 'Loose at speed'], grip: ['Flat and quick to turn', 'Rides hard, and skips a little over bumps'],
+    drift: ['More steering lock to catch big slides, and a stiff rear bar', 'Loose at speed'], grip: ['Flat and quick to turn', 'Rides hard, and skips a little over bumps'],
   },
   diff: {
     stock: ['Factory differential', ''], street: ['Puts more of the gas down out of corners', ''], rally: ['Pulls with both wheels, steady when you lift', 'Pushes wide in tight turns'],

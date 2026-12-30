@@ -34,9 +34,12 @@ export const MEASURES = {
   lift: { name: 'Tucks in when you lift', unit: '%', better: 0, digits: 0, run: s => { const c = start(s, 54), u = g => go(c, { steer: .85, throttle: g }); for (let i = 0; i < 90; i++) u(.45); const was = Math.abs(c.angVel.y); let most = 0; for (let i = 0; i < 40; i++) { u(0); most = Math.max(most, Math.abs(c.angVel.y)); } return (most / was - 1) * 100; } },
   tight: { name: 'Tightest turn at 11 mph', unit: 'ft', better: -1, digits: 1, run: s => { const c = start(s, 11); let r = 0; for (let i = 0; i < 240; i++) { go(c, { steer: 1, throttle: hold(c, 5) }); if (i >= 180) r += speed(c) / Math.abs(c.angVel.y) / 60; } return r * 3.281; } },
   // Coming out of a corner in second at 35 mph: the trigger you can use before a driven tire lets go.
-  trigger: { name: 'Trigger out of a corner before a tire spins', unit: '%', better: 0, digits: 0, run: s => { for (let g = .1; g < 1; g += .03) { const c = start(s, 35, FLAT, 2); let k = 0; for (let i = 0; i < 45; i++) go(c, { steer: .8, throttle: hold(c, 15.6, .4) }); for (let i = 0; i < 45; i++) { c._g = Math.min(c._g, 2); go(c, { steer: .8, throttle: g }); k = Math.max(k, c.wheels[2].slipRatio, c.wheels[3].slipRatio, s.front ? Math.max(c.wheels[0].slipRatio, c.wheels[1].slipRatio) : 0); } if (k > s.kp * 1.5) return Math.round(g * 100); } return 100; } },
+  trigger: { name: 'Trigger out of a corner before a tire spins', unit: '%', better: 0, digits: 0, run: s => { const holds = g => { const c = start(s, 35, FLAT, 2); for (let i = 0; i < 45; i++) go(c, { steer: .8, throttle: hold(c, 15.6, .4) }); for (let i = 0; i < 45; i++) { c._g = Math.min(c._g, 2); go(c, { steer: .8, throttle: g }); if (Math.max(c.wheels[2].slipRatio, c.wheels[3].slipRatio, s.front ? Math.max(c.wheels[0].slipRatio, c.wheels[1].slipRatio) : 0) > s.kp * 1.5) return false; } return true; };
+    if (holds(1)) return 100; let lo = .1, hi = 1; for (let i = 0; i < 6; i++) { const g = (lo + hi) / 2; if (holds(g)) lo = g; else hi = g; } return Math.round(lo * 100); } },
   // From cruising at 35 in third to nine tenths of full boost.
   boost: { name: 'Waits for boost', unit: 's', better: -1, digits: 1, run: s => { if (!s.turbo) return 0; const c = start(s, 45, FLAT, 3); let t = 0; while ((c._boost || 0) < .9 && t < 8) { go(c, { throttle: 1, assists: HELP }); t += DT; } return t; } },
+  front: { name: 'Weight on the nose at 100 mph', unit: 'lb', better: 1, digits: 0, run: s => loads(s, 100).front / 4.448 },
+  rear: { name: 'Weight on the tail at 100 mph', unit: 'lb', better: 1, digits: 0, run: s => loads(s, 100).rear / 4.448 },
   shifts: { name: 'Gear change', unit: 's', better: -1, digits: 2, run: s => s.shift },
 };
 function steady(s, place = FLAT, mph = 45) { const v = mph * MPH, c = start(s, mph, place); let g = 0, roll = 0; for (let i = 0; i < 300; i++) { go(c, { steer: 1, throttle: hold(c, v) }, place); if (i >= 180) { g += Math.abs(c.angVel.y) * speed(c) / G / 120; roll += Math.abs(rollOf(c)) / 120; } } return { g, roll }; }
@@ -46,3 +49,14 @@ export function loads(spec, mph) { const c = start(spec, mph); for (let i = 0; i
 
 const known = new Map();
 export function measure(spec, key) { const id = key + JSON.stringify(spec); if (!known.has(id)) { if (known.size > 500) known.delete(known.keys().next().value); known.set(id, MEASURES[key].run(spec)); } return known.get(id); }
+
+// Which measurements tell the story of a part: what it is for first, then what it costs.
+export const STORY = {
+  engine: ['rolling', 'trigger'], turbo: ['rolling', 'boost'], blower: ['rolling', 'trigger'], cam: ['rolling', 'highway'], gearbox: ['shifts', 'rolling', 'highway'], tyres: ['corner', 'trigger'], brakes: ['stop', 'half'], suspension: ['lean', 'settle'], weight: ['rolling', 'launch'], nitrous: [],
+  tires: ['corner', 'slide', 'grass'], springs: ['lean', 'settle'], diff: ['gap', 'lift', 'tight'], set: ['corner', 'slide', 'lift'],
+  swapEngine: ['rolling', 'trigger'], drive: ['launch', 'slide'], ride: ['lean', 'corner'], spoiler: ['rear', 'highway'], splitter: ['front', 'highway'], canards: ['front', 'highway'], diffuser: ['rear', 'highway'],
+};
+// Rows for the shop: [{ name, was, now, turn }], as text. turn: 1 better, -1 worse, 0 the same or just different.
+export function compare(before, after, keys, run = measure) {
+  return keys.map(key => { const M = MEASURES[key], a = run(before, key), b = run(after, key), say = v => M.most && v >= M.most ? 'holds' : key === 'boost' && !v ? 'none' : v.toFixed(M.digits) + (M.unit === '%' || M.unit === '°' ? M.unit : ' ' + M.unit), was = say(a), now = say(b); return { name: M.name, was, now, turn: was === now ? 0 : Math.sign(b - a) * M.better }; });
+}

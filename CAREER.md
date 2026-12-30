@@ -46,6 +46,19 @@ What each thing you can buy changes (tests: `tests/builds.mjs`, `tests/houston-h
 | Ride height | where the body and its weight sit, room before the bump stops | travel when low, lean when high |
 | Spoiler, splitter, canards, diffuser | downforce on their axle with speed squared | drag (not the diffuser) |
 
+| Engine swap | the whole engine: torque curve, redline, inertia, weight at the nose, sound. `career/swaps.js` says what fits what, and why not | heavier nose, throttle and tires have to cope |
+| Drivetrain | rear or all-wheel drive for real: driven wheels, weight, losses | RWD: a slower launch. AWD: weight and less slide |
+
+Every car also has its own chassis (`CHARACTER` in `drive/houston.js`): springs, bars, dampers, tire and steering response, differential, gear change, how it lets go. The Charger leans 4.8 degrees and needs .27 s to change direction, the SVJ 1.7 degrees and .15 s. `tests/fleet.mjs` checks that no two cars measure the same.
+
+**Shop numbers.** The bars are estimates (top speed, power). The before and after rows are measured by `career/measure.js` with the real step. Never type one in by hand.
+
+**Comparisons.** `node next/tools/build-lab.mjs` puts builds through the same corner of Chartres Street with the same inputs, assists off and on, then aero at 30 and 100 mph, a bumpy road, and the whole fleet.
+
+**Drift trials.** Targets come from `node next/tools/drift-score.mjs houston`. The older driver in that file is tuned for the Drift feel and says nothing about these cars. Bronze needs no parts, silver a drift setup, gold a very good run in one.
+
+**Rivals.** Two finals got other cars (`rusk-2`, `cross-2`): with honest engines a stock M4 was out of reach for the car most careers own by then.
+
 Only looks: paint, finish, panel colors, lamps, underglow, tint, wheels, tire letters, stance, calipers, smoke, skirts, flares, scoops, exhaust tips, plates, dash.
 
 ## Who owns what
@@ -72,6 +85,7 @@ C.parts(id)                              [{ key, name, about, tier (fitted), own
                                          spec = the car with that tier fitted, so the screen can show before and after
 C.buyPart(key, tier, id), C.fitPart(key, tier, id)   buying fits. Any tier can be bought directly. 0 = stock, always owned
 C.setup(id)                              { set, best, count, name, text, sets, pieces }: tires, suspension and differential (career/setup.js has the kinds and prices)
+C.swaps(id), C.swap(kind, value, id)     kind 'engine' or 'drive'. Buying fits, what you own swaps for free, 'stock' always goes back
 C.feel()                                 always 'houston': the car's own numbers
 C.buyPiece(key, kind, id), C.buySet(kind, id)   pay for what is missing and fit it. Owned pieces swap for free
 C.look(id)                               the fitted look (all keys of DEFAULT_LOOK). For the Charger also `blower`, worked out from the engine, never saved

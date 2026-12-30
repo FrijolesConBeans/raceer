@@ -18,12 +18,13 @@ export const TIRES = {
   drift: { grip: [1.02, .95], peak: [1, 1.12], tail: [1, .5] },
   grip: { grip: [1.065, 1.1], peak: [.93, .92], tail: [1.25, 1.3], loose: .9, drag: .012 },
 };
+// angle: how much further the front wheels turn against a slide (rad). caster: how much of a slide the wheels follow by themselves, holding the stick and letting go.
 // springs and bars: how it rolls, turns in and rides. A stiff rear bar loosens the tail, a stiff front one calms it.
 export const SPRINGS = {
   stock: {},
   street: { k: [1.12, 1.12], arb: [1.25, 1.2], damp: 1.12 },
   rally: { k: [.86, .86], arb: [.7, .75], damp: 1.08 },
-  drift: { k: [1.2, 1.12], arb: [.95, 1.7], damp: 1.12 },
+  drift: { k: [1.2, 1.12], arb: [.95, 1.7], damp: 1.12, angle: .26, caster: [.62, .92] },
   grip: { k: [1.38, 1.38], arb: [1.75, 1.6], damp: 1.3 },
 };
 // see step() in drive/index.js: pre Nm always there, then the share of the axle's torque it can move across on the gas and off it
@@ -77,12 +78,12 @@ export function heavier(c, dm, at) {
 }
 
 export function build(id, { parts = {}, kinds = {}, look = {}, engine, drive } = {}) {
-  const from = houstonCar(id), c = { ...from, tq: [...from.tq], rpm: [...from.rpm], gears: [...from.gears], mu: [...from.mu], ap: [...from.ap], tail: [...from.tail], k: [...from.k], arb: [...from.arb], aero: [...(from.aero || [0, 0])], diff: { ...from.diff }, pre: [0, 0] };
+  const from = houstonCar(id), c = { ...from, tq: [...from.tq], rpm: [...from.rpm], gears: [...from.gears], mu: [...from.mu], ap: [...from.ap], tail: [...from.tail], k: [...from.k], arb: [...from.arb], aero: [...(from.aero || [0, 0])], diff: { ...from.diff }, pre: [...from.pre] };
   applyEngine(c, id, engine); applyDrive(c, id, drive);
   for (const key of PART_KEYS) { const t = parts[key] || 0; if (t && !(key === 'blower' && parts.turbo) && !partProblem(id, engine, key)) steps[key](c, t); }
   const tire = TIRES[kinds.tires] || {}, springs = SPRINGS[kinds.springs] || {}, diff = DIFFS[kinds.diff];
   if (tire.grip) c.mu = times(c.mu, tire.grip); if (tire.peak) { c.ap = times(c.ap, tire.peak); c.kp *= tire.peak[1]; } if (tire.tail) c.tail = times(c.tail, tire.tail); if (tire.loose) c.loose = tire.loose; if (tire.drag) c.cdA += tire.drag;
-  if (springs.k) { spring(c, springs.k); c.arb = times(c.arb, springs.arb); c.bump *= springs.damp; c.rebound *= springs.damp; }
+  if (springs.k) { spring(c, springs.k); c.arb = times(c.arb, springs.arb); c.bump *= springs.damp; c.rebound *= springs.damp; if (springs.angle) { c.angle = springs.angle; c.caster = springs.caster; } }
   if (diff) c.diff = { ...diff };
   for (const slot in AERO) { const a = AERO[slot][look[slot]]; if (a) { c.aero[0] += a[0]; c.aero[1] += a[1]; c.cdA += a[2]; } }
   c.drop = lookOption('ride', look.ride)?.drop || 0; // the body really sits there: the weight is lower and there is less room before the bump stops

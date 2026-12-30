@@ -97,12 +97,13 @@ export function step(car, inp, place, dt) {
      tight = Math.tan(C.lock * .86) / wb;
   const bend = -Math.sign(st) * Math.min(Math.abs(st) * ay / (vs * vs), Math.abs(st) * tight), share = Math.min(.97, Math.abs(bend) * vs * vs / ay), side = Math.sign(bend);
   const settled = Math.atan(wb * bend) - side * C.ap[1] * soft0 * slipFor(share * .93), travel = Math.atan2(vy + a * car.angVel.y, vs);
-  const calm = (1 - Math.min(1, Math.abs(st) * 1.6)) ** 2; // 1 = hands off the stick
-  const live = rev ? 0 : clamp((vx - 3) / 6, 0, 1), follow = inp.keyboard ? T.castorKeys : T.castor, against = T.lock ? clamp(-st * Math.sign(beta) * 1.5 - .3, 0, 1) * clamp((Math.abs(beta) - .3) / .25, 0, 1) * live : 0, // steering hard against a big slide
+  const calm = (1 - Math.min(1, Math.abs(st) * 1.6)) ** 2; // 1 = hands off the stick: the wheel runs fully into the slide
+  const live = rev ? 0 : clamp((vx - 3) / 6, 0, 1), follow = H && C.caster ? C.caster[0] : inp.keyboard ? T.castorKeys : T.castor, free = H && C.caster ? C.caster[1] : T.free, against = T.lock ? clamp(-st * Math.sign(beta) * 1.5 - .3, 0, 1) * clamp((Math.abs(beta) - .3) / .25, 0, 1) * live : 0, // steering hard against a big slide
     into = H ? clamp(-st * Math.sign(travel - settled) * clamp(Math.abs(travel - settled) / .06, 0, 1), 0, 1) : 0, // Houston: the stick turned into the slide brings the wheel round with it, in proportion
-    castor = (follow + (T.free - follow) * calm + ((H ? 1 : T.catch) - follow) * (H ? into : against)) * live, lockNow = C.lock + (T.lock - C.lock) * against; // hands off: the wheel runs fully into the slide
+    castor = (follow + (free - follow) * calm + ((H ? 1 : T.catch) - follow) * (H ? into : against)) * live, lockNow = C.lock + (H ? (C.angle || 0) * into : (T.lock - C.lock) * against); // angle: further than the wheels normally turn, only against a slide (drift suspension)
   const want = rev ? -st * C.lock * .86 : clamp(settled + side * C.ap[0] * soft0 * slipFor(share) + castor * (travel - settled), -lockNow, lockNow);
-  car.steerAngle += clamp((want - car.steerAngle) * Math.min(1, dt * 24), -T.hands * dt, T.hands * dt);
+  const hands = C.hands || T.hands, relax = C.relax || T.relax; // Houston: quick or slow steering, stiff or tall tyres
+  car.steerAngle += clamp((want - car.steerAngle) * Math.min(1, dt * (C.quick || 24)), -hands * dt, hands * dt);
   W[0].steer = W[1].steer = car.steerAngle;
 
   // Gearbox: shifts up near the redline, kicks down on throttle or braking, and holds the gear while sideways.
@@ -110,7 +111,7 @@ export function step(car, inp, place, dt) {
   car._shiftT = Math.max(0, car._shiftT - dt); car._hold = Math.max(0, (car._hold || 0) - dt);
   if (rev) car._g = 1;
   else if (!car._shiftT) {
-    const now = rpmIn(C.gears[car._g - 1]), lower = car._g > 1 ? rpmIn(C.gears[car._g - 2]) : 1e9;
+    const now = rpmIn(C.gears[car._g - 1]), lower = car._g > 1 ? Math.max(rpmIn(C.gears[car._g - 2]), H ? speed / R * C.gears[car._g - 2] * C.final * 30 / PI : 0) : 1e9; // Houston: locked wheels, on the brakes or the handbrake, are no reason to change down
     const rolling = !H || Math.abs(vx) / R * C.gears[car._g - 1] * C.final * 30 / PI > C.redline * .62; // spinning wheels are no reason to change up
     if (now > C.redline - (sideways ? 40 : 130) && car._g < C.gears.length && rolling && !(sideways && now < C.redline + 250)) { car._g++; car._shiftT = C.shift ?? .13; car._hold = .5; }
     else if (!car._hold && car._g > 1 && lower < (foot > .2 ? 5300 : thr > .75 ? 5000 : 2900) * revs) { car._g--; car._shiftT = C.shift ? C.shift * .75 : .1; car._hold = .25; }
@@ -167,7 +168,7 @@ export function step(car, inp, place, dt) {
       const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul; const lx = n.y * uz - n.z * uy, ly = n.z * ux - n.x * uz, lz = n.x * uy - n.y * ux; // and sideways
       const along = px * ux + py * uy + pz * uz, across = px * lx + py * ly + pz * lz, V = Math.max(Math.abs(along), 2.5);
       // The tread needs about a third of a metre of rolling to build side force: this is what makes turn-in feel like rubber.
-      w._a += (across / V - w._a) * Math.min(1, h * Math.max(V, 4) / T.relax);
+      w._a += (across / V - w._a) * Math.min(1, h * Math.max(V, 4) / relax);
       const kap = (w.omega * R - along) / V, kp = C.kp * S.soft, ap = C.ap[back] * S.soft, sx = kap / kp, sy = w._a / ap, s = Math.hypot(sx, sy) || 1e-9;
       const most = C.mu[back] * T.grip[back] * (back ? slick * dig : AWD ? dig : 1) * S.mu * (C.loose && S.mu < .8 ? C.loose : 1) * load * clamp(1 - C.sens * (load - 3600), .78, 1.08), g = grip(s, (C.tail ? C.tail[back] : T.tail) * S.tail), F = most * g;
       let Fx = F * sx / s, Fy = -F * sy / s;

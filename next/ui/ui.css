@@ -156,6 +156,8 @@ body.mobile,body.mobile #view,body.mobile #view canvas,body.mobile #touch,body.m
 .sheet footer{display:flex;justify-content:space-between;align-items:baseline;gap:.8em;margin-top:.5em;padding-top:.45em;border-top:1px solid #f6ecd833}
 .sheet strong{font:italic 700 1.7em/1 Barlow,"Arial Narrow",sans-serif;color:var(--gold)}
 .sheet .good{color:var(--green)}.sheet .bad{color:#ff8377}
+.sheet dl.facts{grid-template-columns:1fr auto;align-items:baseline;margin-top:.5em;padding-top:.45em;border-top:1px solid #f6ecd833}.sheet .facts dt{text-wrap:balance}.sheet .facts .value{min-width:0;white-space:nowrap}.sheet .facts s{opacity:.6;text-decoration:none;margin-right:.55em}.sheet .facts s:after{content:' to';font-size:.85em}
+.deck .sheet:has(footer){padding-bottom:0!important}.deck .sheet footer{position:sticky;bottom:0;padding-bottom:.6em;background:#10151b}
 .swatch{display:inline-block;width:.85em;height:.85em;margin-right:.55em;vertical-align:-.08em;border:1px solid #f6ecd880;border-radius:50%}
 .purse{position:absolute;right:3vmin;top:3vmin;display:grid;justify-items:end;gap:.1em}
 #hud .purse b{font-size:1.9em;color:var(--gold)}.purse .track{width:7em;height:4px}
