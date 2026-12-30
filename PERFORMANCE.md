@@ -122,6 +122,10 @@ Against the targets on Balanced (under 250 draws, under 350k triangles): every p
 
 Rally draws about as much as before. It gained in loading, download, shaders and memory, not in frame cost. Differences of a few percent in drawing time are noise.
 
+**Script time a frame, moving, drawing calls left out** (middle of three runs): downtown 2.5 to 2.0 ms, race 2.9 to 1.8 ms. No valid figure for the chase: the test car was busted and the game stood paused.
+
+**Pictures.** 48 settled views of Houston, old against new: nothing missing. Overall brightness can differ by some percent at one spot, because the eye's adaptation depends on where the camera was before; with it fixed, both versions match within .1. The East End pictures of `bench.mjs` are taken before every far house has arrived and prove nothing about those. Phone size, all levels and the settings screen were looked at too, in Chromium.
+
 ## What already existed, and was kept
 
 Instancing in tiles of 170 m, one batch for street furniture, the East End built in tiles while you drive, three versions of every car, compressed shapes, sun shadows and street light baked at load, an automatic quality ladder, shaders prepared while loading. The work below improves these, it does not double them.
