@@ -4,6 +4,9 @@ import type { Input } from "../shared/sim.ts";
 import type { GameEvent, Player } from "../shared/state.ts";
 import { DT, ROUND, TICK } from "../shared/tuning.ts";
 import { AMMO_KINDS, WEAPONS } from "../shared/items.ts";
+import assert from "node:assert/strict";
+import { makeCircuit, powered, turned } from "../shared/circuit.ts";
+import { makePuzzle, meters } from "../shared/puzzles.ts";
 
 export type Rig = ReturnType<typeof rig>;
 export function rig(players: number, vsBot = false, seed = 5) {
@@ -30,4 +33,32 @@ export function rig(players: number, vsBot = false, seed = 5) {
 export function arm(p: Player, key: string, spare = 0) {
   const w = WEAPONS[key], i = w.slot === "primary" ? 0 : 1;
   p[w.slot] = key; p.hands = w.slot; p.mags[i] = w.magazine; p.ammo[AMMO_KINDS.indexOf(w.ammo)] = spare;
+}
+
+/** Solves any computer the way a player would, from what the puzzle shows. */
+export function answer(seed: number): number[] {
+  const p = makePuzzle(seed);
+  if (p.kind === "signal") return [...p.target];
+  if (p.kind === "memory") return [...p.sequence];
+  if (p.kind === "code") return p.columns.map((c, i) => c.indexOf(p.target[i]));
+  if (p.kind === "circuit") return wire(seed);
+  for (let n = 0; n < 11 ** 4; n++) {
+    const a = [0, 1, 2, 3].map((i) => Math.floor(n / 11 ** i) % 11);
+    if (meters(p.links, a).every((v, i) => v >= p.goal[i][0] && v <= p.goal[i][1])) return a;
+  }
+  throw new Error(`balance ${seed} can't be solved`);
+}
+function wire(seed: number) {
+  // Try turns tile by tile along the lit edge until power gets through
+  const c = makeCircuit(seed), n = c.tiles.length;
+  const solve = (i: number, from: number, seen: Set<number>): boolean => {
+    const x = i % 5, y = (i / 5) | 0; if (seen.has(i)) return false; seen.add(i);
+    for (let t = 0; t < 4; t++) { const s = turned(c.tiles[i], t); if (!(s & from)) continue; const was = c.turns[i]; c.turns[i] = t;
+      if (i === c.outRow * 5 + 4 && s & 2) return true;
+      for (const [b, dx, dy, back] of [[1, 0, -1, 4], [2, 1, 0, 8], [4, 0, 1, 1], [8, -1, 0, 2]]) { const a = x + dx, d = y + dy; if (s & b && b !== from && a >= 0 && a < 5 && d >= 0 && d < 4 && solve(d * 5 + a, back, seen)) return true; }
+      c.turns[i] = was; }
+    seen.delete(i); return false;
+  };
+  assert.ok(solve(c.inRow * 5, 8, new Set()), `puzzle ${seed} can't be solved`); assert.equal(c.turns.length, n); assert.ok(powered(c).done);
+  return c.turns;
 }

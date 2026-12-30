@@ -1,8 +1,9 @@
 // The rules of a round. The server runs this for every room; playing alone runs the very same code in the browser.
 import { add, everything, fresh, gear, gunSlot, list, remove, setGear, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
-import { makeCircuit, powered, random } from "./circuit.ts";
+import { random } from "./circuit.ts";
 import { MAPS, world } from "./maps/index.ts";
+import { checkPuzzle } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as THROWIT, HEAL, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
@@ -146,17 +147,22 @@ export class Game {
     if (seat.queue.length > TICK) seat.queue.splice(0, seat.queue.length - TICK);
   }
 
-  /** A finished puzzle. The tiles are checked here, so claiming "solved" is not enough. */
-  solve(id: string, turns: unknown) {
+  /** A finished puzzle. It is checked here, so claiming "solved" is not enough. */
+  solve(id: string, answer: unknown) {
     const p = this.state.players.get(id), seat = this.seats.get(id); if (!p || !seat || !p.using.startsWith("t")) return;
     const spot = Number(p.using.slice(1)), t = this.state.terminals[spot];
-    if (!t || t.user !== id || seat.hackTime < ROUND.minHack || !Array.isArray(turns)) return;
-    const c = makeCircuit(t.seed);
-    if (turns.length !== c.tiles.length || !turns.every(Number.isInteger) || !powered({ ...c, turns: turns as number[] }).done) return;
+    if (!t || t.user !== id || seat.hackTime < ROUND.minHack || !Array.isArray(answer)) return;
+    if (!checkPuzzle(t.seed, answer as number[])) return this.jam(id, p, spot);
     t.state = "done"; t.user = ""; t.left = 0; p.using = "";
     this.state.done++;
     this.emit({ e: "solved", id, spot });
     if (this.state.done === this.state.terminals.length) { this.state.exits = "open"; this.state.vault = "open"; this.emit({ e: "allDone" }); }
+  }
+  /** A mistake: the computer is out for a while, with a new puzzle, and the monster hears it. */
+  private jam(id: string, p: Player, spot: number) {
+    const t = this.state.terminals[spot];
+    p.using = ""; t.user = ""; t.state = "jammed"; t.left = ROUND.jam; t.seed = this.seed(); this.jams.set(spot, ROUND.jam);
+    this.emit({ e: "fail", id, spot }); this.noise(p, 200);
   }
 
   /** Bag buttons. Everything here comes off the network, so it is all checked. */
@@ -642,7 +648,7 @@ export class Game {
     if (p.using[0] === "t") {
       const spot = Number(p.using.slice(1)), t = this.state.terminals[spot];
       seat.hackTime += DT; seat.hackLeft -= DT; t.left = Math.max(0, Math.ceil(seat.hackLeft));
-      if (seat.hackLeft <= 0) { p.using = ""; t.user = ""; t.state = "jammed"; t.left = ROUND.jam; t.seed = this.seed(); this.jams.set(spot, ROUND.jam); this.emit({ e: "fail", id, spot }); this.noise(p, 200); }
+      if (seat.hackLeft <= 0) this.jam(id, p, spot);
     }
   }
   private jams = new Map<number, number>();
