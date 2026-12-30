@@ -31,7 +31,7 @@ export function openPuzzle(c: Circuit, done: (turns: number[]) => void, quit: ()
   box.style.setProperty("--in", String(c.inRow)); box.style.setProperty("--out", String(c.outRow));
   box.replaceChildren(...tiles, Object.assign(document.createElement("i"), { className: "feed" }), Object.assign(document.createElement("i"), { className: "lamp" }));
   now = { c: { ...c, turns: [...c.turns] }, spins: [...c.turns], at: 0, tiles, done, quit };
-  $("left").textContent = ""; $("puzzle").hidden = false; choose(c.inRow * COLS); light(); $("quit").focus({ preventScroll: true }); $("quit").blur();
+  $("left").textContent = ""; $("puzzle").hidden = false; choose(c.inRow * COLS); light(); (document.activeElement as HTMLElement | null)?.blur();
   addEventListener("keydown", keys, true);
 }
 export function closePuzzle() { now = null; $("puzzle").hidden = true; removeEventListener("keydown", keys, true); }

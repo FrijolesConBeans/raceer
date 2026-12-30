@@ -138,7 +138,7 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
       ink.globalCompositeOperation = "destination-out"; dot(ink, w / 2, HOLE, 5, "#000"); ink.globalCompositeOperation = "source-over";
       for (const [d, v] of [[9, 118], [7.5, 128], [6, 60]] as const) dot(cut, w / 2, HOLE, d, grey(v, metal === "red" ? 0.4 : 1));
       const [head, sub] = text.split("|"), side = shape === "round" ? 0.72 : shape === "eight" ? 0.84 : shape === "six" ? 0.74 : 0.86, top = HOLE + 9, room = h - top - (shape === "round" ? h * 0.13 : 9);
-      const f = fit(head, w * side, sub ? room * 0.5 : room, small ? 17 : 21), g = sub ? fit(sub, w * 0.88, room * 0.44, 13) : null, tall = (f.lines.length - 1) * f.step + f.size, all = tall + (g ? 7 + (g.lines.length - 1) * g.step + g.size : 0);
+      const f = fit(head, w * side, sub ? room * 0.5 : room, small ? 17 : 21), g = sub ? fit(sub, w * (shape === "round" ? 0.74 : 0.88), room * 0.44, 13) : null, tall = (f.lines.length - 1) * f.step + f.size, all = tall + (g ? 7 + (g.lines.length - 1) * g.step + g.size : 0);
       let y = top + Math.max(0, (room - all) / 2); const ink2 = metal === "red" ? "#f6eedd" : INK;
       for (const l of f.lines) { strike(ink, cut, l, w / 2 - measure(l, f.size) / 2, y, f.size, ink2); y += f.step; }
       if (g) { y += 7 + f.size - f.step; for (const l of g.lines) { strike(ink, cut, l, w / 2 - measure(l, g.size) / 2, y, g.size, ink2); y += g.step; } }
@@ -260,7 +260,7 @@ export function drawLobby(m: Match, id: string) {
   put("ready", me?.ready ? "Ready" : "Not ready"); $("ready").dataset.metal = me?.ready ? "brass" : "zinc"; $("ready").ariaPressed = String(!!me?.ready);
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose
   put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone;
-  put("own", ""); hang("back", []);
+  put("own", ""); put("fate", ""); hang("back", []);
   hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: p.ready ? "Ready" : "Not ready", metal: p.ready ? "brass" : "zinc" }))));
   settle("lobby", key);
 }
@@ -272,7 +272,7 @@ export function drawResults(m: Match, id: string) {
   const key = JSON.stringify(["results", m.monsterDead, all.map(({ p, name }) => [name, p.status, p.banked, p.monster])]); if (!changed(key)) return;
   const end = m.monsterDead ? "was killed" : "is still down there", n = lost.length;
   const fate = !beast ? "" : beast.me ? `${n} of ${people.length} never came back up.` : `The monster ${end}.`;
-  put("own", `${!me ? "" : me.p.monster ? (m.monsterDead ? "You were killed. " : "You hunted them. ") : me.p.status === "out" ? (me.p.banked ? `You got out with ${money(me.p.banked)}. ` : "You got out with nothing. ") : "You never came back up. "}${fate}`);
+  put("own", `${!me ? "" : me.p.monster ? (m.monsterDead ? "You were killed." : "You hunted them.") : me.p.status === "out" ? (me.p.banked ? `You got out with ${money(me.p.banked)}.` : "You got out with nothing.") : "You never came back up."}`); put("fate", fate);
   put("ready", ""); put("vsbot", "");
   hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
   hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
@@ -282,12 +282,12 @@ export function drawResults(m: Match, id: string) {
 /** During a round: who is still in there. */
 export function drawCrew(m: Match, id: string) {
   const all = everyone(m, id), key = JSON.stringify(["play", all.map(({ p, name }) => [name, p.status, p.connected, p.monster])]); if (!changed(key)) return;
-  put("when", ""); put("own", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
+  put("when", ""); put("own", ""); put("fate", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
   hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
   settle("play", key);
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
 export function clearRound() {
   if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = "";
-  for (const i of ["when", "own", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
+  for (const i of ["when", "own", "fate", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
 }

@@ -18,6 +18,7 @@ const G: Record<string, string> = {
 };
 const GAP = 5, LINE = 30;
 export const has = (c: string) => c in G;
+const MARK: Record<string, string> = { "\u0301": "M-1.5 2 2.5-2.5", "\u0303": "M-4.5 1.5C-2-3.5 2 4 4.5-1", "\u0308": "M-3 0V.6M3 0V.6" };
 /** An accented letter uses its plain one. Anything else we never drew (names can be in any alphabet) is set in the page's own type. */
 const glyph = (c: string) => G[c] ?? G[c.normalize("NFD")[0]];
 const wide = (c: string) => Number(glyph(c)?.split("|")[0] ?? 16);
@@ -40,7 +41,8 @@ export function write(g: CanvasRenderingContext2D, s: string, x: number, y: numb
     const w = wide(c), n = Math.sin(i * 12.9898 + c.charCodeAt(0) * 78.233 + s.length) * 43758.5453, r = n - Math.floor(n) - 0.5;
     g.save(); g.translate(x + (w * k) / 2, y + size / 2 + r * slip * size * 0.08); g.rotate(r * slip * 0.06); g.scale(k, k); g.translate(-w / 2, -10);
     const strokes = glyph(c)?.split("|")[1];
-    if (strokes) { g.lineWidth = weight / k; g.stroke(new Path2D(strokes)); } else { g.fillStyle = g.strokeStyle; g.font = "700 20px sans-serif"; g.textAlign = "center"; g.fillText(c, w / 2, 18); }
+    if (strokes) { g.lineWidth = weight / k; g.stroke(new Path2D(strokes));
+      const mark = MARK[c.normalize("NFD")[1]]; if (mark) { g.translate(w / 2, /[A-Z]/.test(c.normalize("NFD")[0]) ? -4.5 : 2); g.stroke(new Path2D(mark)); } } else { g.fillStyle = g.strokeStyle; g.font = "700 20px sans-serif"; g.textAlign = "center"; g.fillText(c, w / 2, 18); }
     g.restore();
     x += (w + GAP) * k;
   });

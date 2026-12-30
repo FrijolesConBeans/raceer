@@ -14,7 +14,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #sprint i { width: 11px; height: 17px; background: linear-gradient(#fff, #c4c4c4 60%, #9b9b9b); box-shadow: 0 0 0 1px #000a; }
 
 #goal { max-width: 620px; margin: 0 auto; padding: 0 16px; }
-#goal p { margin: 0; } #count { opacity: .92; font-size: 15px; }
+#goal p { margin: 0; text-wrap: balance; } #count { opacity: .92; font-size: 15px; }
 #clock { display: block; font-size: 50px; line-height: 1.05; font-variant-numeric: tabular-nums; }
 #event { width: fit-content; max-width: min(560px, 100vw - 32px); margin: 10px auto 0; padding: 6px 14px; background: #191917; text-shadow: none; box-shadow: 0 2px 4px #0008; transition: opacity .5s; } #event.gone { opacity: 0; }
 #vital { position: absolute; left: 18px; bottom: 18px; display: grid; grid-template-columns: auto auto; gap: 0 12px; align-items: center; justify-items: start; text-align: left; }
@@ -101,7 +101,7 @@ nav button[data-metal=zinc] { background: var(--zinc); }
 #back { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 24px; }
 #vsbot { width: 176px; }
 [data-phase=lobby] { --tag: 128px !important; } [data-phase=lobby] #code { height: 100px; } [data-phase=lobby] #resume { width: 128px; }
-[data-phase] #title { height: min(130px, 17dvh); font-size: min(130px, 17dvh); }
+@media (min-width: 1280px) and (min-height: 561px) { [data-phase=lobby] #title, [data-phase=results] #title { height: min(130px, 17dvh); font-size: min(130px, 17dvh); } }
 [data-phase=results] :is(#level, #join, #invite, #practice, #solo, #host) { display: none; }
 [data-phase=results] { --tag: 104px !important; }
 
@@ -156,7 +156,7 @@ button:disabled, input:disabled { opacity: .8; cursor: default; }
 }
 @media (max-height: 560px) {
   #menu { --tag: 116px; } #up { padding: 12px 20px 10px; display: grid; grid-template-columns: 1fr auto; column-gap: 20px; }
-  #up-top { height: 18px; margin-bottom: 20px; } nav { grid-column: 1 / -1; } #level { grid-area: 1 / 2; padding: 0; margin: -14px 0 0; } #error { grid-column: 1 / -1; }
+  #up-top { height: 18px; margin-bottom: 20px; } nav { grid-column: 1 / -1; } #level { grid-area: 1 / 2; padding: 0; margin: -17px 0 0; } #error { grid-column: 1 / -1; }
   #volume { width: 150px; } nav button { padding-top: 26px; font-size: 15px; } #solo { width: 104px; height: 108px; } #code { width: 224px; height: 84px; } #go { width: 88px; height: 76px; } #fly, #sound { width: 122px; } #leave { width: 116px; height: 80px; }
   #goal { max-width: calc(100vw - 260px); } #clock { font-size: 34px; } #vital { bottom: 14px; left: 14px; }
   #puzzle { --s: min(62px, (100dvh - 60px) / 5.2); } #panel { grid-template-columns: auto 132px; padding: 16px 14px; gap: 8px 18px; } #tiles { grid-area: 1 / 1 / 4; margin: 0 44px 0 28px; } #how, #left, #quit { grid-column: 2; margin: 0; justify-self: start; } #how { font-size: 14.5px; } #quit { padding: 0 12px 0 26px; font-size: 15px; }
@@ -164,6 +164,6 @@ button:disabled, input:disabled { opacity: .8; cursor: default; }
   #own { height: 26px; } #fate { height: 21px; margin: 3px 0 22px; }
   [data-phase=lobby] { --tag: 96px !important; } [data-phase=lobby] #resume { width: 96px; } [data-phase=lobby] #vsbot { width: 124px; } [data-phase=lobby] #code { width: 172px; height: 78px; } [data-phase=lobby] #leave { width: 92px; height: 76px; }
   [data-phase=results] { --tag: 84px !important; } [data-phase=results] #back { grid-column: 1; gap: 8px; } [data-phase=results] nav { grid-column: 2; flex-wrap: nowrap; } [data-phase=results] #back li { width: 80px; height: 80px; } [data-phase=results] #leave { width: 92px; height: 76px; }
-  [data-phase] #when { margin-top: 10px; } [data-phase=results] #when { grid-area: 1 / 2; margin: -4px 0 0; justify-self: end; }
+  [data-phase] #when { margin-top: 10px; } [data-phase=results] #up > #when { grid-area: 1 / 2; margin: -4px 0 0; justify-self: end; }
   #title { height: 88px; font-size: 88px; margin-top: 34px; } #crew { grid-template-columns: repeat(8, 1fr); } .hang li { width: 76px; height: 76px; }
 }

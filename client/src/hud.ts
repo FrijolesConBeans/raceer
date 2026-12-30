@@ -64,7 +64,7 @@ function ammo(me: Player) {
   // While reloading the row fills back up at the speed the reload is really going
   const shown = me.reloading ? Math.floor((me.reloading / 100) * PISTOL.magazine) : me.mag;
   [...box.children].forEach((r, i) => r.classList.toggle("in", i < shown)); box.classList.toggle("busy", !!me.reloading);
-  $("mag").textContent = me.reloading ? "Reloading" : String(me.mag); $("spare").textContent = me.reloading ? "" : `and ${me.reserve} spare`;
+  $("mag").classList.toggle("busy", !!me.reloading); $("mag").textContent = me.reloading ? "Reloading" : String(me.mag); $("spare").textContent = me.reloading ? "" : `and ${me.reserve} spare`;
 }
 function powers(me: Player, v: HudView) {
   const wait = (n: number) => (n > 0 ? `${n} s` : "Ready"), states = [me.cooldown ? `${(me.cooldown / 10).toFixed(1)} s` : "Ready", wait(Math.ceil(me.lungeWait)), me.sneak ? `Silent, ${me.sneak} s` : wait(me.sneakWait)];
