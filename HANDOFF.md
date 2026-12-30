@@ -1,3 +1,15 @@
+# Handoff, Dec 30, 2026 (version 2)
+
+Version 2 is on `below` and deploys to Render (https://below-i0n4.onrender.com). hobby.stavotests.com is a separate copy that has to be refreshed by hand.
+
+**In:** two maps (bunker, hospital), key cards and locked doors, armories with workbenches and 12 gun parts, 8 guns, bag, healing, vests, down and rescue, hiding, barricades, jammers, flashbangs, smoke, sensors, 6 puzzles, 9 monster powers, camcorder look, plain in-round screen, settings, phones sideways only.
+**Checked:** 139 tests, two browsers online, solo on both maps, phone size 844x390 with touch. Automatic players: about half escape, 9 to 14 minute rounds (few rounds, `npx tsx tools/balance.ts`).
+**Not checked:** a real phone, a real controller, a school laptop, 8 real people, frame rate on real hardware.
+**Not built yet:** voice chat and radio, walk-around lobby, practice range, Quaternius people, searchable drawers, slide and vault moves, saved gun builds.
+**Where things are:** TEAM.md (plan and message formats), shared/ (rules and maps, no browser code, meant to move to Roblox), client/src/main.ts (joins it all), tools/bake.ts and tools/nav.ts (run by the build).
+
+---
+
 # Handoff
 
 Phase 1 and the first playable round (Phase 3) are finished. Next: the rest of Phase 2 and Phase 4 in ROADMAP.md.
