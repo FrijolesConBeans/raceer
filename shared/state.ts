@@ -54,7 +54,8 @@ export type Item = SchemaType<typeof Item>;
 export const Device = schema({ kind: t.string(), owner: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), on: t.boolean() }, "Device");
 export type Device = SchemaType<typeof Device>;
 
-export const Door = schema({ open: t.boolean(), lock: t.string() }, "Door"); // same order as the map's doors. lock: card colour needed, "" once unlocked
+// Same order as the map's doors. lock: card colour needed, "" once unlocked. broken: smashed open for good
+export const Door = schema({ open: t.boolean(), lock: t.string(), broken: t.boolean() }, "Door");
 export type Door = SchemaType<typeof Door>;
 
 export const Match = schema({

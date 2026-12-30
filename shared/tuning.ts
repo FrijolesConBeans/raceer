@@ -46,6 +46,22 @@ export const HEALTH = {
   saveSeconds: 6, saves: 2, bandagesToSave: 2, bandageSaved: 25, medkitSaved: 75,
 };
 
+/** Doors and hiding places. */
+export const DOOR = { pick: 2, smash: 0.9, smashLocked: 2.5 };
+export const HIDE = {
+  seen: 3, // seconds: climb in this soon after it saw you and it knows where you are
+  damage: 35,
+  reach: 1.8,
+};
+
+/** Thrown and placed gear. */
+export const THROW = {
+  speed: 12, lift: 2.5, gravity: 14,
+  fuse: 1.2, flashRange: 12, stun: 2.5, resist: 5,
+  smoke: 12, smokeRadius: 4, closeSight: 1.2, // even in smoke it can make out someone this close
+  sense: 6,
+};
+
 export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {
@@ -129,7 +145,10 @@ export const FLOOR_LOOT = ["watch", "watch", "watch", "phone", "phone", "phone",
 
 /** The computer monster. headStart: seconds it waits before it sets off. */
 export const BOT = {
-  see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12, headStart: 20,
+  see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12, headStart: 40, // headStart and afterHit were set with tools/balance.ts
   burst: 2.6, breather: 3.2, // it sprints in short bursts, so running and breaking line of sight works
-  afterHit: 1.8, // stands over you for a moment, which is your chance to get away
+  afterHit: 3, // stands over you for a moment, which is your chance to get away
+  district: 40, cell: 16, roam: 14, // how often it rethinks where the busy part is, how rough that is, how far it wanders from it
+  pathEvery: 0.4, // least seconds between working out a route
+  search: 0.5, searchNear: 6, // chance it opens a hiding place near where it lost someone
 };

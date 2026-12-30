@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { usable } from "../shared/match.ts";
-import { arm, rig, type Rig } from "./rig.ts";
-import { makeCircuit, powered, turned } from "../shared/circuit.ts";
+import { answer, arm, rig, type Rig } from "./rig.ts";
+import { makeCircuit, powered } from "../shared/circuit.ts";
 import { testMap } from "../shared/maps/test.ts";
 import { inside } from "../shared/maps/types.ts";
 import { AIM, FIRE, RELOAD, USE } from "../shared/sim.ts";
@@ -10,20 +10,6 @@ import { WEAPONS } from "../shared/items.ts";
 import { DT, MONSTER, ROUND } from "../shared/tuning.ts";
 
 const { generators, terminals: terminalSpots, vaultArea } = testMap();
-function answer(seed: number) {
-  // Try turns tile by tile along the lit edge until power gets through
-  const c = makeCircuit(seed), n = c.tiles.length;
-  const solve = (i: number, from: number, seen: Set<number>): boolean => {
-    const x = i % 5, y = (i / 5) | 0; if (seen.has(i)) return false; seen.add(i);
-    for (let t = 0; t < 4; t++) { const s = turned(c.tiles[i], t); if (!(s & from)) continue; const was = c.turns[i]; c.turns[i] = t;
-      if (i === c.outRow * 5 + 4 && s & 2) return true;
-      for (const [b, dx, dy, back] of [[1, 0, -1, 4], [2, 1, 0, 8], [4, 0, 1, 1], [8, -1, 0, 2]]) { const a = x + dx, d = y + dy; if (s & b && b !== from && a >= 0 && a < 5 && d >= 0 && d < 4 && solve(d * 5 + a, back, seen)) return true; }
-      c.turns[i] = was; }
-    seen.delete(i); return false;
-  };
-  assert.ok(solve(c.inRow * 5, 8, new Set()), `puzzle ${seed} can't be solved`); assert.equal(c.turns.length, n); assert.ok(powered(c).done);
-  return c.turns;
-}
 function hack(r: Rig, id: string, spot: number, wait = ROUND.minHack + 0.1) {
   const p = r.m.players.get(id)!, s = terminalSpots[r.m.terminals[spot].spot];
   r.put(p, s.at[0] + Math.sin(s.yaw) * 0.9, s.at[2] + Math.cos(s.yaw) * 0.9, s.yaw);
@@ -31,8 +17,8 @@ function hack(r: Rig, id: string, spot: number, wait = ROUND.minHack + 0.1) {
 }
 const finishAll = (r: Rig) => { const id = r.humans()[0][0]; r.put(r.monster()[1], 36, -13.1); for (let i = 0; i < r.m.terminals.length; i++) if (r.m.terminals[i].state !== "done") { hack(r, id, i); r.g.solve(id, answer(r.m.terminals[i].seed)); } };
 
-test("puzzles: 3000 seeds all solvable, never solved at the start, same seed same puzzle", () => {
-  for (let s = 0; s < 3000; s++) { assert.equal(powered(makeCircuit(s)).done, false); if (s < 300) answer(s); }
+test("circuit: 3000 seeds never solved at the start, same seed same circuit", () => {
+  for (let s = 0; s < 3000; s++) assert.equal(powered(makeCircuit(s)).done, false);
   assert.deepEqual(makeCircuit(77), makeCircuit(77));
 });
 test("roles and computers for every group size", () => {
@@ -54,11 +40,12 @@ test("one press, one pickup: two players can't both get an item, and a full bag 
 test("hacking: a wrong or instant answer does nothing, moving backs out, too slow jams it for 5 s", () => {
   const r = rig(2), [id, p] = r.humans()[0]; r.put(r.monster()[1], 36, -13.1);
   hack(r, id, 0, 0.2); const good = answer(r.m.terminals[0].seed);
-  r.g.solve(id, good); assert.equal(r.m.done, 0); r.run(2); r.g.solve(id, good.map((x) => x + 1)); r.g.solve(id, "x"); assert.equal(r.m.done, 0);
+  r.g.solve(id, good); assert.equal(r.m.done, 0); r.run(2); r.g.solve(id, "x"); assert.equal(r.m.done, 0); assert.equal(r.m.terminals[0].state, "busy");
   r.send(id, { mz: -1 }); r.run(DT); assert.equal(p.using, ""); assert.equal(r.m.terminals[0].state, "locked"); assert.equal(r.count("fail"), 0);
   hack(r, id, 0, ROUND.hackSeconds + 0.1); assert.equal(r.m.terminals[0].state, "jammed"); assert.equal(r.count("fail"), 1);
   r.run(ROUND.jam); assert.equal(r.m.terminals[0].state, "locked");
-  hack(r, id, 0); r.g.solve(id, answer(r.m.terminals[0].seed)); r.g.solve(id, good); assert.equal(r.m.done, 1);
+  hack(r, id, 0); r.g.solve(id, answer(r.m.terminals[0].seed).map((x) => x + 1)); assert.equal(r.m.terminals[0].state, "jammed"); assert.equal(r.m.done, 0); assert.equal(r.count("fail"), 2);
+  r.run(ROUND.jam + 0.1); hack(r, id, 0); r.g.solve(id, answer(r.m.terminals[0].seed)); r.g.solve(id, good); assert.equal(r.m.done, 1);
 });
 test("two final hacks at once open the doors once", () => {
   const r = rig(3), [[a], [b]] = r.humans(); r.put(r.monster()[1], 36, -13.1);
