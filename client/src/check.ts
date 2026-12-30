@@ -2,7 +2,6 @@
 import { newBody, copyBody, step, type Body, type Input } from "../../shared/sim.ts";
 import { envFor } from "../../shared/match.ts";
 import { Net } from "./net.ts";
-import { spawns } from "../../shared/map.ts";
 
 const say = (t: string) => { const li = document.createElement("li"); li.textContent = t; document.getElementById("log")!.append(li); };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -10,7 +9,7 @@ const none = { moved() {}, event() {}, closed() {} };
 const gl = (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } })();
 say(gl ? "3D graphics: working" : "3D graphics: not available in this browser, so the game can't run here");
 try {
-  const a = newBody(spawns[0]), b = newBody(spawns[0]), t = performance.now();
+  const a = newBody([0, 0, 0]), b = newBody([0, 0, 0]), t = performance.now();
   const A = await Net.open(null, a, none), B = await Net.open(A.code, b, none);
   say(`Room ${A.code} opened and joined by code in ${Math.round(performance.now() - t)} ms`);
   await wait(700);

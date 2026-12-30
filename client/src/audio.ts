@@ -1,5 +1,5 @@
 // Sound with a place in the world: left/right/behind, fading with distance, dulled by walls, echoing off concrete.
-import { wallsBetween, type Point, type Solid } from "../../shared/sim.ts";
+import type { Point, Solid, World } from "../../shared/world.ts";
 import { SOUND } from "../../shared/tuning.ts";
 
 type Sound = "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
@@ -50,10 +50,10 @@ export function makeBank(c: BaseAudioContext): Bank {
 }
 
 /** The path from a sound to your ears. Takes any audio context, so the same path can be measured in a test. */
-export function voice(c: BaseAudioContext, out: AudioNode, echoes: AudioNode | null, at: Point, ear: Point, range: number, gain: number, shut?: Solid[]) {
+export function voice(w: World, c: BaseAudioContext, out: AudioNode, echoes: AudioNode | null, at: Point, ear: Point, range: number, gain: number, shut?: Solid[]) {
   // Several lines around the source: sound leaks past an edge, so muffling fades in instead of snapping
   const around = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]];
-  const walls = around.reduce((n, [x, z]) => n + Math.min(2, wallsBetween({ x: at.x + x, y: at.y, z: at.z + z }, ear, shut)), 0) / around.length;
+  const walls = around.reduce((n, [x, z]) => n + Math.min(2, w.wallsBetween({ x: at.x + x, y: at.y, z: at.z + z }, ear, shut)), 0) / around.length;
   const dull = c.createBiquadFilter(); dull.type = "lowpass"; dull.frequency.value = SOUND.openHz * (SOUND.wallHz / SOUND.openHz) ** Math.min(1, walls) * 0.5 ** Math.max(0, walls - 1);
   const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
   const loud = c.createGain(); loud.gain.value = gain * SOUND.wallGain ** walls * Math.max(0, 1 - d / range) ** 1.5;
@@ -96,9 +96,9 @@ export const setVolume = (v: number) => {
 };
 
 const ear: Point = { x: 0, y: 0, z: 0 };
-let doors: Solid[] | undefined;
-export function listen(x: number, y: number, z: number, yaw: number, pitch: number, shut?: Solid[]) {
-  doors = shut; ear.x = x; ear.y = y; ear.z = z;
+let doors: Solid[] | undefined, place: World | null = null;
+export function listen(w: World, x: number, y: number, z: number, yaw: number, pitch: number, shut?: Solid[]) {
+  place = w; doors = shut; ear.x = x; ear.y = y; ear.z = z;
   if (!ctx) return;
   const l = ctx.listener as AudioListener & { setPosition(x: number, y: number, z: number): void; setOrientation(...v: number[]): void };
   const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], u = [Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)];
@@ -118,7 +118,8 @@ export function play(kind: Sound, at: Point, gain: number, range: number) {
   if (Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z) >= range) return null;
   const list = bank[kind], buffer = Array.isArray(list) ? list[Math.floor(Math.random() * list.length)] : list;
   if (!buffer) return null;
-  const v = voice(ctx, master, echo, at, ear, range, gain, doors), s = ctx.createBufferSource();
+  if (!place) return null;
+  const v = voice(place, ctx, master, echo, at, ear, range, gain, doors), s = ctx.createBufferSource();
   s.buffer = buffer; s.playbackRate.value = kind === "stalker" ? 1 : 0.94 + Math.random() * 0.12;
   s.connect(v.input); live++; active.add(s); s.onended = () => { live--; active.delete(s); v.stop(); }; s.start();
   return () => { try { s.stop(); } catch {} };

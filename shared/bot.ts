@@ -1,17 +1,15 @@
 // The computer-played monster. It only knows what a player could: what it sees, what it hears, and where the computers are.
-import { generators, links, nav, terminalSpots } from "./map.ts";
 import { eyeOf, shutDoors, type Game } from "./match.ts";
-import { FIRE, LUNGE, SNEAK, SPRINT, USE, firstHit, type Input, type Point } from "./sim.ts";
+import { toSolid } from "./world.ts";
+import type { Point } from "./world.ts";
+import { FIRE, LUNGE, SNEAK, SPRINT, USE, type Input } from "./sim.ts";
 import type { Player } from "./state.ts";
 import { BOT, DT, MONSTER } from "./tuning.ts";
 
-const near = new Map<string, string[]>();
-for (const [a, b] of links) { near.set(a, [...(near.get(a) ?? []), b]); near.set(b, [...(near.get(b) ?? []), a]); }
 const flat = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
-const spot = (n: string): Point => ({ x: nav[n][0], y: nav[n][1], z: nav[n][2] });
 
 export class Bot {
-  private path: string[] = []; private goal: Point | null = null;
+  private path: Point[] = []; private goal: Point | null = null;
   private clue: Point | null = null; private sure = 0; // how recently it saw or heard something, in seconds
   private seen = 0; private lost = 99;
   private stuck = 0; private dodge = 0; private side = 1; private was: Point = { x: 0, y: 0, z: 0 }; private look = 0;
@@ -20,19 +18,10 @@ export class Bot {
 
   hear(at: Point, sure: number) { if (this.lost > 1) { this.clue = { x: at.x + (this.rnd() - 0.5) * 3, y: at.y, z: at.z + (this.rnd() - 0.5) * 3 }; this.sure = 6 * sure + 4; this.path = []; this.goal = this.clue; } }
 
+  /** A way there that avoids shut vault and exit doors. Ordinary doors are no obstacle: it opens them. */
   private route(g: Game, from: Point, to: Point) {
-    const open = g.state.vault === "open" || g.state.vault === "closing";
-    const nearest = (p: Point) => { let best = "hC", d = Infinity; for (const n in nav) { const s = spot(n), far = flat(p, s) + Math.abs(p.y - s.y) * 4 + (firstHit({ ...p, y: p.y + 1.7 }, { ...s, y: s.y + 1.7 }) < 1 ? 30 : 0); if (far < d) { d = far; best = n; } } return best; };
-    const a = nearest(from), b = nearest(to), cost = new Map([[a, 0]]), back = new Map<string, string>(), todo = new Set([a]);
-    while (todo.size) {
-      let n = "", c = Infinity; for (const k of todo) if (cost.get(k)! < c) { c = cost.get(k)!; n = k; }
-      todo.delete(n); if (n === b) break;
-      for (const k of near.get(n) ?? []) { if (!open && k === "vI") continue; const d = c + flat(spot(n), spot(k)); if (d < (cost.get(k) ?? Infinity)) { cost.set(k, d); back.set(k, n); todo.add(k); } }
-    }
-    const path = [b]; while (path[0] !== a && back.has(path[0])) path.unshift(back.get(path[0])!);
-    // Skip a first point that would mean walking backwards
-    if (path.length > 1 && flat(from, spot(path[1])) < flat(spot(path[0]), spot(path[1])) && firstHit({ ...from, y: from.y + 0.5 }, { ...spot(path[1]), y: spot(path[1]).y + 0.5 }, shutDoors(g.state)) === 1) path.shift();
-    return path;
+    const w = g.world, { gates } = w.def, m = g.state, no = [...(m.vault === "open" || m.vault === "closing" ? [] : [gates.vault]), ...gates.exits].map(toSolid);
+    return w.path(from, to, (p) => !no.some((s) => p.x > s.x0 - 0.5 && p.x < s.x1 + 0.5 && p.z > s.z0 - 0.5 && p.z < s.z1 + 0.5 && p.y > s.y0 - 1 && p.y < s.y1));
   }
 
   private asleep = BOT.headStart;
@@ -44,7 +33,7 @@ export class Bot {
     m.players.forEach((q, k) => {
       if (k === id || q.monster || q.status !== "up") return;
       const d = flat(me, q), range = BOT.see * (q.crouch && !q.light ? 0.4 : q.light ? 1 : 0.7);
-      if (d > range || d >= far || (d > 3 && ((q.x - me.x) * fx + (q.z - me.z) * fz) / d < BOT.cone) || firstHit(eye, eyeOf(q), shut) < 1) return;
+      if (d > range || d >= far || (d > 3 && ((q.x - me.x) * fx + (q.z - me.z) * fz) / d < BOT.cone) || g.world.firstHit(eye, eyeOf(q), shut) < 1) return;
       prey = q; far = d;
     });
     const target = prey as Player | null;
@@ -61,13 +50,14 @@ export class Bot {
         this.clue = null; this.wreck = null;
         const can = (["exits", "vault"] as const).filter((w) => m[w] === "open");
         const undone = m.terminals.filter((t) => t.state !== "done");
-        if (can.length && this.rnd() < 0.55) { this.wreck = can[Math.floor(this.rnd() * can.length)]; const [x, , z] = generators[this.wreck].at; this.goal = { x, y: 0, z: z - 1.6 }; }
-        else if (undone.length && this.rnd() < 0.6) { const s = terminalSpots[undone[Math.floor(this.rnd() * undone.length)].spot]; this.goal = { x: s.at[0] + Math.sin(s.yaw) * 1.6, y: 0, z: s.at[2] + Math.cos(s.yaw) * 1.6 }; }
-        else { const names = Object.keys(nav).filter((n) => n !== "vI"); this.goal = spot(names[Math.floor(this.rnd() * names.length)]); }
+        if (can.length && this.rnd() < 0.55) { this.wreck = can[Math.floor(this.rnd() * can.length)]; const [x, , z] = g.world.def.generators[this.wreck].at; this.goal = { x, y: 0, z: z - 1.6 }; }
+        else if (undone.length && this.rnd() < 0.6) { const s = g.world.def.terminals[undone[Math.floor(this.rnd() * undone.length)].spot]; this.goal = { x: s.at[0] + Math.sin(s.yaw) * 1.6, y: 0, z: s.at[2] + Math.cos(s.yaw) * 1.6 }; }
+        else { const { p } = g.world.nav(); this.goal = p[Math.floor(this.rnd() * p.length)]; }
         this.path = this.route(g, me, this.goal); this.bored = 0;
       }
-      while (this.path.length && flat(me, spot(this.path[0])) < 0.55) this.path.shift();
-      to = this.path.length ? spot(this.path[0]) : this.goal;
+      while (this.path.length && flat(me, this.path[0]) < 0.55) this.path.shift();
+      if (m.tick % 8 === 0) for (let i = Math.min(7, this.path.length - 1); i > 0; i--) if (g.world.canWalk(me, this.path[i], shut) !== null) { this.path.splice(0, i); break; } // cut corners
+      to = this.path.length ? this.path[0] : this.goal;
       if (!this.path.length && this.goal && flat(me, this.goal) < (this.wreck ? 0.5 : 1.2)) {
         if (this.wreck && m[this.wreck] === "open") { to = null; buttons |= USE; }
         else { to = null; this.look += DT; if (this.look > 1.4) { this.look = 0; this.goal = null; if (this.sure <= 0) this.clue = null; else this.sure -= 3; } }

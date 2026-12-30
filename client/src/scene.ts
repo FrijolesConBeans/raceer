@@ -1,39 +1,7 @@
 import * as THREE from "three";
-import { lamps } from "../../shared/map.ts";
-import { along, layout, pointOn, RANGE, WIDTH, type Face } from "../../shared/lightmap.ts";
-import { boxes } from "../../shared/map.ts";
-import { wallsBetween } from "../../shared/sim.ts";
+import type { World } from "../../shared/world.ts";
+import { lampAt, raise, type Building } from "./building.ts";
 import { props } from "./props.ts";
-
-/** Stained poured concrete, drawn once at load so there are no image files to download. */
-function concrete() {
-  const N = 512, c = document.createElement("canvas"); c.width = c.height = N;
-  const g = c.getContext("2d")!, img = g.createImageData(N, N);
-  let r = 11; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
-  const layer = (n: number) => { const a = Array.from({ length: n * n }, rnd); return (x: number, y: number) => {
-    const u = (x / N) * n, v = (y / N) * n, i = Math.floor(u), j = Math.floor(v), s = (t: number) => t * t * (3 - 2 * t), fu = s(u - i), fv = s(v - j);
-    const at = (p: number, q: number) => a[(q % n) * n + (p % n)];
-    return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv; }; };
-  const big = layer(4), mid = layer(13), small = layer(47), drip = layer(29);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    let v = 96 + big(x, y) * 44 + mid(x, y) * 34 + small(x, y) * 22 + rnd() * 16;
-    v -= Math.max(0, drip(x, y * 0.12) - 0.62) * 130 * mid(x, y);
-    if (y % 256 < 2) v *= 0.62; // form-board seams
-    const k = (y * N + x) * 4; img.data[k] = v * 1.02; img.data[k + 1] = v * 0.97; img.data[k + 2] = v * 0.9; img.data[k + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(20,18,15,${0.25 + rnd() * 0.5})`; g.beginPath(); g.arc(rnd() * N, rnd() * N, 0.6 + rnd() * 2.4, 0, 7); g.fill(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  const b = new THREE.CanvasTexture(c); b.wrapS = b.wrapT = THREE.RepeatWrapping;
-  return { t, b };
-}
-
-/** Rough brightness from the lamps at a point, for things that move. */
-export function lampAt(x: number, y: number, z: number) {
-  let e = 0.12;
-  for (const l of lamps) { const d = Math.hypot(l.at[0] - x, l.at[1] - y, l.at[2] - z); if (d < 13 && wallsBetween({ x, y, z }, { x: l.at[0], y: l.at[1], z: l.at[2] }) === 0) e += ((l.power ?? 1) * 5 * (1 - (d / 13) ** 4) ** 2) / Math.max(1, d * d); }
-  return Math.min(1.6, e);
-}
 
 export function build(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -50,35 +18,8 @@ export function build(canvas: HTMLCanvasElement) {
   const ambient = new THREE.HemisphereLight(0x6a6f76, 0x3a342e, 0.25);
   scene.add(camera, ambient);
 
-  // The building is two meshes (ceilings and everything else). One set of texture coordinates is in metres for the
-  // concrete, the other points into the baked light picture, so the lamps cost nothing while playing.
-  const { faces, height } = layout();
-  const shell = (list: Face[]) => {
-    const pos: number[] = [], nor: number[] = [], uv: number[] = [], uv1: number[] = [], idx: number[] = [];
-    for (const f of list) {
-      const n = pos.length / 3, [a, b] = along(f.axis), flip = (f.sign > 0) !== (f.axis === 2);
-      for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-        const p = pointOn(f, u, v, 0); pos.push(...p); nor.push(...[0, 1, 2].map((k) => (k === f.axis ? f.sign : 0)));
-        uv.push(p[a] / 3, p[b] / 3); uv1.push((f.x + 0.5 + u * (f.w - 1)) / WIDTH, 1 - (f.y + 0.5 + v * (f.h - 1)) / height);
-      }
-      idx.push(...(flip ? [n, n + 2, n + 1, n, n + 3, n + 2] : [n, n + 1, n + 2, n, n + 2, n + 3]));
-    }
-    const g = new THREE.BufferGeometry(); g.setIndex(idx);
-    for (const [name, data, size] of [["position", pos, 3], ["normal", nor, 3], ["uv", uv, 2], ["uv1", uv1, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
-    return g;
-  };
-  const { t, b } = concrete();
-  const baked = new THREE.TextureLoader().load("./light.png"); baked.colorSpace = THREE.SRGBColorSpace; baked.channel = 1; baked.generateMipmaps = false; baked.minFilter = THREE.LinearFilter;
-  const wallMat = new THREE.MeshStandardMaterial({ map: t, bumpMap: b, bumpScale: 2.2, roughness: 0.93, lightMap: baked, lightMapIntensity: RANGE });
-  const [walls, ceilings] = [false, true].map((roof) => new THREE.Mesh(shell(faces.filter((f) => !!boxes[f.box].roof === roof)), wallMat));
-  for (const m of [walls, ceilings]) { m.castShadow = m.receiveShadow = true; scene.add(m); }
-
-  const bulb = new THREE.MeshBasicMaterial({ color: 0xffe2b0 }), tube = new THREE.MeshBasicMaterial({ color: 0xe2f1ff }), metal = new THREE.MeshStandardMaterial({ color: 0x1d1c1a, roughness: 0.6 });
-  for (const { at, cold } of lamps) {
-    const glow = new THREE.Mesh(cold ? new THREE.BoxGeometry(1.1, 0.06, 0.1) : new THREE.SphereGeometry(0.09, 12, 8), cold ? tube : bulb); glow.position.set(...at);
-    const cap = new THREE.Mesh(cold ? new THREE.BoxGeometry(1.2, 0.07, 0.18) : new THREE.CylinderGeometry(0.07, 0.16, 0.12, 12), metal); cap.position.set(at[0], at[1] + (cold ? 0.07 : 0.12), at[2]);
-    scene.add(glow, cap);
-  }
+  const bulb = new THREE.MeshBasicMaterial({ color: 0xffe2b0 }), metal = new THREE.MeshStandardMaterial({ color: 0x1d1c1a, roughness: 0.6 });
+  let place: World | null = null, building: Building | null = null;
 
   // Shows where the sound test is, only while flying
   const marker = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff4a2e, depthTest: false, transparent: true })); marker.visible = false; scene.add(marker);
@@ -159,7 +100,7 @@ export function build(canvas: HTMLCanvasElement) {
         body.scale.y += ((o.crouch ? 0.56 : 1) - body.scale.y) * Math.min(1, dt * 12); tag.position.y = 2.02 * body.scale.y - fall * 1.4;
         top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (gun) gun.visible = o.gun;
         // Baked light doesn't reach moving things, so they pick up the brightness of the spot they stand on
-        if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(p.x, p.y + 1.2, p.z); }
+        if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(place!, p.x, p.y + 1.2, p.z); }
         for (const m of [cloth, dark, face]) { m.emissive.copy(m.color); m.emissiveIntensity += (glow * 0.3 - m.emissiveIntensity) * Math.min(1, dt * 6); }
         if (o.light && !o.dead) lit.push({ d: camera.position.distanceToSquared(root.position), x: p.x + Math.cos(p.yaw) * 0.24, y: p.y + 1.42 * body.scale.y, z: p.z - Math.sin(p.yaw) * 0.24, yaw: p.yaw, pitch: p.pitch });
       },
@@ -185,21 +126,23 @@ export function build(canvas: HTMLCanvasElement) {
   };
 
   const flash = new THREE.PointLight(0xffd9a0, 0, 14, 1.6); scene.add(flash);
-  const alarm = new THREE.PointLight(0xff2a1a, 0, 22, 1.2); alarm.position.set(24, 3.2, 1.2); scene.add(alarm);
+  const alarm = new THREE.PointLight(0xff2a1a, 0, 22, 1.2); scene.add(alarm);
   const things = props(scene, { grip, metal });
   const fog = scene.fog as THREE.FogExp2;
   /** Flying turns the work lights on and takes the ceilings off once you're above them. The monster sees in the dark. */
   const draw = (view: "human" | "monster" | "fly", hands = true) => {
     ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.2; fog.density = view === "fly" ? 0 : view === "monster" ? 0.02 : 0.03;
-    ceilings.visible = !(view === "fly" && camera.position.y > 3.6);
+    building?.update(camera.position, view === "fly", 0, performance.now());
     lit.sort((a, b) => a.d - b.d);
     beams.forEach((l, i) => { const o = lit[i]; l.intensity = o ? 60 : 0; if (!o) return; const c = Math.cos(o.pitch); l.position.set(o.x, o.y, o.z); l.target.position.set(o.x - Math.sin(o.yaw) * c * 5, o.y + Math.sin(o.pitch) * 5, o.z - Math.cos(o.yaw) * c * 5); });
     lit.length = 0;
     renderer.autoClear = true; renderer.render(scene, camera);
     if (hands) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(front, eye); }
   };
+  /** Swaps in another map. */
+  const load = (w: World) => { if (w === place) return; if (building) { scene.remove(building.root); building.dispose(); } place = w; building = raise(w); scene.add(building.root); things.load(w); };
   /** Keeps the hand on screen on a narrow phone. */
   const reach = () => Math.min(0.27, 0.27 * camera.aspect);
 
-  return { camera, marker, beam, hand, pistol, slide, blast, claws, flash, alarm, things, avatar, pace, draw, reach };
+  return { load, camera, marker, beam, hand, pistol, slide, blast, claws, flash, alarm, things, avatar, pace, draw, reach };
 }

@@ -2,3 +2,4 @@ node_modules
 dist
 *.log
 client/public/light.png
+client/public/light-*.png

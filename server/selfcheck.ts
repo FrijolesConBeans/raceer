@@ -1,6 +1,6 @@
 // Plays against this server through its own public address, the way a real player would, and logs the result.
 import { Client } from "@colyseus/sdk";
-import { spawns } from "../shared/map.ts";
+import { envFor } from "../shared/match.ts";
 import { copyBody, newBody, step, type Input } from "../shared/sim.ts";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -11,10 +11,10 @@ export async function selfCheck(url: string) {
     const lag: number[] = [], sent = new Map<number, number>();
     a.onStateChange((s: any) => { const q = s.players.get(a.sessionId)?.seq; for (const [seq, t] of sent) if (seq <= q) { lag.push(performance.now() - t); sent.delete(seq); } });
     await wait(800);
-    const mine = newBody(spawns[0]); copyBody(mine, a.state.players.get(a.sessionId));
+    const mine = newBody([0, 0, 0]); copyBody(mine, a.state.players.get(a.sessionId));
     for (let seq = 0; seq < 240;) {
       const list: Input[] = [0, 1].map(() => ({ seq: ++seq, mx: 0, mz: 1, yaw: Math.PI / 2, pitch: 0, buttons: 0 }));
-      for (const i of list) step(mine, i);
+      for (const i of list) step(mine, i, envFor(a.state, { monster: false }));
       a.send("i", list); sent.set(seq, performance.now()); await wait(33);
     }
     await wait(1500);

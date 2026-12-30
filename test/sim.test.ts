@@ -1,17 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newBody, step, FLY, SPRINT, CROUCH, wallsBetween, cleanInput, type Body } from "../shared/sim.ts";
-import { fits, toSolid, type Env } from "../shared/sim.ts";
-import { exitAreas, gates, inside, lamps, links, lootSpots, monsterSpawn, nav, rooms, spawns, terminalSpots, vaultSpots } from "../shared/map.ts";
+import { newBody, step, FLY, SPRINT, CROUCH, cleanInput, type Body } from "../shared/sim.ts";
+import { inside } from "../shared/maps/types.ts";
+import { world } from "../shared/maps/index.ts";
+import type { Env } from "../shared/sim.ts";
 import { DT, HUMAN, MONSTER, TICK } from "../shared/tuning.ts";
 
+const w = world("test"), W0: Env = { world: w }, { exitAreas, rooms, terminals: terminalSpots, loot: lootSpots, vaultLoot: vaultSpots, spawns, monsterSpawn, lamps } = w.def, wallsBetween = w.wallsBetween.bind(w);
 let seq = 0;
 const go = (b: Body, seconds: number, mz = 1, buttons = 0, yaw = b.yaw, mx = 0) => {
-  for (let i = 0; i < Math.round(seconds * TICK); i++) step(b, { seq: ++seq, mx, mz, yaw, pitch: 0, buttons });
+  for (let i = 0; i < Math.round(seconds * TICK); i++) step(b, { seq: ++seq, mx, mz, yaw, pitch: 0, buttons }, W0);
   return b;
 };
 /** Walks toward a point, turning to face it. */
-const to = (b: Body, x: number, z: number, buttons = 0, limit = 12, env: Env = {}) => {
+const to = (b: Body, x: number, z: number, buttons = 0, limit = 12, env: Env = W0) => {
   for (let t = 0; t < limit * TICK; t++) {
     if (Math.hypot(x - b.x, z - b.z) < 0.15) return true;
     step(b, { seq: ++seq, mx: 0, mz: 1, yaw: Math.atan2(b.x - x, b.z - z), pitch: 0, buttons }, env);
@@ -77,7 +79,7 @@ test("flat ground never hitches", () => {
 });
 test("flying passes through walls, but only where allowed", () => {
   const f = newBody([0, 0, 5]), n = newBody([0, 0, 5]);
-  for (let i = 0; i < 120; i++) { const inp = { seq: 1, mx: 0, mz: 1, yaw: Math.PI, pitch: 0.2, buttons: FLY }; step(f, inp, { fly: true }); step(n, inp); }
+  for (let i = 0; i < 120; i++) { const inp = { seq: 1, mx: 0, mz: 1, yaw: Math.PI, pitch: 0.2, buttons: FLY }; step(f, inp, { world: w, fly: true }); step(n, inp, W0); }
   assert.ok(f.z > 9 && f.y > 1); assert.ok(n.z < 8 && n.y === 0);
 });
 test("walls between a sound and an ear are counted", () => {
@@ -87,32 +89,32 @@ test("walls between a sound and an ear are counted", () => {
   assert.equal(wallsBetween(at(0, 1, -4), at(0, 1, -8)), 1); // through the wall beside it
   assert.ok(wallsBetween(at(0, 1, -4), at(0, 1, -14)) >= 2); // and the next one behind
 });
-test("the monster can walk every link both ways, and no link needs a closed door except the vault", () => {
-  const shut = [gates.dock, gates.office].map(toSolid);
-  for (const [a, b] of links) for (const [p, q] of [[a, b], [b, a]]) {
-    const m = newBody(nav[p]);
-    assert.ok(to(m, nav[q][0], nav[q][2], 0, 6, { monster: true, shut }), `stuck going ${p} to ${q} at ${m.x.toFixed(1)},${m.y.toFixed(1)},${m.z.toFixed(1)}`);
-    near(m.y, nav[q][1], 0.15, `height ${p} to ${q}`);
+test("the walking grid reaches every room, computer, item, start and exit door, and paths can really be walked", () => {
+  const { p } = w.nav(), all = [...terminalSpots.map((t) => [t.at[0] + Math.sin(t.yaw) * 0.9, 0, t.at[2] + Math.cos(t.yaw) * 0.9]), ...spawns, monsterSpawn, ...rooms.map((r) => [(r.area[0] + r.area[1]) / 2, 0, (r.area[2] + r.area[3]) / 2])];
+  assert.ok(p.length > 1500, `${p.length} points`);
+  for (const [x, y, z] of all) { const q = p[w.nearest({ x, y, z })]; assert.ok(Math.hypot(q.x - x, q.z - z) < 2.4, `nothing near ${x},${y},${z}`); }
+  let walked = 0;
+  for (let i = 0; i < all.length; i += 3) for (let j = 1; j < all.length; j += 5) {
+    const m = newBody([...all[i]] as [number, number, number]), way = w.path(m, { x: all[j][0], y: all[j][1], z: all[j][2] }); m.x = way[0]?.x ?? m.x; m.z = way[0]?.z ?? m.z;
+    for (const q of way) assert.ok(to(m, q.x, q.z, 0, 4, { world: w, monster: true }), `stuck at ${m.x.toFixed(1)},${m.y.toFixed(1)},${m.z.toFixed(1)}`); walked++;
   }
+  assert.ok(walked > 20);
 });
 test("every room is reachable, and every computer, item and spawn can be stood at", () => {
-  const seen = new Set(["hC"]); for (let n = 0; n < 60; n++) for (const [a, b] of links) { if (seen.has(a)) seen.add(b); if (seen.has(b)) seen.add(a); }
-  assert.equal(seen.size, Object.keys(nav).length);
-  for (const r of rooms) assert.ok(Object.values(nav).some((p) => inside(r.area, { x: p[0], z: p[2] })), r.name);
-  const okAt = (x: number, y: number, z: number, what: string) => assert.ok(fits(newBody([x, y, z])), what);
+  const okAt = (x: number, y: number, z: number, what: string) => assert.ok(w.fits(newBody([x, y, z])), what);
   terminalSpots.forEach((t, i) => okAt(t.at[0] + Math.sin(t.yaw) * 0.9, 0, t.at[2] + Math.cos(t.yaw) * 0.9, `computer ${i}`));
   for (const s of [...spawns, monsterSpawn]) okAt(...s, `spawn ${s}`);
   for (const s of [...lootSpots, ...vaultSpots]) {
     const base = s[1] === 3 ? 3 : 0;
-    assert.ok([0, 1, 2, 3, 4, 5, 6, 7].some((k) => fits(newBody([s[0] + Math.sin(k * 0.785) * 1.5, base, s[2] + Math.cos(k * 0.785) * 1.5]))), `item ${s}`);
+    assert.ok([0, 1, 2, 3, 4, 5, 6, 7].some((k) => w.fits(newBody([s[0] + Math.sin(k * 0.785) * 1.5, base, s[2] + Math.cos(k * 0.785) * 1.5]))), `item ${s}`);
   }
   assert.ok(lamps.length > 0);
 });
 test("the monster can't use the crawl space, swings wide at speed, and its lunge carries it forward", () => {
-  assert.equal(to(newBody([9.7, 0, -4]), 9.7, -10, CROUCH, 5, { monster: true }), false);
+  assert.equal(to(newBody([9.7, 0, -4]), 9.7, -10, CROUCH, 5, { world: w, monster: true }), false);
   const turn = (env: Env) => { const b = newBody([-14, 0, -4.8]); go2(b, 1.2, W, SPRINT, env); const x = b.x; go2(b, 0.5, Math.PI, SPRINT, env); return b.x - x; };
-  assert.ok(turn({ monster: true }) > turn({}) * 2);
-  const b = newBody([-14, 0, 5]); step(b, { seq: 1, mx: 0, mz: 0, yaw: W, pitch: 0, buttons: 128 }, { monster: true }); go2(b, 0.6, W, 0, { monster: true });
+  assert.ok(turn({ world: w, monster: true }) > turn(W0) * 2);
+  const b = newBody([-14, 0, 5]); step(b, { seq: 1, mx: 0, mz: 0, yaw: W, pitch: 0, buttons: 128 }, { world: w, monster: true }); go2(b, 0.6, W, 0, { world: w, monster: true });
   near(b.x + 14, MONSTER.lungeSpeed * MONSTER.lungeSeconds + 0.9, 0.5);
 });
 function go2(b: Body, seconds: number, yaw: number, buttons: number, env: Env) { for (let i = 0; i < seconds * TICK; i++) step(b, { seq: ++seq, mx: 0, mz: 1, yaw, pitch: 0, buttons }, env); }

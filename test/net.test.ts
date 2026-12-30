@@ -2,6 +2,7 @@ import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@colyseus/sdk";
 import { start } from "../server/index.ts";
+import { envFor } from "../shared/match.ts";
 import { step, newBody, copyBody, SPRINT, type Input } from "../shared/sim.ts";
 import { HUMAN } from "../shared/tuning.ts";
 
@@ -25,7 +26,7 @@ test("two players meet by code, see each other move, and prediction matches the 
   const startX = mine.x; let seq = 0;
   for (let n = 0; n < 30; n++) {
     const list = [fwd(++seq), fwd(++seq)];
-    for (const i of list) step(mine, i);
+    for (const i of list) step(mine, i, envFor(a.state, { monster: false }));
     a.send("i", list); await wait(33);
   }
   await wait(300);

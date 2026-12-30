@@ -1,29 +1,28 @@
 // Works out how every lamp lights every wall, with soft shadows and one bounce, and saves it as a picture.
 import { deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { lamps } from "../shared/map.ts";
-import { along, layout, pointOn, RANGE, solidAt, WIDTH, type Face } from "../shared/lightmap.ts";
-import { boxes } from "../shared/map.ts";
-import { firstHit, toSolid } from "../shared/sim.ts";
+import { MAPS, world } from "../shared/maps/index.ts";
+import { along, layout, pointOn, RANGE, WIDTH, type Face } from "../shared/lightmap.ts";
 
-const t0 = Date.now(), { faces, height } = layout(), S = boxes.map(toSolid);
+function bake(id: string) {
+const t0 = Date.now(), W = world(id), { lamps } = W.def, { faces, height } = layout(W), S = W.solids;
 const REACH = 13, WARM = [1, 0.72, 0.44], COLD = [0.72, 0.9, 1];
 const light = new Float32Array(WIDTH * height * 3), known = new Uint8Array(WIDTH * height);
 const jitter = [[0, 0, 0], [0.13, 0.02, 0], [-0.1, -0.03, 0.09], [0, 0.04, -0.14], [0.08, -0.05, 0.11], [-0.09, 0.05, -0.07]];
 const each = (step: number, fn: (f: Face, i: number, j: number, p: [number, number, number], at: number) => void) => {
   for (const f of faces) for (let j = 0; j < f.h; j += step) for (let i = 0; i < f.w; i += step) {
     const u = f.w > 1 ? i / (f.w - 1) : 0.5, v = f.h > 1 ? j / (f.h - 1) : 0.5, inset = (t: number, n: number) => Math.min(1 - 0.12 / n, Math.max(0.12 / n, t));
-    fn(f, i, j, pointOn(f, inset(u, f.w), inset(v, f.h), 0.03), (f.y + j) * WIDTH + f.x + i);
+    fn(f, i, j, pointOn(W, f, inset(u, f.w), inset(v, f.h), 0.03), (f.y + j) * WIDTH + f.x + i);
   }
 };
 
 each(1, (f, _i, _j, p, at) => {
-  if (solidAt(...p)) return;
+  if (W.solidAt(...p)) return;
   known[at] = 1;
   for (const l of lamps) {
     const d3 = [l.at[0] - p[0], l.at[1] - p[1], l.at[2] - p[2]], d = Math.hypot(...d3); if (d > REACH) continue;
     const cos = (d3[f.axis] * f.sign) / d; if (cos <= 0) continue;
-    let open = 0; for (const [x, y, z] of jitter) if (firstHit({ x: p[0], y: p[1], z: p[2] }, { x: l.at[0] + x, y: l.at[1] + y, z: l.at[2] + z }) === 1) open++;
+    let open = 0; for (const [x, y, z] of jitter) if (W.firstHit({ x: p[0], y: p[1], z: p[2] }, { x: l.at[0] + x, y: l.at[1] + y, z: l.at[2] + z }) === 1) open++;
     if (!open) continue;
     const fade = (1 - (d / REACH) ** 4) ** 2, e = (24 * (l.power ?? 1) * cos * fade * open) / jitter.length / Math.max(0.12, d * d), c = l.cold ? COLD : WARM;
     for (let k = 0; k < 3; k++) light[at * 3 + k] += e * c[k];
@@ -66,5 +65,7 @@ const chunk = (type: string, data: Buffer) => { const b = Buffer.concat([Buffer.
 const head = Buffer.alloc(13); head.writeUInt32BE(WIDTH, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = 2;
 const dir = new URL("../client/public/", import.meta.url); mkdirSync(dir, { recursive: true });
 const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", head), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
-writeFileSync(new URL("light.png", dir), png);
-console.log(`light: ${faces.length} faces, ${WIDTH}x${height}, ${Math.round(png.length / 1024)} KB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+writeFileSync(new URL(`light-${id}.png`, dir), png);
+console.log(`light for ${id}: ${faces.length} faces, ${WIDTH}x${height}, ${Math.round(png.length / 1024)} KB, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
+for (const m of MAPS) if (!process.argv[2] || process.argv[2] === m.id) bake(m.id);

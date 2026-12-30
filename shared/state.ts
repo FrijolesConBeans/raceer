@@ -15,16 +15,27 @@ export const Player = schema({
   bot: t.boolean(),
   ready: t.boolean(),
   monster: t.boolean(),
-  status: t.string(), // "up", "dead", "out" (escaped)
+  status: t.string(), // "up", "down" (can be rescued), "dead", "out" (escaped)
+  bleed: t.uint8(), // seconds left while down
+  hidden: t.int8(), // which hiding place they are in, or -1
   hp: t.uint16(), maxHp: t.uint16(), shield: t.uint16(), maxShield: t.uint16(),
-  gun: t.boolean(), mag: t.uint8(), reserve: t.uint8(),
+  primary: t.string(), secondary: t.string(), // WEAPONS keys, or ""
+  hands: t.string(), // "primary", "secondary" or "" for bare hands
+  mags: t.array("uint8"), // rounds loaded: [primary, secondary]
+  ammo: t.array("uint16"), // spare rounds in AMMO_KINDS order
+  aiming: t.boolean(),
   reloading: t.uint8(), // percent done, 0 when not reloading
+  vest: t.uint8(), vestMax: t.uint8(), // armour points left
+  bandages: t.uint8(), medkits: t.uint8(),
+  gear: t.string(), // up to three "kind:count" joined by commas, such as "flash:2,lockpick:1"
+  cards: t.string(), // colours held, joined by commas
+  stunned: t.uint8(), // tenths of a second, for the monster
   cooldown: t.uint8(), // tenths of a second until the next swing
   sneak: t.uint8(), sneakWait: t.uint8(), // whole seconds
   bag: t.string(), bagSlots: t.uint8(), bagValue: t.uint32(), // bag is item kinds joined by commas
   banked: t.uint32(), // value carried out this round
-  using: t.string(), // "t3" at computer 3, "g:exits" or "g:vault" wrecking a generator, or ""
-  progress: t.uint8(), // percent, for generators
+  using: t.string(), // "t3" at computer 3, "g:exits" or "g:vault" wrecking a generator, "h:bandage", "h:medkit", "r:<player id>" rescuing, "d5" working on door 5, or ""
+  progress: t.uint8(), // percent, for everything above except computers
 }, "Player");
 export type Player = SchemaType<typeof Player>;
 
@@ -34,11 +45,20 @@ export const Terminal = schema({
 }, "Terminal");
 export type Terminal = SchemaType<typeof Terminal>;
 
-export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32() }, "Item"); // a VALUABLES key, "pistol" or "ammo"
+export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32() }, "Item"); // see ItemKind in items.ts
 export type Item = SchemaType<typeof Item>;
 
+/** Something thrown or placed: smoke cloud, flashbang in flight, motion sensor. */
+export const Device = schema({ kind: t.string(), owner: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), on: t.boolean() }, "Device");
+export type Device = SchemaType<typeof Device>;
+
+export const Door = schema({ open: t.boolean(), lock: t.string() }, "Door"); // same order as the map's doors. lock: card colour needed, "" once unlocked
+export type Door = SchemaType<typeof Door>;
+
 export const Match = schema({
+  map: t.string(),
   players: t.map(Player),
+  doors: t.array(Door),
   phase: t.string(), // "lobby", "play", "results"
   vsBot: t.boolean(), // the computer plays the monster
   tick: t.uint32(),
@@ -46,6 +66,7 @@ export const Match = schema({
   terminals: t.array(Terminal),
   done: t.uint8(),
   items: t.map(Item),
+  devices: t.map(Device),
   exits: t.string(), // "shut", "open", "sealed"
   vault: t.string(), // "shut", "open", "closing", "sealed"
   vaultLeft: t.uint8(), // seconds until the vault seals
@@ -58,7 +79,11 @@ export type Match = SchemaType<typeof Match>;
 
 /** One-off things to hear or see. */
 export type GameEvent =
-  | { e: "shot"; id: string; to: [number, number, number]; hit: boolean }
+  | { e: "shot"; id: string; weapon: string; to: [number, number, number][]; hit: boolean } // one end point per pellet
+  | { e: "bang"; kind: string; at: [number, number, number] } // a flashbang or smoke going off
+  | { e: "door"; door: number; open: boolean; how: "hand" | "break" | "card" | "pick" | "locked" }
+  | { e: "sense"; at: [number, number, number] } // a motion sensor noticed something
+  | { e: "healed" | "down" | "saved" | "hide" | "unhide"; id: string }
   | { e: "dry" | "reload" | "swing" | "lunge" | "hurt" | "died" | "out" | "sneak"; id: string; hit?: boolean; by?: string }
   | { e: "take"; id: string; kind: string; at: [number, number, number] }
   | { e: "hack" | "fail" | "solved"; id: string; spot: number }

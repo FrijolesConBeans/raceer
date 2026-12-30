@@ -1,7 +1,7 @@
-import { generators, spawns, terminalSpots } from "../../shared/map.ts";
+import { world as loadMap } from "../../shared/maps/index.ts";
 import { makeCircuit } from "../../shared/circuit.ts";
 import { hasRoom, shutDoors, usable } from "../../shared/match.ts";
-import { copyBody, firstHit, FIRE, fits, newBody, step, USE, wallsBetween, type Input } from "../../shared/sim.ts";
+import { copyBody, FIRE, newBody, step, USE, type Input } from "../../shared/sim.ts";
 import type { GameEvent } from "../../shared/state.ts";
 import { DT, HUD, HUMAN, MONSTER, NET, PISTOL, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
@@ -26,7 +26,11 @@ const world = (() => {
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const isTouch = matchMedia("(pointer: coarse)").matches;
 
-const body = newBody(spawns[0]), before = newBody(spawns[0]);
+let map = loadMap("bunker"); world.load(map);
+const spawns = () => map.def.spawns;
+/** Shows another map. */
+function goTo(id: string) { if (id && id !== map.def.id) { map = loadMap(id); world.load(map); } }
+const body = newBody(spawns()[0]), before = newBody(spawns()[0]);
 const slip = { x: 0, y: 0, z: 0 }; // leftover server correction, eased away
 /** "look" is walking around alone with nothing at stake. "play" has a session: a room, or a round against the computer. */
 let mode: "none" | "look" | "play" = "none", session: Session | null = null, menu = true, busy = false;
@@ -87,7 +91,7 @@ const hooks = (mine: () => boolean): Hooks => ({
 async function online(code: string | null) {
   if (busy) return; busy = true; fail(code ? "Joining..." : "Opening a room...");
   try {
-    copyBody(body, newBody(spawns[0]));
+    copyBody(body, newBody(spawns()[0]));
     const n: Net = await Net.open(code, body, hooks(() => session === n));
     session = n; enter("play"); openMenu(); // the board is the waiting room
   } catch (e) {
@@ -100,12 +104,12 @@ const setFly = () => { if (mode !== "look") return; toggles.fly = !toggles.fly; 
 const setSound = () => { if (mode !== "look") return; walker?.stop(); walker = walker ? null : new Walker(); show(); };
 /** Coming out of fly mode inside a wall or outside the building puts you back at the start. */
 function land() {
-  if (!fits(body)) { copyBody(body, newBody(spawns[0])); look.yaw = look.pitch = 0; }
+  if (!map.fits(body)) { copyBody(body, newBody(spawns()[0])); look.yaw = look.pitch = 0; }
   settle();
 }
 
-$("practice").onclick = () => { copyBody(body, newBody(spawns[0])); const p: Practice = new Practice(body, hooks(() => session === p)); session = p; enter("play"); resume(); };
-$("solo").onclick = () => { copyBody(body, newBody(spawns[0])); enter("look"); resume(); };
+$("practice").onclick = () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(body, hooks(() => session === p)); session = p; enter("play"); resume(); };
+$("solo").onclick = () => { copyBody(body, newBody(spawns()[0])); enter("look"); resume(); };
 $("host").onclick = () => online(null);
 $("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
 $("ready").onclick = () => session?.ask("ready", !me()?.ready);
@@ -182,14 +186,14 @@ function happened(e: GameEvent) {
     case "sneak": if (mine) say("Nobody can hear you for now"); break;
     case "hurt": if (mine) { flash("hurt"); audio.own("hurt", 0.9); kick = 0.05; } else audio.play("hurt", at(e.id), 1, 20); if ("by" in e && e.by === s.id) flash("hit"); break;
     case "hack": if (!mine) audio.play("beep", at(e.id), 0.5, 10); break;
-    case "fail": { const t = terminalSpots[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
-    case "solved": { const t = terminalSpots[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
+    case "fail": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
+    case "solved": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
     case "allDone": audio.own("door", 0.6); say(hunter ? "The exits and vault are open. Wreck a generator to shut one" : "Security override complete. Exits and vault open"); break;
-    case "sabotage": { const [x, , z] = generators[e.what].at; audio.play("door", { x, y: 1, z }, 1.2, SOUND.farRange); if (!hunter) say(e.what === "exits" ? "Warning. Exit generator under attack" : "Warning. Vault generator under attack"); break; }
+    case "sabotage": { const [x, , z] = map.def.generators[e.what].at; audio.play("door", { x, y: 1, z }, 1.2, SOUND.farRange); if (!hunter) say(e.what === "exits" ? "Warning. Exit generator under attack" : "Warning. Vault generator under attack"); break; }
     case "exitsSealed": audio.own("door", 0.8); say(hunter ? "The exits are sealed. Keep them in" : "Emergency power failure. All exits sealed. Kill the monster to open them"); break;
     case "exitsBack": audio.own("door", 0.7); say("The monster is dead. The exits are open again"); break;
     case "vaultCut": say("Vault power lost. Evacuate now"); break;
-    case "vaultSealed": audio.play("door", { x: 28, y: 1.3, z: 1.2 }, 2, 60); say("The vault is sealed"); break;
+    case "vaultSealed": audio.play("door", { x: map.def.gates.vault.c[0], y: 1.3, z: map.def.gates.vault.c[2] }, 2, 60); say("The vault is sealed"); break;
     case "died": { const p = s.state.players.get(e.id); audio.play("growl", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
     case "out": say(mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
   }
@@ -211,6 +215,7 @@ let wasPhase = "", bail = 0, asked = "", died = 0, watch = "", heldFire = false,
 /** Once per frame: react to the round moving from waiting to playing to results. */
 function follow() {
   const s = session; if (!s?.state.phase) return;
+  goTo(s.state.map);
   if (phase() !== wasPhase) {
     const first = !wasPhase; wasPhase = phase(); strides.clear(); threat = null; watch = ""; closePuzzle();
     for (const a of people.values()) a.remove(); people.clear();
@@ -233,7 +238,7 @@ function tickOnce() {
   const i: Input = sample(++seq), p = me();
   if (menu || isPuzzleOpen()) { i.mx = i.mz = 0; i.buttons &= ~(1 | FIRE | USE); }
   if (bail > 0) { bail--; i.buttons = bail > 2 ? i.buttons & ~USE : i.buttons | USE; } // step away from the computer
-  if (mode === "look") { if (!menu) step(body, i, { fly: true }); return; }
+  if (mode === "look") { if (!menu) step(body, i, { world: map, fly: true }); return; }
   if (!session || session.offline) return;
   const o = session.others.values().next().value as { snaps: Snap[] } | undefined;
   i.at = o?.snaps.length ? where(o as any, performance.now()).tick : session.state.tick;
@@ -282,11 +287,11 @@ function frame(now: number) {
     if (!session!.others.has(watch) || session!.others.get(watch)!.p.status !== "up") watch = next();
     const o = session!.others.get(watch);
     if (o?.snaps.length) {
-      const q = where(o, now), from = { x: q.x, y: q.y + 1.75, z: q.z }, c = Math.cos(look.pitch), to = { x: q.x + Math.sin(look.yaw) * c * 2.6, y: from.y - Math.sin(look.pitch) * 2.6, z: q.z + Math.cos(look.yaw) * c * 2.6 }, far = Math.max(0.1, firstHit(from, to, shutDoors(session!.state)) - 0.12);
+      const q = where(o, now), from = { x: q.x, y: q.y + 1.75, z: q.z }, c = Math.cos(look.pitch), to = { x: q.x + Math.sin(look.yaw) * c * 2.6, y: from.y - Math.sin(look.pitch) * 2.6, z: q.z + Math.cos(look.yaw) * c * 2.6 }, far = Math.max(0.1, map.firstHit(from, to, shutDoors(session!.state)) - 0.12);
       cam.position.set(from.x + (to.x - from.x) * far, from.y + (to.y - from.y) * far, from.z + (to.z - from.z) * far); watching = o.p.name;
     }
   }
-  audio.listen(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x, session ? shutDoors(session.state) : undefined);
+  audio.listen(map, cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x, session ? shutDoors(session.state) : undefined);
   if (walker && playing()) walker.update(dt);
   world.marker.visible = !!walker && toggles.fly; if (walker) world.marker.position.set(walker.at.x, walker.at.y + 1, walker.at.z);
 
@@ -314,7 +319,7 @@ function frame(now: number) {
       const q = where(o, now), dead = o.p.status === "dead";
       a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0); if (!a.root.visible) continue; // got out, or arrived too late to play
       a.set(q, { crouch: o.p.crouch, light: o.p.light && o.p.connected, gun: o.p.gun, dead, leap: o.p.lunge > 0 }, dt);
-      if (o.p.monster && !dead) { const d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z); if (d < 15 && wallsBetween({ x: q.x, y: q.y + 1.9, z: q.z }, cam.position, shutDoors(m!)) === 0) near = d; }
+      if (o.p.monster && !dead) { const d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z); if (d < 15 && map.wallsBetween({ x: q.x, y: q.y + 1.9, z: q.z }, cam.position, shutDoors(m!)) === 0) near = d; }
       const s = strides.get(id) ?? { x: q.x, z: q.z, d: 0 }; strides.set(id, s);
       const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved;
       if (s.d > (o.p.monster ? SOUND.monsterStride : SOUND.stride) && !dead) {
@@ -326,15 +331,15 @@ function frame(now: number) {
     for (const [id, a] of people) if (!session.others.has(id)) { a.remove(); people.delete(id); strides.delete(id); }
     // Only a monster you could actually see gets your heart going
     if (near < 15 && !hunter && !out && phase() === "play" && (heart -= dt) < 0) { heart = 0.45 + near / 24; audio.own("heart", 0.9 - near / 24); }
-    if ((siren -= dt) < 0) { if (m!.vault === "closing" && m!.vaultLeft <= 8) { siren = m!.vaultLeft <= 3 ? 0.55 : 1; audio.play("alarm", { x: 28, y: 3, z: 1.2 }, 1.6, 70); } else if (m!.lockLeft && phase() === "play") { siren = 3; audio.own("alarm", 0.12); } }
+    if ((siren -= dt) < 0) { if (m!.vault === "closing" && m!.vaultLeft <= 8) { siren = m!.vaultLeft <= 3 ? 0.55 : 1; audio.play("alarm", { x: map.def.gates.vault.c[0], y: 3, z: map.def.gates.vault.c[2] }, 1.6, 70); } else if (m!.lockLeft && phase() === "play") { siren = 3; audio.own("alarm", 0.12); } }
   }
-  world.alarm.intensity = m?.vault === "closing" ? 30 + 26 * Math.sin(now / 160) : m?.lockLeft ? 9 + 7 * Math.sin(now / 420) : 0;
+  world.alarm.position.set(map.def.gates.vault.c[0], 3.2, map.def.gates.vault.c[2]); world.alarm.intensity = m?.vault === "closing" ? 30 + 26 * Math.sin(now / 160) : m?.lockLeft ? 9 + 7 * Math.sin(now / 420) : 0;
 
   // Words on screen
   const n = session && phase() === "lobby" && session instanceof Net ? session.others.size + 1 : 0, e = cam.position, q = walker?.at;
   put("top", n ? `Room ${session!.code}   ${n} ${n === 1 ? "player" : "players"}` : "");
   put("note", session?.offline ? "Connection lost. Reconnecting..." : session && [...session.others.values()].some((o) => !o.p.connected) ? "A player lost connection"
-    : q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "");
+    : q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${map.wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "");
   if (threat && now > threat.until) threat = null;
   const line = playing() ? prompt() : "";
   drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: gun, touch: isTouch, pad: padSeen, watching, threat: threat ? { angle: Math.atan2(e.x - threat.x, e.z - threat.z) - look.yaw, text: threat.text } : null });

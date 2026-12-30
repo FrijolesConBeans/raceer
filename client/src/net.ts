@@ -5,7 +5,10 @@ import { Match, type GameEvent, type Player } from "../../shared/state.ts";
 import { copyBody, step, type Body, type Input } from "../../shared/sim.ts";
 import { NET, TICK } from "../../shared/tuning.ts";
 
-const url = import.meta.env.VITE_SERVER || `${location.protocol === "https:" ? "wss" : "ws"}://${import.meta.env.DEV ? `${location.hostname}:${NET.port}` : location.host}`;
+/** The game server. Any copy of the page, wherever it is hosted, plays on this one. */
+const HOME = "below-i0n4.onrender.com";
+const here = location.host, own = here.endsWith(".onrender.com") || /^(localhost|127\.|192\.168\.|10\.)/.test(here);
+const url = import.meta.env.VITE_SERVER || (import.meta.env.DEV ? `ws://${location.hostname}:${NET.port}` : own ? `${location.protocol === "https:" ? "wss" : "ws"}://${here}` : `wss://${HOME}`);
 
 export type Snap = { t: number; tick: number; x: number; y: number; z: number; yaw: number; pitch: number };
 export type Other = { p: Player; snaps: Snap[] };

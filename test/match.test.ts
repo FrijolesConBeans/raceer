@@ -2,14 +2,17 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Game, usable } from "../shared/match.ts";
 import { makeCircuit, powered, turned } from "../shared/circuit.ts";
-import { generators, inside, terminalSpots, vaultArea } from "../shared/map.ts";
+import { testMap } from "../shared/maps/test.ts";
+import { inside } from "../shared/maps/types.ts";
 import { FIRE, USE, type Input } from "../shared/sim.ts";
 import type { GameEvent, Player } from "../shared/state.ts";
 import { DT, MONSTER, PISTOL, ROUND, TICK } from "../shared/tuning.ts";
 
+const { generators, terminals: terminalSpots, vaultArea } = testMap();
 type Rig = ReturnType<typeof rig>;
 function rig(players: number, vsBot = false, seed = 5) {
   const log: GameEvent[] = [], g = new Game((e) => log.push(e), seed), seq = new Map<string, number>();
+  g.state.map = "test";
   for (let i = 0; i < players; i++) g.join(`p${i}`, "");
   g.setBot(vsBot); for (let i = 0; i < players; i++) g.ready(`p${i}`, true);
   const run = (s: number, f?: () => void) => { for (let i = 0; i < Math.round(s * TICK); i++) { f?.(); g.tick(); } };
