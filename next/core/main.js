@@ -21,6 +21,7 @@ import { createCareer } from '../career/index.js';
 import { createStreetCareer, rivalFeel, tuned as withParts } from '../career/street.js';
 import { DEFAULT_LOOK, lookOption } from '../cars/custom-options.js';
 import { variant } from '../cars/charger.js';
+import { houstonCar } from '../drive/houston.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), street = createStreetCareer({ events }), sound = createSound(events, save);
@@ -29,7 +30,7 @@ const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.b
 const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null, pals = null, lobby = null, heard = null; // lobby: the list of open rooms.
 // pals: the room shared with a friend (next/net), once opened. heard: the last we know of their car
 const REACH_OUT = .3; // room: the garage behind the menus. game: everything that exists only while a place is loaded
-input.steering = S.steering; $('perf').hidden = !S.fps;
+input.steering = S.steering; input.dead = S.deadzone / 100; $('perf').hidden = !S.fps;
 
 const phone = isPhone(), tilt = phone ? createTilt() : null, mobile = phone ? createMobile(input, () => save.set('mobile', 'touch'), tilt, () => S.tilt) : null;
 S.traffic ??= phone ? 'low' : 'medium';
@@ -106,7 +107,7 @@ events.on('unlock', () => { if (game && !game.route) game.world.refreshMarkers?.
 function listed() { lobby?.host(pals?.open && S.listed ? { code: pals.code, name: S.name || 'Player', players: pals.here ? 2 : 1, racing: !!game?.route } : null); }
 function news(what, data) {
   if (what !== 'state' && what !== 'bump') listed();
-  if (what === 'change' && !game?.route) { game?.world.refreshMarkers?.(); if (game?.car && !busy) { patrols(game); traffic(game); } }
+  if (what === 'change' && !game?.route) { game?.world.refreshMarkers?.(); if (game?.car && !busy) { if (pals.open && game.spec.houston && !game.session.career) start({ ...game.session, at: here() }); else { patrols(game); traffic(game); } } }
   const g = game, name = data?.name || pals.friend?.name || 'Your friend', call = (text, kind = '') => g && !menu.open && g.hud.call(text, kind, 2600);
   if (what === 'state') { heard = data; g?.friend?.puppet.take(data.s, data.at, pals.now); if (g?.duel && data.s.racing) g.race.rivals[0].progress = data.s.progress; return; }
   if (what === 'bump') { if (g?.friend && !g.route && !g.paused && pals.now - g.bumped > 250) { g.bumped = pals.now; g.car.vel.x += data.x; g.car.vel.z += data.z; g.car.angVel.y += data.a; events.emit('hit', { strength: Math.hypot(data.x, data.z) * 2 }); } return; }
@@ -177,12 +178,14 @@ function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.tr
 async function prepare(session, say) {
   const g = game, { T } = g;
   await say('Rolling the car out', .92);
-  g.look = session.career ? street.look(session.car) : null; const model = variant(session.car, g.look), key = [session.car, model.body, model.dash].join();
+  // Houston on your own drives on its own numbers (drive/houston.js), stock or as your career car is built. Rooms, races with a friend, Rally and the menu's old feels stay as they were.
+  const choice = alone(session) && (session.feel || (session.drift ? S.trialFeel : S.soloFeel)), houston = choice === 'houston', mine = houston && S.build === 'mine' && street.owns(session.car);
+  g.look = session.career || mine ? street.look(session.car) : null; const model = variant(session.car, g.look), key = [session.car, model.body, model.dash].join();
   if (g.carKey !== key) { drop(g.car3d); g.cabin = false; g.car3d = await look(g, session.car, model); g.carId = session.car; g.carKey = key; }
-  g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
-  if (g.dressUp || session.career) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, g.look || DEFAULT_LOOK); } g.effects.smoke(g.look && lookOption('smoke', g.look.smoke)?.color); g.world.headlights?.(g.look && lookOption('headlights', g.look.headlights)?.color); g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
-  g.feel = session.career ? street.feel(session.car) : session.feel || S.feel; // in the career the parts decide
-  g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}`;
+  g.spec = session.career ? street.spec(session.car) : session.event ? career.spec(session.car) : mine ? street.spec(session.car) : houston ? houstonCar(session.car) : g.specs[session.car]; g.fitted = session.career ? fittedNow() : null;
+  if (g.dressUp || g.look) { g.dressUp ??= (await import('../cars/custom.js')).dressUp; g.dressUp(g.car3d, g.look || DEFAULT_LOOK); } g.effects.smoke(g.look && lookOption('smoke', g.look.smoke)?.color); g.world.headlights?.(g.look && lookOption('headlights', g.look.headlights)?.color); g.place = session.route && g.base.route ? g.base.route(session.route) : g.base; g.route = g.base.roam && !session.route ? null : g.place.routes[0];
+  g.feel = session.career ? street.feel(session.car) : choice || session.feel || S.feel; // in the career the parts decide
+  g.key = g.route && `${session.career ? 'career/' : ''}${g.placeId}/${g.route.id}/${session.car}/${g.feel}${mine ? '/mine' : ''}`;
   g.rivals.forEach(r => drop(r.view)); g.rivals = []; g.createRace = g.race = g.duel = null; // frames are still drawn while loading: the old race must not meet the new rivals
   if (pals?.here) await meet(); if (session.race?.friend) { const { createDuel } = await import('../net/together.js'); g.createRace = (place, me) => createDuel(place, g.route, pals, me, g.friend?.car || g.drive.createCar(g.specs[pals.friend?.car || 'kaze'], place.start)); }
   else if (session.race) { await say('Calling the rivals', .95); g.createRace = (await import('../race/ai.js')).createRace; for (const car of session.race.cars) g.rivals.push({ id: car.id || car, view: await look(g, car.id || car, { lite: true }), a: g.frame3(), b: g.frame3() }); }
@@ -236,13 +239,14 @@ async function civilians(g) {
 }
 
 // ---- a run
+const alone = session => app.which === 'roam' && session.place === 'houston' && !session.career && !session.event && !session.race?.friend && !pals?.open;
 function begin(session) {
   tape.mark('start'); const g = game, { place, route } = g, at = session.at || !route && !heard?.s.racing && beside() || place.start; g.session = session; g.count = route ? 3.4 : 0; g.shown = null; g.acc = 0; g.air = 0; g.done = 0; g.spot = null; g.outcome = null; g.apart = false; g.duel = session.race?.friend ? pals.duel : null;
   g.job = session.career && !route && session.job ? { event: street.events().find(e => e.id === session.job), stars: 0 } : null; street.bounty.clear(); g.bounty = session.career && !route ? street.bounty : null;
   g.drift = !session.drift ? null : session.career ? createDrift(street.events().find(e => e.id === session.job).best || 0, () => {}) : createDrift(save.driftBest(session.route), score => save.setDriftBest(session.route, score));
   g.race = null; g.run = route && g.timing.createTiming(place, { route: session.race ? { ...route, laps: route.laps ? session.race.laps || route.laps : false } : route, car: session.car, feel: g.feel, events, best: save.best(g.key) });
   if (g.duel) { const me = { car: g.drive.createCar(g.spec, place.start), run: g.run }; g.race = g.createRace(place, me); const slot = g.race.grid(g.duel.first ? 1 : 0); g.car = me.car = g.drive.createCar(g.spec, slot); g.car.s = slot.s; }
-  else if (session.race) { const player = { car: null, run: g.run }; const make = car => { player.car = car; return g.createRace(place, { route, cars: session.race.cars, level: session.race.level, feel: session.career ? rivalFeel(g.feel) : 'street', seed: 1 + Math.floor(Math.random() * 900), player, laps: g.run.laps === Infinity ? true : route.laps ? g.run.laps : false }); };
+  else if (session.race) { const player = { car: null, run: g.run }; const make = car => { player.car = car; return g.createRace(place, { route, cars: g.spec.houston ? session.race.cars.map(c => typeof c === 'string' ? houstonCar(c) : c) : session.race.cars, level: session.race.level, feel: session.career ? rivalFeel(g.feel) : g.spec.houston ? 'houston' : 'street', seed: 1 + Math.floor(Math.random() * 900), player, laps: g.run.laps === Infinity ? true : route.laps ? g.run.laps : false }); };
     const probe = g.drive.createCar(g.spec, place.start); g.race = make(probe); const slot = g.race.grid(session.race.cars.length); g.car = g.drive.createCar(g.spec, slot); player.car = g.car; g.car.s = slot.s; }
   else g.car = g.drive.createCar(g.spec, at);
   for (let i = 0; i < 90; i++) { g.drive.step(g.car, { handbrake: true }, place, DT); g.race?.step(DT, false); } // let everyone sit down on their springs
@@ -252,7 +256,7 @@ function begin(session) {
 }
 function keep(k) { const g = game; k.pos.copy(g.car.pos); k.quat.copy(g.car.quat); if (g.race) for (const [i, r] of g.rivals.entries()) { const c = g.race.rivals[i].car, f = k === g.a ? r.a : r.b; f.pos.copy(c.pos); f.quat.copy(c.quat); } }
 function step() {
-  const g = game, { place, run } = g, car = g.car; g.base.update?.(DT); const inp = { ...(menu.open ? { steer: 0, throttle: 0, brake: 0, handbrake: false } : input.drive(DT, phone && S.mobile === 'controller')), brakeSensitivity: S.brakes, feel: g.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a); g.input = inp;
+  const g = game, { place, run } = g, car = g.car; g.base.update?.(DT); const inp = { ...(menu.open ? { steer: 0, throttle: 0, brake: 0, handbrake: false } : input.drive(DT, phone && S.mobile === 'controller', !!g.spec.houston)), brakeSensitivity: S.brakes, feel: g.feel, assists: { tcs: S.traction, stability: S.stability, abs: S.abs } }; keep(g.a); g.input = inp;
   if (g.count > 0) {
     if (g.duel) g.count = g.duel.at === null ? 3.4 : Math.max(0, (g.duel.at - pals.now) / 1000); else g.count -= DT; const n = Math.ceil(g.count); if (n !== g.shown && n <= 3) { g.shown = n; n > 0 ? g.hud.call(String(n), 'count') : g.hud.call('Go', 'count', 800); sound.click(n > 0 ? 'count' : 'go'); }
     g.drive.step(car, { ...inp, throttle: 0, brake: 0, handbrake: true }, place, DT); g.race?.step(DT, false); keep(g.b); return;

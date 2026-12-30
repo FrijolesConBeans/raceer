@@ -35,7 +35,8 @@ export function createMobile(input, useTouch, tilt, sensitivity = () => 50) {
   const press = key => key === 'center' ? tilt.center() : input.tap(key), note = root.querySelector('.connect span');
   addEventListener('click', e => { if (choice === 'tilt' && !e.target.closest?.('.connect button')) tilt.ask(); }, true); // any tap will do: iPhones have to ask
   const map = root.querySelector('.drive-tools [data-tap=map]'), join = root.querySelector('[data-tap=action]'), nitrous = root.querySelector('[data-hold=boost]');
-  const fingers = new Map();
+  const fingers = new Map(); let gasAt = 0; // where the gas thumb rests: sliding down from there eases off, up to a thumb's width
+  root.onpointermove = e => { if (fingers.get(e.pointerId)?.dataset.hold !== 'up') return; gasAt = Math.min(gasAt, e.clientY); input.gas(1 - .75 * (e.clientY - gasAt) / 60); };
   function release(e) {
     const button = fingers.get(e.pointerId);
     if (!button) return;
@@ -62,6 +63,7 @@ export function createMobile(input, useTouch, tilt, sensitivity = () => 50) {
     button.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, button);
     if (button.dataset.tap) return;
+    if (button.dataset.hold === 'up') { gasAt = e.clientY; input.gas(1); }
     button.classList.add('held');
     input.touch(button.dataset.hold, true);
   };

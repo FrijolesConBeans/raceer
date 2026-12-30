@@ -1,5 +1,5 @@
 // The racing line for any Place: the gentlest curve that fits on the road, out-in-out, using its full width. Then how fast a car can take it.
-import { SURFACES, FEELS, specIn } from '../drive/index.js';
+import { SURFACES, feelOf, specIn } from '../drive/index.js';
 const G = 9.81, clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // All at once, remembered per place; or a little at a time, for while somebody is driving: for (const _ of tracing(...)).
@@ -31,7 +31,7 @@ export function* tracing(place, loop, margin = 1.35) { // margin: from the middl
 }
 
 // Speeds along the line for one car. nerve: share of the tyres' grip it dares to use.
-export const cornerGrip = (spec, feel, mu = 1) => specIn(spec, feel).mu[0] * (FEELS[feel] || FEELS.rally).grip[0] * mu * .97 * G; // what full stick asks for, m/s2
+export const cornerGrip = (spec, feel, mu = 1) => specIn(spec, feel).mu[0] * feelOf(spec, feel).grip[0] * mu * .97 * G; // what full stick asks for, m/s2
 export function speedPlan(L, spec, feel, share) {
   const nerve = share * (L.mu.some(m => m < .8) ? .93 : 1); // more in hand where the road is loose
   const v = L.k.map((_, i) => { let k = 1e-4; for (let j = -2; j < 3; j++) k = Math.max(k, Math.abs(L.k[L.w(i + j)])); return Math.min(75, (1 - .16 * clamp((k - .04) / .1, 0, 1)) * Math.sqrt(nerve * cornerGrip(spec, feel, L.mu[i]) / (k + nerve * cornerGrip(spec, feel, L.mu[i]) / G * L.crest[i])), Math.sqrt(.55 * G / Math.max(L.crest[i], 1e-5))); }); // hairpins and street corners need a little in hand to turn in
@@ -45,7 +45,7 @@ export function locate(L, p, memo) {
 }
 // A quick guess at the time from a standing start, without driving it: used to balance prices and to say who should win. Within a few percent of the real thing.
 export function estimate(L, spec, feel, nerve, laps = 1) {
-  const v = speedPlan(L, spec, feel, nerve), F = FEELS[feel] || FEELS.rally, R = spec.wheelRadius, top = spec.redline * Math.PI / 30; let V = 0, t = 0;
+  const v = speedPlan(L, spec, feel, nerve), F = feelOf(spec, feel), R = spec.wheelRadius, top = spec.redline * Math.PI / 30; let V = 0, t = 0;
   for (let lap = 0; lap < laps; lap++) for (let i = 0; i < L.n - !L.loop; i++) {
     const j = L.w(i + 1), ds = Math.hypot(L.x[j] - L.x[i], L.z[j] - L.z[i]), g = spec.gears.find(q => V / R * q * spec.final < top) || spec.gears.at(-1), rpm = Math.max(3500, V / R * g * spec.final * 30 / Math.PI); let n = 0; while (n < spec.rpm.length - 2 && rpm > spec.rpm[n + 1]) n++;
     const torque = spec.torque * (spec.tq[n] + (spec.tq[n + 1] - spec.tq[n]) * clamp((rpm - spec.rpm[n]) / (spec.rpm[n + 1] - spec.rpm[n]), 0, 1)) * F.power, push = Math.min(torque * g * spec.final * spec.eff / R, spec.mu[1] * F.grip[1] * L.mu[i] * spec.mass * G * (1 - spec.wf + .12 + spec.front * .4) * .9), a = (push - .6 * spec.cdA * V * V) / spec.mass - .2;

@@ -26,8 +26,11 @@ export function createScreens(app) {
   const title = () => app.which === 'roam' ? (app.scan(), show('Free Roam', [{ label: 'Career', tag: app.street.started ? `Level ${app.street.level}, ${money(app.street.money)}` : 'New', go: () => { ways = city.home; city.home(); } }, { label: 'Drive', tag: 'Alone or together', go: () => servers() }, { label: 'Street race', tag: `${wins(save.streetStatus)}/${RACES.length} done`, go: () => street() }, { label: 'Drift trials', tag: 'Solo', go: trials }, ...mobile(), options, launcher], { deck: true, kind: 'city' })) : show('Dusk Rally', [{ label: 'Career', tag: money(career.money), go: home }, { label: 'Quick drive', go: () => quick() }, ...mobile(), options, launcher]);
   // ---- free roam: the city, and its races
   let ways = null; // the screen this drive was started from, to come back to
+  const HOUSTON = [['houston', 'Houston'], ...FEELS], TRIAL = [['houston', 'Houston'], ['drift', 'Drift']];
+  // Your own career car, parts and all, or the one from the factory. Only the Houston feel drives on parts.
+  const build = (car, feel) => S[feel] === 'houston' && app.street.owns(car) ? [pick('Car build', 'build', [['stock', 'Stock'], ['mine', 'My career car']])] : [];
   const setup = (self, name, rows, session, at = 0) => { ways = self; const car = CARS.some(c => c[0] === S.car) ? S.car : 'kaze';
-    show(name, [{ label: 'Go', go: () => app.start({ place: 'houston', car, ...session }) }, ...rows, pick('Car', 'car', CARS, () => self(rows.length + 1)), pick('Driving feel', 'feel', FEELS), pick('Time of day', 'time', TIMES),
+    show(name, [{ label: 'Go', go: () => app.start({ place: 'houston', car, ...session }) }, ...rows, pick('Car', 'car', CARS, () => self(rows.length + 1)), pick('Driving feel', 'soloFeel', HOUSTON, () => self(rows.length + 2)), ...build(car, 'soloFeel'), pick('Time of day', 'time', TIMES),
       { label: 'Reset solo progress', go: resetSolo }, { label: 'Back', go: title }], { onBack: title, start: at, car }); };
   const wins = status => RACES.filter(([id]) => status(id) === 'done').length;
   const raceRows = (status, select) => RACES.map(([id, name]) => {
@@ -46,6 +49,7 @@ export function createScreens(app) {
   const street = at => setup(street, 'Street race', [
     { label: 'Race', tag: streetLabel(RACES.find(([id]) => id === S.street)?.[1], save.streetStatus(S.street)), status: save.streetStatus(S.street), go: selectRace },
     pick('Rivals', 'level', LEVEL, () => street(2))], { route: S.street, race: { cars: RIVALS, level: S.level, laps: null } }, at);
+  const solo = at => setup(solo, 'Drive alone', [], { route: null, race: null }, at);
   const points = n => n.toLocaleString('en-US') + ' pts';
   const trials = () => show('Drift trials', [
     ...Object.entries(DRIFTS).map(([id, r]) => ({ label: r.name, tag: points(save.driftBest(id)), go: () => trial(id, trials) })),
@@ -54,11 +58,11 @@ export function createScreens(app) {
   function trial(id, back) {
     const start = () => {
       if (!app.game) ways = trials;
-      app.start({ place: 'houston', car: app.game?.carId || own(), route: id, feel: 'drift', drift: true, race: null });
+      app.start({ place: 'houston', car: app.game?.carId || own(), route: id, drift: true, race: null });
     };
     show(DRIFTS[id].name, [
       { label: 'Start drift', tag: 'Best ' + points(save.driftBest(id)), go: start },
-      ...(!app.game ? [pick('Car', 'car', CARS, () => trial(id, back)), pick('Time of day', 'time', TIMES)] : []),
+      ...(!app.game ? [pick('Car', 'car', CARS, () => trial(id, back)), pick('Driving feel', 'trialFeel', TRIAL, () => trial(id, back)), ...build(own(), 'trialFeel'), pick('Time of day', 'time', TIMES)] : []),
       { label: 'Back', go: back },
     ], { note: 'Hold a slide to build up to 10×. Straighten out or slow down to bank points. A hit wipes the current streak.', onBack: back, car: app.game ? null : own() });
   }
@@ -76,7 +80,7 @@ export function createScreens(app) {
     if (up !== 'servers') { app.fetchHouston(); since = performance.now(); count = 0; app.together().then(() => { if (up === 'servers' && menu.open && !menu.loads) app.lobby.look(true).then(() => { if (up === 'servers' && menu.open && !menu.loads) servers(); }); }).catch(() => {}); setTimeout(() => { if (up === 'servers' && menu.open && !menu.loads) servers(); }, 9000); }
     const rooms = app.lobby?.rooms || [], first = up !== 'servers' || (rooms.length && !count) ? 0 : undefined; count = rooms.length; const away = f => () => { app.lobby?.look(false); f(); };
     part('servers', servers, 'Houston', [...rooms.map(r => ({ label: `${r.name}'s Houston`, tag: r.old ? 'Older version, reload' : r.players > 1 ? 'Full, 2 of 2' : r.racing ? 'Racing, 1 of 2' : 'Join, 1 of 2', dim: r.old || r.players > 1, go: () => { if (!r.old && r.players < 2) go(r.code); else app.sound.click('deny'); } })),
-      { label: 'Open a room', tag: 'For you and a friend', go: () => go() }, { label: 'Drive alone', tag: 'Police patrols · 60 mph', go: away(drive) }, pick('Car', 'car', CARS, () => servers()), pick('Driving feel', 'feel', FEELS), pick('Time of day', 'time', TIMES), { ...myName, value: S.name || '' }, { label: 'Room code', text: true, max: 8, value: typed, hint: 'ABC23', set: v => { typed = v; }, enter: () => typed.trim() && go(typed) }, ...(typed.trim() ? [{ label: 'Join with the code', go: () => go(typed) }] : []), { label: 'Back', go: away(title) }],
+      { label: 'Open a room', tag: 'For you and a friend', go: () => go() }, { label: 'Drive alone', tag: 'Police patrols · 60 mph', go: away(() => solo()) }, pick('Car', 'car', CARS, () => servers()), pick('Driving feel', 'feel', FEELS), pick('Time of day', 'time', TIMES), { ...myName, value: S.name || '' }, { label: 'Room code', text: true, max: 8, value: typed, hint: 'ABC23', set: v => { typed = v; }, enter: () => typed.trim() && go(typed) }, ...(typed.trim() ? [{ label: 'Join with the code', go: () => go(typed) }] : []), { label: 'Back', go: away(title) }],
       { note: rooms.length ? 'Open rooms:' : performance.now() - since < 8500 ? 'Looking for open rooms…' : 'No rooms open right now. Open one and your friend sees it here.', onBack: away(title), start: first, car: own() });
   }
   // A link somebody sent (join = its code), or, while driving, everything about the room.
@@ -131,7 +135,7 @@ export function createScreens(app) {
       { label: 'Tutorial', go: () => tour(app, show, () => settings(back)) },
     ] : []),
     { label: 'Driving help', go: () => help(() => settings(back)) }, { label: 'Sound', go: () => volume(() => settings(back)) }, { label: 'Back', go: back }], { onBack: back });
-  const help = back => show('Driving help', [pick('Traction control', 'traction', ON), pick('Stability control', 'stability', ON), pick('ABS', 'abs', ON), slide('Stick response', 'steering', v => { app.input.steering = v; }, 5), slide('Brake response', 'brakes', null, 5), { label: 'Back', go: back }], { onBack: back });
+  const help = back => show('Driving help', [pick('Traction control', 'traction', ON), pick('Stability control', 'stability', ON), pick('ABS', 'abs', ON), slide('Stick response', 'steering', v => { app.input.steering = v; }, 5), { label: 'Stick deadzone', value: S.deadzone, options: [[3, '3%'], [5, '5%'], [7, '7%'], [10, '10%'], [15, '15%']], set: v => { save.set('deadzone', v); app.input.dead = v / 100; } }, slide('Brake response', 'brakes', null, 5), { label: 'Back', go: back }], { onBack: back });
   const volume = back => show('Sound', [slide('Volume', 'volume', app.volumes), slide('Engine', 'engine', app.volumes), slide('Tires and hits', 'effects', app.volumes), slide('Surroundings', 'ambience', app.volumes), { label: 'Back', go: back }], { onBack: back });
   function pause() {
     const g = app.game, own = !!g.session.career, roam = g.base.roam && g.route && !g.session.event && !own;

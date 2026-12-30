@@ -10,7 +10,7 @@ export function createInput(target = window) {
   const touch = new Set();
   let connected = false, wheel = null; // wheel: steering from tilting the phone, or null
   const pressed = key => down[key] || touch.has(key);
-  const born = performance.now(), down = {}, taps = new Set(), moves = new Set(); let was = {}, device = 'keyboard', steer = 0, thr = 0, brk = 0, held = 0;
+  const born = performance.now(), down = {}, taps = new Set(), moves = new Set(); let was = {}, device = 'keyboard', steer = 0, thr = 0, brk = 0, held = 0, share = 1; // share: how far down the touch gas is, from sliding the thumb
   target.addEventListener('keydown', e => {
     if (HOLD[e.code]) { down[HOLD[e.code]] = true; device = 'keyboard'; }
     if (TAP[e.code] && !e.repeat) taps.add(TAP[e.code]);
@@ -36,13 +36,14 @@ export function createInput(target = window) {
   return {
     // Keep each input source independent. A lifted thumb must never release a held key.
     touch(key, on) { if (on) touch.add(key); else touch.delete(key); },
+    gas(v) { share = Math.max(0, Math.min(1, v)); },
     tap(key) { taps.add(key); },
     tilt(v) { if (v === null && wheel !== null) steer = 0; wheel = v; },
     clearTouch() {
-      if (device === 'touch') steer = thr = brk = 0;
+      share = 1; if (device === 'touch') steer = thr = brk = 0;
       touch.clear();
     },
-    steering: 50, get device() { return device; },
+    steering: 50, dead: DEAD, get device() { return device; },
     get connected() { return connected; }, pad: find,
     poll(dt) {
       const gp = find();
@@ -62,20 +63,22 @@ export function createInput(target = window) {
       const gp = find(), v = i => gp?.buttons[i]?.value || 0, a = i => { const x = gp?.axes[i] || 0; return Math.abs(x) < .14 ? 0 : x * Math.abs(x); }, x = a(0) || a(2), y = a(1) || a(3), zoom = v(7) - v(6);
       if (x || y || Math.abs(zoom) > .05) return { gamepad: true, x, y, zoom }; const k = n => pressed(n) ? 1 : 0; return { gamepad: false, x: k('right') - k('left'), y: k('down') - k('up'), zoom: k('near') - k('far') };
     },
-    drive(dt, preferController = false) { // called once per physics step
+    // direct (Houston): the car itself eases the wheel round, so nothing is smoothed here first. The stick and trigger arrive as they are.
+    drive(dt, preferController = false, direct = false) { // called once per physics step
       const gp = find();
       if (touch.size || wheel !== null) device = 'touch';
       else if (gp) {
-        const x = gp.axes[0] || 0, v = i => gp.buttons[i]?.value || 0, travel = Math.max(0, Math.min(1, (Math.abs(x) - DEAD) / (1 - DEAD)));
+        const x = gp.axes[0] || 0, v = i => gp.buttons[i]?.value || 0, travel = Math.max(0, Math.min(1, (Math.abs(x) - this.dead) / (1 - this.dead)));
         const stick = Math.sign(x) * travel ** (1.95 - this.steering * .0095), gas = Math.max(0, (v(7) - .02) / .98), hand = !!gp.buttons[0]?.pressed;
         if (preferController || stick || v(7) > .05 || v(6) > .05) device = 'gamepad';
-        if (device === 'gamepad') { steer = ease(steer, stick, 24, dt); thr = ease(thr, gas, gas > thr ? 17 : 26, dt); brk = v(6); return { gamepad: true, steer, throttle: thr, brake: brk, handbrake: hand }; }
+        if (device === 'gamepad') { steer = direct ? stick : ease(steer, stick, 24, dt); thr = direct ? gas : ease(thr, gas, gas > thr ? 17 : 26, dt); brk = v(6); return { gamepad: true, steer, throttle: thr, brake: brk, handbrake: hand }; }
       } else device = 'keyboard';
       const left = pressed('left'), right = pressed('right'), up = pressed('up'), brake = pressed('down');
       const t = (right ? 1 : 0) - (left ? 1 : 0);
+      if (direct && t && Math.sign(steer) === -t) steer = 0; // the other arrow answers at once
       if (wheel !== null && !t) steer = ease(steer, wheel, 16, dt);
       else steer = move(steer, t, t && (!steer || Math.sign(t) === Math.sign(steer)) ? 1 / .12 : 1 / .06, dt);
-      thr = move(thr, up ? 1 : 0, up ? 3.6 : 10, dt); brk = move(brk, brake ? 1 : 0, brake ? 9 : 14, dt);
+      const push = touch.has('up') && !down.up && direct ? share : 1; thr = move(thr, up ? push : 0, up && push > thr ? direct ? 2.6 : 3.6 : 10, dt); brk = move(brk, brake ? 1 : 0, brake ? 9 : 14, dt);
       if (wheel !== null) return { gamepad: true, steer, throttle: thr, brake: brk, handbrake: !!pressed('hand') };
       return { keyboard: true, bothDirections: !!(left && right), steer, throttle: thr, brake: brk, handbrake: !!pressed('hand') };
     },
