@@ -8,7 +8,7 @@ import { along, layout, pointOn, RANGE, WIDTH, type Face } from "../shared/light
 
 function bake(id: string) {
 const t0 = Date.now(), W = world(id), lamps = W.def.lamps as KitLamp[], { faces, height } = layout(W);
-const REACH = 13, FILL = 0.05, RED = [1, 0.1, 0.05], WARM = [1, 0.72, 0.44], COLD = [0.74, 0.92, 1];
+const REACH = 13, FILL = 0.1, RED = [1, 0.1, 0.05], WARM = [1, 0.72, 0.44], COLD = [0.74, 0.92, 1];
 const light = new Float32Array(WIDTH * height * 3), known = new Uint8Array(WIDTH * height);
 const jitter = [[0, 0, 0], [0.13, 0.02, 0], [-0.1, -0.03, 0.09], [0, 0.04, -0.14], [0.08, -0.05, 0.11], [-0.09, 0.05, -0.07]];
 
