@@ -3,9 +3,9 @@ import { CROUCH, FLY, LIGHT, SPRINT, type Input } from "../../shared/sim.ts";
 
 export const look = { yaw: 0, pitch: 0 };
 export const toggles = { crouch: false, light: true, fly: false };
-export type Action = "menu" | "up" | "down" | "accept" | "back" | "fly" | "sound" | "sneak";
+export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "back" | "fly" | "sound" | "sneak";
 
-const SETTINGS = { mouse: 0.0022, touch: 0.005, stickX: 3.4, stickY: 2.3, deadzone: 0.16 };
+const SETTINGS = { mouse: 0.0022, touch: 0.005, stickX: 3.4, stickY: 2.3, beam: 1100, deadzone: 0.16 };
 const keys = new Set<string>();
 const pad = { mx: 0, mz: 0, lx: 0, ly: 0, sprint: false };
 const touch = { mx: 0, mz: 0, sprint: false };
@@ -86,7 +86,7 @@ function stickCurve(x: number, y: number, power: number): [number, number] {
 export let padSeen = false;
 
 /** Reads the controller. Call once a frame. */
-export function pollPad(dt: number, playing: boolean, act: (a: Action) => void) {
+export function pollPad(dt: number, playing: boolean, act: (a: Action) => void, aim: (dx: number, dy: number) => void) {
   let g: Gamepad | null = null;
   try { g = [...navigator.getGamepads()].find((p) => p?.connected && p.mapping === "standard") ?? [...navigator.getGamepads()].find((p) => p?.connected) ?? null; } catch {}
   if (!g) { if (padSeen) { padSeen = false; held = []; clear(); } return; }
@@ -98,6 +98,8 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => void) 
   else if (!playing) {
     if (hit(12) || hit(90)) act("up");
     if (hit(13) || hit(91)) act("down");
+    if (hit(14)) act("left");
+    if (hit(15)) act("right");
     if (hit(0)) act("accept");
     if (hit(1)) act("back");
   } else {
@@ -113,6 +115,7 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => void) 
   if (pad.mz < 0.3) sprintToggle = false; // letting go of forward ends the sprint
   const [lx, ly] = stickCurve(g.axes[2] ?? 0, g.axes[3] ?? 0, 1.8);
   if (playing) turn(lx * SETTINGS.stickX * dt, ly * SETTINGS.stickY * dt);
+  else if (lx || ly) aim(lx * SETTINGS.beam * dt, ly * SETTINGS.beam * dt);
 }
 
 export function sample(seq: number): Input {
