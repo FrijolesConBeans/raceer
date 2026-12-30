@@ -1,5 +1,5 @@
 // The rules of a round. The server runs this for every room; playing alone runs the very same code in the browser.
-import { add, everything, fresh, gunSlot, type Thing } from "./bag.ts";
+import { add, everything, fresh, gear, gunSlot, remove, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
 import { makeCircuit, powered, random } from "./circuit.ts";
 import { MAPS, world } from "./maps/index.ts";
@@ -7,7 +7,7 @@ import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
 import { AMMO_KINDS, WEAPONS, type Weapon } from "./items.ts";
-import { DT, FLOOR_LOOT, GUN, HUMAN, MONSTER, NET, ROUND, SOUND, TICK, VAULT_LOOT } from "./tuning.ts";
+import { CARRY, DT, FLOOR_LOOT, GUN, HUMAN, MONSTER, NET, ROUND, SOUND, TICK, VAULT_LOOT } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
@@ -134,6 +134,35 @@ export class Game {
     if (this.state.done === this.state.terminals.length) { this.state.exits = "open"; this.state.vault = "open"; this.emit({ e: "allDone" }); }
   }
 
+  /** Bag buttons. Everything here comes off the network, so it is all checked. */
+  act(id: string, msg: unknown) {
+    const p = this.state.players.get(id), seat = this.seats.get(id);
+    if (!p || !seat || this.state.phase !== "play" || p.monster || p.status !== "up" || !msg || typeof msg !== "object") return;
+    const { do: verb, what } = msg as { do?: unknown; what?: unknown };
+    if (typeof what !== "string") return;
+    if (verb === "hands" && (what === "" || ((what === "primary" || what === "secondary") && p[what]))) this.hold(p, seat, what);
+    else if (verb === "gear" && gear(p).has(what)) p.chosen = what;
+    else if (verb === "drop") { const x = this.without(p, seat, what); if (x) this.scatter(p, x, 0); }
+    else if (verb === "give") this.give(id, p, seat, what);
+  }
+  private without(p: Player, seat: Seat, what: string) {
+    if (what === p.hands) { seat.reload = 0; p.reloading = 0; }
+    return remove(p, what);
+  }
+  private give(id: string, p: Player, seat: Seat, what: string) {
+    let to: Player | null = null, far: number = ROUND.reach;
+    this.state.players.forEach((q, other) => {
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (other !== id && !q.monster && q.status === "up" && d <= far && Math.abs(q.y - p.y) < 1.9 && this.see(eyeOf(p), eyeOf(q)) === 1) { to = q; far = d; }
+    });
+    const mate = to as Player | null, x = mate && this.without(p, seat, what);
+    if (!mate || !x) return;
+    const got = add(mate, x.kind, x.n);
+    if (!got) { add(p, x.kind, x.n); return; }
+    if (got.left) add(p, x.kind, got.left);
+    if (got.swapped) this.scatter(mate, got.swapped, 0);
+  }
+
   // ---- one tick of the whole room
 
   tick() {
@@ -163,7 +192,7 @@ export class Game {
 
   private place(p: Player, id: string, at: Spot, monster: boolean) {
     Object.assign(p, newBody(at));
-    Object.assign(p, { monster, status: "up", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
+    Object.assign(p, { monster, status: "up", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, vest: 0, vestMax: 0, gear: "", chosen: "", cards: "", bandages: monster ? 0 : CARRY.startBandages, medkits: 0, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
     p.mags.clear(); p.mags.push(0, 0); p.ammo.clear(); p.ammo.push(...AMMO_KINDS.map(() => 0));
     if (monster) p.stamina = MONSTER.sprintSeconds;
     Object.assign(this.seats.get(id)!, { hp: p.hp, shield: 0, calm: 99, wait: 0, reload: 0, sneak: 0, sneakWait: 0, work: 0, held: ~0, past: [], strode: 0 });
@@ -350,7 +379,10 @@ export class Game {
   private hurt(id: string, amount: number, by: string) {
     const p = this.state.players.get(id)!, seat = this.seats.get(id)!;
     seat.calm = 0;
-    const soak = Math.min(seat.shield, amount); seat.shield -= soak; seat.hp -= amount - soak;
+    const soak = Math.min(seat.shield, amount); seat.shield -= soak;
+    // A vest takes it first, and is gone at nothing
+    const armour = Math.min(p.vest, amount - soak); if (armour) { p.vest = Math.floor(p.vest - armour); if (!p.vest) p.vestMax = 0; }
+    seat.hp -= amount - soak - armour;
     if (p.monster) { seat.work = 0; p.progress = 0; p.using = ""; seat.bot?.hear(this.state.players.get(by)!, 1); } else this.stopUsing(p, id);
     this.emit({ e: "hurt", id, by });
     if (seat.hp <= 0) this.die(id, p);

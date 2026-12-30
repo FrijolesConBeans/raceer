@@ -34,6 +34,9 @@ export const HUMAN = {
   flyFast: 18,
 };
 
+/** How many of each a person can carry, and what they start with. */
+export const CARRY = { gearSlots: 3, bandages: 5, medkits: 1, startBandages: 2 };
+
 export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {

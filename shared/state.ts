@@ -28,6 +28,7 @@ export const Player = schema({
   vest: t.uint8(), vestMax: t.uint8(), // armour points left
   bandages: t.uint8(), medkits: t.uint8(),
   gear: t.string(), // up to three "kind:count" joined by commas, such as "flash:2,lockpick:1"
+  chosen: t.string(), // which gear the throw button uses
   cards: t.string(), // colours held, joined by commas
   stunned: t.uint8(), // tenths of a second, for the monster
   cooldown: t.uint8(), // tenths of a second until the next swing
