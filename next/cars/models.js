@@ -2,6 +2,7 @@
 // draws, and the materials get names the game understands: paint, glass, and lamps that work.
 import * as T from 'three';
 import { gather, model, underShadow } from './kit.js';
+import { lampsInside, Z_LAMPS } from './cabin-lamps.js';
 
 const CARS = { // hubs = wheel centres FL, FR, RL, RR in the model, r = wheel radius, eye = driver's eye
   gt: { length: 4.3, r: .377, hubs: [[.818, .377, 1.153], [-.818, .377, 1.153], [.853, .377, -1.333], [-.853, .377, -1.333]], cabin: 'z', eye: [.382, 1.17, -.26] },
@@ -78,7 +79,7 @@ export async function build(id, { lite = false, police = false, body: shape = id
   for (const { make, list } of bins.values()) { const [m, into, big, inner] = make(), mesh = new T.Mesh(merge(list), m); mesh.castShadow = big && !lite; mesh.receiveShadow = !lite; mesh.name = m.name; if (inner) hidden.push(mesh); into.add(mesh); }
   { const skins = new Map(); for (const into of [body, ...wheels, ...hubs]) for (const [mesh, from] of gather(into, skins, o => hidden.includes(o))) { sides.set(mesh.material, mesh.material.side); if (hidden.includes(from)) hidden.push(mesh); } }
 
-  if (C.trim && !lite) for (const m of sides.keys()) if (!m.transparent) trim(m);
+  if (C.trim && !lite) { for (const m of sides.keys()) if (!m.transparent) trim(m); if (C.cabin === 'z') lampsInside(group, Z_LAMPS, { when: 'seated', only: m => sides.has(m) && !m.transparent, move: C.eye.map((x, i) => x - CARS.gt.eye[i]) }); } // the 350Z's cockpit lamps reach the pillars and the roof too
 
   // Where the lamps are, for their glow: the left and right middle of everything that shines at each end.
   const ends = { tail: [], head: [] }; body.traverse(o => { if (o.isMesh) for (const k of ['tail', 'head']) if (lamps[k].includes(o.material)) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) if (k === 'head' === p.getZ(i) > 0) ends[k].push([Math.abs(p.getX(i)), p.getY(i), p.getZ(i)]); } });

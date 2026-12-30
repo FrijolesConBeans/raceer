@@ -4,6 +4,7 @@
 // The model's needles ("14 | Needle 0n") turn about their local Y; the wheel ("16 | ...wheel") about its local Y too.
 import * as THREE from 'three';
 import { weld } from './kit.js';
+import { lampsInside, Z_LAMPS } from './cabin-lamps.js';
 
 const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
 const rnd = (() => { let s = 7; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
@@ -92,9 +93,8 @@ export function buildCabin(model, envMap) {
   add(new THREE.BoxGeometry(0.002, 0.07, 0.002), std({ color: '#ddd' }), 0, -0.035, 0, 0, 0, 0, fr);
   const tree = new THREE.Shape([[0, 0.06], [0.025, 0.03], [0.012, 0.03], [0.03, 0], [0.012, 0], [0.03, -0.03], [-0.03, -0.03], [-0.012, 0], [-0.03, 0], [-0.012, 0.03], [-0.025, 0.03]].map(([a, b]) => new THREE.Vector2(a, b)));
   add(new THREE.ShapeGeometry(tree), std({ color: '#2e8a3c', side: THREE.DoubleSide, roughness: 0.9 }), 0, -0.1, 0, 0, 0, 0, fr);
-  const lamp = new THREE.PointLight('#ffd9b0', 1.4, 2.2, 1.5); lamp.position.set(0, 1.15, -0.3); g.add(lamp);
-  const fill = new THREE.PointLight('#ff9a70', 0.7, 2.5, 1.5); fill.position.set(0.3, 1.05, 0.5); g.add(fill);
-  weld(g, new Set([fr, lamp, fill, wheel?.o, ...Object.values(needles).map(n => n.o)].filter(Boolean)));
+  weld(g, new Set([fr, wheel?.o, ...Object.values(needles).map(n => n.o)].filter(Boolean)));
+  lampsInside(g, Z_LAMPS);
   let swing = 0, swingV = 0;
   function update(dt, car, info = {}) {
     if (!g.visible) return;
