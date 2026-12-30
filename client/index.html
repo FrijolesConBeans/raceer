@@ -6,46 +6,56 @@
 <meta name="claude:search" content="BELOW, a first-person extraction horror game in development. This early build is a dark concrete test facility to walk around with a flashlight: sprint, crouch, take the stairs, squeeze through a crawl space or fly through the walls. Keyboard, controller and touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=B612:wght@400;700&display=swap">
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
 <canvas id="view"></canvas>
 
 <div id="hud" hidden>
+  <div id="low" hidden></div>
+  <div id="hurt"></div>
   <p id="top"></p>
   <p id="note" role="status"></p>
   <div id="sprint" aria-hidden="true"></div>
-  <div id="goal"><b id="clock" hidden></b><p id="aim" hidden></p><p id="count" hidden></p></div>
+  <div id="goal"><b id="clock" hidden></b><p id="why" hidden></p><p id="aim" role="status" hidden></p><div id="marks" role="img" hidden></div><p id="prey" hidden></p><p id="count" hidden></p></div>
   <p id="event" role="status" hidden></p>
-  <i id="dot" hidden></i>
+  <div id="dot" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
+  <div id="state" role="status" hidden><p></p><b></b><p></p></div>
   <div id="heard" hidden><i></i><span></span></div>
   <p id="prompt" hidden></p>
-  <div id="vital"><canvas id="shield" width="128" height="128" role="img" hidden></canvas><canvas id="health" width="128" height="128" role="img" hidden></canvas><div id="bag" hidden><div id="slugs"></div><span id="worth"></span></div></div>
-  <div id="arms"><div id="ammo" hidden><div id="rounds" aria-hidden="true"></div><p><b id="mag"></b> <span id="spare"></span></p></div><table id="powers" hidden><tr><th>Swing</th><td></td><td></td></tr><tr><th>Lunge</th><td></td><td></td></tr><tr><th>Go silent</th><td></td><td></td></tr></table></div>
-  <div id="hurt"></div>
+  <div id="vital"><div id="shield" class="meter" role="img" hidden></div><div id="health" class="meter" role="img" hidden></div><div id="bag" hidden><div id="slugs"></div><span id="worth"></span></div></div>
+  <div id="arms"><div id="other" hidden></div><div id="ammo" hidden><div id="rounds"></div><p><b id="mag" role="img"></b> <span id="spare" role="img"></span></p></div><div id="gear" hidden></div><div id="powers" hidden></div></div>
 </div>
 
-<div id="puzzle" role="dialog" aria-label="Switch panel" hidden>
+<div id="puzzle" role="dialog" aria-labelledby="how" hidden>
   <div id="panel">
-    <p id="how">Turn the switches until power crosses to the lamp.</p>
+    <p id="how"></p>
+    <p id="left" role="status"></p>
     <div id="tiles"></div>
-    <p id="left"></p>
     <button id="quit" type="button">Step away</button>
   </div>
 </div>
 
+<div id="inv" role="dialog" aria-label="Your bag" hidden></div>
+
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
-  <button id="t-fire" type="button" hidden>Fire</button>
-  <button id="t-use" type="button" hidden>Use</button>
-  <button id="t-reload" type="button" hidden>Reload</button>
-  <button id="t-lunge" type="button" hidden>Lunge</button>
-  <button id="t-sneak2" type="button" hidden>Go silent</button>
-  <button id="t-sneak" type="button" hidden>Silence it</button>
-  <button id="t-fly" type="button">Fly</button>
-  <button id="t-crouch" type="button">Crouch</button>
-  <button id="t-light" type="button">Light</button>
-  <button id="t-menu" type="button">Menu</button>
+  <button id="t-fire" type="button" aria-label="Fire" hidden></button>
+  <button id="t-aim" type="button" aria-label="Aim" hidden></button>
+  <button id="t-reload" type="button" aria-label="Reload" hidden></button>
+  <button id="t-swap" type="button" aria-label="Switch weapon" hidden></button>
+  <button id="t-use" type="button" aria-label="Use" hidden></button>
+  <button id="t-lunge" type="button" aria-label="Lunge" hidden></button>
+  <button id="t-sneak2" type="button" aria-label="Go silent" hidden></button>
+  <button id="t-sneak" type="button" aria-label="Silence the test sound" hidden></button>
+  <button id="t-bag" type="button" aria-label="Open your bag" hidden></button>
+  <button id="t-heal" type="button" aria-label="Heal" hidden></button>
+  <button id="t-gear" type="button" aria-label="Use gear" hidden></button>
+  <button id="t-fly" type="button" aria-label="Fly">Fly</button>
+  <button id="t-crouch" type="button" aria-label="Crouch">Crouch</button>
+  <button id="t-light" type="button" aria-label="Flashlight">Light</button>
+  <button id="t-menu" type="button" aria-label="Menu">Menu</button>
 </div>
 
 <main id="menu"><div id="sheet">
@@ -61,6 +71,7 @@
       <button id="ready" type="button" data-shape="eight" aria-pressed="false" hidden>Not ready</button>
       <button id="vsbot" type="button" data-shape="oblong" data-metal="zinc" aria-pressed="false" hidden>Monster: one of us</button>
       <button id="resume" type="button" data-shape="eight" hidden>Resume</button>
+      <button id="mapbtn" type="button" data-shape="oblong" data-metal="zinc">Map: The bunker</button>
       <button id="host" type="button" data-shape="round">Host a private room</button>
       <form id="join">
         <label for="code" class="sign">Room code</label>
@@ -69,8 +80,10 @@
       <button id="invite" type="button" data-shape="round" hidden>Copy invite link</button>
       <button id="fly" type="button" data-shape="arch" data-metal="zinc" aria-pressed="false" hidden>Fly through walls: off</button>
       <button id="sound" type="button" data-shape="arch" data-metal="zinc" aria-pressed="false" hidden>Sound test: off</button>
+      <button id="settingsbtn" type="button" data-shape="round" data-metal="zinc">Settings</button>
       <button id="leave" type="button" data-shape="six" data-metal="zinc" hidden>Leave</button>
     </nav>
+    <ul id="tally" aria-label="What everyone brought out" hidden></ul>
     <p id="when" role="status" hidden></p>
     <p id="error" role="alert"></p>
     <div id="level"><label for="volume" class="sign">Volume</label><input id="volume" type="range" min="0" max="1" step="0.05" value="0.9"></div>
@@ -84,15 +97,21 @@
       <tr><td></td><th scope="col">Keyboard</th><th scope="col">Controller</th></tr>
       <tr><th scope="row">Move</th><td>WASD</td><td>Left stick</td></tr>
       <tr><th scope="row">Look</th><td>Mouse</td><td>Right stick</td></tr>
-      <tr><th scope="row">Sprint</th><td>Hold Shift</td><td>Click left stick</td></tr>
-      <tr><th scope="row">Crouch</th><td>C</td><td>B or Circle</td></tr>
-      <tr><th scope="row">Flashlight</th><td>F</td><td>Y or Triangle</td></tr>
-      <tr><th scope="row">Menu</th><td>Esc</td><td>Start</td></tr>
-      <tr><th scope="row">Use (hold to wreck)</th><td>E</td><td>X</td></tr>
-      <tr><th scope="row">Shoot or swing</th><td>Click</td><td>RT or R2</td></tr>
+      <tr><th scope="row">Sprint</th><td>Hold Shift</td><td>L3</td></tr>
+      <tr><th scope="row">Crouch</th><td>C</td><td>B</td></tr>
+      <tr><th scope="row">Flashlight</th><td>F</td><td>R3</td></tr>
+      <tr><th scope="row">Use (hold to wreck)</th><td>E</td><td>X or A</td></tr>
+      <tr><th scope="row">Fire or swing</th><td>Left click</td><td>RT</td></tr>
+      <tr><th scope="row">Aim</th><td>Right click</td><td>LT</td></tr>
       <tr><th scope="row">Reload</th><td>R</td><td>X</td></tr>
-      <tr><th scope="row">Monster lunge</th><td>Space</td><td>RB or R1</td></tr>
-      <tr><th scope="row">Monster goes silent</th><td>Q</td><td>LB or L1</td></tr>
+      <tr><th scope="row">Switch weapon</th><td>Q, 1, 2</td><td>Y</td></tr>
+      <tr><th scope="row">Bare hands</th><td>3</td><td></td></tr>
+      <tr><th scope="row">Heal</th><td>H</td><td>D-pad up</td></tr>
+      <tr><th scope="row">Gear, next gear</th><td>G, T</td><td>LB, RB</td></tr>
+      <tr><th scope="row">Bag</th><td>Tab or I</td><td>View</td></tr>
+      <tr><th scope="row">Monster lunge</th><td>Space, right click</td><td>LT, RB</td></tr>
+      <tr><th scope="row">Monster goes silent</th><td>Q</td><td>LB</td></tr>
+      <tr><th scope="row">Menu</th><td>Esc</td><td>Start</td></tr>
       <tr class="alone"><th scope="row">Looking around</th><td></td><td></td></tr>
       <tr><th scope="row">Fly</th><td>V</td><td>D-pad up</td></tr>
       <tr><th scope="row">Sound test</th><td>N</td><td>D-pad down</td></tr>
@@ -100,10 +119,12 @@
     <div id="thumbs" hidden>
       <p>Slide your left thumb to move, and push further to sprint. Slide your right thumb to look.</p>
       <p>Use headphones. On an iPhone, turn silent mode off or you may hear nothing.</p>
-      <p>A controller works too: click the left stick to sprint, B crouches, X uses things and reloads, right trigger shoots, Start opens this menu.</p>
+      <p>A controller works too: click the left stick to sprint, B crouches, X uses things and reloads, right trigger shoots, left trigger aims, View opens your bag, Start opens this menu.</p>
     </div>
   </aside>
-</div></main>
+</div>
+<div id="settings" role="dialog" aria-label="Settings" hidden></div>
+</main>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

@@ -1,13 +1,23 @@
-// What you see while playing: small brass things in the corners, painted words, and nothing in the middle unless it matters.
+// What you see while playing: small plain drawings and numbers in the lower corners, and nothing in the middle unless it matters.
 import type { Match, Player } from "../../shared/state.ts";
-import { HUMAN, MONSTER, NET as PISTOL, VALUABLES } from "../../shared/tuning.ts";
-import { waiting } from "./board.ts";
-import { measure, write } from "./letters.ts";
+import { AMMO_KINDS, GEAR, WEAPONS } from "../../shared/items.ts";
+import { MONSTER } from "../../shared/tuning.ts";
+import { track, waiting } from "./board.ts";
+import { gun, icon } from "./icons.ts";
 
-export type HudView = { m: Match | null; me: Player | null; id: string; prompt: string; aiming: boolean; touch: boolean; pad: boolean; watching: string; threat: { angle: number; text: string } | null };
+export type HudView = {
+  m: Match | null; me: Player | null; id: string; prompt: string; aiming: boolean; touch: boolean; pad: boolean; watching: string;
+  /** angle: radians clockwise from straight ahead (0 ahead, +PI/2 to the right) */
+  threat: { angle: number; text: string } | null;
+  /** The gear the throw button uses, if the game knows better than the bag screen does. */
+  gearChosen?: string;
+};
 
-/** Button names shown next to things you can do: keyboard, then controller. */
-export const KEYS = { use: ["E", "X"], swing: ["Click", "RT"], lunge: ["Space", "RB"], sneak: ["Q", "LB"], reload: ["R", "X"], menu: ["Esc", "Start"] };
+/** Button names shown next to things you can do: keyboard and mouse, then controller. */
+export const KEYS = {
+  use: ["E", "X"], swing: ["Click", "RT"], aim: ["Right click", "LT"], lunge: ["Space", "LT"], sneak: ["Q", "LB"], reload: ["R", "X"], menu: ["Esc", "Start"],
+  bag: ["Tab", "View"], swap: ["Q", "Y"], heal: ["H", "D-pad up"], gear: ["G", "LB"], nextGear: ["T", "RB"], crouch: ["C", "B"], light: ["F", "R3"],
+};
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const was = new Map<string, unknown>();
@@ -15,88 +25,162 @@ const same = (key: string, v: unknown) => { if (was.get(key) === v) return true;
 /** Shows a line, or hides it when there is nothing to say. */
 const put = (id: string, text: string) => { if (same(id, text)) return; $(id).textContent = text; $(id).hidden = !text; };
 const show = (id: string, on: boolean) => { if (!same(`${id}?`, on)) $(id).hidden = !on; };
-const people = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
+const html = (id: string, key: string, make: () => string) => { if (!same(`${id}<`, key)) $(id).innerHTML = make(); };
 const minutes = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+export const money = (n: number) => `$${n.toLocaleString("en-US")}`;
+export const gearOf = (me: Player) => (me.gear ? me.gear.split(",").map((s) => { const [kind, n] = s.split(":"); return { kind, n: Number(n) || 1 }; }) : []);
+let picked = "";
+/** The bag screen and the next-gear key both say which gear is in hand. */
+export const chooseGear = (kind: string) => { picked = kind; };
+export const chosenGear = (me: Player, told = "") => { const l = gearOf(me); return (l.find((g) => g.kind === (told || picked)) ?? l[0])?.kind ?? ""; };
+/** The one after the chosen gear, now chosen. */
+export function nextGear(me: Player) { const l = gearOf(me), i = l.findIndex((g) => g.kind === chosenGear(me)); picked = l[(i + 1) % (l.length || 1)]?.kind ?? ""; return picked; }
 
-/** A pit check worn on the screen: the number struck in the middle, and a bright rim that shortens as it runs down. */
-function check(id: string, n: number, max: number, face: "brass" | "zinc" | "red", what: string) {
-  show(id, max > 0); if (!max || same(id, `${n}/${max}${face}`)) return;
-  const c = $<HTMLCanvasElement>(id), g = c.getContext("2d")!, m = 64, [hi, lo] = { brass: ["#dcb671", "#94702f"], zinc: ["#c9d0ce", "#7c8583"], red: ["#a5382a", "#5f1a10"] }[face];
-  g.clearRect(0, 0, 128, 128); g.lineCap = g.lineJoin = "round";
-  const metal = g.createRadialGradient(46, 36, 6, m, m, 74); metal.addColorStop(0, hi); metal.addColorStop(1, lo);
-  g.fillStyle = "#0b0906"; g.beginPath(); g.arc(m, m, 63, 0, 7); g.fill();
-  g.fillStyle = metal; g.beginPath(); g.arc(m, m, 49, 0, 7); g.fill();
-  g.strokeStyle = "#f5f1e2"; g.lineWidth = 7; g.lineCap = "butt"; g.beginPath(); g.arc(m, m, 56, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, n / max)); if (n) g.stroke(); g.lineCap = "round";
-  g.fillStyle = "#0b0906"; g.beginPath(); g.arc(m, 27, 5.5, 0, 7); g.fill();
-  const s = String(n), size = 34, x = m - measure(s, size) / 2;
-  if (face !== "red") { g.strokeStyle = "#fff5"; write(g, s, x + 1.2, 53.2, size, 6, 1); }
-  g.strokeStyle = face === "red" ? "#fff" : "#120d06"; write(g, s, x, 52, size, 6, 1);
-  c.ariaLabel = `${what} ${n} of ${max}`;
+// Touch buttons carry drawings; their names are in aria-label for screen readers
+for (const [id, name] of [["t-fire", "fire"], ["t-aim", "aim"], ["t-reload", "reload"], ["t-swap", "swap"], ["t-use", "use"], ["t-bag", "bag"], ["t-heal", "medkit"], ["t-gear", "flash"], ["t-crouch", "crouch"], ["t-light", "light"], ["t-menu", "menu"], ["t-lunge", "lunge"], ["t-sneak2", "mute"], ["t-sneak", "mute"], ["t-fly", "fly"]]) { const b = document.getElementById(id); if (b) b.innerHTML = icon(name); }
+
+/** A number with its drawing and a thin bar. */
+function meter(id: string, name: string, n: number, max: number, what: string, low: boolean) {
+  show(id, max > 0); if (!max) return;
+  html(id, name, () => { was.delete(id); return `${icon(name)}<b></b><i><u></u></i>`; });
+  if (same(id, `${n}/${max}/${low}`)) return;
+  const e = $(id); e.children[1].textContent = String(n); (e.children[2].firstElementChild as HTMLElement).style.transform = `scaleX(${Math.min(1, n / max)})`;
+  e.classList.toggle("low", low); e.ariaLabel = `${what} ${n} of ${max}`;
+}
+
+function weapons(me: Player, v: HudView) {
+  const slots = [me.primary, me.secondary], held = me.hands === "primary" ? 0 : me.hands === "secondary" ? 1 : -1;
+  const kind = held < 0 ? "" : slots[held], other = held < 0 ? slots[0] || slots[1] : slots[1 - held];
+  html("other", other, () => gun(other)); show("other", !!other);
+  show("ammo", !!kind);
+  if (kind) {
+    const w = WEAPONS[kind], mag = me.mags[held] ?? 0, spare = me.ammo[AMMO_KINDS.indexOf(w.ammo)] ?? 0;
+    html("rounds", kind, () => gun(kind));
+    if (!same("mag", `${kind}/${mag}/${spare}/${me.reloading}`)) {
+      // Reloading is read off the number itself: it fills from the bottom as the reload goes
+      const e = $("mag"); e.textContent = String(me.reloading ? w.magazine : mag); e.dataset.n = e.textContent;
+      e.classList.toggle("busy", !!me.reloading); e.classList.toggle("low", !me.reloading && mag <= w.magazine * 0.25);
+      e.style.setProperty("--p", `${me.reloading}%`); e.ariaLabel = me.reloading ? `Reloading ${w.name}` : `${w.name}, ${mag} loaded`;
+      $("spare").textContent = String(spare); $("spare").ariaLabel = `${spare} spare`;
+    }
+  }
+  const gear = gearOf(me), on = chosenGear(me, v.gearChosen);
+  html("gear", `${me.gear}|${on}`, () => [0, 1, 2].map((i) => { const g = gear[i]; return g ? `<span class="${g.kind === on ? "on" : ""}" role="img" aria-label="${GEAR[g.kind]?.name ?? g.kind}, ${g.n}${g.kind === on ? ", chosen" : ""}">${icon(g.kind)}<b>${g.n}</b></span>` : `<span class="empty"></span>`; }).join(""));
+  show("gear", gear.length > 0);
 }
 
 /** What to do now, worked out from the round itself so it can't disagree with it. */
-function goal(m: Match, me: Player, v: HudView): [clock: string, text: string, count: string] {
-  const all = [...m.players.values()], inside = all.filter((p) => !p.monster && p.status === "up").length, total = m.terminals.length;
-  if (m.phase === "lobby") return [m.countdown ? String(m.countdown) : "", m.countdown ? "Get ready" : waiting(m, v.id), !m.countdown && !me.ready && !v.touch ? `Get ready on the board: ${KEYS.menu[+v.pad]}` : ""];
-  if (m.phase === "results") return ["", m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "", ""];
-  const clock = m.vault === "closing" ? String(m.vaultLeft) : m.exits === "sealed" ? minutes(m.lockLeft) : "";
-  if (me.status !== "up") return [clock, `${me.status === "out" ? `You got out${me.banked ? ` with $${me.banked.toLocaleString("en-US")}` : ""}.` : "You're not coming back up."}${v.watching ? ` Watching ${v.watching}` : ""}`, `${people(inside)} still inside`];
-  const late = m.exits !== "sealed" && !m.monsterDead && m.roundLeft > 0 && m.roundLeft <= 180 ? `The exits seal in ${minutes(m.roundLeft)}` : "";
-  if (me.monster) return [clock,
-    m.vault === "closing" ? "The vault is closing" : m.exits === "sealed" ? "The exits are sealed. Time is on your side" : m.exits === "open" ? "The exits are open. Break the generator to trap them" : "Hunt them before the computers are done",
-    late || `${people(inside)} left inside${m.exits === "shut" ? `, ${m.done} of ${total} computers done` : ""}`];
-  return [clock,
-    m.vault === "closing" ? "The vault is closing. Get out of it" : m.exits === "sealed" ? "The exits are sealed. Kill the monster to open them" : m.exits === "open" ? (m.vault === "open" ? "The exits and the vault are open" : "The exits are open. Get out") : "Get the computers running",
-    late || (m.exits === "shut" ? `${m.done} of ${total} done${m.monsterDead ? ". The monster is dead" : ""}` : m.monsterDead ? "The monster is dead" : "")];
+function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; text: string; count: string; stays: boolean } {
+  const all = [...m.players.values()], inside = all.filter((p) => !p.monster && p.status === "up").length;
+  const none = { clock: "", why: "", text: "", count: "", stays: true };
+  if (m.phase === "lobby") return { ...none, clock: m.countdown ? String(m.countdown) : "", text: m.countdown ? "Get ready" : waiting(m, v.id), count: !m.countdown && !me.ready && !v.touch ? `Get ready on the board: ${KEYS.menu[+v.pad]}` : "" };
+  if (m.phase === "results") return { ...none, text: m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "" };
+  const late = m.exits !== "sealed" && !m.monsterDead && m.roundLeft > 0 && m.roundLeft <= 180;
+  const [clock, why] = m.vault === "closing" ? [String(m.vaultLeft), "Vault seals"] : m.exits === "sealed" && m.lockLeft ? [minutes(m.lockLeft), me.monster ? "Until they lose" : "Time left"] : late ? [minutes(m.roundLeft), "Until the exits seal"] : ["", ""];
+  if (me.status === "out" || me.status === "dead") return { clock, why, text: me.status === "out" ? (me.banked ? `You got out with ${money(me.banked)}` : "You got out") : "You're not coming back up", count: [v.watching && `Watching ${v.watching}`, `${inside} still inside`].filter(Boolean).join(". "), stays: true };
+  const text = me.monster
+    ? m.vault === "closing" ? "The vault is closing" : m.exits === "sealed" ? "The exits are sealed. Keep them in" : m.exits === "open" ? "The exits are open. Wreck the generator" : "Hunt them before the computers are done"
+    : m.vault === "closing" ? "Get out of the vault" : m.exits === "sealed" ? "Kill the monster to open the exits" : m.exits === "open" ? (m.vault === "open" ? "The exits and the vault are open" : "Get out") : m.monsterDead ? "The monster is dead. Finish the computers" : "Get the computers running";
+  return { clock, why, text, count: "", stays: false };
 }
 
-/** The bag, one brass slug per thing, as long as the slots it takes. */
-function bag(me: Player) {
-  if (same("bag", `${me.bag}|${me.bagValue}`)) return;
-  const things = me.bag ? me.bag.split(",") : [], slug = (n: number, cls: string) => { const i = document.createElement("i"); i.className = cls; i.style.setProperty("--n", String(n)); return i; };
-  $("slugs").replaceChildren(...things.map((k) => slug(VALUABLES[k]?.slots ?? 1, "full")), ...Array.from({ length: Math.max(0, HUMAN.bagSlots - me.bagSlots) }, () => slug(1, "")));
-  $("slugs").ariaLabel = `Bag: ${me.bagSlots} of ${HUMAN.bagSlots} slots used`; $("slugs").role = "img";
-  $("worth").textContent = me.bagSlots ? `$${me.bagValue.toLocaleString("en-US")}` : "Bag empty";
+let fadeGoal = 0;
+function top(v: HudView) {
+  const { m, me } = v, g = m && me ? goal(m, me, v) : { clock: "", why: "", text: "", count: "", stays: true };
+  put("clock", g.clock); put("why", g.why); put("count", g.count);
+  const urgent = m?.vault === "closing" || (!!m?.lockLeft && m.lockLeft <= 15);
+  if (!same("urgent", urgent)) $("goal").classList.toggle("urgent", urgent);
+  // The objective shows when it changes, then gets out of the way
+  if (!same("aim-text", `${g.text}|${g.stays}`)) {
+    const e = $("aim"); clearTimeout(fadeGoal); e.textContent = g.text; e.hidden = !g.text; e.classList.remove("gone");
+    if (!g.stays) fadeGoal = window.setTimeout(() => e.classList.add("gone"), 6000);
+  }
+  const playing = !!m && !!me && m.phase === "play";
+  const marks = playing && m.exits === "shut" ? [...m.terminals] : [];
+  show("marks", marks.length > 0);
+  html("marks", marks.map((t) => t.state).join(), () => marks.map((t) => `<i class="${t.state}"></i>`).join(""));
+  if (marks.length && !same("marks-label", m!.done)) $("marks").ariaLabel = `${m!.done} of ${marks.length} computers done`;
+  const prey = playing && me.monster ? [...m.players.values()].filter((p) => !p.monster && (p.status === "up" || p.status === "down")).length : -1;
+  show("prey", prey >= 0); if (prey >= 0) html("prey", String(prey), () => `${icon("person")}<b>${prey}</b><span class="sr">humans left</span>`);
 }
-function ammo(me: Player) {
-  if (same("ammo", `${me.mag}/${me.reserve}/${me.reloading}`)) return;
-  const box = $("rounds"); if (!box.childElementCount) box.innerHTML = "<i></i>".repeat(PISTOL.magazine);
-  // While reloading the row fills back up at the speed the reload is really going
-  const shown = me.reloading ? Math.floor((me.reloading / 100) * PISTOL.magazine) : me.mag;
-  [...box.children].forEach((r, i) => r.classList.toggle("in", i < shown)); box.classList.toggle("busy", !!me.reloading);
-  $("mag").classList.toggle("busy", !!me.reloading); $("mag").textContent = me.reloading ? "Reloading" : String(me.mag); $("spare").textContent = me.reloading ? "" : `and ${me.reserve} spare`;
+
+/** The middle of the screen, only when something has happened to you. */
+function state(v: HudView) {
+  const { m, me } = v; let big = "", line = "", sub = "", bad = false;
+  if (m && me && m.phase === "play" && me.status === "down") {
+    const others = [...m.players.values()].filter((p) => !p.monster && p.status === "up"), helper = others.find((p) => p.using === `r:${v.id}`);
+    const near = others.map((p) => ({ p, d: Math.round(Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z)) })).sort((a, b) => a.d - b.d)[0];
+    big = String(me.bleed); line = "You're down"; bad = true;
+    sub = helper ? `${helper.name} is helping you up, ${helper.progress}%` : near ? `${near.p.name} is closest, ${near.d} m away` : "Nobody is left to help";
+  } else if (m && me && m.phase === "play" && me.monster && me.stunned) { line = "Stunned"; big = (me.stunned / 10).toFixed(1); }
+  show("state", !!line); if (!line || same("state", `${big}|${line}|${sub}`)) return;
+  const [l, b, s] = $("state").children as unknown as HTMLElement[]; l.textContent = line; b.textContent = big; s.textContent = sub; $("state").classList.toggle("bad", bad);
 }
+
+const DOING: Record<string, string> = { "g:vault": "Wrecking the vault generator", "g:exits": "Wrecking the exit generator", "h:bandage": "Bandaging", "h:medkit": "Using the medkit" };
+/** The thing you could use, or the thing you're in the middle of. */
+function prompt(v: HudView, live: boolean) {
+  const me = v.me, using = live ? me!.using : "";
+  const doing = using.startsWith("r:") ? `Helping ${v.m!.players.get(using.slice(2))?.name ?? "them"} up` : /^d\d/.test(using) ? "Working on the door" : DOING[using] ?? "";
+  const line = doing || (v.m?.phase === "play" && me?.status !== "up" ? "" : v.prompt), p = doing ? me!.progress : -1;
+  const key = !doing && line ? (v.touch ? "touch" : KEYS.use[+v.pad]) : "";
+  if (!same("prompt", `${key}|${line}`)) {
+    const e = $("prompt"); e.hidden = !line; e.replaceChildren();
+    if (key) { const k = document.createElement("kbd"); if (v.touch) k.innerHTML = icon("use"); else k.textContent = key; e.append(k); }
+    const s = document.createElement("span"); s.textContent = line; e.append(s, document.createElement("i"));
+  }
+  if (!same("progress", `${p}|${line}`)) { $("prompt").classList.toggle("doing", p >= 0); $("prompt").style.setProperty("--p", String(Math.max(0, p) / 100)); }
+}
+
+const POWERS = [["swing", "claw", "t-fire", "Swing"], ["lunge", "lunge", "t-lunge", "Lunge"], ["sneak", "mute", "t-sneak2", "Go silent"]] as const;
 function powers(me: Player, v: HudView) {
-  const wait = (n: number) => (n > 0 ? `${n} s` : "Ready"), states = [me.cooldown ? `${(me.cooldown / 10).toFixed(1)} s` : "Ready", wait(Math.ceil(me.lungeWait)), me.sneak ? `Silent, ${me.sneak} s` : wait(me.sneakWait)];
-  if (same("powers", states.join() + v.pad + v.touch)) return;
-  if (!v.touch) [KEYS.swing, KEYS.lunge, KEYS.sneak].forEach((k, i) => { const [, key, state] = $<HTMLTableElement>("powers").rows[i].cells; key.textContent = k[+v.pad]; state.textContent = states[i]; state.className = states[i] === "Ready" ? "" : "wait"; });
-  // On a phone the buttons themselves say when they're ready
-  else ([["t-lunge", "Lunge"], ["t-sneak2", "Go silent"]] as const).forEach(([id, name], i) => { const s = states[i + 1]; $(id).textContent = s === "Ready" ? name : s.replace(", ", " "); $(id).classList.toggle("wait", s !== "Ready"); });
+  const waits = [me.cooldown ? (me.cooldown / 10).toFixed(1) : "", me.lungeWait > 0 ? String(Math.ceil(me.lungeWait)) : "", !me.sneak && me.sneakWait ? String(me.sneakWait) : ""];
+  if (same("powers", `${waits}|${me.sneak}|${v.pad}|${v.touch}`)) return;
+  html("powers", `${v.pad}`, () => POWERS.map(([key, pic, , name]) => `<span role="img">${icon(pic)}<b></b><kbd>${KEYS[key][+v.pad]}</kbd><em>${name}</em></span>`).join(""));
+  POWERS.forEach(([, , touch, name], i) => {
+    const on = i === 2 && me.sneak > 0, n = on ? String(me.sneak) : waits[i], e = $("powers").children[i] as HTMLElement;
+    e.className = on ? "on" : n ? "wait" : ""; e.children[1].textContent = n; e.ariaLabel = `${name}: ${on ? `silent for ${n} seconds` : n ? `ready in ${n} seconds` : "ready"}`;
+    // On a phone the buttons themselves say when they're ready
+    const b = $(touch); b.dataset.wait = n; b.classList.toggle("wait", !!n && !on);
+  });
+}
+
+let spread = -1, rounds = 0;
+/** Four short ticks that open with the gun's hip spread and kick wider on each shot. Gone while aiming. */
+function crosshair(v: HudView, live: boolean) {
+  const me = v.me, held = !live || me!.monster ? -1 : me!.hands === "primary" ? 0 : me!.hands === "secondary" ? 1 : -1;
+  const kind = held < 0 ? "" : held ? me!.secondary : me!.primary;
+  show("dot", live && !v.aiming);
+  if (!same("cross", kind)) { spread = WEAPONS[kind] ? Math.round(4 + WEAPONS[kind].hip * 400) : 0; $("dot").classList.toggle("bare", !spread); $("dot").style.setProperty("--g", `${spread}px`); rounds = 0; }
+  const n = held < 0 ? 0 : me!.mags[held] ?? 0;
+  if (n < rounds && !calm.matches && !document.body.classList.contains("calm")) for (const t of $("dot").children) t.animate([{ translate: "0 -8px" }, { translate: "0 0" }], { duration: 180, easing: "ease-out" });
+  rounds = n;
 }
 
 export function drawHud(v: HudView) {
   const { m, me } = v, live = !!m && !!me && m.phase === "play" && me.status === "up", human = live && !me!.monster, beast = live && me!.monster;
+  if (m) track(m); // the results screen wants to know how long everyone lasted
   if (!same("touch", v.touch)) $("hud").classList.toggle("thumbs", v.touch); // leaves room for the buttons
-  const [clock, text, count] = m && me ? goal(m, me, v) : ["", "", ""];
-  put("clock", clock); put("aim", text); put("count", count);
-  if (!same("monster", !!beast)) { $("t-fire").textContent = beast ? "Swing" : "Fire"; $("hud").classList.toggle("beast", !!beast); }
-  // One more hit of either kind would finish you: the check turns over to its red side
-  check("health", live ? me!.hp : 0, live ? me!.maxHp : 0, beast ? "brass" : me && me.hp <= MONSTER.lungeHit ? "red" : "brass", "Health");
-  check("shield", beast ? me!.shield : 0, beast ? me!.maxShield : 0, "zinc", "Shield");
-  show("bag", human); if (human) bag(me!);
-  show("ammo", human && me!.gun); if (human && me!.gun) ammo(me!);
-  show("powers", beast && !v.touch); if (beast) powers(me!, v);
-  show("dot", human && me!.gun); if (!same("aiming", v.aiming)) $("dot").classList.toggle("aim", v.aiming);
-
-  // Wrecking a generator takes over the prompt, since that is the thing you're doing
-  const wreck = beast && me!.using.startsWith("g:"), use = v.prompt && !v.touch ? KEYS.use[+v.pad] : "";
-  const line = wreck ? `Wrecking the ${me!.using === "g:vault" ? "vault" : "exit"} generator, ${me!.progress}%` : v.prompt;
-  if (!same("prompt", `${use}|${line}`)) {
-    $("prompt").hidden = !line; $("prompt").replaceChildren(line);
-    if (use && !wreck) { const k = document.createElement("kbd"); k.textContent = use; $("prompt").prepend(k); }
+  if (!same("beast", !!beast)) {
+    $("hud").classList.toggle("beast", !!beast); const b = $("t-fire"); b.innerHTML = icon(beast ? "claw" : "fire"); b.ariaLabel = beast ? "Swing" : "Fire";
+    if (!beast) delete b.dataset.wait, b.classList.remove("wait");
   }
-  if (!same("wreck", wreck ? me!.progress : -1)) { $("prompt").classList.toggle("wreck", wreck); $("prompt").style.setProperty("--p", `${wreck ? me!.progress : 0}%`); }
-
+  top(v); state(v);
+  // One more hit of either kind would finish you
+  const hurt = live && me!.hp <= (beast ? me!.maxHp * 0.25 : MONSTER.lungeHit);
+  meter("health", "health", live ? me!.hp : 0, live ? me!.maxHp : 0, "Health", hurt);
+  meter("shield", beast ? "shield" : "vest", beast ? me!.shield : human ? me!.vest : 0, beast ? me!.maxShield : human && me!.vest ? me!.vestMax : 0, beast ? "Shield" : "Armour", false);
+  show("low", hurt);
+  show("bag", human);
+  if (human) {
+    html("slugs", `${me!.bandages}/${me!.medkits}`, () => ([["bandage", me!.bandages, "Bandages"], ["medkit", me!.medkits, "Medkits"]] as const).map(([k, n, name]) => `<span class="${n ? "" : "none"}" role="img" aria-label="${name}: ${n}">${icon(k)}<b>${n}</b></span>`).join(""));
+    html("worth", String(me!.bagValue), () => (me!.bagValue ? `${icon("bag")}<b>${money(me!.bagValue)}</b>` : ""));
+  }
+  show("arms", human || (beast && !v.touch));
+  show("powers", beast && !v.touch); if (beast) powers(me!, v);
+  if (human) weapons(me!, v); else { show("ammo", false); show("other", false); show("gear", false); }
+  crosshair(v, live);
+  prompt(v, live);
   show("heard", !!v.threat);
   if (v.threat && !same("heard", `${v.threat.angle.toFixed(2)}${v.threat.text}`)) {
     $("heard").style.setProperty("--a", `${v.threat.angle}rad`); $("heard").lastElementChild!.textContent = v.threat.text;
@@ -104,12 +188,12 @@ export function drawHud(v: HudView) {
 }
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-/** hurt: you took damage. hit: yours landed. heal: health went up. */
-export function flash(kind: "hurt" | "hit" | "heal") {
+/** hurt: you took damage, from `angle` if known (clockwise from ahead). hit: yours landed. heal: health went up. */
+export function flash(kind: "hurt" | "hit" | "heal", angle?: number) {
   if (kind === "hit") { const d = document.createElement("i"); d.className = "hit"; $("hud").append(d); setTimeout(() => d.remove(), 160); return; }
-  $("hurt").className = kind; $("hurt").getAnimations().forEach((a) => a.cancel());
-  $("hurt").animate([{ opacity: calm.matches ? 0.5 : 1 }, { opacity: 0 }], { duration: kind === "hurt" ? 520 : 400, easing: "ease-out" });
-  if (kind === "hurt" && !calm.matches) $("health").animate([{ rotate: "0deg" }, { rotate: "16deg" }, { rotate: "-11deg" }, { rotate: "5deg" }, { rotate: "0deg" }], { duration: 620, easing: "ease-out" });
+  const e = $("hurt"); e.className = kind; e.getAnimations().forEach((a) => a.cancel());
+  e.style.boxShadow = angle === undefined || kind !== "hurt" ? "" : `inset ${-Math.sin(angle) * 9}vmin ${Math.cos(angle) * 9}vmin 7vmin -3vmin var(--red-edge)`;
+  e.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: kind === "hurt" ? 700 : 400, easing: "ease-out" });
 }
 
 let fade = 0;

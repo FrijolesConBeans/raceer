@@ -1,6 +1,6 @@
 // The link between this browser and a round: either a room on the server, or a round run right here when playing alone.
 import { Client, type Room } from "@colyseus/sdk";
-import { envFor, Game } from "../../shared/match.ts";
+import { moveEnv, Game } from "../../shared/match.ts";
 import { Match, type GameEvent, type Player } from "../../shared/state.ts";
 import { copyBody, step, type Body, type Input } from "../../shared/sim.ts";
 import { NET, TICK } from "../../shared/tuning.ts";
@@ -73,7 +73,7 @@ export class Net extends Session {
 
   send(i: Input) {
     if (this.offline) return;
-    if (this.active) step(this.body, i, envFor(this.state, this.me!));
+    if (this.active) step(this.body, i, moveEnv(this.state, this.me!, i));
     this.pending.push(i); this.unsent.push(i);
     if (this.pending.length > 240) this.pending.shift();
     if (this.unsent.length >= 2) { this.room.send("i", this.unsent); this.unsent = []; this.sentAt.set(i.seq, performance.now()); }
@@ -88,7 +88,7 @@ export class Net extends Session {
     const { x, y, z, yaw, pitch } = this.body;
     copyBody(this.body, p as unknown as Body);
     this.pending = this.pending.filter((i) => i.seq > p.seq);
-    if (this.active) for (const i of this.pending) step(this.body, i, envFor(state, p));
+    if (this.active) for (const i of this.pending) step(this.body, i, moveEnv(state, p, i));
     if (!this.pending.length) { this.body.yaw = yaw; this.body.pitch = pitch; }
     this.hooks.moved(x - this.body.x, y - this.body.y, z - this.body.z);
   }
@@ -98,9 +98,9 @@ export class Net extends Session {
 export class Practice extends Session {
   readonly id = "me";
   private game: Game; private n = 0;
-  constructor(body: Body, hooks: Hooks) {
+  constructor(map: string, body: Body, hooks: Hooks) {
     super(body, hooks);
-    this.game = new Game((e) => hooks.event(e));
+    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map);
     this.game.join(this.id, "You"); this.game.setBot(true); this.game.ready(this.id, true);
   }
   get state() { return this.game.state; }
