@@ -54,6 +54,14 @@ export const HIDE = {
   reach: 1.8,
 };
 
+/** Thrown and placed gear. */
+export const THROW = {
+  speed: 12, lift: 2.5, gravity: 14,
+  fuse: 1.2, flashRange: 12, stun: 2.5, resist: 5,
+  smoke: 12, smokeRadius: 4, closeSight: 1.2, // even in smoke it can make out someone this close
+  sense: 6,
+};
+
 export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {
