@@ -9,6 +9,7 @@ import * as audio from "./audio.ts";
 import { board as hang, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawHud, flash, say } from "./hud.ts";
 import { clear, lockMouse, look, lower, padSeen, pollPad, role, sample, setup, toggles, type Action } from "./input.ts";
+import { isInventoryOpen } from "./inventory.ts";
 import { Net, Practice, where, type Hooks, type Session, type Snap } from "./net.ts";
 import { closePuzzle, isPuzzleOpen, openPuzzle, puzzleAct, puzzleTime } from "./puzzle.ts";
 import { tapeMarks } from "./camcorder.ts";
@@ -176,7 +177,7 @@ function nameItem(kind: string) {
   const [k, sub] = kind.split(":"), v = VALUABLES[kind];
   return v ? `${v.name}, ${dollars(v.value)}` : WEAPONS[kind]?.name ?? GEAR[kind]?.name ?? VESTS[kind]?.name ?? (k === "ammo" ? AMMO[sub as keyof typeof AMMO]?.name : k === "card" ? CARDS[sub]?.name : k === "medkit" ? "Medkit" : k === "bandage" ? "Bandage" : kind);
 }
-let struck = 0, fell = 0, yawWas = 0, pitchWas = 0, tear = 0, dazzle = 0, trauma = 0, pitchKick = 0, climb = 0, drift = 0, landed = 0, lean = 0, clicks = 0, hurtFrom: { x: number; z: number; until: number } | null = null;
+let glare = 1, struck = 0, fell = 0, yawWas = 0, pitchWas = 0, tear = 0, dazzle = 0, trauma = 0, pitchKick = 0, climb = 0, drift = 0, landed = 0, lean = 0, clicks = 0, hurtFrom: { x: number; z: number; until: number } | null = null;
 const shake = (n: number) => { trauma = Math.min(1, trauma + n); };
 /** Where your own shots leave the gun, in the building. */
 const muzzle = () => { const c = world.camera, m = world.mine.muzzle(); return m.applyMatrix4(c.matrixWorld); };
@@ -230,8 +231,10 @@ function prompt() {
   const u = usable(s.state, p); if (!u) return "";
   if (u.kind === "sabotage") return p.using ? "Keep holding" : `Hold to wreck the ${u.what === "exits" ? "exit" : "vault"} generator`;
   if (u.kind === "terminal") return "Use the computer";
-  const kind = s.state.items.get(u.id)!.kind, v = VALUABLES[kind];
-  if (!v) return kind === "ammo" ? "Take ammunition" : p.gun ? "Take the rounds from this pistol" : "Take the pistol";
+  if (u.kind === "save") return p.using ? "Keep holding" : `Hold to save ${nameOf(u.id)}`;
+  const kind = s.state.items.get(u.id)!.kind, v = VALUABLES[kind], gun = WEAPONS[kind];
+  if (gun) { const have = p[gun.slot]; return have === kind ? `Take the rounds from this ${gun.name.toLowerCase()}` : have ? `Swap your ${WEAPONS[have].name.toLowerCase()} for the ${gun.name.toLowerCase()}` : `Take the ${gun.name.toLowerCase()}`; }
+  if (!v) return `Take the ${nameItem(kind).toLowerCase()}`;
   const slots = `${v.slots} ${v.slots === 1 ? "slot" : "slots"}`;
   return hasRoom(p, kind) ? `Pick up ${v.name.toLowerCase()}, ${slots}` : `No room for the ${v.name.toLowerCase()}, it needs ${slots}`;
 }
@@ -347,7 +350,9 @@ function frame(now: number) {
   world.hand.visible = mode !== "none" && !toggles.fly && !hunter && !out && !(gun && WEAPONS[kind].slot === "primary") && !(gun && p!.reloading) && !(gun && world.mine.aim > 0.5);
   const reach = p?.lunge ? 1 : Math.sin(clawed * Math.PI);
   world.claws.forEach((c, i) => { const s = i ? 1 : -1; c.visible = hunter && !out; c.position.set(s * (r * 1.1 - reach * 0.12) + sx, -0.34 - sy + reach * 0.17, -0.5 - reach * 0.18); c.rotation.set(reach * 0.35, s * (0.15 - reach * 0.4), 0); });
-  world.beam.intensity = toggles.light && !hunter && !out && mode !== "none" ? 60 : mode === "none" ? 60 : 0;
+  // The camera's exposure: a wall right in front of you doesn't bleach the picture
+  { const f = cam.getWorldDirection(cam.position.clone()), a = cam.position, far = map.firstHit(a, { x: a.x + f.x * 7, y: a.y + f.y * 7, z: a.z + f.z * 7 }, session ? shutDoors(session.state) : undefined) * 7; glare += (Math.min(1, 0.12 + far / 6) - glare) * Math.min(1, dt * 7); }
+  world.beam.intensity = (toggles.light && !hunter && !out) || mode === "none" ? 95 * glare : 0;
   world.flash.intensity *= Math.exp(-dt * 26);
   { const u = world.tape, hp = p && !hunter && p.maxHp ? p.hp / p.maxHp : 1; u.glitch.value = calm.matches ? 0 : tear; u.white.value = Math.min(1, dazzle); u.low.value += ((p && !out && hp < 0.4 ? (0.4 - hp) * 1.6 : p?.status === "down" ? 0.8 : 0) - u.low.value) * Math.min(1, dt * 3); }
 
@@ -387,7 +392,7 @@ function frame(now: number) {
   if (threat && now > threat.until) threat = null;
   const line = playing() ? prompt() : "";
   drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: !!gun, touch: isTouch, pad: padSeen, watching, threat: threat ? { angle: Math.atan2(e.x - threat.x, e.z - threat.z) - look.yaw, text: threat.text } : null });
-  for (const [id, on] of [["t-fly", mode === "look"], ["t-sneak", !!walker], ["t-fire", !!gun || (hunter && !out)], ["t-use", !!line], ["t-reload", !!gun && loaded(p!) < gun.magazine], ["t-aim", !!gun], ["t-swap", !!p?.primary && !!p.secondary && !out], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) if ($(id).hidden === on) $(id).hidden = !on;
+  for (const [id, on] of [["t-fly", mode === "look"], ["t-sneak", !!walker], ["t-fire", !!gun || (hunter && !out)], ["t-use", !!line], ["t-reload", !!gun && loaded(p!) < gun.magazine], ["t-aim", !!gun], ["t-swap", !!p?.primary && !!p.secondary && !out], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) { const b = $(id); if (b && b.hidden === on) b.hidden = !on; }
   $("t-sneak").classList.toggle("on", !!walker?.sneaking);
   for (const [id, on] of [["t-crouch", toggles.crouch], ["t-light", toggles.light], ["t-fly", toggles.fly]] as const) $(id).classList.toggle("on", on);
   drawBar();

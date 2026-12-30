@@ -18,6 +18,7 @@ export type Hooks = {
   closed: () => void;
 };
 
+export type Ask = "ready" | "bot" | "solve" | "act" | "map" | "kit";
 export abstract class Session {
   others = new Map<string, Other>();
   offline = false;
@@ -30,7 +31,7 @@ export abstract class Session {
   /** Can this player walk right now? */
   get active() { const p = this.me; return !!p && p.status === "up" && this.state.phase !== "results"; }
   abstract send(i: Input): void;
-  abstract ask(what: "ready" | "bot" | "solve", value: unknown): void;
+  abstract ask(what: Ask, value: unknown): void;
   abstract leave(): void;
 
   protected watch() {
@@ -104,7 +105,7 @@ export class Practice extends Session {
   }
   get state() { return this.game.state; }
   leave() {}
-  ask(what: string, value: unknown) { if (what === "solve") this.game.solve(this.id, value); else if (what === "ready") this.game.ready(this.id, value === true); }
+  ask(what: string, value: unknown) { const g = this.game; if (what === "solve") g.solve(this.id, value); else if (what === "ready") g.ready(this.id, value === true); else if (what === "act") g.act(this.id, value); else if (what === "map") g.setMap(String(value)); }
   send(i: Input) {
     const { x, y, z } = this.body, was = this.state.phase;
     this.game.input(this.id, [i]); this.game.tick();

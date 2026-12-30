@@ -1,6 +1,6 @@
 // What you see while playing: small brass things in the corners, painted words, and nothing in the middle unless it matters.
 import type { Match, Player } from "../../shared/state.ts";
-import { HUMAN, MONSTER, PISTOL, VALUABLES } from "../../shared/tuning.ts";
+import { HUMAN, MONSTER, NET as PISTOL, VALUABLES } from "../../shared/tuning.ts";
 import { waiting } from "./board.ts";
 import { measure, write } from "./letters.ts";
 

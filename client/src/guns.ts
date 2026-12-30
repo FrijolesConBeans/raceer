@@ -3,9 +3,16 @@
 import * as THREE from "three";
 
 type P = [number, number][];
-const metal = (c: number, rough = 0.42, m = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: m });
+/** Wear and grain, painted once. Plates carry their centimetre positions as texture coordinates, so the grain keeps its scale on every gun. */
+function grain(streaky: boolean, scale: number) {
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d")!; g.fillStyle = "#d8d8d8"; g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < (streaky ? 420 : 900); i++) { const v = 150 + Math.random() * 105, x = Math.random() * 256, y = Math.random() * 256; g.strokeStyle = `rgba(${v},${v},${v},${streaky ? 0.35 : 0.22})`; g.lineWidth = streaky ? 0.6 + Math.random() * 2 : 0.5 + Math.random() * 0.8; g.beginPath(); g.moveTo(x, y); if (streaky) g.bezierCurveTo(x + 60, y + Math.random() * 8 - 4, x + 130, y + Math.random() * 10 - 5, x + 200, y); else g.lineTo(x + Math.random() * 26 - 13, y + Math.random() * 7 - 3.5); g.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / scale, 1 / scale); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+const scratched = typeof document === "undefined" ? null : grain(false, 9), figured = typeof document === "undefined" ? null : grain(true, 14);
+const metal = (c: number, rough = 0.42, m = 0.75) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, metalness: m, map: scratched, roughnessMap: scratched });
 const steel = metal(0x4a4d50), black = metal(0x1f2123, 0.55, 0.45), worn = metal(0x7d8083, 0.32, 0.85), nickel = metal(0xa9a69c, 0.25, 0.9);
-const wood = new THREE.MeshStandardMaterial({ color: 0x4b3323, roughness: 0.6 }), rubber = new THREE.MeshStandardMaterial({ color: 0x191a1a, roughness: 0.95 }), brass = metal(0xb98b3e, 0.35, 0.8), shellRed = new THREE.MeshStandardMaterial({ color: 0x8f2f24, roughness: 0.6 });
+const wood = new THREE.MeshStandardMaterial({ color: 0x5a3d29, roughness: 0.62, map: figured }), rubber = new THREE.MeshStandardMaterial({ color: 0x191a1a, roughness: 0.95 }), brass = metal(0xb98b3e, 0.35, 0.8), shellRed = new THREE.MeshStandardMaterial({ color: 0x8f2f24, roughness: 0.6 });
 
 /** A flat part cut from its side view, with softened edges that catch the light. */
 function plate(points: P, wide: number, m: THREE.Material, bevel = 0.18) {

@@ -34,7 +34,10 @@ export function build(canvas: HTMLCanvasElement) {
   };
 
   // Your own flashlight, held low on the right
-  const beam = torch(true); beam.position.set(0.22, -0.2, 0); beam.target.position.set(0, -0.03, -10);
+  // A real torch throws a hot middle, a ring and a soft spill, never an even disc
+  const glass = document.createElement("canvas"); glass.width = glass.height = 256; { const g = glass.getContext("2d")!, r = g.createRadialGradient(128, 128, 0, 128, 128, 128); for (const [a, v] of [[0, 255], [0.16, 235], [0.3, 150], [0.42, 118], [0.5, 128], [0.58, 92], [0.8, 44], [1, 0]]) r.addColorStop(a, `rgb(${v},${v},${v})`); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }
+  const cookie = new THREE.CanvasTexture(glass);
+  const beam = torch(true); beam.map = cookie; beam.angle = 0.56; beam.penumbra = 0.5; beam.position.set(0.22, -0.2, 0); beam.target.position.set(0, -0.03, -10);
   const hand = new THREE.Group();
   const grip = new THREE.MeshStandardMaterial({ color: 0x3a3b3a, roughness: 0.45, metalness: 0.6 }), skin = new THREE.MeshStandardMaterial({ color: 0x9b7259, roughness: 0.8 });
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.2, 14), grip); barrel.rotation.x = Math.PI / 2;

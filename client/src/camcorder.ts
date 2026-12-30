@@ -24,7 +24,7 @@ const SHADER = {
       col = mix(col, vec3(grey) * vec3(1.02, 0.98, 0.94), night * 0.55);
       col = col * vec3(1.0, 0.985, 0.955) + vec3(0.0045, 0.006, 0.0075) * amount; // blacks on tape are never quite black
       float dark = 1.0 - smoothstep(0.0, 0.5, grey), grain = rnd(at * size * 0.5 + fract(time * 7.13) * 91.7) - 0.5;
-      col += grain * (0.012 + 0.03 * dark * sqrt(grey + 0.004)) * amount * 1.6;
+      col += grain * (0.010 + 0.021 * dark * sqrt(grey + 0.004)) * amount * 1.6;
       col *= 1.0 - 0.025 * amount * (0.5 + 0.5 * sin(at.y * size.y * 1.5707));
       col *= 1.0 - smoothstep(0.18, 0.95, r) * (0.55 * amount + low * 0.3);
       // Looking through a rifle scope: a round window with a thin cross
