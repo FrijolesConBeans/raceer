@@ -247,14 +247,12 @@ const changed = (key: string) => { const e = $("crew").firstElementChild as HTML
 const settle = (phase: string, key: string) => { $("menu").dataset.phase = phase; ($("crew").firstElementChild as HTMLElement).dataset.key = key; repaint(); };
 const eight = (list: Hung[]) => [...list, ...Array<null>(Math.max(0, 8 - list.length)).fill(null)];
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
-const names = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
 /** Everyone in the match with you first and called "You". */
 const everyone = (m: Match, id: string) => [...m.players.entries()].map(([k, p]) => ({ p: p as Player, me: k === id, name: k === id ? "You" : p.name })).sort((a, b) => Number(b.me) - Number(a.me));
 /** Who the lobby is still waiting for, as a sentence. The HUD shows the same one. */
 export function waiting(m: Match, id: string) {
   if (m.countdown) return `Starting in ${m.countdown}`;
-  const l = everyone(m, id).filter(({ p }) => p.connected && !p.ready).map((e) => (e.me ? "you" : e.name));
-  return l.length ? `Waiting for ${names(l)}` : "";
+  return m.host === id ? "Start the round when everyone is in" : `Waiting for ${m.players.get(m.host)?.name ?? "the host"} to start`;
 }
 
 // ---- Which map. Before a round it is this browser's choice; in a lobby it is the room's.
@@ -289,18 +287,18 @@ const things = (bag: string) => { const n = new Map<string, number>(); for (cons
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function drawLobby(m: Match, id: string) {
-  const all = everyone(m, id), me = m.players.get(id), alone = all.length < 2, bot = m.vsBot || alone;
+  const all = everyone(m, id), alone = all.length < 2, bot = m.vsBot || alone;
   put("when", waiting(m, id));
   inRoom = m.map; $("mapbtn").hidden = false;
   $("powersbtn").hidden = bot; // only worth asking when one of the people here could be the monster
-  const key = JSON.stringify(["lobby", m.map, bot, alone, all.map(({ p, name }) => [name, p.ready, p.connected])]); if (!changed(key)) return;
-  put("ready", me?.ready ? "Ready" : "Not ready"); $("ready").dataset.metal = me?.ready ? "brass" : "zinc"; $("ready").ariaPressed = String(!!me?.ready);
+  const key = JSON.stringify(["lobby", m.map, bot, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
+  const boss = m.host === id; put("ready", boss ? (m.countdown ? "Stop" : "Start round") : ""); $("ready").dataset.metal = "brass"; ($("mapbtn") as HTMLButtonElement).disabled = !boss;
   if (!bot) sendKit();
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose
-  put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone;
+  put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone || !boss;
   labelMap(m.map);
   put("own", ""); put("fate", ""); hang("back", []); $("tally").hidden = true;
-  hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: p.ready ? "Ready" : "Not ready", metal: p.ready ? "brass" : "zinc" }))));
+  hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: m.players.get(m.host) === p ? "Host" : "In the hall", metal: m.players.get(m.host) === p ? "brass" : "zinc" }))));
   settle("lobby", key);
 }
 
@@ -338,6 +336,6 @@ export function drawCrew(m: Match, id: string) {
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
 export function clearRound() {
-  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; labelMap(chosen); $("mapbtn").hidden = false; $("tally").hidden = $("powersbtn").hidden = true;
+  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; ($("mapbtn") as HTMLButtonElement).disabled = false; labelMap(chosen); $("mapbtn").hidden = false; $("tally").hidden = $("powersbtn").hidden = true;
   for (const i of ["when", "own", "fate", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
 }

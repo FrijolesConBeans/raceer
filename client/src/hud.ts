@@ -74,7 +74,7 @@ function weapons(me: Player, v: HudView) {
 function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; text: string; count: string; stays: boolean } {
   const all = [...m.players.values()], inside = all.filter((p) => !p.monster && p.status === "up").length;
   const none = { clock: "", why: "", text: "", count: "", stays: true };
-  if (m.phase === "lobby") return { ...none, clock: m.countdown ? String(m.countdown) : "", text: m.countdown ? "Get ready" : waiting(m, v.id), count: !m.countdown && !me.ready && !v.touch ? `Get ready on the board: ${KEYS.menu[+v.pad]}` : "" };
+  if (m.phase === "lobby") return { ...none, clock: m.countdown ? String(m.countdown) : "", text: m.countdown ? "Get ready" : waiting(m, v.id), count: "" };
   if (m.phase === "results") return { ...none, text: m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "" };
   const late = m.exits !== "sealed" && !m.monsterDead && m.roundLeft > 0 && m.roundLeft <= 180;
   const [clock, why] = m.vault === "closing" ? [String(m.vaultLeft), "Vault seals"] : m.exits === "sealed" && m.lockLeft ? [minutes(m.lockLeft), me.monster ? "Until they lose" : "Time left"] : late ? [minutes(m.roundLeft), "Until the exits seal"] : ["", ""];
@@ -172,7 +172,7 @@ function crosshair(v: HudView, live: boolean) {
 }
 
 export function drawHud(v: HudView) {
-  const { m, me } = v, live = !!m && !!me && m.phase === "play" && me.status === "up", human = live && !me!.monster, beast = live && me!.monster;
+  const { m, me } = v, live = !!m && !!me && m.phase !== "results" && me.status === "up", human = live && !me!.monster, beast = live && me!.monster;
   if (m) track(m); // the results screen wants to know how long everyone lasted
   if (!same("touch", v.touch)) $("hud").classList.toggle("thumbs", v.touch); // leaves room for the buttons
   if (!same("beast", !!beast)) {

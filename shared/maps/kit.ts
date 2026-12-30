@@ -371,29 +371,30 @@ export class Kit {
     }
   }
 
-  finish(id: string, name: string, o: { spawn: string; monster: string; exits: string[]; vault: string; generators: { exits: string; vault: string }; marks: string[]; custom?: (k: Kit) => void }): MapDef & { lamps: KitLamp[]; rich: number } {
+  finish(id: string, name: string, o: { spawn: string; monster?: string; exits?: string[]; vault?: string; generators?: { exits: string; vault: string }; marks: string[]; custom?: (k: Kit) => void }): MapDef & { lamps: KitLamp[]; rich: number } {
     this.open(); this.walls(); this.slabs(); this.findRuns(); this.baffles();
     const reach = this.flood(this.get(o.spawn), false); for (const r of this.rooms) r.locked = !r.cells.some(([x, z]) => reach.has(spot(r.lv, x, z)));
     // Generators first: they are solid, 2.4 m wide, and the monster needs the floor on both sides
     const gen = (rid: string): { at: Spot } => { const r = this.get(rid), [x, z, w, d] = r.rects[0]; const at: Spot = [this.X(x) + w, r.lv * STOREY, this.Z(z) + d + 0.5]; this.boxes.push({ c: [at[0], at[1] + 0.76, at[2]], s: [2.4, 1.52, 1.2], unseen: true }); r.taken.push({ x0: at[0] - 1.2, x1: at[0] + 1.2, z0: at[2] - 0.6, z1: at[2] + 0.6, soft: false, h: 2 }, { x0: at[0] - 2.2, x1: at[0] + 2.2, z0: at[2] - 2.1, z1: at[2] + 2.1, soft: true, h: 0 }); return { at }; };
-    const generators = { exits: gen(o.generators.exits), vault: gen(o.generators.vault) };
+    // A place without a round in it, such as the waiting hall, keeps these far below the floor
+    const away: Spot = [0, -60, 0], generators = o.generators ? { exits: gen(o.generators.exits), vault: gen(o.generators.vault) } : { exits: { at: away }, vault: { at: away } }, exits = o.exits ?? [];
     const S = this.get(o.spawn), [sx, sz, sw, sd] = S.rects[0], mx = this.X(sx) + sw, mz = this.Z(sz) + sd, spawns: Spot[] = Array.from({ length: 8 }, (_, i) => [mx + ((i % 4) - 1.5) * 1.1, S.lv * STOREY, mz + (i < 4 ? -0.6 : 0.6)]);
     S.taken.push({ x0: mx - 2.4, x1: mx + 2.4, z0: mz - 1.3, z1: mz + 1.3, soft: true, h: 0 });
-    const M = this.get(o.monster), [ax, az, aw, ad] = M.rects[0], monsterSpawn: Spot = [this.X(ax) + (aw >> 1) * 2 + 1, M.lv * STOREY, this.Z(az) + (ad >> 1) * 2 + 1]; M.taken.push({ x0: monsterSpawn[0] - 1.5, x1: monsterSpawn[0] + 1.5, z0: monsterSpawn[2] - 1.5, z1: monsterSpawn[2] + 1.5, soft: true, h: 0 });
-    this.computers(); this.pillars(); o.custom?.(this);
-    for (const r of this.rooms) { DRESS[r.kind]?.(this, r); this.safely(r, () => this.split(r)); this.safely(r, () => this.fill(r)); }
+    const M = this.get(o.monster ?? o.spawn), [ax, az, aw, ad] = M.rects[0], monsterSpawn: Spot = [this.X(ax) + (aw >> 1) * 2 + 1, M.lv * STOREY, this.Z(az) + (ad >> 1) * 2 + 1]; M.taken.push({ x0: monsterSpawn[0] - 1.5, x1: monsterSpawn[0] + 1.5, z0: monsterSpawn[2] - 1.5, z1: monsterSpawn[2] + 1.5, soft: true, h: 0 });
+    this.computers(); if (o.vault) this.pillars(); o.custom?.(this);
+    for (const r of this.rooms) { DRESS[r.kind]?.(this, r); if (o.vault) this.safely(r, () => this.split(r)); this.safely(r, () => this.fill(r)); }
     this.guide(o.marks); this.lights(); this.overhead();
     // Loot: no more than a few places a room, more behind locked doors, and those come first in the list
     const paths = new Map<R, ReturnType<Kit["walk"]>>(), near = (t: { at: Spot; room: R }) => { if (HALLS.has(t.room.kind)) return true; let w = paths.get(t.room); if (!w) paths.set(t.room, (w = this.walk(t.room))); return w.list.some((p) => Math.hypot(p.x - t.at[0], p.z - t.at[2]) < 1.7); };
     const count = new Map<R, number>(), vaultLoot: Spot[] = [], loot: Spot[][] = [[], []];
     for (const t of this.tops.map((v) => ({ v, k: this.rnd() })).sort((a, b) => a.k - b.k)) { const { at, room } = t.v, n = count.get(room) ?? 0; if (!near(t.v)) continue; if (room.kind === "vault") { if (vaultLoot.length < 6) vaultLoot.push(at); continue; } if (n >= (room.locked ? 6 : HALLS.has(room.kind) ? 1 : 3)) continue; count.set(room, n + 1); loot[room.locked ? 0 : 1].push(at); }
-    const V = this.get(o.vault).rects[0], rect = ([x, z, w, d]: Rect): [number, number, number, number] => [this.X(x), this.X(x + w), this.Z(z), this.Z(z + d)];
+    const V = o.vault ? this.get(o.vault).rects[0] : null, rect = ([x, z, w, d]: Rect): [number, number, number, number] => [this.X(x), this.X(x + w), this.Z(z), this.Z(z + d)];
     // Hollow shafts and stairs belong to every floor they pass through
     const rooms: RoomDef[] = this.rooms.flatMap((r) => this.blocks(r.cells).map((b) => ({ name: r.name, kind: r.kind, area: rect(b), y: r.lv * STOREY, h: (r.tall ?? 0) * STOREY + r.look.h })));
     return {
-      id, name, boxes: this.boxes, rooms, props: this.props, lamps: this.lamps, doors: this.doors, gates: { vault: this.gates[o.vault], exits: o.exits.map((e) => this.gates[e]) },
-      vaultArea: rect(V), exitAreas: o.exits.map((e) => rect(this.get(e).rects[0])), generators, terminals: this.terminals, loot: loot.flat(), vaultLoot, hides: this.hides, benches: this.benches, spawns, monsterSpawn,
-      signs: { exits: o.exits.map((e) => this.signs[e]), vault: this.signs.vault }, rich: loot[0].length,
+      id, name, boxes: this.boxes, rooms, props: this.props, lamps: this.lamps, doors: this.doors, gates: { vault: o.vault ? this.gates[o.vault] : { c: away, s: [1, 1, 1] }, exits: exits.map((e) => this.gates[e]) },
+      vaultArea: V ? rect(V) : [0, 0, 0, 0], exitAreas: exits.map((e) => rect(this.get(e).rects[0])), generators, terminals: this.terminals, loot: loot.flat(), vaultLoot, hides: this.hides, benches: this.benches, spawns, monsterSpawn,
+      signs: { exits: exits.map((e) => this.signs[e]), vault: this.signs.vault ?? { at: away, yaw: 0 } }, rich: loot[0].length,
     };
   }
   /** The plan as text, for the person drawing it. */

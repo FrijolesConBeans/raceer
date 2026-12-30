@@ -31,9 +31,10 @@ export class BelowRoom extends Room<{ state: Match }> {
     taken.add(this.roomId);
     await this.setPrivate(true);
     this.onMessage("i", (c: Client, list: unknown) => this.game.input(c.sessionId, list));
-    this.onMessage("ready", (c: Client, yes: unknown) => this.game.ready(c.sessionId, yes === true));
-    this.onMessage("bot", (_c: Client, yes: unknown) => this.game.setBot(yes === true));
-    this.onMessage("map", (_c: Client, id: unknown) => this.game.setMap(String(id)));
+    const host = (c: Client) => c.sessionId === this.state.host;
+    this.onMessage("go", (c: Client) => this.game.go(c.sessionId));
+    this.onMessage("bot", (c: Client, yes: unknown) => { if (host(c)) this.game.setBot(yes === true); });
+    this.onMessage("map", (c: Client, id: unknown) => { if (host(c)) this.game.setMap(String(id)); });
     this.onMessage("kit", (c: Client, kit: unknown) => this.game.kit(c.sessionId, kit));
     this.onMessage("act", (c: Client, msg: unknown) => this.game.act(c.sessionId, msg));
     this.onMessage("solve", (c: Client, turns: unknown) => this.game.solve(c.sessionId, turns));
@@ -50,6 +51,7 @@ export class BelowRoom extends Room<{ state: Match }> {
   onDrop(client: Client) {
     const p = this.state.players.get(client.sessionId);
     if (p) p.connected = false;
+    this.game.pickHost();
     this.allowReconnection(client, NET.reconnectSeconds);
   }
   onReconnect(client: Client) {

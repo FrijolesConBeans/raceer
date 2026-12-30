@@ -18,7 +18,7 @@ export type Hooks = {
   closed: () => void;
 };
 
-export type Ask = "ready" | "bot" | "solve" | "act" | "map" | "kit";
+export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "kit";
 export abstract class Session {
   others = new Map<string, Other>();
   offline = false;
@@ -101,7 +101,7 @@ export class Practice extends Session {
   constructor(map: string, body: Body, hooks: Hooks) {
     super(body, hooks);
     this.game = new Game((e) => hooks.event(e)); this.game.setMap(map);
-    this.game.join(this.id, "You"); this.game.setBot(true); this.game.ready(this.id, true);
+    this.game.join(this.id, "You"); this.game.setBot(true);
   }
   get state() { return this.game.state; }
   leave() {}
@@ -109,7 +109,7 @@ export class Practice extends Session {
   send(i: Input) {
     const { x, y, z } = this.body, was = this.state.phase;
     this.game.input(this.id, [i]); this.game.tick();
-    if (this.state.phase === "lobby") this.game.ready(this.id, true); // the next round starts by itself
+    if (this.state.phase === "lobby") { this.game.setBot(true); this.game.start(); } // alone there is nobody to wait for
     copyBody(this.body, this.me as unknown as Body);
     if (was !== this.state.phase || Math.hypot(x - this.body.x, z - this.body.z) > 2) this.hooks.moved(x - this.body.x, y - this.body.y, z - this.body.z);
     if (++this.n % Math.round((NET.patchMs / 1000) * TICK) === 0) this.watch();

@@ -4,6 +4,7 @@ import type { World } from "../../shared/world.ts";
 import type { Match } from "../../shared/state.ts";
 import { AMMO, CARDS, PARTS, WEAPONS } from "../../shared/items.ts";
 import type { Point } from "../../shared/world.ts";
+import { MAPS } from "../../shared/maps/index.ts";
 import { lampAt } from "./building.ts";
 import { gunCopy } from "./guns.ts";
 import { flatten } from "./flatten.ts";
@@ -79,9 +80,20 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
   // Everything that depends on the map: big gates that slide up, ordinary doors that swing, signs and generators
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x74776f, roughness: 0.55, metalness: 0.4 }), wood = paint(0x5c4a38, 0.85), tint: Record<string, THREE.Material> = { green: paint(0x4fa35a), blue: paint(0x4a7fc4), yellow: paint(0xd2ad3c), red: paint(0xc0463a), black: paint(0x222226) };
   let w: World, fixed = new THREE.Group(), slabs: { o: THREE.Group; y: number; tall: number }[] = [], signs: ((open: boolean) => void)[] = [], gens: Record<string, THREE.MeshBasicMaterial> = {}, swings: { o: THREE.Group; k: number; strip: THREE.Mesh; bar: THREE.Group; jam: THREE.Object3D }[] = [];
+  let notes: ((m: Match, code: string, host: boolean) => void)[] = [];
+  /** A chalkboard on the wall of the hall. */
+  const chalk = (at: readonly number[], yaw: number, lines: (m: Match, code: string, host: boolean) => string[]) => {
+    const c = document.createElement("canvas"); c.width = 768; c.height = 512; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; let was = "";
+    const o = new THREE.Group(); o.position.set(at[0], at[1], at[2]); o.rotation.y = yaw; o.add(box(2.72, 1.88, 0.05, wood, 0, 0, 0)); const f = new THREE.Mesh(new THREE.PlaneGeometry(2.58, 1.72), new THREE.MeshBasicMaterial({ map: t, color: 0xb9b9b9 })); f.position.z = 0.03; o.add(f); fixed.add(o);
+    return (m: Match, code: string, host: boolean) => { const l = lines(m, code, host), k = l.join("|"); if (k === was) return; was = k; const g = c.getContext("2d")!; g.fillStyle = "#1f2b26"; g.fillRect(0, 0, 768, 512); g.fillStyle = "#e6e4da"; g.textAlign = "left"; l.forEach((s, i) => { g.font = i ? "500 44px sans-serif" : "700 76px sans-serif"; g.globalAlpha = i ? 0.88 : 1; g.fillText(s, 44, i ? 122 + i * 47 : 96, 690); }); g.globalAlpha = 1; t.needsUpdate = true; };
+  };
   function load(next: World) {
     scene.remove(fixed); fixed = new THREE.Group(); scene.add(fixed); w = next; const d = w.def;
     fx.clear(); for (const p of pc) scene.remove(p.root); pc.length = 0; for (const o of loot.values()) scene.remove(o); loot.clear();
+    notes = d.hall ? [
+      chalk(d.hall.map.at, d.hall.map.yaw, (m, _c, host) => [MAPS.find((x) => x.id === m.map)?.name ?? "", m.map === "bunker" ? "A Cold War command post on two floors" : "An abandoned hospital with a basement", "", host ? "Use this board to change the map" : "The host picks the map"]),
+      chalk(d.hall.start.at, d.hall.start.yaw, (m, code, host) => [m.countdown ? `Starting in ${m.countdown}` : `Room ${code}`, ...[...m.players].map(([id, p]) => p.name + (id === m.host ? ", host" : "") + (p.connected ? "" : ", lost connection")).slice(0, 7), host ? "Use this board to start" : "The host starts the round"]),
+    ] : [];
     slabs = [d.gates.vault, ...d.gates.exits].map((g) => {
       const o = new THREE.Group(); o.position.set(...g.c); o.add(box(...g.s, doorMat)); const wide = g.s[0] > g.s[2];
       for (const y of [-0.3, 0, 0.3]) o.add(wide ? box(g.s[0] * 0.94, 0.07, g.s[2] + 0.06, metal, 0, y * g.s[1], 0) : box(g.s[0] + 0.06, 0.07, g.s[2] * 0.94, metal, 0, y * g.s[1], 0));
@@ -113,6 +125,8 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
   return {
     load,
     fx,
+    /** The two boards in the waiting hall, redrawn only when something on them changes. */
+    boards(m: Match, code: string, host: boolean) { for (const b of notes) b(m, code, host); },
     /** One pellet or bullet: a streak, then a mark on the wall or a spray off whoever it hit. */
     shot: (from: Point, to: Point, hit: boolean, loud = 1) => fx.shot(w, from, to, hit, loud),
     update(m: Match | null, dt: number, now: number, cam: THREE.Vector3) {

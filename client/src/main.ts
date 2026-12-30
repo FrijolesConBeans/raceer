@@ -1,4 +1,4 @@
-import { MAPS, world as loadMap } from "../../shared/maps/index.ts";
+import { MAPS, placeOf, world as loadMap } from "../../shared/maps/index.ts";
 import { makePuzzle } from "../../shared/puzzles.ts";
 import { hasRoom, shutDoors, usable } from "../../shared/match.ts";
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
@@ -40,10 +40,11 @@ const spawns = () => map.def.spawns;
 function goTo(id: string) { if (id && id !== map.def.id) { map = loadMap(id); world.load(map); } }
 /** Building a map stops the page for a moment, so the words go up first and the work starts once they are on screen. */
 let loading = false;
-function soon(id: string, then: () => void) {
+function soon(id: string, then: () => void, ahead = false) {
   if (!id || id === map.def.id) return then();
+  if (world.ready(loadMap(id))) { goTo(id); return then(); }
   if (loading) return; loading = true; $("loading").textContent = `Loading ${MAPS.find((x) => x.id === id)?.name.toLowerCase() ?? "the map"}`; $("loading").hidden = false;
-  requestAnimationFrame(() => setTimeout(() => { goTo(id); loading = false; $("loading").hidden = true; then(); }, 60));
+  requestAnimationFrame(() => setTimeout(() => { if (ahead) world.prepare(loadMap(id)); else goTo(id); loading = false; $("loading").hidden = true; then(); }, 60));
 }
 const body = newBody(spawns()[0]), before = newBody(spawns()[0]);
 const slip = { x: 0, y: 0, z: 0 }; // leftover server correction, eased away
@@ -58,6 +59,9 @@ const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("me
 const playing = () => mode !== "none" && !menu && !isPuzzleOpen() && !isInventoryOpen() && !isBenchOpen();
 const me = () => session?.me ?? null;
 const phase = () => session?.state.phase ?? "";
+/** Guns work in a round and in the hall before it. */
+const armed = () => phase() === "play" || phase() === "lobby";
+const host = () => !!session && session.state.host === session.id;
 
 /** What someone is holding, as a WEAPONS key, or "". */
 const held = (p: { hands: string; primary: string; secondary: string } | null | undefined) => (p?.hands === "primary" ? p.primary : p?.hands === "secondary" ? p.secondary : "");
@@ -115,7 +119,7 @@ async function online(code: string | null) {
   try {
     copyBody(body, newBody(spawns()[0]));
     const n: Net = await Net.open(code, body, hooks(() => session === n));
-    session = n; if (!code) n.ask("map", chosenMap()); n.ask("kit", kit()); enter("play"); openMenu(); // the board is the waiting room
+    session = n; if (!code) n.ask("map", chosenMap()); n.ask("kit", kit()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
   } catch (e) {
     const status = (e as { code?: number })?.code; // 1006: the page loads but live connections are cut, common on school networks
     fail(status === 1006 ? "This network is blocking live connections. Try mobile data or another Wi-Fi." : code ? `Couldn't join ${code}. Check the code and that the room is still open.` : "Couldn't reach the game server. Wait a minute and try again.");
@@ -134,7 +138,7 @@ $("practice").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(s
 $("solo").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); enter("look"); resume(); });
 $("host").onclick = () => online(null);
 $("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
-$("ready").onclick = () => session?.ask("ready", !me()?.ready);
+$("ready").onclick = () => { session?.ask("go", true); resume(); };
 $("vsbot").onclick = () => session?.ask("bot", !session.state.vsBot);
 $("resume").onclick = resume;
 $("leave").onclick = () => quit();
@@ -228,10 +232,10 @@ function happened(e: GameEvent) {
     case "start": say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
     case "shot": {
       const shooter = s.state.players.get(e.id), gun = shooter ? fitted(e.weapon, partsOf(shooter)) : WEAPONS[e.weapon], from = mine ? muzzle() : people.get(e.id)?.muzzle() ?? at(e.id, 1.4), loud = e.weapon === "smg" ? 0 : 1;
-      for (const t of e.to) things.shot(from, { x: t[0], y: t[1], z: t[2] }, e.hit, loud);
+      for (const t of e.to) things.shot(from, { x: t[0], y: t[1], z: t[2] }, e.hit && phase() === "play", loud);
       if (mine) { if (e.hit) { flash("hit"); audio.own("ding", 0.5); } }
       else { audio.play(`shot:${e.weapon}`, from, gun.noise < WEAPONS[e.weapon].noise * 0.6 ? 0.8 : 1.7, gun?.noise ?? SOUND.farRange); world.flash.position.set(from.x, from.y, from.z); world.flash.intensity = 40 * (gun.flash ?? 1); if (hunter && Math.hypot(from.x - body.x, from.z - body.z) < gun.noise) threat = { ...from, text: "Gunfire", until: performance.now() + 2500 }; }
-      if (e.hit) for (const [id, a] of people) if (a.monster || id !== e.id) { const q = a.root.position, t = e.to[0]; if (Math.hypot(q.x - t[0], q.z - t[2]) < 1) a.hurt(); }
+      if (e.hit && phase() === "play") for (const [id, a] of people) if (a.monster || id !== e.id) { const q = a.root.position, t = e.to[0]; if (Math.hypot(q.x - t[0], q.z - t[2]) < 1) a.hurt(); }
       break;
     }
     case "bang": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; things.fx.bang(e.kind, p); audio.play("bang", p, e.kind === "flash" ? 2 : 0.6, SOUND.farRange); if (e.kind === "flash" && map.firstHit(world.camera.position, { ...p, y: p.y + 0.3 }, shutDoors(s.state)) >= 1) { const d = world.camera.position.distanceTo(p as any); dazzle = Math.max(dazzle, (hunter ? 1.6 : 0.8) * Math.max(0, 1 - d / 16)); shake(0.5 * Math.max(0, 1 - d / 14)); } break; }
@@ -283,6 +287,8 @@ function prompt() {
     const d = s.state.doors[u.door]; if (p.using) return "Keep still"; if (d.bar) return p.monster ? "Swing to break the barricade" : "Barricaded"; if (d.jam) return p.monster ? "Something is holding this door" : `Held shut for ${d.jam} s`; if (p.monster) return d.lock ? "Push through to break it down" : "Push through the door"; if (!d.lock) return d.open ? "Shut the door" : "Open the door";
     const card = CARDS[d.lock]?.name.toLowerCase(); return p.cards.split(",").includes(d.lock) ? `Unlock with the ${card}` : p.gear.includes("lockpick") ? `Pick the lock, or find a ${card}` : `Locked. Needs a ${card}`;
   }
+  if (u.kind === "start") return s.state.countdown ? "Stop the countdown" : "Start the round";
+  if (u.kind === "map") return `Change the map: ${MAPS[(MAPS.findIndex((x) => x.id === s.state.map) + 1) % MAPS.length].name.toLowerCase()}`;
   if (u.kind === "bench") return "Use the workbench";
   if (u.kind === "hide") return "Hide in here";
   if (u.kind === "unhide") return "Climb out";
@@ -298,14 +304,17 @@ let wasPhase = "", bail = 0, asked = "", died = 0, watch = "", heldFire = false,
 /** Once per frame: react to the round moving from waiting to playing to results. */
 function follow() {
   const s = session; if (!s?.state.phase) return;
-  if (s.state.map !== map.def.id) { soon(s.state.map, settle); return; }
+  const here = s instanceof Net ? placeOf(s.state) : s.state.map;
+  if (here !== map.def.id) { soon(here, settle); return; }
+  // While everyone waits, the next map is put together, so the round starts at once
+  if (phase() === "lobby" && s instanceof Net && !world.ready(loadMap(s.state.map))) { soon(s.state.map, () => {}, true); return; }
   if (phase() !== wasPhase) {
     const first = !wasPhase; wasPhase = phase(); darkUntil = staticUntil = 0; strides.clear(); threat = null; watch = ""; closePuzzle(); closeInventory(); closeBench();
     for (const a of people.values()) a.remove(); people.clear();
     toggles.crouch = false; toggles.light = true; settle();
     if (phase() === "play") { look.yaw = me()?.yaw ?? 0; look.pitch = 0; if (menu) resume(); }
     else if (phase() === "results") { died = died || performance.now(); setTimeout(() => { if (session === s && phase() === "results") openMenu(); }, 1800); }
-    else if (!first) { look.yaw = look.pitch = 0; if (menu) show(); }
+    else { look.yaw = look.pitch = 0; if (!first && menu) resume(); }
   }
   const p = me(), spot = p?.using.startsWith("t") ? p.using : "";
   if (spot && !isPuzzleOpen() && asked !== spot && !menu) {
@@ -337,7 +346,7 @@ function tickOnce() {
   const kind = held(p), gun = kind ? fitted(kind, partsOf(p)) : undefined;
   // The monster winds up while the button is held and swings on letting go
   const letGo = heldFire && !(i.buttons & FIRE); if (p?.monster) windup = i.buttons & FIRE && p.cooldown <= 0 ? Math.min(1, windup + DT / 0.9) : letGo ? windup : 0;
-  if (p?.status === "up" && phase() === "play" && (p.monster ? letGo : i.buttons & FIRE) && wait <= 0) {
+  if (p?.status === "up" && armed() && (p.monster ? letGo : i.buttons & FIRE) && wait <= 0) {
     if (p.monster) { if (p.cooldown <= 0 && !p.lunge) { clawed = 1; wait = MONSTER.hitCooldown; audio.own("swing", 0.7); pitchKick = -0.03 - windup * 0.05; windup = 0; } }
     else if (gun && loaded(p) && (gun.auto || !heldFire) && !p.using && p.hidden < 0 && (!p.reloading || gun.each)) {
       wait = gun.interval; const k = gun.kick * (p.aiming ? 0.75 : 1);
@@ -403,7 +412,7 @@ function frame(now: number) {
   world.marker.visible = !!walker && toggles.fly; if (walker) world.marker.position.set(walker.at.x, walker.at.y + 1, walker.at.z);
 
   // Hands
-  const kind = !out && !hunter && phase() === "play" && p?.hidden === -1 ? held(p) : "", parts = kind ? partsOf(p) : "", gun = kind ? fitted(kind, parts) : undefined, sx = Math.sin(bob) * 0.012 * sway, sy = Math.abs(Math.cos(bob)) * 0.014 * sway, r = world.reach();
+  const kind = !out && !hunter && armed() && p?.hidden === -1 ? held(p) : "", parts = kind ? partsOf(p) : "", gun = kind ? fitted(kind, parts) : undefined, sx = Math.sin(bob) * 0.012 * sway, sy = Math.abs(Math.cos(bob)) * 0.014 * sway, r = world.reach();
   const line = playing() ? prompt() : "";
   role.hunter = hunter; role.ready = !!line; role.looking = mode === "look"; if (!gun) lower();
   const turnX = Math.atan2(Math.sin(look.yaw - yawWas), Math.cos(look.yaw - yawWas)), turnY = look.pitch - pitchWas; yawWas = look.yaw; pitchWas = look.pitch;
@@ -425,6 +434,7 @@ function frame(now: number) {
 
   const m = session?.state ?? null;
   things.update(m, dt, now, cam.position);
+  if (m && phase() === "lobby") things.boards(m, session!.code, host());
   if (session) {
     let near = 99;
     for (const [id, o] of session.others) {

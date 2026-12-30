@@ -85,7 +85,7 @@ test("exit generator: 12 s, a hit resets it, exits seal, vault stays separate, a
   r.run(0.3, () => r.send(id, { buttons: USE, yaw: Math.PI })); assert.equal(r.m.exits, "sealed"); assert.equal(r.m.vault, "open");
   A.bagValue = 500; r.put(A, 0, 28); r.run(1); assert.equal(A.status, "up"); // the tunnel no longer counts
   r.run(ROUND.lockdown); assert.equal(r.m.phase, "results"); assert.equal(A.status, "dead"); assert.equal(A.banked, 0);
-  r.run(ROUND.results + 0.1); assert.equal(r.m.phase, "lobby"); assert.equal(r.m.terminals.length, 0); assert.equal(r.m.items.size, 0); assert.ok(r.humans().every(([, p]) => p.status === "up" && !p.bag && !p.ready));
+  r.run(ROUND.results + 0.1); assert.equal(r.m.phase, "lobby"); assert.equal(r.m.terminals.length, 0); assert.equal(r.m.items.size, 8); assert.ok(r.humans().every(([, p]) => p.status === "up" && !p.bag && !p.ready));
 });
 test("killing the monster after lockdown opens the exits again; walking out banks the bag", () => {
   const r = rig(2); finishAll(r); const [id] = r.monster(), [a, A] = r.humans()[0]; (r.g as any).seal(); r.run(5); (r.g as any).hurt(id, 9999, a);

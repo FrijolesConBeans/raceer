@@ -3,12 +3,12 @@ import { add, everything, fresh, gear, gunSlot, list, partsKey, remove, setGear,
 import { Bot } from "./bot.ts";
 import { random } from "./circuit.ts";
 import { computers, lootRound } from "./loot.ts";
-import { MAPS, world } from "./maps/index.ts";
+import { MAPS, placeOf, world } from "./maps/index.ts";
 import { checkPuzzle } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
-import { AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon } from "./items.ts";
+import { AMMO, AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon } from "./items.ts";
 import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, MONSTER, NET, BARRIER, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
@@ -31,12 +31,12 @@ const KIT = "lunge,stalker,blackout";
 const envs = new Map<string, Env>();
 /** The map and the doors that are solid for this player right now. Browsers use it too, to predict their own movement. */
 export function envFor(m: Match, p: { monster: boolean }): Env {
-  const open = m.vault === "open" || m.vault === "closing", out = m.exits === "open"; let key = `${m.map}|${open}${out}${p.monster}|`;
+  const open = m.vault === "open" || m.vault === "closing", out = m.exits === "open"; let key = `${placeOf(m)}|${open}${out}${p.monster}|`;
   m.doors.forEach((d) => { key += d.open ? 1 : 0; });
   let e = envs.get(key);
   if (!e) {
     if (envs.size > 400) envs.clear();
-    const w = world(m.map), { gates } = w.def;
+    const w = world(placeOf(m)), { gates } = w.def;
     // The monster can never walk out of the exits
     envs.set(key, (e = { world: w, monster: p.monster, shut: [...(open ? [] : [toSolid(gates.vault)]), ...(out && !p.monster ? [] : gates.exits.map(toSolid)), ...w.doors.filter((_, i) => m.doors[i] && !m.doors[i].open)] }));
   }
@@ -59,14 +59,14 @@ export const shutDoors = (m: Match): Solid[] => envFor(m, { monster: false }).sh
 export const eyeOf = (p: { x: number; y: number; z: number; crouch: boolean; monster: boolean }): Point => ({ x: p.x, y: p.y + (p.monster ? MONSTER.standEye : p.crouch ? HUMAN.crouchEye : HUMAN.standEye), z: p.z });
 
 export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: number } | { kind: "sabotage"; what: "exits" | "vault" } | { kind: "save"; id: string }
-  | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number };
+  | { kind: "start" } | { kind: "map" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number };
 /** Still in the building: standing or down. */
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 
 /** What pressing "use" would do from here. The browser shows the same answer as the prompt. */
 export function usable(m: Match, p: Player): Use | null {
-  if (m.phase !== "play" || p.status !== "up") return null;
-  const { def } = world(m.map), fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+  if (m.phase === "results" || p.status !== "up") return null;
+  const { def } = world(placeOf(m)), fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
   const near = (x: number, z: number, reach: number) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); return d > reach ? Infinity : d < 0.7 ? d : (dx * fx + dz * fz) / d < 0.35 ? Infinity : d; };
   if (p.hidden >= 0) return { kind: "unhide" };
   if (p.monster) {
@@ -78,12 +78,14 @@ export function usable(m: Match, p: Player): Use | null {
     }
     return hide < 0 ? null : { kind: "search", hide };
   }
+  const hall = m.phase === "lobby" ? def.hall : undefined;
+  if (hall) for (const kind of ["start", "map"] as const) { const { at } = hall[kind]; if (Math.abs(p.x - at[0]) < 1.5 && Math.abs(p.z - at[2]) < 2.4 && near(at[0], at[2], 3) < Infinity) return m.players.get(m.host) === p ? { kind } : null; }
   let best: Use | null = null, far = Infinity;
   const eye = eyeOf(p), shut = shutDoors(m); // nothing is reached through a shut door
   m.items.forEach((i, id) => { const d = near(i.x, i.z, ROUND.reach); if (d < far && Math.abs(i.y - p.y) < 1.9 && !shut.some((s) => enters(s, eye, { x: i.x, y: i.y + 0.1, z: i.z }) >= 0)) { far = d; best = { kind: "item", id }; } });
   m.terminals.forEach((t, spot) => { const s = def.terminals[t.spot]; const d = near(s.at[0], s.at[2], ROUND.reach); if (d < far && t.state === "locked") { far = d; best = { kind: "terminal", spot }; } });
   m.players.forEach((q, id) => { if (q === p || q.status !== "down") return; const d = near(q.x, q.z, ROUND.reach); if (d < far && Math.abs(q.y - p.y) < 1.9) { far = d; best = { kind: "save", id }; } });
-  def.hides.forEach((h, hide) => { const d = near(h.at[0], h.at[2], HIDE.reach); if (d < far && Math.abs(h.at[1] - p.y) < 1.5 && ![...m.players.values()].some((q) => q.hidden === hide)) { far = d; best = { kind: "hide", hide }; } });
+  if (!hall) def.hides.forEach((h, hide) => { const d = near(h.at[0], h.at[2], HIDE.reach); if (d < far && Math.abs(h.at[1] - p.y) < 1.5 && ![...m.players.values()].some((q) => q.hidden === hide)) { far = d; best = { kind: "hide", hide }; } });
   def.benches.forEach((b, bench) => { const d = near(b.at[0] + Math.sin(b.yaw) * 0.6, b.at[2] + Math.cos(b.yaw) * 0.6, ROUND.reach); if (d < far && Math.abs(b.at[1] - p.y) < 1.5) { far = d; best = { kind: "bench", bench }; } });
   // A door counts as a little further off, so things lying by it are picked up first
   def.doors.forEach((o, door) => {
@@ -95,6 +97,8 @@ export function usable(m: Match, p: Player): Use | null {
   return best;
 }
 export { hasRoom } from "./bag.ts";
+
+const EVERY_PART = Object.keys(PARTS).join();
 
 export class Game {
   readonly state = new Match();
@@ -108,16 +112,24 @@ export class Game {
   constructor(private emit: (ev: GameEvent) => void = () => {}, seed = (Math.random() * 2 ** 31) | 0) {
     this.rnd = random(seed);
     Object.assign(this.state, { map: MAPS[0].id, phase: "lobby", vsBot: false, tick: 0, countdown: 0, done: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
+    this.hall();
   }
 
-  get world(): World { return world(this.state.map); }
+  get world(): World { return world(placeOf(this.state)); }
   private see(a: Point, b: Point) { return this.world.firstHit(a, b, shutDoors(this.state)); }
 
   /** Changes the map while everyone is still waiting. */
   setMap(id: string) {
     const m = this.state; if (m.phase !== "lobby" || id === m.map || !MAPS.some((x) => x.id === id)) return;
-    m.map = id; let n = 0; m.players.forEach((p, k) => { this.place(p, k, this.world.def.spawns[n++], false); p.ready = false; }); this.shutAll();
+    m.map = id; this.starting = false; m.players.forEach((p) => { p.ready = false; });
   }
+  /** Lays out the waiting hall: one of every gun, never used up. */
+  private hall() { this.shutAll(); Object.keys(WEAPONS).forEach((k, i) => this.lay(k, this.world.def.hall?.guns[i])); }
+  private starting = false;
+  /** The host starts the round, or calls it off during the countdown. */
+  go(id: string) { if (this.state.phase === "lobby" && id === this.state.host) this.starting = !this.starting; }
+  /** The first person in is the host. If they leave or drop, the next one is. */
+  pickHost() { const m = this.state; if (!m.players.get(m.host)?.connected) m.host = [...m.players].find(([, p]) => p.connected && !p.bot)?.[0] ?? ""; }
   private clearDevices() { this.state.devices.clear(); this.flying.clear(); this.jammers.clear(); }
   private shutAll() { const m = this.state; m.doors.clear(); for (const d of this.world.def.doors) { const o = new Door(); Object.assign(o, { open: false, lock: d.lock ?? "", broken: false, bar: 0, jam: 0 }); m.doors.push(o); } }
 
@@ -131,7 +143,7 @@ export class Game {
     this.place(p, id, this.world.def.spawns[Math.min(this.state.players.size, 7)], false);
     // Someone who arrives mid-round watches until the next one
     if (this.state.phase !== "lobby" && !bot) p.status = "dead";
-    this.state.players.set(id, p);
+    this.state.players.set(id, p); this.pickHost();
     return p;
   }
 
@@ -143,7 +155,7 @@ export class Game {
     }
     if (alive(p) && this.state.phase === "play") this.drop(p);
     this.stopUsing(p, id);
-    this.state.players.delete(id); this.seats.delete(id);
+    this.state.players.delete(id); this.seats.delete(id); this.pickHost();
   }
 
   ready(id: string, yes: boolean) { const p = this.state.players.get(id); if (p && this.state.phase === "lobby") p.ready = yes; }
@@ -187,9 +199,10 @@ export class Game {
   /** Bag buttons. Everything here comes off the network, so it is all checked. */
   act(id: string, msg: unknown) {
     const p = this.state.players.get(id), seat = this.seats.get(id);
-    if (!p || !seat || this.state.phase !== "play" || p.monster || p.status !== "up" || !msg || typeof msg !== "object") return;
+    if (!p || !seat || this.state.phase === "results" || p.monster || p.status !== "up" || !msg || typeof msg !== "object") return;
     const { do: verb, what } = msg as { do?: unknown; what?: unknown };
     if (typeof what !== "string") return;
+    if (this.state.phase === "lobby" && !["hands", "fit", "strip"].includes(verb as string)) return;
     if (verb === "hands" && (what === "" || ((what === "primary" || what === "secondary") && p[what]))) this.hold(p, seat, what);
     else if (verb === "gear" && gear(p).has(what)) p.chosen = what;
     else if (verb === "drop") { const x = this.without(p, seat, what); if (x) this.scatter(p, x, 0); }
@@ -209,7 +222,7 @@ export class Game {
       spare.splice(at, 1); if (old) spare.push(old); on[i] = name;
     } else {
       const i = PART_SLOTS.indexOf(name as "optic");
-      if (i < 0 || !on[i] || spare.length >= CARRY.parts) return;
+      if (i < 0 || !on[i] || (this.state.phase !== "lobby" && spare.length >= CARRY.parts)) return;
       spare.push(on[i]); on[i] = "";
     }
     p[key] = on.some(Boolean) ? on.join() : ""; p.spare = spare.join();
@@ -253,10 +266,17 @@ export class Game {
 
   private lobby() {
     const m = this.state, people = [...m.players.values()].filter((p) => p.connected);
-    if (people.length && people.every((p) => p.ready)) {
+    for (const p of people) this.stock(p);
+    if (people.length && (this.starting || people.every((p) => p.ready))) {
       this.count = this.count || ROUND.countdown; this.count = Math.max(1e-6, this.count - DT); m.countdown = Math.ceil(this.count);
       if (this.count <= 1e-5) this.start();
     } else { this.count = 0; m.countdown = 0; }
+  }
+
+  /** In the hall nobody runs out: every part is on the bench and the rounds never end. None of it goes into the round. */
+  private stock(p: Player) {
+    if (p.spare !== EVERY_PART) p.spare = EVERY_PART;
+    for (const k of [p.primary, p.secondary]) if (k) { const { ammo } = WEAPONS[k], i = AMMO_KINDS.indexOf(ammo); if (p.ammo[i] !== AMMO[ammo].most) p.ammo[i] = AMMO[ammo].most; }
   }
 
   private place(p: Player, id: string, at: Spot, monster: boolean) {
@@ -269,7 +289,7 @@ export class Game {
   }
 
   start() {
-    const m = this.state, ids = [...m.players.keys()];
+    const m = this.state, ids = [...m.players.keys()]; m.phase = "play"; this.starting = false; // from here on, places mean the round's map
     let hunter: string;
     if (m.vsBot || ids.length < 2) { hunter = "computer"; this.join(hunter, "The computer", new Bot(this.rnd)); }
     else { const pool = ids.filter((i) => i !== this.lastMonster || ids.length === 1); hunter = pool[Math.floor(this.rnd() * pool.length)]; }
@@ -303,10 +323,10 @@ export class Game {
   }
 
   private reset() {
-    const m = this.state;
+    const m = this.state; m.phase = "lobby";
     for (const [id, p] of [...m.players]) if (p.bot) { m.players.delete(id); this.seats.delete(id); }
     let n = 0; m.players.forEach((p, id) => { this.place(p, id, this.world.def.spawns[n++], false); p.ready = false; });
-    m.terminals.clear(); m.items.clear(); this.clearDevices(); this.shutAll();
+    m.terminals.clear(); m.items.clear(); this.clearDevices(); this.hall(); this.pickHost();
     Object.assign(m, { phase: "lobby", done: 0, countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
   }
 
@@ -322,7 +342,7 @@ export class Game {
     }
     const x = p.x, z = p.z, leaping = p.lunge > 0;
     step(p, i, moveEnv(m, p, i));
-    if (m.phase !== "play" || p.status === "down" || p.stunned || p.vanished) return;
+    if (p.status === "down" || p.stunned || p.vanished) return;
 
     // Footsteps carry: running is loud, crouching is silent
     if (!p.monster) { seat.strode += Math.hypot(p.x - x, p.z - z); if (seat.strode > SOUND.stride) { seat.strode = 0; if (!p.crouch) this.noise(p, p.sprint ? 15 : 7); } }
@@ -337,7 +357,9 @@ export class Game {
     const m = this.state;
     if (pressed & USE && !p.using) {
       const u = usable(m, p);
-      if (u?.kind === "item") this.take(id, p, u.id);
+      if (u?.kind === "start") return this.go(id);
+      if (u?.kind === "map") return this.setMap(MAPS[(MAPS.findIndex((x) => x.id === m.map) + 1) % MAPS.length].id);
+      if (u?.kind === "item") { if (m.phase === "lobby") this.borrow(id, p, seat, u.id); else this.take(id, p, u.id); }
       else if (u?.kind === "terminal") {
         const t = m.terminals[u.spot]; t.state = "busy"; t.user = id; p.using = `t${u.spot}`; seat.hackLeft = ROUND.hackSeconds; seat.hackTime = 0;
         this.emit({ e: "hack", id, spot: u.spot });
@@ -346,6 +368,7 @@ export class Game {
       else if (u?.kind === "hide") return this.hide(id, p, seat, u.hide);
       else if (u?.kind === "bench") this.begin(p, seat, `b${u.bench}`);
     }
+    if (m.phase === "lobby") return this.gun(id, p, seat, i, pressed);
     if (pressed & HEAL) this.heal(p, seat);
     if (pressed & GEARBUTTON && !p.using) { if (p.chosen === "barricade" || p.chosen === "jammer") this.fortify(p); else this.toss(id, p, i); }
     this.gun(id, p, seat, i, pressed);
@@ -590,6 +613,12 @@ export class Game {
     if (w.each && p.mags[k] < w.magazine && p.ammo[a]) { seat.reload = w.reload; p.reloading = 1; }
   }
 
+  /** Picking a gun up in the hall: it stays on the counter for the next person. One long gun and one pistol at a time. */
+  private borrow(id: string, p: Player, seat: Seat, key: string) {
+    const item = this.state.items.get(key)!, { kind } = item, { slot, magazine } = WEAPONS[kind];
+    p[slot] = kind; p[partsKey(slot)] = ""; p.mags[gunSlot(slot)] = magazine; p.hands = ""; this.stock(p); this.hold(p, seat, slot);
+    this.emit({ e: "take", id, kind, at: [item.x, item.y, item.z] });
+  }
   private take(id: string, p: Player, key: string) {
     const item = this.state.items.get(key)!, { kind } = item, got = add(p, kind, item.n, item.parts);
     if (!got) return;
@@ -603,7 +632,8 @@ export class Game {
     const m = this.state, a = eyeOf(p), range = Math.min(130, w.far * 2), spread = p.aiming ? w.aim : w.hip, shut = shutDoors(m);
     // Check against where everyone was on the shooter's screen, up to a third of a second ago
     const then = Math.max(m.tick - GUN.rewind, Math.min(m.tick, i.at || m.tick)), targets: { id: string; monster: boolean; box: Solid; head: number }[] = [];
-    for (const [other, seat] of this.seats) {
+    const range0 = m.phase === "lobby", boards = range0 ? this.world.def.props.filter((o) => o.kind === "target").map(({ at: [x, y, z] }): Solid => ({ x0: x - 0.23, x1: x + 0.23, y0: y + 1, y1: y + 1.7, z0: z - 0.03, z1: z + 0.03 })) : []; let struck = false;
+    if (!range0) for (const [other, seat] of this.seats) {
       const q = m.players.get(other); if (!q || other === id || q.status !== "up" || q.hidden >= 0 || q.vanished) continue;
       const at = seat.past.reduce<Where | null>((best, x) => (!best || Math.abs(x.tick - then) < Math.abs(best.tick - then) ? x : best), null); if (!at) continue;
       const r = q.monster ? 0.42 : 0.32;
@@ -616,12 +646,13 @@ export class Game {
       const b = { x: a.x - Math.sin(yaw) * c * range, y: a.y + Math.sin(pitch) * range, z: a.z - Math.cos(yaw) * c * range };
       let t = this.world.firstHit(a, b, shut), who: (typeof targets)[number] | null = null;
       for (const q of targets) { const at = enters(q.box, a, b); if (at >= 0 && at < t) { t = at; who = q; } }
+      for (const s of boards) { const at = enters(s, a, b); if (at >= 0 && at < t) { t = at; struck = true; } }
       to.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t]);
       if (!who) continue;
       const head = enters({ ...who.box, y0: who.head }, a, b) >= 0, share = Math.max(0, Math.min(1, (t * range - w.near) / (w.far - w.near)));
       harm.set(who.id, (harm.get(who.id) ?? 0) + w.damage * (1 - (1 - w.least) * share) * (head ? GUN.headshot : 1) * (who.monster ? 1 : HUMAN.friendlyFire));
     }
-    this.emit({ e: "shot", id, weapon, to, hit: harm.size > 0 });
+    this.emit({ e: "shot", id, weapon, to, hit: struck || harm.size > 0 });
     this.noise(p, w.noise);
     for (const [who, amount] of harm) this.hurt(who, amount, id);
   }
@@ -770,7 +801,7 @@ export class Game {
   }
 
   private timers(id: string, p: Player, seat: Seat) {
-    if (this.state.phase !== "play" || !alive(p)) return;
+    if (this.state.phase === "results" || !alive(p)) return;
     if (p.status === "down") {
       // The clock waits while someone is working on them
       let held = false; this.state.players.forEach((q) => { if (q.using === `r:${id}`) held = true; });
@@ -836,6 +867,7 @@ export class Game {
 
   /** Lets the computer monster hear something. Player monsters use their own ears. */
   private noise(at: Point, radius: number) {
+    if (this.state.phase !== "play") return;
     this.activity.push({ x: at.x, y: at.y, z: at.z }); if (this.activity.length > 30) this.activity.shift();
     for (const [id, s] of this.seats) if (s.bot) { const p = this.state.players.get(id)!, d = Math.hypot(at.x - p.x, at.z - p.z); if (d < radius) s.bot.hear(at, 1 - d / radius); }
   }

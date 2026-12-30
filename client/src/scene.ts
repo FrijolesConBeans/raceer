@@ -154,12 +154,15 @@ export function build(canvas: HTMLCanvasElement) {
     film.film(paint);
   };
   /** Swaps in another map. */
-  const load = (w: World) => { if (w === place) return; if (building) { scene.remove(building.root); building.dispose(); } place = w; building = raise(w); scene.add(building.root); things.load(w); };
+  // The hall and one big map stay built, so going between them is instant
+  const kept = new Map<World, Building>(), ready = (w: World) => kept.has(w);
+  const prepare = (w: World) => { if (kept.has(w)) return; for (const [o, b] of kept) if (o !== place && o.def.id !== "lobby" && w.def.id !== "lobby") { b.dispose(); kept.delete(o); } kept.set(w, raise(w)); };
+  const load = (w: World) => { if (w === place) return; const was = place; if (building) scene.remove(building.root); place = w; prepare(w); building = kept.get(w)!; scene.add(building.root); things.load(w); if (was && was.def.id !== "lobby" && w.def.id !== "lobby") { kept.get(was)?.dispose(); kept.delete(was); } };
   /** Keeps the hand on screen on a narrow phone. */
   const reach = () => Math.min(0.27, 0.27 * camera.aspect);
 
   return {
-    renderer, load, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, tape: film.uniforms,
+    renderer, load, prepare, ready, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */
     setEffect: (n: number) => { effect = n; },
     /** 1 is normal, 0 is every lamp nearby out. */

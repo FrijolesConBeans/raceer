@@ -58,7 +58,7 @@ function go(el: HTMLElement | null) { box.querySelector(".pick")?.classList.remo
 
 export function drawBench(m: Match, me: Player) {
   if (!open) return;
-  if (me.status !== "up" || m.phase !== "play") return closeBench();
+  if (me.status !== "up" || m.phase === "results") return closeBench();
   open.me = me;
   if (!guns(me)[on]) on = 1 - on;
   const kind = guns(me)[on], key = [on, slot, me.primary, me.secondary, partsOn(me, 0), partsOn(me, 1), spares(me)].join("|");
@@ -67,7 +67,7 @@ export function drawBench(m: Match, me: Player) {
 }
 
 export function openBench(m: Match, me: Player, act: BagAct, closed?: () => void) {
-  if (open || me.monster || me.status !== "up" || m.phase !== "play") return;
+  if (open || me.monster || me.status !== "up" || m.phase === "results") return;
   open = { me, act, closed }; drawn = ""; on = me.hands === "secondary" ? 1 : 0; box.hidden = false;
   box.innerHTML = `<div class="sheet"><header><h2>Workbench</h2><div class="guns" role="group" aria-label="Which gun"></div><button type="button" class="close" data-id="close" aria-label="Leave the workbench">${icon("close")}</button></header>
 <div class="stage"><canvas role="img" aria-label="Your gun. Drag to turn it"></canvas>${SLOTS.map((s) => `<button type="button" class="slot" data-id="${s}" data-slot="${s}"></button>`).join("")}</div>
