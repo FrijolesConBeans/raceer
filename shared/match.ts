@@ -91,6 +91,8 @@ export class Game {
   readonly state = new Match();
   seats = new Map<string, Seat>();
   lastMonster = "";
+  /** Where noise has been made since the computer monster last thought about it. */
+  readonly activity: Point[] = [];
   private count = 0; private results = 0; private round = 0; private lock = 0; private vaultTime = 0; private nextItem = 0;
   readonly rnd: () => number;
 
@@ -254,7 +256,7 @@ export class Game {
     this.shutAll();
     for (const [kind, at] of lootRound(this.world, this.rnd, humans)) this.lay(kind, at);
     mix(VAULT_LOOT).forEach((k, i) => this.lay(k, def.vaultLoot[i]));
-    this.round = ROUND.maxSeconds; this.lock = 0; this.count = 0;
+    this.round = ROUND.maxSeconds; this.activity.length = 0; this.lock = 0; this.count = 0;
     Object.assign(m, { phase: "play", countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, monsterDead: false, roundLeft: ROUND.maxSeconds });
     this.emit({ e: "start" });
   }
@@ -587,7 +589,7 @@ export class Game {
     // A vest takes it first, and is gone at nothing
     const armour = Math.min(p.vest, amount - soak); if (armour) { p.vest = Math.floor(p.vest - armour); if (!p.vest) p.vestMax = 0; }
     seat.hp -= amount - soak - armour;
-    if (p.monster) { seat.work = 0; p.progress = 0; p.using = ""; seat.bot?.hear(this.state.players.get(by)!, 1); } else this.stopUsing(p, id);
+    if (p.monster) { seat.work = 0; p.progress = 0; p.using = ""; const from = this.state.players.get(by); if (from) seat.bot?.hear(from, 1); } else this.stopUsing(p, id);
     this.emit({ e: "hurt", id, by });
     if (seat.hp > 0) return;
     let helper = false; this.state.players.forEach((q) => { if (q !== p && !q.monster && q.status === "up") helper = true; });
@@ -679,6 +681,10 @@ export class Game {
   private freeMonster() { this.state.players.forEach((p) => { if (p.monster && inside(this.world.def.vaultArea, p)) { const [x0, x1, z0, z1] = this.world.def.vaultArea, [gx, , gz] = this.world.def.gates.vault.c; p.x = gx + (gx - (x0 + x1) / 2 > 0 ? 1.4 : -1.4) * (this.world.def.gates.vault.s[0] < this.world.def.gates.vault.s[2] ? 1 : 0); p.z = gz + (gz - (z0 + z1) / 2 > 0 ? 1.4 : -1.4) * (this.world.def.gates.vault.s[0] < this.world.def.gates.vault.s[2] ? 0 : 1); p.vx = p.vz = 0; } }); }
 
   /** Lets the computer monster hear something. Player monsters use their own ears. */
-  private noise(at: Point, radius: number) { for (const [id, s] of this.seats) if (s.bot) { const p = this.state.players.get(id)!; if (Math.hypot(at.x - p.x, at.z - p.z) < radius) s.bot.hear(at, 0.5); } }
+  private noise(at: Point, radius: number) {
+    this.activity.push({ x: at.x, y: at.y, z: at.z }); if (this.activity.length > 30) this.activity.shift();
+    for (const [id, s] of this.seats) if (s.bot) { const p = this.state.players.get(id)!, d = Math.hypot(at.x - p.x, at.z - p.z); if (d < radius) s.bot.hear(at, 1 - d / radius); }
+  }
+  /** Did a monster watch this person climb into where they are? */
+  watched(id: string) { return !!this.seats.get(id)?.spotted; }
 }
-

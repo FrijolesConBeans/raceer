@@ -148,4 +148,7 @@ export const BOT = {
   see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12, headStart: 20,
   burst: 2.6, breather: 3.2, // it sprints in short bursts, so running and breaking line of sight works
   afterHit: 1.8, // stands over you for a moment, which is your chance to get away
+  district: 40, cell: 16, roam: 14, // how often it rethinks where the busy part is, how rough that is, how far it wanders from it
+  pathEvery: 0.4, // least seconds between working out a route
+  search: 0.5, searchNear: 6, // chance it opens a hiding place near where it lost someone
 };
