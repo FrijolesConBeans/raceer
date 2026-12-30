@@ -10,6 +10,8 @@ Set `VITE_SERVER=wss://...` when building against a hosted server.
 ## Online
 Render free web service `below` (workspace "cool's workspace"), built from this branch on every push. Settings are in `render.yaml`. It sleeps after 15 idle minutes and takes about a minute to wake. Restarts end any match in progress, so don't push while people are playing.
 
+`/check.html` on the live site tests the connection with two fake players and says if 3D is missing.
+
 ## Files
 - `shared/tuning.ts` every balance number. `shared/map.ts` the building. `shared/sim.ts` movement and collision. `shared/state.ts` what the server sends.
 - `server/room.ts` rooms, codes, input limits, reconnects.

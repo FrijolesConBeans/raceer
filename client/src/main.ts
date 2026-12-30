@@ -10,7 +10,13 @@ import { Walker } from "./walker.ts";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const SOLO_ONLY = !!import.meta.env.VITE_SOLO; // the preview page has no game server behind it
 const canvas = $<HTMLCanvasElement>("view");
-const world = build(canvas);
+const world = (() => {
+  try { return build(canvas); } catch (e) {
+    $("error").textContent = "This browser has 3D graphics turned off, so BELOW can't run here. Try Chrome or Edge, or another device.";
+    document.querySelectorAll("nav button, nav input").forEach((b) => { (b as HTMLButtonElement).disabled = true; });
+    throw e;
+  }
+})();
 const isTouch = matchMedia("(pointer: coarse)").matches;
 
 const body = newBody(spawns[0]), before = newBody(spawns[0]);

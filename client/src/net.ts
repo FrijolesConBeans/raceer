@@ -12,6 +12,8 @@ export class Net {
   others = new Map<string, Other>();
   seq = 0;
   offline = false;
+  pings: number[] = []; // ms from sending an input to the server using it
+  private sentAt = new Map<number, number>();
   private unsent: Input[] = [];
   private pending: Input[] = [];
 
@@ -37,7 +39,7 @@ export class Net {
     if (this.offline) return;
     this.pending.push(i); this.unsent.push(i);
     if (this.pending.length > 240) this.pending.shift();
-    if (this.unsent.length >= 2) { this.room.send("i", this.unsent); this.unsent = []; }
+    if (this.unsent.length >= 2) { this.room.send("i", this.unsent); this.unsent = []; this.sentAt.set(i.seq, performance.now()); }
   }
 
   private read(state: Match) {
@@ -46,6 +48,7 @@ export class Net {
       seen.add(id);
       if (id === this.room.sessionId) {
         // Start from what the server says, then replay the inputs it hasn't used yet
+        for (const [seq, at] of this.sentAt) if (seq <= p.seq) { this.pings.push(t - at); if (this.pings.length > 200) this.pings.shift(); this.sentAt.delete(seq); }
         const { x, y, z } = this.body, { yaw, pitch } = this.body;
         copyBody(this.body, p as unknown as Body);
         this.pending = this.pending.filter((i) => i.seq > p.seq);

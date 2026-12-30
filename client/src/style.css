@@ -36,3 +36,4 @@ dt { color: var(--dim); } dd { margin: 0; }
 #thumbs { max-width: 330px; } #thumbs p { margin: 0 0 12px; }
 label { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 input[type=range] { min-height: 30px; padding: 0; background: none; accent-color: var(--lamp); }
+button:disabled, input:disabled { opacity: .4; cursor: default; }
