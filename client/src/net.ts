@@ -3,10 +3,10 @@ import { Match } from "../../shared/state.ts";
 import { copyBody, step, type Body, type Input } from "../../shared/sim.ts";
 import { NET } from "../../shared/tuning.ts";
 
-const url = import.meta.env.VITE_SERVER || `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:${NET.port}`;
+const url = import.meta.env.VITE_SERVER || `${location.protocol === "https:" ? "wss" : "ws"}://${import.meta.env.DEV ? `${location.hostname}:${NET.port}` : location.host}`;
 
 export type Snap = { t: number; x: number; y: number; z: number; yaw: number; pitch: number };
-export type Other = { name: string; snaps: Snap[]; crouch: boolean; light: boolean; connected: boolean };
+export type Other = { name: string; snaps: Snap[]; crouch: boolean; sprint: boolean; light: boolean; connected: boolean };
 
 export class Net {
   others = new Map<string, Other>();
@@ -55,8 +55,8 @@ export class Net {
         return;
       }
       let o = this.others.get(id);
-      if (!o) this.others.set(id, (o = { name: p.name, snaps: [], crouch: false, light: true, connected: true }));
-      o.crouch = p.crouch; o.light = p.light; o.connected = p.connected;
+      if (!o) this.others.set(id, (o = { name: p.name, snaps: [], crouch: false, sprint: false, light: true, connected: true }));
+      o.crouch = p.crouch; o.sprint = p.sprint; o.light = p.light; o.connected = p.connected;
       o.snaps.push({ t, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch });
       if (o.snaps.length > 12) o.snaps.shift();
     });

@@ -20,6 +20,7 @@
 
 <div id="touch" hidden>
   <div id="stick"><i></i></div>
+  <button id="t-sneak" type="button" hidden>Silence it</button>
   <button id="t-fly" type="button">Fly</button>
   <button id="t-crouch" type="button">Crouch</button>
   <button id="t-light" type="button">Light</button>
@@ -36,7 +37,10 @@
       <form id="join"><input id="code" aria-label="Room code" placeholder="Code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="go" type="submit">Join</button></form>
     </div>
     <button id="fly" type="button" aria-pressed="false" hidden>Fly through walls: off</button>
+    <button id="sound" type="button" aria-pressed="false" hidden>Sound test: off</button>
+    <button id="invite" type="button" hidden>Copy invite link</button>
     <button id="leave" type="button" hidden>Leave</button>
+    <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.9"></label>
   </nav>
   <p id="error" role="alert"></p>
   <dl id="keys">
@@ -46,11 +50,14 @@
     <dt>Crouch</dt><dd>C</dd><dd>B / Circle</dd>
     <dt>Flashlight</dt><dd>F</dd><dd>Y / Triangle</dd>
     <dt>Fly (alone only)</dt><dd>V</dd><dd>D-pad up</dd>
+    <dt>Sound test (alone only)</dt><dd>N</dd><dd>D-pad down</dd>
+    <dt>Monster goes silent (test)</dt><dd>G</dd><dd>D-pad left</dd>
     <dt>Menu</dt><dd>Esc</dd><dd>Start</dd>
   </dl>
   <div id="thumbs" hidden>
     <p>Slide your left thumb to move, and push further to sprint. Slide your right thumb to look.</p>
-    <p>A controller works too: click the left stick to sprint, B crouches, Y is the light, D-pad up flies, Start opens this menu.</p>
+    <p>Use headphones. On an iPhone, turn silent mode off or you may hear nothing.</p>
+    <p>A controller works too: click the left stick to sprint, B crouches, Y is the light, D-pad up flies, D-pad down is the sound test, Start opens this menu.</p>
   </div>
 </main>
 <script type="module" src="./src/main.ts"></script>

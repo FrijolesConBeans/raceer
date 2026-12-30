@@ -65,6 +65,9 @@ export function build(canvas: HTMLCanvasElement) {
     scene.add(l, glow, cap);
   }
 
+  // Shows where the sound test is, only while flying
+  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff4a2e })); marker.visible = false; scene.add(marker);
+
   const torch = (shadow: boolean) => {
     const s = new THREE.SpotLight(0xfff3dc, 60, 26, 0.46, 0.65, 1.7);
     if (shadow) { s.castShadow = true; s.shadow.mapSize.set(1024, 1024); s.shadow.bias = -0.002; s.shadow.camera.near = 0.15; }
@@ -147,5 +150,5 @@ export function build(canvas: HTMLCanvasElement) {
   /** Keeps the hand on screen on a narrow phone. */
   const reach = () => Math.min(0.27, 0.27 * camera.aspect);
 
-  return { camera, beam, hand, avatar, pace, draw, reach };
+  return { camera, marker, beam, hand, avatar, pace, draw, reach };
 }

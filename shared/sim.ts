@@ -48,6 +48,22 @@ type Solid = (typeof solid)[number];
 const touching = (x: number, y: number, z: number, h: number): Solid[] =>
   solid.filter((s) => x + R > s.x0 && x - R < s.x1 && z + R > s.z0 && z - R < s.z1 && y + h > s.y0 && y < s.y1 - SKIN);
 
+export type Point = { x: number; y: number; z: number };
+/** How many solid things a straight line passes through. */
+export function wallsBetween(a: Point, b: Point) {
+  let n = 0;
+  for (const s of solid) {
+    let t0 = 0.001, t1 = 0.999;
+    for (const [p, d, lo, hi] of [[a.x, b.x - a.x, s.x0, s.x1], [a.y, b.y - a.y, s.y0, s.y1], [a.z, b.z - a.z, s.z0, s.z1]]) {
+      if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) t0 = 2; continue; }
+      const u = (lo - p) / d, v = (hi - p) / d;
+      t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v));
+    }
+    if (t0 < t1) n++;
+  }
+  return n;
+}
+
 /** Is there room to stand here, inside the building? */
 export const fits = (b: Body) => !touching(b.x, b.y, b.z, HUMAN.standHeight).length && Math.abs(b.x) < 16 && b.z > -20 && b.z < 8 && b.y > -SKIN && b.y < 6;
 

@@ -3,7 +3,7 @@ import { CROUCH, FLY, LIGHT, SPRINT, type Input } from "../../shared/sim.ts";
 
 export const look = { yaw: 0, pitch: 0 };
 export const toggles = { crouch: false, light: true, fly: false };
-export type Action = "menu" | "up" | "down" | "accept" | "back" | "fly";
+export type Action = "menu" | "up" | "down" | "accept" | "back" | "fly" | "sound" | "sneak";
 
 const SETTINGS = { mouse: 0.0022, touch: 0.005, stickX: 3.4, stickY: 2.3, deadzone: 0.16 };
 const keys = new Set<string>();
@@ -27,7 +27,9 @@ export function setup(canvas: HTMLCanvasElement, playing: () => boolean, act: (a
     if (e.code === "KeyC") toggles.crouch = !toggles.crouch;
     if (e.code === "KeyF") toggles.light = !toggles.light;
     if (e.code === "KeyV") act("fly");
-    if (/^(Key[WASDCFV]|Arrow|Shift|Space|Tab)/.test(e.code)) e.preventDefault();
+    if (e.code === "KeyN") act("sound");
+    if (e.code === "KeyG") act("sneak");
+    if (/^(Key[WASDCFVNG]|Arrow|Shift|Space|Tab)/.test(e.code)) e.preventDefault();
   });
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", clear);
@@ -103,6 +105,8 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => void) 
     if (hit(3)) toggles.light = !toggles.light;
     if (hit(10)) { sprintToggle = !sprintToggle; if (sprintToggle) toggles.crouch = false; }
     if (hit(12)) act("fly");
+    if (hit(13)) act("sound");
+    if (hit(14)) act("sneak");
   }
   held = now;
   [pad.mx, pad.mz] = stickCurve(g.axes[0] ?? 0, -(g.axes[1] ?? 0), 1);

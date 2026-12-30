@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newBody, step, FLY, SPRINT, CROUCH, cleanInput, type Body } from "../shared/sim.ts";
+import { newBody, step, FLY, SPRINT, CROUCH, wallsBetween, cleanInput, type Body } from "../shared/sim.ts";
 import { DT, HUMAN, TICK } from "../shared/tuning.ts";
 
 let seq = 0;
@@ -77,4 +77,11 @@ test("flying passes through walls, but only where allowed", () => {
   const f = newBody([0, 0, 5]), n = newBody([0, 0, 5]);
   for (let i = 0; i < 120; i++) { const inp = { seq: 1, mx: 0, mz: 1, yaw: Math.PI, pitch: 0.2, buttons: FLY }; step(f, inp, true); step(n, inp); }
   assert.ok(f.z > 9 && f.y > 1); assert.ok(n.z < 8 && n.y === 0);
+});
+test("walls between a sound and an ear are counted", () => {
+  const at = (x: number, y: number, z: number) => ({ x, y, z });
+  assert.equal(wallsBetween(at(-4, 1, 0), at(2, 1, 0)), 0); // across the open hall
+  assert.equal(wallsBetween(at(-4, 1, -4), at(-4, 1, -8)), 0); // straight through the doorway
+  assert.equal(wallsBetween(at(0, 1, -4), at(0, 1, -8)), 1); // through the wall beside it
+  assert.ok(wallsBetween(at(0, 1, -4), at(0, 1, -14)) >= 2); // and the next one behind
 });

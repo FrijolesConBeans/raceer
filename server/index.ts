@@ -1,10 +1,20 @@
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import express from "express";
 import { Server } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { NET } from "../shared/tuning.ts";
 import { BelowRoom } from "./room.ts";
 
+const page = fileURLToPath(new URL("../dist", import.meta.url));
+
 export async function start(port: number) {
-  const server = new Server({ transport: new WebSocketTransport(), greet: false } as any);
+  const server = new Server({ transport: new WebSocketTransport(), greet: false, express: (app: express.Express) => {
+    app.disable("x-powered-by");
+    app.get("/health", (_req, res) => { res.send("ok"); });
+    // The built game page, so one address serves both the page and the matches
+    if (existsSync(page)) app.use(express.static(page, { setHeaders: (res, file) => { res.setHeader("Cache-Control", file.includes("/assets/") ? "public, max-age=31536000, immutable" : "no-cache"); } }));
+  } } as any);
   server.define("below", BelowRoom);
   await server.listen(port);
   return server;

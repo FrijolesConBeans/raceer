@@ -1,0 +1,11 @@
+# BELOW: one free web service that hosts the page and the matches. No secrets, no database.
+services:
+  - type: web
+    name: below
+    runtime: node
+    plan: free
+    region: ohio
+    branch: below
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health

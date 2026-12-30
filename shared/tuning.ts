@@ -32,3 +32,25 @@ export const HUMAN = {
 };
 
 export const HUD = { sprintSegments: 20 };
+
+export const MONSTER = {
+  walk: 5,
+  stalkerCooldown: 35,
+  stalkerSeconds: 8, // how long Stalker silences it; the brief gives no length
+};
+
+export const SOUND = {
+  farRange: 40, // distant activity
+  stepRange: 25, // clear movement
+  crouchRange: 7,
+  openHz: 16000, // highest pitch heard with nothing in the way
+  wallHz: 650, // and through one wall
+  wallGain: 0.6,
+  echo: 0.32,
+  echoSeconds: 1.9,
+  air: 0.5,
+  maxVoices: 24,
+  stride: 2.03, // metres between footsteps, matches the camera sway
+  monsterStride: 1.7,
+  testPace: 0.7, // the sound test walks a bit slower than the real monster
+};

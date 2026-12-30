@@ -7,14 +7,20 @@ Phase 1 is finished. Next unfinished step: Phase 2 in ROADMAP.md.
 Phone preview with no server: `VITE_SOLO=1 npx vite build`, then publish everything in `dist/` to the private page.
 Set `VITE_SERVER=wss://...` when building against a hosted server.
 
+## Online
+Render free web service `below` (workspace "cool's workspace"), built from this branch on every push. Settings are in `render.yaml`. It sleeps after 15 idle minutes and takes about a minute to wake. Restarts end any match in progress, so don't push while people are playing.
+
 ## Files
 - `shared/tuning.ts` every balance number. `shared/map.ts` the building. `shared/sim.ts` movement and collision. `shared/state.ts` what the server sends.
 - `server/room.ts` rooms, codes, input limits, reconnects.
-- `client/src/` `main.ts` loop and menu, `input.ts` controls, `net.ts` prediction and other players, `scene.ts` everything drawn.
+- `client/src/` `main.ts` loop and menu, `input.ts` controls, `net.ts` prediction and other players, `scene.ts` everything drawn, `audio.ts` sound, `walker.ts` the sound test.
 
 ## Tested Dec 30, 2026
-- 14 automated tests: speeds, 8 s sprint, half sprint, interrupted recovery, crawl space, full loop, no escaping the building, two clients by code with exact position match, wrong code, input flooding, drop and return.
+- 15 automated tests: speeds, 8 s sprint, half sprint, interrupted recovery, crawl space, full loop, no escaping the building, two clients by code with exact position match, wrong code, input flooding, drop and return.
 - Two real browsers: joined by code, saw each other, keyboard and a simulated controller, phone-sized touch.
+
+- Sound measured: 4 m to one side is over twice as loud in that ear, swaps when you turn, one wall removes the sharp part.
+- 8 fake players: about 3% of one core on the workspace machine, 20 updates a second.
 
 ## Not tested
 - A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured.
