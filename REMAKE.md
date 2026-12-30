@@ -4,6 +4,8 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 
 ## The realism branch (`realism-upgrade`, Dec 29)
 
+Merged and published Dec 29, 2026 together with the Houston driving and builds (`houston-handling`), on Gus's word. The version before both is the branch `backup-2026-12-29`. Still waiting for his FPS (F3) on his laptop.
+
 **Not merged and not published: Gus decides after he has seen and driven it.** That beats "publish after every stage" for this work. The original is `backup-2026-12-28`.
 
 - What is where: `light/surfaces.js` (textures made while loading), `light/clouds.js`, `light/post.js` (bloom, sun shafts, haze, exposure), `light/props.js` (all street things in one batch; loose ones fall over, but only as a picture), `light/turf.js` (grass that travels with you), `places/furniture.js`, `places/street-life.js`, `places/roadside.js`, `cars/finish.js` (what each part is made of), `sound/combustion.js` (engines cylinder by cylinder), `sound/space.js` (echo).
