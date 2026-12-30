@@ -356,7 +356,7 @@ function next() { const l = [...(session?.others ?? [])].filter(([, o]) => !o.p.
 let last = performance.now(), seen = 0; // behind the board the building is drawn every third frame, which is plenty for its edges
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000); world.pace((now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); world.pace((now - last) / 1000); last = now;
   pollPad(dt, playing(), act, aim);
   follow();
   if (mode !== "none") { left += dt; while (left >= DT) { left -= DT; tickOnce(); } }
