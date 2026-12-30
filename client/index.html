@@ -5,12 +5,11 @@
 <title>BELOW</title>
 <meta name="claude:search" content="BELOW, a first-person extraction horror game in development. This early build is a dark concrete test facility to walk around with a flashlight: sprint, crouch, take the stairs, squeeze through a crawl space or fly through the walls. Keyboard, controller and touch.">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Besley:wght@500;700&display=swap">
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="shade"></div>
 
 <div id="hud" hidden>
   <p id="top"></p>
@@ -27,39 +26,51 @@
   <button id="t-menu" type="button">Menu</button>
 </div>
 
-<main id="menu">
-  <h1>BELOW</h1>
-  <nav>
-    <button id="solo" type="button">Walk around alone</button>
-    <button id="resume" type="button" hidden>Resume</button>
-    <div id="online">
-      <button id="host" type="button">Host a private room</button>
-      <form id="join"><input id="code" aria-label="Room code" placeholder="Code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="go" type="submit">Join</button></form>
+<main id="menu"><div id="sheet">
+  <canvas id="board" aria-hidden="true"></canvas>
+  <section id="up" aria-labelledby="up-top">
+    <h2 id="up-top" class="sign">Up top</h2>
+    <nav>
+      <button id="solo" type="button" data-shape="eight">Walk around alone</button>
+      <button id="resume" type="button" data-shape="eight" hidden>Resume</button>
+      <button id="host" type="button" data-shape="round">Host a private room</button>
+      <form id="join">
+        <label for="code" class="sign">Room code</label>
+        <input id="code" data-wells data-shape="oblong" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="go" type="submit" data-shape="six">Join</button>
+      </form>
+      <button id="invite" type="button" data-shape="round" hidden>Copy invite link</button>
+      <button id="fly" type="button" data-shape="arch" data-metal="zinc" aria-pressed="false" hidden>Fly through walls: off</button>
+      <button id="sound" type="button" data-shape="arch" data-metal="zinc" aria-pressed="false" hidden>Sound test: off</button>
+      <button id="leave" type="button" data-shape="six" data-metal="zinc" hidden>Leave</button>
+    </nav>
+    <p id="error" role="alert"></p>
+    <div id="level"><label for="volume" class="sign">Volume</label><input id="volume" type="range" min="0" max="1" step="0.05" value="0.9"></div>
+  </section>
+  <section id="down" aria-labelledby="title">
+    <h1 id="title">Below</h1>
+    <ul id="crew" aria-label="Who is down there"></ul>
+  </section>
+  <aside id="card">
+    <table id="keys">
+      <tr><td></td><th scope="col">Keyboard</th><th scope="col">Controller</th></tr>
+      <tr><th scope="row">Move</th><td>WASD</td><td>Left stick</td></tr>
+      <tr><th scope="row">Look</th><td>Mouse</td><td>Right stick</td></tr>
+      <tr><th scope="row">Sprint</th><td>Hold Shift</td><td>Click left stick</td></tr>
+      <tr><th scope="row">Crouch</th><td>C</td><td>B or Circle</td></tr>
+      <tr><th scope="row">Flashlight</th><td>F</td><td>Y or Triangle</td></tr>
+      <tr><th scope="row">Menu</th><td>Esc</td><td>Start</td></tr>
+      <tr class="alone"><th scope="row">Only when alone</th><td></td><td></td></tr>
+      <tr><th scope="row">Fly</th><td>V</td><td>D-pad up</td></tr>
+      <tr><th scope="row">Sound test</th><td>N</td><td>D-pad down</td></tr>
+      <tr><th scope="row">Monster goes silent</th><td>G</td><td>D-pad left</td></tr>
+    </table>
+    <div id="thumbs" hidden>
+      <p>Slide your left thumb to move, and push further to sprint. Slide your right thumb to look.</p>
+      <p>Use headphones. On an iPhone, turn silent mode off or you may hear nothing.</p>
+      <p>A controller works too: click the left stick to sprint, B crouches, Y is the light, D-pad up flies, D-pad down is the sound test, Start opens this menu.</p>
     </div>
-    <button id="fly" type="button" aria-pressed="false" hidden>Fly through walls: off</button>
-    <button id="sound" type="button" aria-pressed="false" hidden>Sound test: off</button>
-    <button id="invite" type="button" hidden>Copy invite link</button>
-    <button id="leave" type="button" hidden>Leave</button>
-    <label>Volume <input id="volume" type="range" min="0" max="1" step="0.05" value="0.9"></label>
-  </nav>
-  <p id="error" role="alert"></p>
-  <dl id="keys">
-    <dt>Move</dt><dd>WASD</dd><dd>Left stick</dd>
-    <dt>Look</dt><dd>Mouse</dd><dd>Right stick</dd>
-    <dt>Sprint</dt><dd>Hold Shift</dd><dd>Click left stick</dd>
-    <dt>Crouch</dt><dd>C</dd><dd>B / Circle</dd>
-    <dt>Flashlight</dt><dd>F</dd><dd>Y / Triangle</dd>
-    <dt>Fly (alone only)</dt><dd>V</dd><dd>D-pad up</dd>
-    <dt>Sound test (alone only)</dt><dd>N</dd><dd>D-pad down</dd>
-    <dt>Monster goes silent (test)</dt><dd>G</dd><dd>D-pad left</dd>
-    <dt>Menu</dt><dd>Esc</dd><dd>Start</dd>
-  </dl>
-  <div id="thumbs" hidden>
-    <p>Slide your left thumb to move, and push further to sprint. Slide your right thumb to look.</p>
-    <p>Use headphones. On an iPhone, turn silent mode off or you may hear nothing.</p>
-    <p>A controller works too: click the left stick to sprint, B crouches, Y is the light, D-pad up flies, D-pad down is the sound test, Start opens this menu.</p>
-  </div>
-</main>
+  </aside>
+</div></main>
 <script type="module" src="./src/main.ts"></script>
 </body>
 </html>

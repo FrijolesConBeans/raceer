@@ -2,6 +2,7 @@ import { spawns } from "../../shared/map.ts";
 import { copyBody, fits, newBody, step, wallsBetween } from "../../shared/sim.ts";
 import { DT, HUD, HUMAN, NET, SOUND } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
+import { board as hang } from "./board.ts";
 import { clear, lockMouse, look, pollPad, sample, setup, toggles, type Action } from "./input.ts";
 import { Net, where } from "./net.ts";
 import { build } from "./scene.ts";
@@ -13,10 +14,11 @@ const canvas = $<HTMLCanvasElement>("view");
 const world = (() => {
   try { return build(canvas); } catch (e) {
     $("error").textContent = "This browser has 3D graphics turned off, so BELOW can't run here. Try Chrome or Edge, or another device.";
-    document.querySelectorAll("nav button, nav input").forEach((b) => { (b as HTMLButtonElement).disabled = true; });
+    document.querySelectorAll("#menu button, #menu input").forEach((b) => { (b as HTMLButtonElement).disabled = true; });
     throw e;
   }
 })();
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const isTouch = matchMedia("(pointer: coarse)").matches;
 
 const body = newBody(spawns[0]), before = newBody(spawns[0]);
@@ -26,6 +28,8 @@ let seq = 0, left = 0, eye = HUMAN.standEye, camY = 0, bob = 0;
 let walker: Walker | null = null;
 const strides = new Map<string, { x: number; z: number; d: number }>();
 const people = new Map<string, ReturnType<typeof world.avatar>>();
+// Without a second drawing surface the menu is still a plain painted board made of page elements
+const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("menu")); $("menu").classList.add("lit"); return b; } catch { return null; } })();
 const playing = () => mode !== "none" && !menu;
 
 // Sprint bar
@@ -40,17 +44,35 @@ function drawBar() {
 
 // Menu
 $("keys").hidden = isTouch; $("thumbs").hidden = !isTouch;
+const label = (id: string, t: string, on = false) => { $(id).textContent = t; $(id).setAttribute("aria-pressed", String(on)); $(id).dataset.metal = on ? "brass" : "zinc"; };
+const canShare = isTouch && !!navigator.share;
 const show = () => {
   $("menu").hidden = !menu; $("hud").hidden = menu; $("touch").hidden = menu || !isTouch;
-  const inGame = mode !== "none";
-  $("solo").hidden = inGame; $("online").hidden = inGame || SOLO_ONLY; $("resume").hidden = !inGame; $("leave").hidden = !inGame; $("fly").hidden = $("sound").hidden = mode !== "solo"; $("invite").hidden = mode !== "net"; $("invite").textContent = "Copy invite link";
-  $("sound").textContent = `Sound test: ${walker ? "on" : "off"}`; $("sound").setAttribute("aria-pressed", String(!!walker));
-  $("fly").textContent = `Fly through walls: ${toggles.fly ? "on" : "off"}`; $("fly").setAttribute("aria-pressed", String(toggles.fly));
-  pick = -1; document.querySelector(".pick")?.classList.remove("pick");
+  const inGame = mode !== "none", room = mode === "net", code = $<HTMLInputElement>("code");
+  $("solo").hidden = inGame; $("resume").hidden = !inGame; $("leave").hidden = !inGame; $("fly").hidden = $("sound").hidden = mode !== "solo"; $("invite").hidden = !room;
+  $("host").hidden = inGame || SOLO_ONLY; $("go").hidden = inGame; $("join").hidden = mode === "solo" || SOLO_ONLY;
+  // The plate you type a code into is the plate you read it off once you're in
+  code.readOnly = room; if (net) code.value = net.code; code.dataset.stamp = code.value.toUpperCase();
+  $("invite").textContent = canShare ? "Send invite link" : "Copy invite link";
+  label("sound", `Sound test: ${walker ? "on" : "off"}`, !!walker); label("fly", `Fly through walls: ${toggles.fly ? "on" : "off"}`, toggles.fly);
+  setPick(null); crew(); board?.refresh(); if (menu) board?.aimAt(items()[0]);
 };
+/** Everyone in the building hangs on the lower half. Later: tags that made it back out go up top, and the ones left here were lost. */
+let hung = "";
+function crew() {
+  const list = mode === "none" ? [] : [{ name: "You", lost: !!net?.offline }, ...[...(net?.others.values() ?? [])].map((o) => ({ name: o.name, lost: !o.connected }))];
+  const now = JSON.stringify(list); if (now === hung) return false; hung = now;
+  $("crew").replaceChildren(...Array.from({ length: Math.max(NET.maxPlayers, list.length) }, (_, i) => {
+    const li = document.createElement("li"), p = list[i];
+    if (!p) { li.className = "free"; li.ariaHidden = "true"; return li; }
+    li.textContent = p.lost ? `${p.name}, lost connection` : p.name; li.dataset.stamp = p.lost ? `${p.name}|Lost connection` : p.name;
+    li.dataset.shape = "round"; li.dataset.metal = p.lost ? "red" : "brass"; return li;
+  }));
+  return true;
+}
 const openMenu = () => { menu = true; clear(); if (document.pointerLockElement) document.exitPointerLock(); show(); };
 const resume = () => { menu = false; (document.activeElement as HTMLElement | null)?.blur(); show(); lockMouse(canvas); };
-const fail = (t: string) => { $("error").textContent = t; };
+const fail = (t: string) => { $("error").textContent = t; $("error").classList.toggle("wait", t.endsWith("...")); board?.refresh(); };
 
 function enter(m: "solo" | "net") {
   mode = m; audio.start(); fail(""); toggles.crouch = toggles.fly = false; toggles.light = true;
@@ -92,35 +114,50 @@ $("t-sneak").onclick = () => walker?.sneak();
 $<HTMLInputElement>("volume").oninput = (e) => audio.setVolume(Number((e.target as HTMLInputElement).value));
 $("invite").onclick = async () => {
   const link = `${location.origin}${location.pathname}?room=${net?.code}`;
-  try { await navigator.clipboard.writeText(link); $("invite").textContent = "Copied. Send it to your friend"; } catch { fail(link); }
+  if (canShare) return navigator.share({ title: "BELOW", url: link }).catch(() => {}); // closing the share sheet isn't an error
+  try { await navigator.clipboard.writeText(link); $("invite").textContent = "Copied. Send it to your friend"; board?.refresh(); } catch { fail(link); }
 };
 $<HTMLInputElement>("code").value = (new URLSearchParams(location.search).get("room") ?? "").toUpperCase().slice(0, NET.codeLength);
+$("code").oninput = () => { $("code").dataset.stamp = $<HTMLInputElement>("code").value.toUpperCase(); board?.refresh(); };
 document.addEventListener("visibilitychange", () => audio.pause(document.hidden));
 $("t-menu").onclick = openMenu;
 $("t-crouch").onclick = () => { toggles.crouch = !toggles.crouch; };
 $("t-light").onclick = () => { toggles.light = !toggles.light; };
 $("t-fly").onclick = setFly;
 
-let pick = -1;
+const items = () => [...document.querySelectorAll<HTMLElement>("#menu button, #volume")].filter((b) => b.offsetParent);
+let pick: HTMLElement | null = null;
+function setPick(el: HTMLElement | null) { pick?.classList.remove("pick"); pick = el; el?.classList.add("pick"); }
 function act(a: Action) {
   if (a === "menu") return mode === "none" ? undefined : menu ? resume() : openMenu();
   if (a === "fly") return setFly();
   if (a === "sound") return setSound();
   if (a === "sneak") return walker?.sneak();
   if (a === "back") return mode === "none" ? undefined : resume();
-  const items = [...document.querySelectorAll<HTMLElement>("#menu button")].filter((b) => b.offsetParent);
-  if (a === "accept") return (items[pick] ?? items[0])?.click();
-  document.querySelector(".pick")?.classList.remove("pick");
-  pick = pick < 0 ? 0 : (pick + (a === "down" ? 1 : items.length - 1)) % items.length;
-  items[pick].classList.add("pick"); items[pick].scrollIntoView({ block: "nearest" });
+  const list = items(), vol = $<HTMLInputElement>("volume");
+  if (a === "accept") return (pick ?? list[0])?.click();
+  if (pick === vol && (a === "left" || a === "right")) { a === "left" ? vol.stepDown() : vol.stepUp(); return audio.setVolume(Number(vol.value)); }
+  const at = pick ? list.indexOf(pick) : -1;
+  setPick(list[at < 0 ? 0 : (at + (a === "down" || a === "right" ? 1 : list.length - 1)) % list.length]);
+  pick!.scrollIntoView({ block: "nearest" }); board?.aimAt(pick);
 }
+// The flashlight is the pointer: mouse, finger, keyboard focus and right stick all move the same beam
+const point = (e: PointerEvent) => { if (!board) return; const o = $("board").getBoundingClientRect(); setPick(null); board.aim(e.clientX - o.left, e.clientY - o.top); };
+$("menu").addEventListener("pointermove", point); $("menu").addEventListener("pointerdown", point);
+$("menu").addEventListener("focusin", (e) => { if ((e.target as HTMLElement).matches(":focus-visible")) { setPick(null); board?.aimAt(e.target as HTMLElement); } });
+function aim(dx: number, dy: number) {
+  if (!board) return; const box = $("board");
+  board.aim(Math.max(0, Math.min(box.clientWidth, board.at.x + dx)), Math.max(0, Math.min(box.clientHeight, board.at.y + dy)));
+  const el = board.spot(); if (el !== pick) setPick(el);
+}
+addEventListener("resize", () => board?.refresh());
 setup(canvas, playing, act);
 
-let last = performance.now();
+let last = performance.now(), seen = 0; // behind the board the building is drawn every third frame, which is plenty for its edges
 function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); world.pace((now - last) / 1000); last = now;
-  pollPad(dt, playing(), act);
+  pollPad(dt, playing(), act, aim);
 
   if (mode !== "none") {
     left += dt;
@@ -144,7 +181,7 @@ function frame(now: number) {
   const foot = Math.floor(bob / Math.PI); bob += v * dt * 1.55;
   if (playing() && Math.floor(bob / Math.PI) !== foot) audio.ownStep(body.crouch ? 0.05 : body.sprint ? 0.42 : 0.24); const sway = Math.min(1, v / HUMAN.walk);
   if (mode === "none") {
-    const t = now / 1000; cam.position.set(-1.4 + Math.sin(t * 0.13) * 0.5, 1.6, 5.6); cam.rotation.set(-0.02, 0.3 + Math.sin(t * 0.17) * 0.12, 0);
+    const t = calm.matches ? 0 : now / 1000; cam.position.set(-1.4 + Math.sin(t * 0.13) * 0.5, 1.6, 5.6); cam.rotation.set(-0.02, 0.3 + Math.sin(t * 0.17) * 0.12, 0);
   } else {
     cam.position.set(x, camY + eye + Math.abs(Math.sin(bob)) * 0.045 * sway, z);
     cam.rotation.set(look.pitch, look.yaw, Math.sin(bob) * 0.004 * sway);
@@ -175,7 +212,8 @@ function frame(now: number) {
   $("t-fly").hidden = mode !== "solo"; $("t-sneak").hidden = !walker; $("t-sneak").classList.toggle("on", !!walker?.sneaking);
   for (const [id, on] of [["t-crouch", toggles.crouch], ["t-light", toggles.light], ["t-fly", toggles.fly]] as const) $(id).classList.toggle("on", on);
   drawBar();
-  world.draw(toggles.fly && mode === "solo");
+  if (menu) { if (mode === "net" && crew()) board?.refresh(); board?.frame(dt); }
+  if (!menu || seen++ % 3 === 0) world.draw(toggles.fly && mode === "solo");
 }
 show();
 requestAnimationFrame(frame);
