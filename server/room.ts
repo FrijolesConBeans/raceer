@@ -18,7 +18,11 @@ const cleanName = (n: unknown) => String(n ?? "").replace(/[^\p{L}\p{N} _-]/gu, 
 export class BelowRoom extends Room<{ state: Match }> {
   maxClients = NET.maxPlayers;
   patchRate = NET.patchMs;
-  private game = new Game((ev) => this.broadcast("e", ev, { afterNextPatch: true }));
+  private game = new Game((ev) => {
+    // What the echo shows is for the monster's eyes only
+    if (ev.e === "echo") this.clients.getById(ev.id)?.send("e", ev, { afterNextPatch: true });
+    else this.broadcast("e", ev, { afterNextPatch: true });
+  });
   state = this.game.state;
   private carry = 0;
 
@@ -30,6 +34,7 @@ export class BelowRoom extends Room<{ state: Match }> {
     this.onMessage("ready", (c: Client, yes: unknown) => this.game.ready(c.sessionId, yes === true));
     this.onMessage("bot", (_c: Client, yes: unknown) => this.game.setBot(yes === true));
     this.onMessage("map", (_c: Client, id: unknown) => this.game.setMap(String(id)));
+    this.onMessage("kit", (c: Client, kit: unknown) => this.game.kit(c.sessionId, kit));
     this.onMessage("act", (c: Client, msg: unknown) => this.game.act(c.sessionId, msg));
     this.onMessage("solve", (c: Client, turns: unknown) => this.game.solve(c.sessionId, turns));
     this.setSimulationInterval((ms) => {

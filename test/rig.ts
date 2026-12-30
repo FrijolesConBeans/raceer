@@ -41,6 +41,7 @@ export function arm(p: Player, key: string, spare = 0) {
 export function answer(seed: number): number[] {
   const p = makePuzzle(seed);
   if (p.kind === "signal") return [...p.target];
+  if (p.kind === "firewall") return [...p.gaps];
   if (p.kind === "memory") return [...p.sequence];
   if (p.kind === "code") return p.columns.map((c, i) => c.indexOf(p.target[i]));
   if (p.kind === "circuit") return wire(seed);

@@ -69,3 +69,10 @@ test("the map and bag messages reach the rules", async () => {
   assert.equal(a.state.map, "hospital"); assert.equal(a.state.players.size, 1);
   await a.leave();
 });
+
+test("the monster kit message reaches the rules", async () => {
+  const a: any = await client().create("below"); await wait(150);
+  a.send("kit", "charge,mimic,roar"); await wait(250);
+  assert.equal(a.state.players.get(a.sessionId).kit, "charge,mimic,roar");
+  await a.leave();
+});
