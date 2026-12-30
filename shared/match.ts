@@ -1,11 +1,13 @@
 // The rules of a round. The server runs this for every room; playing alone runs the very same code in the browser.
+import { add, everything, fresh, gunSlot, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
 import { makeCircuit, powered, random } from "./circuit.ts";
 import { MAPS, world } from "./maps/index.ts";
 import { inside, type Spot } from "./maps/types.ts";
-import { FIRE, RELOAD, SNEAK, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
+import { AIM, FIRE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
-import { DT, FLOOR_LOOT, HUMAN, MONSTER, NET, PISTOL, ROUND, SOUND, TICK, VALUABLES, VAULT_LOOT } from "./tuning.ts";
+import { AMMO_KINDS, WEAPONS, type Weapon } from "./items.ts";
+import { DT, FLOOR_LOOT, GUN, HUMAN, MONSTER, NET, ROUND, SOUND, TICK, VAULT_LOOT } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
@@ -30,6 +32,11 @@ export function envFor(m: Match, p: { monster: boolean }): Env {
   }
   return e;
 }
+/** envFor, plus whatever is slowing this player on this input. The browser must use the same to predict. */
+export function moveEnv(m: Match, p: Player, i: Input): Env {
+  const env = envFor(m, p);
+  return !p.monster && i.buttons & AIM && p.hands && !p.reloading ? { ...env, slow: GUN.aimSlow } : env;
+}
 export const shutDoors = (m: Match): Solid[] => envFor(m, { monster: false }).shut!;
 export const eyeOf = (p: { x: number; y: number; z: number; crouch: boolean; monster: boolean }): Point => ({ x: p.x, y: p.y + (p.monster ? MONSTER.standEye : p.crouch ? HUMAN.crouchEye : HUMAN.standEye), z: p.z });
 
@@ -52,8 +59,7 @@ export function usable(m: Match, p: Player): Use | null {
   m.terminals.forEach((t, spot) => { const s = def.terminals[t.spot]; const d = near(s.at[0], s.at[2], ROUND.reach); if (d < far && t.state === "locked") { far = d; best = { kind: "terminal", spot }; } });
   return best;
 }
-/** Would this fit in the bag? */
-export const hasRoom = (p: Player, kind: string) => !VALUABLES[kind] || p.bagSlots + VALUABLES[kind].slots <= HUMAN.bagSlots;
+export { hasRoom } from "./bag.ts";
 
 export class Game {
   readonly state = new Match();
@@ -157,7 +163,8 @@ export class Game {
 
   private place(p: Player, id: string, at: Spot, monster: boolean) {
     Object.assign(p, newBody(at));
-    Object.assign(p, { monster, status: "up", gun: false, mag: 0, reserve: 0, reloading: 0, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
+    Object.assign(p, { monster, status: "up", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
+    p.mags.clear(); p.mags.push(0, 0); p.ammo.clear(); p.ammo.push(...AMMO_KINDS.map(() => 0));
     if (monster) p.stamina = MONSTER.sprintSeconds;
     Object.assign(this.seats.get(id)!, { hp: p.hp, shield: 0, calm: 99, wait: 0, reload: 0, sneak: 0, sneakWait: 0, work: 0, held: ~0, past: [], strode: 0 });
   }
@@ -186,8 +193,8 @@ export class Game {
     const spots = mix(def.loot);
     // The first pistol is never far from where the humans start
     const close = spots.findIndex(([x, , z]) => Math.hypot(x - def.spawns[0][0], z - def.spawns[0][2]) < 16); this.lay("pistol", ...spots.splice(Math.max(0, close), 1));
-    for (let i = 1; i < Math.ceil(humans / PISTOL.perHumans); i++) this.lay("pistol", ...spots.splice(0, 1));
-    for (let i = 0; i < 2 + humans; i++) this.lay("ammo", ...spots.splice(0, 1));
+    for (let i = 1; i < humans; i++) this.lay("pistol", ...spots.splice(0, 1));
+    for (let i = 0; i < 2 + humans; i++) this.lay("ammo:light", ...spots.splice(0, 1));
     for (const at of spots.slice(0, 9 + humans * 2)) this.lay(FLOOR_LOOT[Math.floor(this.rnd() * FLOOR_LOOT.length)], at);
     mix(VAULT_LOOT).forEach((k, i) => this.lay(k, def.vaultLoot[i]));
     this.round = ROUND.maxSeconds; this.lock = 0; this.count = 0;
@@ -195,7 +202,11 @@ export class Game {
     this.emit({ e: "start" });
   }
   private seed = () => Math.floor(this.rnd() * 2 ** 31);
-  private lay(kind: string, at?: Spot) { if (!at) return; const i = new Item(); Object.assign(i, { kind, x: at[0], y: at[1], z: at[2] }); this.state.items.set(`i${this.nextItem++}`, i); }
+  private lay(kind: string, at?: Spot, n = fresh(kind)) {
+    if (!at) return "";
+    const i = new Item(), key = `i${this.nextItem++}`; Object.assign(i, { kind, x: at[0], y: at[1], z: at[2], n }); this.state.items.set(key, i);
+    return key;
+  }
 
   private reset() {
     const m = this.state;
@@ -211,7 +222,7 @@ export class Game {
     const m = this.state, pressed = i.buttons & ~seat.held; seat.held = i.buttons;
     if (m.phase === "results" || p.status !== "up") { p.yaw = i.yaw; p.pitch = i.pitch; return; }
     const x = p.x, z = p.z, leaping = p.lunge > 0;
-    step(p, i, envFor(m, p));
+    step(p, i, moveEnv(m, p, i));
     if (m.phase !== "play") return;
 
     // Footsteps carry: running is loud, crouching is silent
@@ -231,39 +242,79 @@ export class Game {
         this.emit({ e: "hack", id, spot: u.spot });
       }
     }
-    if (!p.gun || p.using) return;
-    if (pressed & RELOAD || (i.buttons & FIRE && !p.mag && pressed & FIRE)) {
-      if (!seat.reload && p.mag < PISTOL.magazine && p.reserve) { seat.reload = PISTOL.reload; this.emit({ e: "reload", id }); return; }
-      if (pressed & FIRE && !p.mag && !p.reserve) this.emit({ e: "dry", id });
+    this.gun(id, p, seat, i, pressed);
+  }
+
+  private gun(id: string, p: Player, seat: Seat, i: Input, pressed: number) {
+    if (pressed & SWAP) {
+      // Round the guns they carry; with only one, it goes away and comes back
+      const have = (["primary", "secondary"] as const).filter((s) => p[s]), next = have[have.indexOf(p.hands as "primary") + 1];
+      this.hold(p, seat, next ?? (have.length > 1 ? have[0] : ""));
     }
-    if (i.buttons & FIRE && !seat.reload && seat.wait <= 0 && p.mag) { p.mag--; seat.wait = PISTOL.interval; this.shoot(id, p, i); }
+    const slot = p.hands as "primary" | "secondary" | "", w = slot ? WEAPONS[p[slot]] : null;
+    p.aiming = !!w && !p.using && !!(i.buttons & AIM) && !seat.reload;
+    if (!w || p.using) return;
+    const k = gunSlot(slot);
+    if (pressed & RELOAD) this.reload(id, p, seat, w, k);
+    if (!(i.buttons & FIRE) || (!w.auto && !(pressed & FIRE))) return;
+    if (!p.mags[k]) { if (pressed & FIRE && !seat.reload && !this.reload(id, p, seat, w, k)) this.emit({ e: "dry", id }); return; }
+    if (seat.reload) { if (!w.each) return; seat.reload = 0; p.reloading = 0; } // shells already in can be fired
+    if (seat.wait > 1e-9) return;
+    // Carrying the remainder keeps the true rate even though time moves in ticks
+    p.mags[k]--; seat.wait = w.interval + (seat.wait > 1e-9 - DT ? seat.wait : 0); this.shoot(id, p, i, p[slot as "primary"], w);
+  }
+  private hold(p: Player, seat: Seat, slot: string) {
+    if (p.hands === slot) return;
+    p.hands = slot; seat.reload = 0; p.reloading = 0; seat.wait = Math.max(seat.wait, GUN.draw);
+  }
+  private reload(id: string, p: Player, seat: Seat, w: Weapon, k: number) {
+    if (seat.reload || p.mags[k] >= w.magazine || !p.ammo[AMMO_KINDS.indexOf(w.ammo)]) return false;
+    seat.reload = w.reload; this.emit({ e: "reload", id }); return true;
+  }
+  private loading(p: Player, seat: Seat) {
+    const slot = p.hands as "primary" | "secondary" | "", w = slot ? WEAPONS[p[slot]] : null;
+    if (!w) { seat.reload = 0; p.reloading = 0; return; }
+    seat.reload = Math.max(0, seat.reload - DT);
+    if (seat.reload) { p.reloading = Math.max(1, Math.round((1 - seat.reload / w.reload) * 100)); return; }
+    const k = gunSlot(slot), a = AMMO_KINDS.indexOf(w.ammo), n = Math.min(w.each ? 1 : w.magazine - p.mags[k], p.ammo[a]);
+    p.mags[k] += n; p.ammo[a] -= n; p.reloading = 0;
+    if (w.each && p.mags[k] < w.magazine && p.ammo[a]) { seat.reload = w.reload; p.reloading = 1; }
   }
 
   private take(id: string, p: Player, key: string) {
-    const item = this.state.items.get(key)!, { kind } = item, v = VALUABLES[kind];
-    if (kind === "pistol") { if (p.gun) p.reserve = Math.min(PISTOL.reserveMax, p.reserve + PISTOL.magazine); else { p.gun = true; p.mag = PISTOL.magazine; p.reserve = Math.min(PISTOL.reserveMax, p.reserve + PISTOL.startReserve); } }
-    else if (kind === "ammo") { if (p.reserve >= PISTOL.reserveMax) return; p.reserve = Math.min(PISTOL.reserveMax, p.reserve + PISTOL.ammoBox); }
-    else { if (!hasRoom(p, kind)) return; p.bagSlots += v.slots; p.bagValue += v.value; p.bag = p.bag ? `${p.bag},${kind}` : kind; }
-    this.state.items.delete(key);
+    const item = this.state.items.get(key)!, { kind } = item, got = add(p, kind, item.n);
+    if (!got) return;
+    if (WEAPONS[kind] && p.hands === WEAPONS[kind].slot) { const seat = this.seats.get(id)!; seat.reload = 0; p.reloading = 0; }
+    if (got.left) item.n = got.left; else this.state.items.delete(key);
+    if (got.swapped) this.lay(got.swapped.kind, [item.x, item.y, item.z], got.swapped.n);
     this.emit({ e: "take", id, kind, at: [item.x, item.y, item.z] });
   }
 
-  private shoot(id: string, p: Player, i: Input) {
-    const m = this.state, a = eyeOf(p), c = Math.cos(i.pitch), R = PISTOL.range;
-    const b = { x: a.x - Math.sin(i.yaw) * c * R, y: a.y + Math.sin(i.pitch) * R, z: a.z - Math.cos(i.yaw) * c * R };
-    let t = this.see(a, b), who = "", head = false;
+  private shoot(id: string, p: Player, i: Input, weapon: string, w: Weapon) {
+    const m = this.state, a = eyeOf(p), range = Math.min(130, w.far * 2), spread = p.aiming ? w.aim : w.hip, shut = shutDoors(m);
     // Check against where everyone was on the shooter's screen, up to a third of a second ago
-    const then = Math.max(m.tick - 20, Math.min(m.tick, i.at || m.tick));
+    const then = Math.max(m.tick - GUN.rewind, Math.min(m.tick, i.at || m.tick)), targets: { id: string; monster: boolean; box: Solid; head: number }[] = [];
     for (const [other, seat] of this.seats) {
       const q = m.players.get(other); if (!q || other === id || q.status !== "up") continue;
-      const w = seat.past.reduce<Where | null>((best, x) => (!best || Math.abs(x.tick - then) < Math.abs(best.tick - then) ? x : best), null); if (!w) continue;
-      const r = q.monster ? 0.42 : 0.32, box = { x0: w.x - r, x1: w.x + r, z0: w.z - r, z1: w.z + r, y0: w.y, y1: w.y + w.h };
-      const at = enters(box, a, b);
-      if (at >= 0 && at < t) { t = at; who = other; head = enters({ ...box, y0: w.y + w.h - 0.34 }, a, b) >= 0; }
+      const at = seat.past.reduce<Where | null>((best, x) => (!best || Math.abs(x.tick - then) < Math.abs(best.tick - then) ? x : best), null); if (!at) continue;
+      const r = q.monster ? 0.42 : 0.32;
+      targets.push({ id: other, monster: q.monster, head: at.y + at.h - 0.34, box: { x0: at.x - r, x1: at.x + r, z0: at.z - r, z1: at.z + r, y0: at.y, y1: at.y + at.h } });
     }
-    this.emit({ e: "shot", id, to: [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t], hit: !!who });
-    this.noise(p, 40);
-    if (who) this.hurt(who, PISTOL.damage * (head ? PISTOL.headshot : 1) * (m.players.get(who)!.monster ? 1 : HUMAN.friendlyFire), id);
+    const to: Spot[] = [], harm = new Map<string, number>();
+    for (let n = 0; n < w.pellets; n++) {
+      const off = spread * Math.sqrt(this.rnd()), turn = this.rnd() * Math.PI * 2;
+      const pitch = i.pitch + off * Math.sin(turn), yaw = i.yaw + (off * Math.cos(turn)) / Math.cos(i.pitch), c = Math.cos(pitch);
+      const b = { x: a.x - Math.sin(yaw) * c * range, y: a.y + Math.sin(pitch) * range, z: a.z - Math.cos(yaw) * c * range };
+      let t = this.world.firstHit(a, b, shut), who: (typeof targets)[number] | null = null;
+      for (const q of targets) { const at = enters(q.box, a, b); if (at >= 0 && at < t) { t = at; who = q; } }
+      to.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t]);
+      if (!who) continue;
+      const head = enters({ ...who.box, y0: who.head }, a, b) >= 0, share = Math.max(0, Math.min(1, (t * range - w.near) / (w.far - w.near)));
+      harm.set(who.id, (harm.get(who.id) ?? 0) + w.damage * (1 - (1 - w.least) * share) * (head ? GUN.headshot : 1) * (who.monster ? 1 : HUMAN.friendlyFire));
+    }
+    this.emit({ e: "shot", id, weapon, to, hit: harm.size > 0 });
+    this.noise(p, w.noise);
+    for (const [who, amount] of harm) this.hurt(who, amount, id);
   }
 
   private hunt(id: string, p: Player, seat: Seat, i: Input, pressed: number, leaping: boolean) {
@@ -314,14 +365,12 @@ export class Game {
     this.emit({ e: "died", id });
   }
   /** Everything a fallen player carried ends up on the floor around them. */
-  private drop(p: Player) {
-    const things = [...(p.bag ? p.bag.split(",") : []), ...(p.gun ? ["pistol"] : [])];
-    things.forEach((k, n) => {
-      const a = n * 2.4, x = p.x + Math.sin(a) * 0.5, z = p.z + Math.cos(a) * 0.5;
-      const clear = this.see({ x: p.x, y: p.y + 0.4, z: p.z }, { x, y: p.y + 0.4, z }) === 1;
-      this.lay(k, [clear ? x : p.x, p.y, clear ? z : p.z]);
-    });
-    p.bag = ""; p.bagSlots = p.bagValue = 0; p.gun = false; p.mag = p.reserve = 0;
+  private drop(p: Player) { everything(p).forEach((x, n) => this.scatter(p, x, n)); }
+  /** Lays something beside a player, without putting it through a wall. */
+  private scatter(p: Player, x: Thing, n: number) {
+    const a = n * 2.4, r = 0.5 + n * 0.04, to = { x: p.x + Math.sin(a) * r, y: p.y + 0.4, z: p.z + Math.cos(a) * r };
+    const clear = this.see({ x: p.x, y: p.y + 0.4, z: p.z }, to) === 1;
+    this.lay(x.kind, [clear ? to.x : p.x, p.y, clear ? to.z : p.z], x.n);
   }
 
   private stopUsing(p: Player, id: string) {
@@ -331,11 +380,8 @@ export class Game {
 
   private timers(id: string, p: Player, seat: Seat) {
     if (this.state.phase !== "play" || p.status !== "up") return;
-    seat.wait = Math.max(0, seat.wait - DT); seat.calm += DT;
-    if (seat.reload) {
-      seat.reload = Math.max(0, seat.reload - DT); p.reloading = seat.reload ? Math.max(1, Math.round((1 - seat.reload / PISTOL.reload) * 100)) : 0;
-      if (!seat.reload) { const n = Math.min(PISTOL.magazine - p.mag, p.reserve); p.mag += n; p.reserve -= n; }
-    }
+    seat.wait = Math.max(p.monster ? 0 : -DT, seat.wait - DT); seat.calm += DT;
+    if (seat.reload) this.loading(p, seat);
     if (p.monster) {
       seat.sneak = Math.max(0, seat.sneak - DT); seat.sneakWait = Math.max(0, seat.sneakWait - DT);
       p.sneak = Math.ceil(seat.sneak); p.sneakWait = Math.ceil(seat.sneakWait); p.cooldown = Math.ceil(seat.wait * 10);

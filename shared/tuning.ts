@@ -82,11 +82,12 @@ export const SOUND = {
   testPace: 0.7, // the sound test walks a bit slower than the real monster
 };
 
-export const PISTOL = {
-  damage: 5, headshot: 1.25, magazine: 12, reserveMax: 94, startReserve: 12,
-  interval: 0.2, // the brief has no fire rates
-  reload: 1.5, range: 60, ammoBox: 24,
-  perHumans: 2, // one pistol for every two humans, so a big team can't melt the monster
+/** How guns behave. The numbers for each gun are in items.ts. */
+export const GUN = {
+  headshot: 1.25,
+  aimSlow: 0.6, // walking speed while aiming
+  draw: 0.35, // seconds before a gun can fire after switching to it
+  rewind: 20, // ticks: how far back a shot may look for what the shooter saw
 };
 
 export const ROUND = {
