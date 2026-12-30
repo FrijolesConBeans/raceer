@@ -62,3 +62,17 @@ test("a dropped player keeps their spot and comes back", async () => {
   assert.equal(b.state.players.get(a.sessionId).connected, true);
   await a.leave(); await b.leave();
 });
+
+test("the map and bag messages reach the rules", async () => {
+  const a: any = await client().create("below"); await wait(150);
+  a.send("map", "hospital"); a.send("act", { do: "drop", what: "constructor" }); a.send("act", 5); await wait(250);
+  assert.equal(a.state.map, "hospital"); assert.equal(a.state.players.size, 1);
+  await a.leave();
+});
+
+test("the monster kit message reaches the rules", async () => {
+  const a: any = await client().create("below"); await wait(150);
+  a.send("kit", "charge,mimic,roar"); await wait(250);
+  assert.equal(a.state.players.get(a.sessionId).kit, "charge,mimic,roar");
+  await a.leave();
+});

@@ -1,5 +1,5 @@
 // Movement, shared by the server (which decides) and the browser (which predicts).
-import { DT, HUMAN, MONSTER } from "./tuning.ts";
+import { DT, HEALTH, HUMAN, MONSTER, POWER, POWERS } from "./tuning.ts";
 import { SKIN, type Solid, type World } from "./world.ts";
 
 export const SPRINT = 1, CROUCH = 2, LIGHT = 4, FLY = 8, FIRE = 16, USE = 32, RELOAD = 64, LUNGE = 128, SNEAK = 256, AIM = 512, SWAP = 1024, HEAL = 2048, GEAR = 4096;
@@ -43,7 +43,7 @@ export function cleanInput(v: any): Input | null {
 
 // The building is made of straight boxes, so a player is an upright box too and collision is simple overlap tests.
 /** What can differ from room to room: the map, which doors are shut, who is the monster, whether flying is allowed. */
-export type Env = { world: World; shut?: Solid[]; monster?: boolean; fly?: boolean; slow?: number }; // slow: 0 to 1, multiplies walking speed
+export type Env = { world: World; shut?: Solid[]; monster?: boolean; fly?: boolean; slow?: number; down?: boolean; leap?: "lunge" | "charge" | "ambush"; winded?: boolean; dark?: boolean }; // slow: 0 to 1, multiplies walking speed. leap: the monster's movement power
 const NONE: Solid[] = [];
 
 /** Slides along one axis: climbs a low step, or stops at the face of whatever is in the way. */
@@ -85,12 +85,12 @@ function fly(b: Body, i: Input) {
 export function step(b: Body, i: Input, env: Env) {
   const w = env.world, S = env.monster ? MONSTER : HUMAN, shut = env.shut ?? NONE, r = S.radius;
   b.yaw = i.yaw; b.pitch = i.pitch;
-  b.light = (i.buttons & LIGHT) !== 0 && !env.monster;
+  b.light = (i.buttons & LIGHT) !== 0 && !env.monster && !env.dark;
 
   if (env.fly && i.buttons & FLY) return fly(b, i);
 
   if (env.monster) b.crouch = false;
-  else if (i.buttons & CROUCH) b.crouch = true;
+  else if (env.down || i.buttons & CROUCH) b.crouch = true;
   else if (b.crouch && !w.touching(b.x, b.y, b.z, HUMAN.standHeight, r, shut).length) b.crouch = false;
 
   // Sprint only works going forward, and running dry locks it until some stamina is back
@@ -102,7 +102,7 @@ export function step(b: Body, i: Input, env: Env) {
     if (b.stamina < 1e-6) { b.stamina = 0; b.tired = true; }
   } else {
     b.rest = Math.min(S.recoverDelay, b.rest + DT);
-    if (b.rest >= S.recoverDelay - 1e-6) b.stamina = Math.min(S.sprintSeconds, b.stamina + (S.sprintSeconds / S.recoverSeconds) * DT);
+    if (b.rest >= S.recoverDelay - 1e-6 && !env.winded) b.stamina = Math.min(S.sprintSeconds, b.stamina + (S.sprintSeconds / S.recoverSeconds) * DT);
     if (b.stamina >= S.tiredUntil) b.tired = false;
   }
 
@@ -110,12 +110,14 @@ export function step(b: Body, i: Input, env: Env) {
   let speed = b.crouch ? HUMAN.crouchWalk : b.sprint ? S.sprint : S.walk, accel = S.accel, mx = i.mx, mz = i.mz;
   if (env.monster) {
     if (b.sprint) accel = MONSTER.sprintAccel;
-    if (i.buttons & LUNGE && b.lungeWait <= 0) { b.lunge = MONSTER.lungeSeconds; b.lungeWait = MONSTER.lungeCooldown; }
+    const charge = env.leap === "charge", ambush = env.leap === "ambush"; // ambush is all done by the rules
+    if (i.buttons & LUNGE && b.lungeWait <= 0 && !ambush) { b.lunge = charge ? POWER.chargeSeconds : MONSTER.lungeSeconds; b.lungeWait = charge ? POWERS[0].charge : MONSTER.lungeCooldown; }
     else b.lungeWait = Math.max(0, b.lungeWait - DT);
-    const landing = b.lungeWait > MONSTER.lungeCooldown - MONSTER.lungeSeconds - MONSTER.lungeRest;
-    if (b.lunge > 0) { b.lunge = Math.max(0, b.lunge - DT); speed = MONSTER.lungeSpeed; accel = 400; mx = 0; mz = 1; }
+    const landing = !charge && !ambush && b.lungeWait > MONSTER.lungeCooldown - MONSTER.lungeSeconds - MONSTER.lungeRest;
+    if (b.lunge > 0) { b.lunge = Math.max(0, b.lunge - DT); speed = charge ? POWER.chargeSpeed : MONSTER.lungeSpeed; accel = charge ? POWER.chargeSteer : 400; mx = 0; mz = 1; }
     else if (landing) { speed = 1.2; accel = 60; }
   }
+  if (env.down) speed = HEALTH.crawl;
   speed *= env.slow ?? 1;
   const dx = (mx * cos - mz * sin) * speed - b.vx, dz = (-mx * sin - mz * cos) * speed - b.vz, d = Math.hypot(dx, dz), max = accel * DT;
   const k = d > max ? max / d : 1;

@@ -34,6 +34,36 @@ export const HUMAN = {
   flyFast: 18,
 };
 
+/** How many of each a person can carry, and what they start with. */
+export const CARRY = { gearSlots: 3, parts: 6, bandages: 5, medkits: 1, startBandages: 5, startMedkits: 1 };
+
+/** Healing, going down and being saved. */
+export const HEALTH = {
+  bandage: 10, bandageTo: 75, bandageSeconds: 2, bandageSlow: 0.5,
+  medkitSeconds: 6,
+  badly: 40, // at or under this the heal button reaches for the medkit
+  bleed: 45, crawl: 0.8, // metres a second while down
+  saveSeconds: 6, saves: 2, bandagesToSave: 2, bandageSaved: 25, medkitSaved: 75,
+};
+
+/** Doors and hiding places. */
+export const DOOR = { pick: 2, smash: 0.9, smashLocked: 2.5 };
+/** A barricade soaks this much of the monster's swings; a jammer holds a door this many seconds. */
+export const BARRIER = { strength: 120, jam: 20 };
+export const HIDE = {
+  seen: 3, // seconds: climb in this soon after it saw you and it knows where you are
+  damage: 35,
+  reach: 1.8,
+};
+
+/** Thrown and placed gear. */
+export const THROW = {
+  speed: 12, lift: 2.5, gravity: 14,
+  fuse: 1.2, flashRange: 12, stun: 2.5, resist: 5,
+  smoke: 12, smokeRadius: 4, closeSight: 1.2, // even in smoke it can make out someone this close
+  sense: 6,
+};
+
 export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {
@@ -62,8 +92,21 @@ export const MONSTER = {
   lungeSeconds: 0.5,
   lungeRest: 0.7, // stuck landing
   lungeCooldown: 12,
-  stalkerCooldown: 35,
   stalkerSeconds: 8, // how long Stalker silences it; the brief gives no length
+  chargeAfter: 0.9, chargedHit: 55, // hold the swing this long, then let go
+};
+
+/** The powers to choose from, one of each group, and how long each takes to come back. */
+export const POWERS = [
+  { lunge: 12, charge: 30, ambush: 25 }, // the lunge button
+  { echo: 30, mimic: 20, stalker: 35 }, // the sneak button
+  { blackout: 45, roar: 40, static: 45 }, // the gear button
+] as const;
+export const POWER = {
+  chargeSeconds: 3, chargeSpeed: 10, chargeSteer: 7, chargeDamage: 60, // damage: to a barricade
+  vanish: 1, ambushRange: 9, ambushReach: 1.8, ambushDamage: 40,
+  echoRange: 30, mimicNear: 8, mimicFar: 20,
+  blackoutRange: 25, roarRange: 14, winded: 5, staticRange: 16, staticSeconds: 6,
 };
 
 export const SOUND = {
@@ -82,11 +125,12 @@ export const SOUND = {
   testPace: 0.7, // the sound test walks a bit slower than the real monster
 };
 
-export const PISTOL = {
-  damage: 5, headshot: 1.25, magazine: 12, reserveMax: 94, startReserve: 12,
-  interval: 0.2, // the brief has no fire rates
-  reload: 1.5, range: 60, ammoBox: 24,
-  perHumans: 2, // one pistol for every two humans, so a big team can't melt the monster
+/** How guns behave. The numbers for each gun are in items.ts. */
+export const GUN = {
+  headshot: 1.25,
+  aimSlow: 0.6, // walking speed while aiming
+  draw: 0.35, // seconds before a gun can fire after switching to it
+  rewind: 20, // ticks: how far back a shot may look for what the shooter saw
 };
 
 export const ROUND = {
@@ -116,7 +160,11 @@ export const FLOOR_LOOT = ["watch", "watch", "watch", "phone", "phone", "phone",
 
 /** The computer monster. headStart: seconds it waits before it sets off. */
 export const BOT = {
-  see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12, headStart: 20,
+  see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12, headStart: 40, // headStart and afterHit were set with tools/balance.ts
   burst: 2.6, breather: 3.2, // it sprints in short bursts, so running and breaking line of sight works
-  afterHit: 1.8, // stands over you for a moment, which is your chance to get away
+  afterHit: 3, // stands over you for a moment, which is your chance to get away
+  district: 40, cell: 16, roam: 14, // how often it rethinks where the busy part is, how rough that is, how far it wanders from it
+  pathEvery: 0.4, // least seconds between working out a route
+  blackoutEvery: 25, // on average, seconds it waits before using the dark once it could
+  search: 0.5, searchNear: 6, // chance it opens a hiding place near where it lost someone
 };

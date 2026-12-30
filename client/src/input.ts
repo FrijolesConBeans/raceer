@@ -1,48 +1,57 @@
 // Keyboard + mouse, controller and touch, all boiled down to one Input per tick.
-import { CROUCH, FIRE, FLY, LIGHT, LUNGE, RELOAD, SNEAK, SPRINT, USE, type Input } from "../../shared/sim.ts";
+import { AIM, CROUCH, FIRE, FLY, GEAR, HEAL, LIGHT, LUNGE, RELOAD, SNEAK, SPRINT, SWAP, USE, type Input } from "../../shared/sim.ts";
 
-export const look = { yaw: 0, pitch: 0 };
+/** slow: how much aiming down a gun slows the view. speed and invert come from the settings. */
+export const look = { yaw: 0, pitch: 0, slow: 1, speed: 1, invert: false };
+/** Set by main.ts: the monster uses some of the same buttons for other things. ready: there is something to use, so X on a controller won't reload. */
+export const role = { hunter: false, ready: false, looking: false };
 export const toggles = { crouch: false, light: true, fly: false };
-export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "back" | "fly" | "sound" | "sneak";
+export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "back" | "fly" | "sound" | "sneak" | "bag" | "drop" | "slot1" | "slot2" | "slot0" | "gear";
 
 const SETTINGS = { mouse: 0.0022, touch: 0.005, stickX: 3.4, stickY: 2.3, beam: 1100, deadzone: 0.16 };
 const keys = new Set<string>();
 const pad = { mx: 0, mz: 0, lx: 0, ly: 0, sprint: false, buttons: 0 };
 /** Buttons held on the mouse and on the touch screen. */
-let mouse = 0, thumbs = 0;
+let mouse = 0, thumbs = 0, pulse = 0;
 const touch = { mx: 0, mz: 0, sprint: false };
 let held: boolean[] = [];
-let sprintToggle = false;
+let sprintToggle = false, sights = false; // sights: aiming on a touch screen is a tap on, tap off
+/** Stops aiming on touch, for when the gun goes away. */
+export const lower = () => { if (sights) { sights = false; document.getElementById("t-aim")?.classList.remove("on"); } };
 
 const turn = (dx: number, dy: number) => {
-  look.yaw = (look.yaw - dx) % (Math.PI * 2);
-  look.pitch = Math.max(-1.5, Math.min(1.5, look.pitch - dy));
+  const k = look.speed / look.slow;
+  look.yaw = (look.yaw - dx * k) % (Math.PI * 2);
+  look.pitch = Math.max(-1.5, Math.min(1.5, look.pitch - dy * k * (look.invert ? -1 : 1)));
 };
 
-export function setup(canvas: HTMLCanvasElement, playing: () => boolean, act: (a: Action) => void) {
+export function setup(canvas: HTMLCanvasElement, playing: () => boolean, act: (a: Action) => unknown, bagOpen: () => boolean) {
   addEventListener("keydown", (e) => {
     if (e.target instanceof HTMLInputElement) return;
     if (e.repeat) return;
     if (e.code === "Escape" && playing()) return act("menu");
-    if (!playing()) return;
+    if (e.code === "Tab" || e.code === "KeyI") { if (act("bag")) e.preventDefault(); }
+    if (!playing()) { const a = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", KeyE: "accept", KeyX: "drop" } as Record<string, Action>)[e.code]; if (a && bagOpen()) { act(a); e.preventDefault(); } return; }
     keys.add(e.code);
     if (e.code === "KeyC") toggles.crouch = !toggles.crouch;
     if (e.code === "KeyF") toggles.light = !toggles.light;
     if (e.code === "KeyV") act("fly");
     if (e.code === "KeyN") act("sound");
-    if (e.code === "KeyG") act("sneak");
-    if (/^(Key[WASDCFVNGEQR]|Arrow|Shift|Space|Tab)/.test(e.code)) e.preventDefault();
+    if (e.code === "KeyG" && role.looking) act("sneak");
+    if (e.code === "Digit1") act("slot1"); if (e.code === "Digit2") act("slot2"); if (e.code === "Digit3") act("slot0"); if (e.code === "KeyT") act("gear");
+    if (/^(Key[WASDCFVNGEQRHTI]|Digit|Arrow|Shift|Space|Tab)/.test(e.code)) e.preventDefault();
   });
-  document.addEventListener("mousedown", (e) => { if (playing() && document.pointerLockElement) mouse |= e.button === 0 ? FIRE : e.button === 2 ? LUNGE : 0; });
-  document.addEventListener("mouseup", (e) => { mouse &= ~(e.button === 0 ? FIRE : e.button === 2 ? LUNGE : 0); });
+  let rolled = 0; addEventListener("wheel", (e) => { if (playing() && performance.now() - rolled > 220 && Math.abs(e.deltaY) > 8) { rolled = performance.now(); pulse |= SWAP; } }, { passive: true });
+  document.addEventListener("mousedown", (e) => { if (playing() && document.pointerLockElement) mouse |= e.button === 0 ? FIRE : e.button === 2 ? (role.hunter ? LUNGE : AIM) : 0; });
+  document.addEventListener("mouseup", (e) => { mouse &= ~(e.button === 0 ? FIRE : e.button === 2 ? LUNGE | AIM : 0); });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-  for (const [id, bit] of [["t-fire", FIRE], ["t-use", USE], ["t-reload", RELOAD], ["t-lunge", LUNGE], ["t-sneak2", SNEAK]] as const) {
+  for (const [id, bit] of [["t-fire", FIRE], ["t-use", USE], ["t-reload", RELOAD], ["t-lunge", LUNGE], ["t-sneak2", SNEAK], ["t-aim", AIM], ["t-swap", SWAP], ["t-heal", HEAL], ["t-gear", GEAR]] as const) {
     const b = document.getElementById(id); if (!b) continue;
     let x = 0, y = 0;
-    b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); thumbs |= bit; x = e.clientX; y = e.clientY; b.classList.add("on"); });
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); x = e.clientX; y = e.clientY; if (bit === AIM) { sights = !sights; b.classList.toggle("on", sights); return; } thumbs |= bit; b.classList.add("on"); });
     // Dragging off the button still aims, so one thumb can shoot and follow a target
     b.addEventListener("pointermove", (e) => { if (thumbs & bit) { turn((e.clientX - x) * SETTINGS.touch, (e.clientY - y) * SETTINGS.touch); x = e.clientX; y = e.clientY; } });
-    for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(n, () => { thumbs &= ~bit; b.classList.remove("on"); });
+    for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(n, () => { if (bit === AIM) return; thumbs &= ~bit; b.classList.remove("on"); });
   }
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", clear);
@@ -86,7 +95,7 @@ export function lockMouse(canvas: HTMLCanvasElement) {
   try { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch {}
 }
 
-export function clear() { keys.clear(); sprintToggle = false; mouse = thumbs = 0; pad.mx = pad.mz = pad.lx = pad.ly = pad.buttons = 0; }
+export function clear() { keys.clear(); lower(); pulse = 0; sprintToggle = false; mouse = thumbs = 0; pad.mx = pad.mz = pad.lx = pad.ly = pad.buttons = 0; }
 
 /** Round deadzone with a gentle curve, so small pushes are precise and diagonals feel even. */
 function stickCurve(x: number, y: number, power: number): [number, number] {
@@ -99,7 +108,7 @@ function stickCurve(x: number, y: number, power: number): [number, number] {
 export let padSeen = false;
 
 /** Reads the controller. Call once a frame. */
-export function pollPad(dt: number, playing: boolean, act: (a: Action) => void, aim: (dx: number, dy: number) => void) {
+export function pollPad(dt: number, playing: boolean, act: (a: Action) => unknown, aim: (dx: number, dy: number) => void) {
   let g: Gamepad | null = null;
   try { g = [...navigator.getGamepads()].find((p) => p?.connected && p.mapping === "standard") ?? [...navigator.getGamepads()].find((p) => p?.connected) ?? null; } catch {}
   if (!g) { if (padSeen) { padSeen = false; held = []; clear(); } return; }
@@ -114,16 +123,18 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => void, 
     if (hit(14)) act("left");
     if (hit(15)) act("right");
     if (hit(0)) act("accept");
-    if (hit(1)) act("back");
+    if (hit(1) || hit(8)) act("back");
+    if (hit(2)) act("drop");
   } else {
     if (hit(1)) { toggles.crouch = !toggles.crouch; sprintToggle = false; }
-    if (hit(3)) toggles.light = !toggles.light;
+    if (hit(11)) toggles.light = !toggles.light;
+    if (hit(8)) act("bag");
+    if (hit(5) && !role.hunter) act("gear");
     if (hit(10)) { sprintToggle = !sprintToggle; if (sprintToggle) toggles.crouch = false; }
-    if (hit(12)) act("fly");
-    if (hit(13)) act("sound");
-    if (hit(14)) act("sneak");
+    if (role.looking) { if (hit(12)) act("fly"); if (hit(13)) act("sound"); if (hit(14)) act("sneak"); }
   }
-  pad.buttons = playing ? (now[7] ? FIRE : 0) | (now[2] ? USE | RELOAD : 0) | (now[5] ? LUNGE : 0) | (now[4] ? SNEAK : 0) : 0;
+  pad.buttons = playing ? (now[7] ? FIRE : 0) | (now[0] ? USE : 0) | (now[2] ? (role.ready ? USE : RELOAD | USE) : 0) | (now[12] ? HEAL : 0)
+    | (role.hunter ? (now[5] || now[6] ? LUNGE : 0) | (now[4] ? SNEAK : 0) : (now[6] ? AIM : 0) | (now[3] ? SWAP : 0) | (now[4] ? GEAR : 0)) : 0;
   held = now;
   [pad.mx, pad.mz] = stickCurve(g.axes[0] ?? 0, -(g.axes[1] ?? 0), 1);
   if (pad.mz < 0.3) sprintToggle = false; // letting go of forward ends the sprint
@@ -138,7 +149,7 @@ export function sample(seq: number): Input {
   let mz = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown") + pad.mz + touch.mz;
   const d = Math.hypot(mx, mz);
   if (d > 1) { mx /= d; mz /= d; }
-  const keysDown = (k("KeyE") ? USE : 0) | (k("KeyR") ? RELOAD : 0) | (k("Space") ? LUNGE : 0) | (k("KeyQ") ? SNEAK : 0);
+  const keysDown = (k("KeyE") ? USE : 0) | (k("KeyR") ? RELOAD : 0) | (k("Space") ? LUNGE : 0) | (k("KeyQ") ? (role.hunter ? SNEAK : SWAP) : 0) | (k("KeyH") ? HEAL : 0) | (k("KeyG") ? GEAR : 0) | (sights ? AIM : 0) | pulse; pulse = 0;
   const sprint = k("ShiftLeft", "ShiftRight") || sprintToggle || touch.sprint;
   return { seq, mx, mz, yaw: look.yaw, pitch: look.pitch,
     buttons: keysDown | mouse | thumbs | pad.buttons | (sprint ? SPRINT : 0) | (toggles.crouch ? CROUCH : 0) | (toggles.light ? LIGHT : 0) | (toggles.fly ? FLY : 0) };

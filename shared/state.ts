@@ -23,14 +23,22 @@ export const Player = schema({
   hands: t.string(), // "primary", "secondary" or "" for bare hands
   mags: t.array("uint8"), // rounds loaded: [primary, secondary]
   ammo: t.array("uint16"), // spare rounds in AMMO_KINDS order
+  parts1: t.string(), parts2: t.string(), // parts on the primary and secondary: "optic,grip,barrel,muzzle" keys such as "dot,vertical,,", or ""
+  spare: t.string(), // loose parts carried, joined by commas
   aiming: t.boolean(),
   reloading: t.uint8(), // percent done, 0 when not reloading
   vest: t.uint8(), vestMax: t.uint8(), // armour points left
   bandages: t.uint8(), medkits: t.uint8(),
   gear: t.string(), // up to three "kind:count" joined by commas, such as "flash:2,lockpick:1"
+  chosen: t.string(), // which gear the throw button uses
   cards: t.string(), // colours held, joined by commas
   stunned: t.uint8(), // tenths of a second, for the monster
   cooldown: t.uint8(), // tenths of a second until the next swing
+  kit: t.string(), // the monster powers picked: "movement,hunting,disruption"
+  powers: t.array("uint8"), // seconds until each of those three is ready again
+  vanished: t.boolean(), // the monster is up in the ceiling: don't draw it
+  winded: t.uint8(), // tenths of a second a roar still stops stamina coming back
+  zapped: t.uint8(), // tenths of a second static still keeps the flashlight out
   sneak: t.uint8(), sneakWait: t.uint8(), // whole seconds
   bag: t.string(), bagSlots: t.uint8(), bagValue: t.uint32(), // bag is item kinds joined by commas
   banked: t.uint32(), // value carried out this round
@@ -45,14 +53,17 @@ export const Terminal = schema({
 }, "Terminal");
 export type Terminal = SchemaType<typeof Terminal>;
 
-export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32() }, "Item"); // see ItemKind in items.ts
+// kind: see ItemKind in items.ts. n: loaded rounds for a gun, rounds for ammo, armour left for a vest, otherwise a count
+export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), n: t.uint16(), parts: t.string() }, "Item"); // parts: what is fitted to a dropped gun
 export type Item = SchemaType<typeof Item>;
 
 /** Something thrown or placed: smoke cloud, flashbang in flight, motion sensor. */
 export const Device = schema({ kind: t.string(), owner: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), on: t.boolean() }, "Device");
 export type Device = SchemaType<typeof Device>;
 
-export const Door = schema({ open: t.boolean(), lock: t.string() }, "Door"); // same order as the map's doors. lock: card colour needed, "" once unlocked
+// Same order as the map's doors. lock: card colour needed, "" once unlocked. broken: smashed open for good
+// bar: what is left of a barricade. jam: seconds a jammer still holds it
+export const Door = schema({ open: t.boolean(), lock: t.string(), broken: t.boolean(), bar: t.uint8(), jam: t.uint8() }, "Door");
 export type Door = SchemaType<typeof Door>;
 
 export const Match = schema({
@@ -81,8 +92,11 @@ export type Match = SchemaType<typeof Match>;
 export type GameEvent =
   | { e: "shot"; id: string; weapon: string; to: [number, number, number][]; hit: boolean } // one end point per pellet
   | { e: "bang"; kind: string; at: [number, number, number] } // a flashbang or smoke going off
-  | { e: "door"; door: number; open: boolean; how: "hand" | "break" | "card" | "pick" | "locked" }
+  | { e: "door"; door: number; open: boolean; how: "hand" | "break" | "card" | "pick" | "locked" | "barricade" | "jam" }
   | { e: "sense"; at: [number, number, number] } // a motion sensor noticed something
+  | { e: "echo"; id: string; at: [number, number, number][] } // for the monster alone: who was moving
+  | { e: "noise"; kind: "steps" | "reload" | "door"; at: [number, number, number] } // a false sound made by the monster
+  | { e: "power"; id: string; kind: "charge" | "ambush" | "blackout" | "roar" | "static"; at?: [number, number, number] }
   | { e: "healed" | "down" | "saved" | "hide" | "unhide"; id: string }
   | { e: "dry" | "reload" | "swing" | "lunge" | "hurt" | "died" | "out" | "sneak"; id: string; hit?: boolean; by?: string }
   | { e: "take"; id: string; kind: string; at: [number, number, number] }
