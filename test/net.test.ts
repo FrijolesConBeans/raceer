@@ -66,6 +66,7 @@ test("a dropped player keeps their spot and comes back", async () => {
 test("the map and bag messages reach the rules", async () => {
   const a: any = await client().create("below"); await wait(150);
   a.send("map", "hospital"); a.send("act", { do: "drop", what: "constructor" }); a.send("act", 5); await wait(250);
+  for (let i = 0; i < 100 && a.state.map !== "hospital"; i++) await wait(100); // the first time, the map has to be built
   assert.equal(a.state.map, "hospital"); assert.equal(a.state.players.size, 1);
   await a.leave();
 });
