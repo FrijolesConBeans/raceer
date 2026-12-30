@@ -5,9 +5,10 @@
 import { displays } from './vr-display.js';
 import { makeGloves } from './vr-gloves.js';
 import { measureWheel } from './vr-wheel.js';
+import { END, HELP, gas, mode, steer } from './vr-steer.js';
 import * as T from 'three';
 
-const LOCK = 2.6, REACH = .34; // wheel turn for full steering (rad, about 150 degrees each way); how near the middle of the wheel a hand closes on it (m)
+const REACH = .34, NEAR = .07; // how near the middle of the wheel a hand closes on it, and how near the middle it says nothing about the turn any more (m)
 const Y = new T.Vector3(0, 1, 0), FLIP = new T.Quaternion().setFromAxisAngle(Y, Math.PI), clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export async function startVR(session, { game: g, S, save, input, menu, tick, recover, click, alive, done }) {
@@ -37,6 +38,8 @@ export async function startVR(session, { game: g, S, save, input, menu, tick, re
   const rows = [
     { label: 'Resume', go: () => show(false) },
     { label: 'Steering', value: () => S.vrSteer === 'stick' ? 'Left stick' : 'Grab the wheel', change: () => save.set('vrSteer', S.vrSteer === 'stick' ? 'wheel' : 'stick') },
+    { label: 'Driving', value: () => S.vrDrive === 'game' ? 'Like on screen' : 'Realistic', change: () => save.set('vrDrive', S.vrDrive === 'game' ? 'real' : 'game') },
+    { label: 'Gloves', value: () => S.vrGloves === 'slide' ? 'Slide on the wheel' : 'Stay put', change: () => save.set('vrGloves', S.vrGloves === 'slide' ? 'fixed' : 'slide') },
     cm('vrUp', 'Seat height'), cm('vrForward', 'Seat forward'), cm('vrSide', 'Seat to the right'),
     { label: 'Center my view', go: () => { recenter(); show(false); } },
     { label: 'Reset the car', go: () => { recover(); show(false); } },
@@ -48,7 +51,7 @@ export async function startVR(session, { game: g, S, save, input, menu, tick, re
   function paint() {
     const key = at + rows.map(w => w.value?.() || '').join(); if (key === drawn) return; drawn = key; const { x } = panel;
     x.clearRect(0, 0, 600, 600); x.fillStyle = '#10151bf0'; x.beginPath(); x.roundRect(0, 0, 600, 600, 24); x.fill(); x.textBaseline = 'middle'; x.textAlign = 'left'; x.fillStyle = '#ffb35c'; x.font = font('italic 700', 54); x.fillText('VR', 32, 52);
-    rows.forEach((w, i) => { const y = 105 + i * 52, on = i === at; if (on) { x.fillStyle = '#f6ecd8'; x.fillRect(20, y - 25, 560, 50); } x.textAlign = 'left'; x.fillStyle = on ? '#10151b' : '#f6ecd8'; x.font = font(600, 32); x.fillText(w.label, 36, y); if (w.value) { x.textAlign = 'right'; x.fillStyle = on ? '#d8381e' : '#ffb35c'; x.fillText(w.change ? `‹ ${w.value()} ›` : w.value(), 564, y); } });
+    rows.forEach((w, i) => { const y = 100 + i * 42, on = i === at; if (on) { x.fillStyle = '#f6ecd8'; x.fillRect(20, y - 20, 560, 40); } x.textAlign = 'left'; x.fillStyle = on ? '#10151b' : '#f6ecd8'; x.font = font(600, 30); x.fillText(w.label, 36, y); if (w.value) { x.textAlign = 'right'; x.fillStyle = on ? '#d8381e' : '#ffb35c'; x.fillText(w.change ? `‹ ${w.value()} ›` : w.value(), 564, y); } });
     x.textAlign = 'left'; x.fillStyle = '#f6ecd8aa'; x.font = font(600, 24); x.fillText('Stick: pick and change    A: choose    B: back', 32, 572); panel.map.needsUpdate = true;
   }
   const H = document.getElementById('hud'), q = k => H.querySelector(`[data-k=${k}]`)?.textContent.trim() || ''; let said = null, tip = 8, every = 0;
@@ -89,7 +92,7 @@ export async function startVR(session, { game: g, S, save, input, menu, tick, re
       morph[0] += ((locked ? 1 : 0) - morph[0]) * (1 - Math.exp(-32 * dt));
       if (locked) {
         handAt(h, d).sub(W.c);
-        const angle = Math.atan2(d.dot(W.v), d.dot(W.u));
+        const angle = S.vrGloves === 'slide' || rim[side] === undefined ? Math.atan2(d.dot(W.v), d.dot(W.u)) : rim[side] + shown; // stay put: where the hand closed, and round with the wheel from there
         radial.copy(W.u).multiplyScalar(Math.cos(angle)).addScaledVector(W.v, Math.sin(angle));
         glove.position.copy(W.c).addScaledVector(radial, W.r).sub(origin).applyQuaternion(FLIP);
         if (left) radial.negate();
@@ -108,13 +111,14 @@ export async function startVR(session, { game: g, S, save, input, menu, tick, re
   const pads = () => { const out = {}; for (const h of hands) { const s = h.userData.src; if (s?.gamepad && s.handedness) out[s.handedness] = { grip: h, pad: s.gamepad }; } return out; };
   const b = (p, i) => !!p?.pad.buttons[i]?.pressed, v = (p, i) => p?.pad.buttons[i]?.value || 0, ax = (p, i) => p?.pad.axes[i] || 0; // xr-standard: 0 trigger, 1 grip, 4 A or X, 5 B or Y, axes 2 and 3 the stick
   const edge = (k, on) => { const now = on && !was[k]; was[k] = on; return now; };
-  let turn = 0, before = null, grip = '', ctl = null, boost = false, dir = '', wait = 0, n = 0;
+  const rim = {}, buzz = (p, power, ms) => { try { p?.pad.hapticActuators?.[0]?.pulse?.(power, ms); } catch { /* no motor in this one */ } }; let turn = 0, shown = 0, out = 0, hum = 0, stopped = false, before = null, grip = '', ctl = null, boost = false, dir = '', wait = 0, n = 0;
   function wheel(P, dt) { // turn: how far the wheel is turned, + = anticlockwise as you see it
-    for (const side of ['left', 'right']) { const p = P[side], down = b(p, 1), fresh = edge('grip' + side, down); if (!down) held.delete(side); else if (fresh && handAt(p.grip, d).sub(W.c).length() < REACH) held.add(side); }
-    const on = [...held].sort(), spots = on.map(s => handAt(P[s].grip).sub(W.c)), k = on.join(); let ang = null; // two hands: the line from the left one to the right one. One hand: where it is round the middle
-    if (spots.length === 2) { d.subVectors(spots[1], spots[0]); ang = Math.atan2(d.dot(W.v), d.dot(W.u)); } else if (spots.length === 1) ang = Math.atan2(spots[0].dot(W.v), spots[0].dot(W.u));
-    if (ang === null) { turn *= Math.exp(-5 * dt); before = null; } else { if (k === grip && before !== null) turn = clamp(turn + wrap(ang - before), -LOCK, LOCK); before = ang; } grip = k; // let go and it comes back to the middle
-    return clamp(-turn / LOCK, -1, 1);
+    for (const side of ['left', 'right']) { const p = P[side], down = b(p, 1), fresh = edge('grip' + side, down); if (!down) held.delete(side); else if (fresh && handAt(p.grip, d).sub(W.c).length() < REACH) { held.add(side); rim[side] = Math.atan2(d.dot(W.v), d.dot(W.u)) - turn; buzz(p, .35, 25); } }
+    const on = [...held].sort(), spots = on.map(s => handAt(P[s].grip).sub(W.c)), k = on.join(), end = END[mode(S)]; let ang = null, still = false; // two hands: the line from the left one to the right one. One hand: where it is round the middle
+    if (spots.length) { if (spots.length === 2) d.subVectors(spots[1], spots[0]); else d.copy(spots[0]); const X = d.dot(W.u), Z = d.dot(W.v); ang = Math.atan2(Z, X); still = Math.hypot(X, Z) < NEAR; } // through the middle: wait, or the wheel would jump
+    if (ang === null) { turn *= Math.exp(-5 * dt); before = null; } else if (still) before = null; else { if (k === grip && before !== null) turn = clamp(turn + wrap(ang - before), -end, end); before = ang; } grip = k; // let go and it comes back to the middle
+    const hard = Math.abs(turn) > end - .01; if (hard && !stopped) for (const s of on) buzz(P[s], .6, 40); stopped = hard; // the end stop
+    return out = steer(-turn, g.car.speedKmh, mode(S), out, dt);
   }
   function direction(P, dt) {
     const x = ax(P.left, 2) || ax(P.right, 2), y = ax(P.left, 3) || ax(P.right, 3);
@@ -170,9 +174,11 @@ export async function startVR(session, { game: g, S, save, input, menu, tick, re
     },
     W, stop, get open() { return open; },
     get wheel() { return S.vrSteer === 'stick' || open ? undefined : -turn; }, // for the cockpit's wheel, in its own units: + = clockwise
+    get help() { return mode(S) === 'real' && !g.session?.drift ? HELP : null; }, // traction and stability control, but not where you are meant to slide
     drive() { return open || !ctl ? null : ctl; }, boost: () => !open && boost,
     toRef(p) { return p.clone().applyMatrix4(new T.Matrix4().copy(toCar).invert()); }, // a point in the car, in the headset's space (for tests)
     frame(dt) { // once a frame, before drawing
+      shown = turn; // the rim was drawn with this a moment ago: the gloves go by the same, or they would creep along it
       if (look !== g.car3d) findWheel(); if (++n === 4) recenter(); // the first frames have no headset pose yet
       const P = pads(), eye = g.car3d.eye; adj.set(-S.vrSide / 100, S.vrUp / 100, S.vrForward / 100); toCar.makeTranslation(eye.x + adj.x, eye.y + adj.y, eye.z + adj.z).multiply(turnY).multiply(center.matrix);
       const overlay = menu.open || g.chart?.open;
@@ -183,7 +189,8 @@ export async function startVR(session, { game: g, S, save, input, menu, tick, re
         else { if (yb) show(true); if (xb) input.tap('action'); }
         if (!open) {
           const x = ax(P.left, 2), t = Math.max(0, (Math.abs(x) - input.dead) / (1 - input.dead)), stick = Math.sign(x) * t ** (1.95 - input.steering * .0095), turned = wheel(P, dt); // the stick has the same curve as a controller's
-          ctl = { gamepad: true, steer: S.vrSteer === 'stick' ? stick : turned, throttle: v(P.right, 0), brake: v(P.left, 0), handbrake: b(P.right, 4) }; boost = b(P.right, 5);
+          ctl = { gamepad: true, steer: S.vrSteer === 'stick' ? stick : turned, throttle: gas(v(P.right, 0), mode(S)), brake: v(P.left, 0), handbrake: b(P.right, 4) }; boost = b(P.right, 5);
+          if ((hum -= dt) <= 0) { hum = .08; const loose = clamp(g.car.sliding || 0, 0, 1) * clamp(g.car.speedKmh / 40, 0, 1); if (loose > .15) { buzz(P.left, .12 + loose * .4, 70); buzz(P.right, .12 + loose * .4, 70); } } // the tyres letting go, in your hands
         }
       }
       poseHands(dt, eye, overlay);

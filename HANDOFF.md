@@ -1,5 +1,7 @@
 # Quest 2 VR • Dec 30, 2026
 
+After Gus drove it on his Quest 2 (Dec 30): `core/vr-steer.js` holds how hands become steering. Realistic (default) = calmer wheel, traction and stability control on (not in drift events), softer trigger; Like on screen = as before. Gloves stay where they closed unless set to slide. `node next/tools/vr-lab.mjs` compares settings with a simulated person. The physics in `next/drive` did not change.
+
 Read QUEST-2.md for controls. Merged with the performance overhaul (PERFORMANCE.md) and published Dec 30, 2026; before it: branch `backup-2026-12-30-before-vr`.
 In VR `wear()` in main.js places the head before `world.hide()` decides what to leave out. Anything new that asks for the camera's place must use its matrixWorld: the camera hangs in the seat.
 The menu is above and to the right. Gloves close on the measured rim. vr-wheel.js
