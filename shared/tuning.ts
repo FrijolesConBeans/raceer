@@ -135,7 +135,7 @@ export const GUN = {
 
 export const ROUND = {
   countdown: 3,
-  maxSeconds: 1200, // then the exits seal by themselves
+  maxSeconds: 1500, // then the exits seal by themselves
   lockdown: 90, // Gus: trapped humans lose when this runs out. The length is Claude's pick
   vaultEvacuation: 10,
   breakExits: 12, breakVault: 8, // seconds of uninterrupted sabotage
@@ -161,11 +161,27 @@ export const FLOOR_LOOT = Object.entries({ watch: 18, phone: 14, chain: 8, ring:
 
 /** The computer monster. headStart: seconds it waits before it sets off. */
 export const BOT = {
-  see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12, headStart: 40, // headStart and afterHit were set with tools/balance.ts
+  see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12,
   burst: 2.6, breather: 3.2, // it sprints in short bursts, so running and breaking line of sight works
-  afterHit: 3, // stands over you for a moment, which is your chance to get away
-  district: 40, cell: 16, roam: 14, // how often it rethinks where the busy part is, how rough that is, how far it wanders from it
+
+  cell: 16, roam: 14, // how rough its idea of the busy part is, how far it wanders from it
   pathEvery: 0.4, // least seconds between working out a route
   blackoutEvery: 25, // on average, seconds it waits before using the dark once it could
   search: 0.5, searchNear: 6, // chance it opens a hiding place near where it lost someone
 };
+/** How each kind of hunter differs. One is picked at random every round. Numbers multiply BOT unless said otherwise. */
+export const STYLES = {
+  stalker: { forget: 1.3, burst: 1, search: 1, follow: 14, post: 0, guess: 0.4 }, // follow: seconds it trails someone who hasn't noticed before it strikes
+  ambusher: { forget: 0.9, burst: 1, search: 0.8, follow: 0, post: 24, guess: 1 }, // post: seconds it waits in the dark by a computer or a way out
+  chaser: { forget: 2.4, burst: 1.5, search: 0.7, follow: 0, post: 0, guess: 0.6 },
+  prowler: { forget: 1.2, burst: 1, search: 1.7, follow: 0, post: 0, guess: 0.5 }, // goes through rooms and lockers
+} as const;
+export type Style = keyof typeof STYLES;
+/** What the host's choice changes. hit: damage. wits: how often it notices a clue. district: seconds between rough ideas of where the busy part is. rest: seconds it leaves people alone after losing them, so a round has quiet parts. guess: how often it works out where you were heading. */
+export const LEVELS = {
+  easy: { name: "Easy", hit: 0.65, see: 0.7, react: 0.85, afterHit: 4.2, headStart: 60, burst: 0.8, breather: 1.35, wits: 0.12, rest: 75, district: 150, forget: 0.65, search: 0.7 },
+  normal: { name: "Normal", hit: 1, see: 1, react: 0.5, afterHit: 3.4, headStart: 45, burst: 1, breather: 1, wits: 0.4, rest: 50, district: 100, forget: 0.9, search: 1 },
+  hard: { name: "Hard", hit: 1.2, see: 1.25, react: 0.3, afterHit: 1.9, headStart: 30, burst: 1.35, breather: 0.75, wits: 0.8, rest: 24, district: 70, forget: 1.2, search: 1.3 },
+} as const;
+export type Level = keyof typeof LEVELS;
+

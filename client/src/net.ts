@@ -18,7 +18,7 @@ export type Hooks = {
   closed: () => void;
 };
 
-export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "kit";
+export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit";
 export abstract class Session {
   others = new Map<string, Other>();
   offline = false;
@@ -98,9 +98,9 @@ export class Net extends Session {
 export class Practice extends Session {
   readonly id = "me";
   private game: Game; private n = 0;
-  constructor(map: string, body: Body, hooks: Hooks) {
+  constructor(map: string, level: string, body: Body, hooks: Hooks) {
     super(body, hooks);
-    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map);
+    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map); this.game.setLevel(level);
     this.game.join(this.id, "You"); this.game.setBot(true);
   }
   get state() { return this.game.state; }

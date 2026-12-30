@@ -6,6 +6,7 @@ Version 2 is on `below` and deploys to Render (https://below-i0n4.onrender.com).
 **Checked:** 143 tests, two browsers online, solo on both maps, phone size 844x390 with touch. Automatic players: about half escape, 9 to 14 minute rounds (few rounds, `npx tsx tools/balance.ts`).
 **Not checked:** a real phone, a real controller, a school laptop, 8 real people, frame rate on real hardware.
 **Waiting hall (shared/maps/lobby.ts):** online rooms wait in a hall with a gun counter, workbench, shooting range and two boards. The host starts the round and picks the map, at the boards or from the menu. Nothing from the hall comes into the round. Playing alone skips it.
+**Computer monster (shared/bot.ts, STYLES and LEVELS in tuning.ts):** a random style each round (stalker, ambusher, chaser, prowler), kept secret. It learns hiding habits, notices opened doors, working computers, missing loot and flashlight beams, dodges gunfire, prefers people on their own, and goes away for a while after losing someone. The host picks easy, normal or hard. Scripted players alone (36 to 40 rounds): easy 61% out, normal 36%, hard 30%. Scripted groups of 3 on the hospital mostly run out of time, with the old monster too, so that number says little.
 **Not built yet:** voice chat and radio, Quaternius people, searchable drawers, slide and vault moves, saved gun builds.
 **Where things are:** TEAM.md (plan and message formats), shared/ (rules and maps, no browser code, meant to move to Roblox), client/src/main.ts (joins it all), tools/bake.ts and tools/nav.ts (run by the build).
 

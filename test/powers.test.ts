@@ -5,7 +5,7 @@ import { world } from "../shared/maps/index.ts";
 import { doorSolid } from "../shared/world.ts";
 import type { DoorDef } from "../shared/maps/types.ts";
 import { moveEnv } from "../shared/match.ts";
-import { BOT, DT, MONSTER, POWER, TICK } from "../shared/tuning.ts";
+import { LEVELS, DT, MONSTER, POWER, TICK } from "../shared/tuning.ts";
 import { rig } from "./rig.ts";
 
 const w = world("test"), door: DoorDef = { at: [-4, 0, -6], along: "x", w: 2, h: 2.4 };
@@ -73,7 +73,7 @@ test("the computer monster turns the lights out now and then", () => {
   let dark = 0;
   for (let seed = 1; seed <= 4; seed++) {
     const r = rig(1, false, seed), [mid, m] = r.monster(); assert.equal(m.kit, "lunge,stalker,blackout");
-    r.put(r.humans()[0][1], 36, -13.1); r.run(BOT.headStart); r.run(90, () => { r.put(r.humans()[0][1], 36, -13.1); r.g.seats.get(r.humans()[0][0])!.hp = 100; if (r.m.tick % 120 === 0) (r.g as any).noise({ x: m.x + 6, y: 0, z: m.z }, 30); });
+    r.put(r.humans()[0][1], 36, -13.1); r.run(LEVELS.normal.headStart); r.run(90, () => { r.put(r.humans()[0][1], 36, -13.1); r.g.seats.get(r.humans()[0][0])!.hp = 100; if (r.m.tick % 120 === 0) (r.g as any).noise({ x: m.x + 6, y: 0, z: m.z }, 30); });
     dark += events(r, "blackout").length; assert.ok(r.g.seats.get(mid));
   }
   assert.ok(dark >= 1 && dark <= 8, `${dark}`);

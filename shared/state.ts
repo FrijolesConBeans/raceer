@@ -68,6 +68,7 @@ export type Door = SchemaType<typeof Door>;
 
 export const Match = schema({
   map: t.string(),
+  level: t.string(), // "easy", "normal" or "hard", for the computer monster
   host: t.string(), // who starts the round and picks the map
   players: t.map(Player),
   doors: t.array(Door),

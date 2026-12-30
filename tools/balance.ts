@@ -1,7 +1,7 @@
 // Rounds against the computer monster with scripted first-timers, to see how long a round runs and who gets out.
 // They don't know the map: they wander into rooms they haven't seen, head for a computer only once they hear or see it,
 // pick up what they pass, run when chased and sometimes hide.
-// Run: npx tsx tools/balance.ts [rounds] [map] [humans]   (no map or humans: both maps with 1, 3 and 7)
+// Run: npx tsx tools/balance.ts [rounds] [map] [humans] [easy|normal|hard]   (no map or humans: both maps with 1, 3 and 7)
 import { existsSync, readFileSync } from "node:fs";
 import { Game, shutDoors, usable } from "../shared/match.ts";
 import { gear, list } from "../shared/bag.ts";
@@ -27,9 +27,10 @@ type Mind = {
   held: number; puzzle: number; hp: number; hit: number; threat: number; hidden: number; was: Point; checked: number;
 };
 
+const LEVEL = process.argv[5] ?? "normal";
 export function play(seed: number, map: string, humans: number) {
   const g = new Game(() => {}, seed), m = g.state;
-  m.map = map;
+  m.map = map; g.setLevel(LEVEL);
   for (let i = 0; i < humans; i++) g.join(`p${i}`, "");
   g.setBot(true); for (let i = 0; i < humans; i++) g.ready(`p${i}`, true);
   while (m.phase !== "play") g.tick();

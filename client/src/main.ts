@@ -1,12 +1,12 @@
 import { MAPS, placeOf, world as loadMap } from "../../shared/maps/index.ts";
 import { makePuzzle } from "../../shared/puzzles.ts";
-import { hasRoom, shutDoors, usable } from "../../shared/match.ts";
+import { hasRoom, nextLevel, shutDoors, usable } from "../../shared/match.ts";
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
 import type { GameEvent } from "../../shared/state.ts";
 import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/items.ts";
 import { DT, HUD, HUMAN, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
-import { board as hang, chosenMap, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
+import { board as hang, chosenLevel, chosenMap, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawHud, flash, nextGear, say } from "./hud.ts";
 import { closeInventory, drawInventory, inventoryAct, isInventoryOpen, openInventory } from "./inventory.ts";
 import { benchAct, closeBench, drawBench, isBenchOpen, openBench } from "./bench.ts";
@@ -119,7 +119,7 @@ async function online(code: string | null) {
   try {
     copyBody(body, newBody(spawns()[0]));
     const n: Net = await Net.open(code, body, hooks(() => session === n));
-    session = n; if (!code) n.ask("map", chosenMap()); n.ask("kit", kit()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
+    session = n; if (!code) { n.ask("map", chosenMap()); n.ask("level", chosenLevel()); } n.ask("kit", kit()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
   } catch (e) {
     const status = (e as { code?: number })?.code; // 1006: the page loads but live connections are cut, common on school networks
     fail(status === 1006 ? "This network is blocking live connections. Try mobile data or another Wi-Fi." : code ? `Couldn't join ${code}. Check the code and that the room is still open.` : "Couldn't reach the game server. Wait a minute and try again.");
@@ -134,7 +134,7 @@ function land() {
   settle();
 }
 
-$("practice").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), body, hooks(() => session === p)); session = p; enter("play"); resume(); });
+$("practice").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p)); session = p; enter("play"); resume(); });
 $("solo").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); enter("look"); resume(); });
 $("host").onclick = () => online(null);
 $("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
@@ -199,6 +199,7 @@ setup(canvas, playing, act, () => isInventoryOpen());
 
 onSettings((o) => { look.speed = o.sensitivity; look.invert = o.invert; world.setEffect(o.camera === "off" ? 0 : o.camera === "light" ? 0.45 : 1); world.setQuality(o.quality); });
 onKit((k) => { if (mode === "play") session?.ask("kit", k); });
+onLevelPick((l) => { if (mode === "play") session?.ask("level", l); });
 onMapPick((id) => { if (mode === "play") session?.ask("map", id); });
 const doAct = (what: string, thing: string) => session?.ask("act", { do: what, what: thing });
 /** Opens or shuts the bag. The round keeps going, so you stop walking but nothing else waits. */
@@ -289,6 +290,7 @@ function prompt() {
   }
   if (u.kind === "start") return s.state.countdown ? "Stop the countdown" : "Start the round";
   if (u.kind === "map") return `Change the map: ${MAPS[(MAPS.findIndex((x) => x.id === s.state.map) + 1) % MAPS.length].name.toLowerCase()}`;
+  if (u.kind === "level") return `Computer monster: change to ${nextLevel(s.state.level)}`;
   if (u.kind === "bench") return "Use the workbench";
   if (u.kind === "hide") return "Hide in here";
   if (u.kind === "unhide") return "Climb out";

@@ -13,12 +13,12 @@ export function lobby(): MapDef {
   const map = k.finish("lobby", "The hall", { spawn: "hall", marks: [], custom: (kit) => {
     const hall = kit.get("hall"), g = kit.get("guns"), [w, h, d] = THINGS.counter.s;
     // Boards on the wall people face when they arrive. Nothing else may hang or stand there
-    wall = [kit.X(0) + 11, 0, kit.Z(0) + 0.17]; hall.taken.push({ x0: wall[0] - 3.4, x1: wall[0] + 3.4, z0: wall[2] - 0.3, z1: wall[2] + 2.2, soft: false, h: 3 });
+    wall = [kit.X(0) + 11, 0, kit.Z(0) + 0.17]; hall.taken.push({ x0: wall[0] - 4.8, x1: wall[0] + 4.8, z0: wall[2] - 0.3, z1: wall[2] + 2.2, soft: false, h: 3 });
     // Every gun lies on one long counter
     const n = Math.floor(8.6 / w), x0 = kit.X(11) + 5 - (n * w) / 2, z = kit.Z(3) + 0.16 + d / 2;
     for (let i = 0; i < n; i++) kit.put(g, "counter", x0 + (i + 0.5) * w, z, 0);
     for (let i = 0; i < 8; i++) guns.push([x0 + ((i + 0.5) * n * w) / 8, h, z]);
   } });
-  return { ...map, hall: { guns, map: { at: [wall[0] - 1.6, 1.75, wall[2]], yaw: 0 }, start: { at: [wall[0] + 1.6, 1.75, wall[2]], yaw: 0 } } };
+  return { ...map, hall: { guns, map: { at: [wall[0] - 3, 1.75, wall[2]], yaw: 0 }, level: { at: [wall[0] + 3, 1.75, wall[2]], yaw: 0 }, start: { at: [wall[0], 1.75, wall[2]], yaw: 0 } } };
 }
 export { STOREY };

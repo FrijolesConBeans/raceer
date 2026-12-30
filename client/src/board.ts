@@ -3,6 +3,8 @@
 import * as THREE from "three";
 import type { Match, Player } from "../../shared/state.ts";
 import { MAPS } from "../../shared/maps/index.ts";
+import { nextLevel } from "../../shared/match.ts";
+import { LEVELS } from "../../shared/tuning.ts";
 import { TICK, VALUABLES } from "../../shared/tuning.ts";
 import { fit, measure, write } from "./letters.ts";
 import { openSettings } from "./settings.ts";
@@ -267,6 +269,13 @@ $("mapbtn").onclick = () => {
   if (!inRoom) { chosen = next; labelMap(next); repaint(); }
   sendMap(next);
 };
+// ---- How sharp the computer monster is. Kept in this browser, and the room's once you are in one.
+const KEY = "below.level"; let level = (() => { try { const l = localStorage.getItem(KEY); return l && Object.hasOwn(LEVELS, l) ? l : "normal"; } catch { return "normal"; } })(), sendLevel = (_l: string) => {};
+export const chosenLevel = () => level;
+export const onLevelPick = (fn: (l: string) => void) => { sendLevel = fn; };
+const labelLevel = (l: string) => { $("levelbtn").textContent = `Difficulty: ${l}`; };
+$("levelbtn").onclick = () => { const next = nextLevel(inRoom ? roomLevel : level); level = next; try { localStorage.setItem(KEY, next); } catch {} if (!inRoom) { labelLevel(next); repaint(); } sendLevel(next); };
+let roomLevel = "normal"; labelLevel(level);
 $("settingsbtn").onclick = openSettings;
 $("powersbtn").onclick = openKit;
 
@@ -289,14 +298,14 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2,
 export function drawLobby(m: Match, id: string) {
   const all = everyone(m, id), alone = all.length < 2, bot = m.vsBot || alone;
   put("when", waiting(m, id));
-  inRoom = m.map; $("mapbtn").hidden = false;
+  inRoom = m.map; roomLevel = m.level; $("mapbtn").hidden = false; $("levelbtn").hidden = !bot;
   $("powersbtn").hidden = bot; // only worth asking when one of the people here could be the monster
-  const key = JSON.stringify(["lobby", m.map, bot, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
-  const boss = m.host === id; put("ready", boss ? (m.countdown ? "Stop" : "Start round") : ""); $("ready").dataset.metal = "brass"; ($("mapbtn") as HTMLButtonElement).disabled = !boss;
+  const key = JSON.stringify(["lobby", m.map, m.level, bot, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
+  const boss = m.host === id; put("ready", boss ? (m.countdown ? "Stop" : "Start round") : ""); $("ready").dataset.metal = "brass"; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = !boss;
   if (!bot) sendKit();
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose
   put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone || !boss;
-  labelMap(m.map);
+  labelMap(m.map); labelLevel(m.level);
   put("own", ""); put("fate", ""); hang("back", []); $("tally").hidden = true;
   hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: m.players.get(m.host) === p ? "Host" : "In the hall", metal: m.players.get(m.host) === p ? "brass" : "zinc" }))));
   settle("lobby", key);
@@ -316,7 +325,7 @@ export function drawResults(m: Match, id: string) {
   put("ready", ""); put("vsbot", "");
   hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
   hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
-  $("mapbtn").hidden = $("powersbtn").hidden = true; inRoom = "";
+  $("mapbtn").hidden = $("levelbtn").hidden = $("powersbtn").hidden = true; inRoom = "";
   $("tally").replaceChildren(...[...m.players].filter(([, p]) => !late(p)).sort(([a], [b]) => Number(b === id) - Number(a === id)).map(([k, p]) => {
     const s = seen.get(k), li = document.createElement("li");
     const what = p.monster ? "The monster" : p.status === "out" ? [things(s?.bag || p.bag || ""), money(p.banked)].filter(Boolean).join(", ") : "Brought nothing out";
@@ -330,12 +339,12 @@ export function drawResults(m: Match, id: string) {
 export function drawCrew(m: Match, id: string) {
   const all = everyone(m, id), key = JSON.stringify(["play", all.map(({ p, name }) => [name, p.status, p.connected, p.monster])]); if (!changed(key)) return;
   put("when", ""); put("own", ""); put("fate", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
-  $("mapbtn").hidden = $("powersbtn").hidden = $("tally").hidden = true; inRoom = "";
+  $("mapbtn").hidden = $("levelbtn").hidden = $("powersbtn").hidden = $("tally").hidden = true; inRoom = "";
   hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : late(p) ? "Watching" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
   settle("play", key);
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
 export function clearRound() {
-  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; ($("mapbtn") as HTMLButtonElement).disabled = false; labelMap(chosen); $("mapbtn").hidden = false; $("tally").hidden = $("powersbtn").hidden = true;
+  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = false; labelMap(chosen); labelLevel(level); $("mapbtn").hidden = $("levelbtn").hidden = false; $("tally").hidden = $("powersbtn").hidden = true;
   for (const i of ["when", "own", "fate", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
 }

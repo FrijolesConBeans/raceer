@@ -276,7 +276,7 @@ nav button { width: var(--tag); height: var(--tag); padding: 30px 14px 10px; bor
 nav button[data-metal=zinc] { background: var(--zinc); }
 #host, #invite { border-radius: 50%; }
 #fly, #sound { width: 150px; border-radius: 75px 75px 6px 6px; }
-#mapbtn { width: 160px; height: 112px; } #powersbtn { width: 136px; height: 104px; } #settingsbtn { width: 112px; height: 112px; }
+#mapbtn, #levelbtn { width: 160px; height: 112px; } #powersbtn { width: 136px; height: 104px; } #settingsbtn { width: 112px; height: 112px; }
 #solo { width: 112px; height: 124px; border-radius: 56px 56px 6px 6px; }
 #leave { width: 116px; height: 88px; }
 #join { display: grid; grid-template-columns: auto auto; row-gap: 8px; align-items: center; }
@@ -310,7 +310,7 @@ nav button[data-metal=zinc] { background: var(--zinc); }
 #when { align-self: flex-start; margin: 18px 0 0; padding: 7px 14px; background: #191917; box-shadow: 0 2px 3px #0008; font-variant-numeric: tabular-nums; }
 #own, #fate { height: 34px; margin: 0; font-size: 24px; line-height: 34px; } #fate { height: 25px; margin: 5px 0 24px; font-size: 17px; line-height: 25px; }
 #back { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 24px; }
-#vsbot, #mapbtn { width: 176px; }
+#vsbot, #mapbtn, #levelbtn { width: 176px; }
 [data-phase=lobby] { --tag: 128px !important; } [data-phase=lobby] #code { height: 100px; } [data-phase=lobby] #resume { width: 128px; }
 @media (min-width: 1280px) and (min-height: 561px) { [data-phase=lobby] #title, [data-phase=results] #title { height: min(130px, 17dvh); font-size: min(130px, 17dvh); } }
 [data-phase=results] :is(#level, #join, #invite, #practice, #solo, #host, #settingsbtn, #powersbtn) { display: none; }
@@ -436,16 +436,16 @@ body:has(#hud.beast) #t-gear { left: auto; right: 32px; bottom: 176px; }
 @media (max-width: 560px) {
   #sprint { gap: 2px; } #sprint i { width: 6px; height: 14px; }
   #own { height: 30px; } #up-top { margin-bottom: 24px !important; }
-  [data-phase=lobby] :is(#ready, #vsbot, #resume, #mapbtn) { width: calc(33.3% - 7px); height: 112px; } [data-phase=lobby] #join { flex: 1 1 190px; margin-top: -14px; } [data-phase=lobby] #code { height: 88px; } [data-phase=lobby] #invite { width: 118px; height: 108px; }
+  [data-phase=lobby] :is(#ready, #vsbot, #resume, #mapbtn, #levelbtn) { width: calc(33.3% - 7px); height: 112px; } [data-phase=lobby] #join { flex: 1 1 190px; margin-top: -14px; } [data-phase=lobby] #code { height: 88px; } [data-phase=lobby] #invite { width: 118px; height: 108px; }
   nav { justify-content: space-between; gap: 26px 10px; } #join { flex: 1 1 100%; grid-template-columns: 1fr auto; margin-top: -8px; }
-  #resume, #invite, #fly, #sound, #mapbtn, #settingsbtn, #powersbtn { width: calc(50% - 8px); } #practice, #solo, #host { width: calc(33.3% - 7px); height: 118px; } #code { width: 100%; height: 88px; } #go { width: 96px; }
+  #resume, #invite, #fly, #sound, #mapbtn, #levelbtn, #settingsbtn, #powersbtn { width: calc(50% - 8px); } #practice, #solo, #host { width: calc(33.3% - 7px); height: 118px; } #code { width: 100%; height: 88px; } #go { width: 96px; }
   #title { height: min(23vw, 14dvh); font-size: 23vw; margin-top: 36px; }
   #crew { grid-template-columns: repeat(4, 1fr); } .hang li { width: 80px; height: 80px; margin-bottom: 66px; } #crew li:nth-child(n + 5), #back li { margin-bottom: 0; }
 }
 @media (max-height: 560px) {
   #menu { --tag: 116px; } #up { padding: 12px 20px 10px; display: grid; grid-template-columns: 1fr auto; column-gap: 20px; }
   #up-top { height: 18px; margin-bottom: 20px; } nav { grid-column: 1 / -1; } #level { grid-area: 1 / 2; padding: 0; margin: -17px 0 0; } #error { grid-column: 1 / -1; }
-  #volume { width: 150px; } nav button { padding-top: 26px; font-size: 15px; } #solo { width: 104px; height: 108px; } #code { width: 224px; height: 84px; } #go { width: 88px; height: 76px; } #fly, #sound { width: 122px; } #leave { width: 116px; height: 80px; } #mapbtn { width: 136px; } #settingsbtn { width: 108px; height: 108px; } #powersbtn { width: 124px; height: 96px; }
+  #volume { width: 150px; } nav button { padding-top: 26px; font-size: 15px; } #solo { width: 104px; height: 108px; } #code { width: 224px; height: 84px; } #go { width: 88px; height: 76px; } #fly, #sound { width: 122px; } #leave { width: 116px; height: 80px; } #mapbtn, #levelbtn { width: 136px; } #settingsbtn { width: 108px; height: 108px; } #powersbtn { width: 124px; height: 96px; }
   #up > :is(#own, #fate, #when) { grid-column: 1 / -1; justify-self: start; }
   #own { height: 26px; } #fate { height: 21px; margin: 3px 0 22px; }
   [data-phase=lobby] { --tag: 96px !important; } [data-phase=lobby] #resume { width: 96px; } [data-phase=lobby] #vsbot { width: 124px; } [data-phase=lobby] #code { width: 172px; height: 78px; } [data-phase=lobby] #leave { width: 92px; height: 76px; }

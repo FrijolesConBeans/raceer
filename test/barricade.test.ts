@@ -43,6 +43,6 @@ test("a jammer holds a door shut for 20 s against anyone", () => {
 });
 test("the computer monster hacks through a barricade", () => {
   const r = rig(1), [a, A] = r.humans()[0], [mid, m] = r.monster(); r.m.items.clear(); A.gear = "barricade:1"; A.chosen = "barricade";
-  r.put(A, -4, -4.8); r.tap(a, GEAR, { yaw: 0 }); r.put(A, 36, -13.1); r.put(m, -4, -12); r.run(40); r.put(m, -4, -12);
+  r.put(A, -4, -4.8); r.tap(a, GEAR, { yaw: 0 }); r.put(A, 36, -13.1); r.put(m, -4, -12); r.run(45.1); r.put(m, -4, -12);
   (r.g as any).noise({ x: -4, y: 0, z: -1 }, 30); r.run(15); assert.equal(r.m.doors[0].open, true); assert.ok(r.g.seats.get(mid));
 });

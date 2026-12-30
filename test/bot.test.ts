@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { world } from "../shared/maps/index.ts";
 import { doorSolid } from "../shared/world.ts";
 import type { DoorDef } from "../shared/maps/types.ts";
-import { BOT, TICK } from "../shared/tuning.ts";
+import { BOT, LEVELS, TICK } from "../shared/tuning.ts";
 import { rig } from "./rig.ts";
 
 const w = world("test"), door: DoorDef = { at: [-4, 0, -6], along: "x", w: 2, h: 2.4 };
@@ -13,7 +13,7 @@ w.def.hides.splice(0, w.def.hides.length, { at: [-14, 0, 5], yaw: Math.PI / 2 })
 /** One player against the computer, past its head start. The player is parked out of earshot and sight. */
 function alone(seed = 5) {
   const r = rig(1, false, seed), [a, A] = r.humans()[0], [mid, m] = r.monster(), bot = r.g.seats.get(mid)!.bot!;
-  r.m.items.clear(); r.put(A, 36, -13.1); r.put(m, -26, 16); r.run(BOT.headStart);
+  r.m.items.clear(); r.put(A, 36, -13.1); r.put(m, -26, 16); r.run(LEVELS.normal.headStart);
   r.put(m, -26, 16);
   return { r, a, A, mid, m, bot, noise: (x: number, z: number, radius: number) => (r.g as any).noise({ x, y: 0, z }, radius) };
 }
@@ -28,9 +28,9 @@ test("it hears by distance: nothing out of range, and it goes to what it does he
 test("a faint noise does not pull it off a strong one", () => {
   const { bot, noise } = alone(); noise(-28, 14, 40); const at = { ...bot.clue! }; noise(10, -10, 49); assert.deepEqual(bot.clue, at);
 });
-test("every 40 s it takes a rough idea of where the activity is", () => {
+test("every so often it takes a rough idea of where the activity is", () => {
   const { r, bot, noise } = alone();
-  r.run(BOT.district + 1, () => noise(31, 3, 0.1)); assert.ok(bot.area && dist(bot.area, 31, 3) <= BOT.cell, JSON.stringify(bot.area));
+  let near = false; (bot as any).roam = 3; r.run(4, () => { noise(31, 3, 0.1); near ||= !!bot.area && dist(bot.area, 31, 3) <= BOT.cell; }); assert.ok(near, JSON.stringify(bot.area));
 });
 test("it plans a route at most a few times a second", () => {
   const { r, noise } = alone(); let calls = 0; const real = w.path; w.path = function (...a) { calls++; return real.apply(this, a); };
