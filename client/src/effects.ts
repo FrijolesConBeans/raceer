@@ -48,7 +48,12 @@ export function effects(scene: THREE.Scene, shapes: Record<string, () => THREE.O
   const X = v(0, 0, 0), Y = v(0, 0, 0), Z = v(0, 0, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = v(1, 1, 1), up = v(0, 0, 1);
   const flying = new Map<string, { o: THREE.Object3D; puff: number }>(), flare = new THREE.PointLight(0xf4f8ff, 0, 30, 1.2); scene.add(flare);
 
+  // Where the monster's echo found someone: rings seen through walls
+  const ringTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!; g.strokeStyle = "#fff"; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 26, 0, 7); g.stroke(); return new THREE.CanvasTexture(c); })();
+  const rings = Array.from({ length: 7 }, () => { const r = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color: 0xff6a4a, transparent: true, depthTest: false, sizeAttenuation: false })); r.visible = false; r.renderOrder = 9; scene.add(r); return r; }); let ringLeft = 0;
+
   return {
+    ping(at: [number, number, number][], seconds: number) { ringLeft = seconds; rings.forEach((r, i) => { r.visible = !!at[i]; if (at[i]) r.position.set(at[i][0], at[i][1] + 1.1, at[i][2]); }); },
     clear() { sparks.clear(); dust.clear(); holes.count = cases.count = 0; hole = next = 0; spent.length = 0; for (const f of flying.values()) scene.remove(f.o); flying.clear(); },
     shot(w: World, from: Point, to: Point, hit: boolean, loud: number) {
       const m = streaks[streak++ % streaks.length], a = v(from.x, from.y, from.z), b = v(to.x, to.y, to.z), len = a.distanceTo(b); if (len < 0.05) return;
@@ -69,6 +74,7 @@ export function effects(scene: THREE.Scene, shapes: Record<string, () => THREE.O
       for (const s of streaks) { const k = s.material as THREE.MeshBasicMaterial; if (s.visible) { k.opacity -= dt * 6; s.visible = k.opacity > 0; } }
       spent.forEach((c, i) => { if (!c.rest) { c.v.y -= 12 * dt; c.p.addScaledVector(c.v, dt); c.r.x += dt * 14; c.r.z += dt * 9; if (c.p.y < c.floor + 0.006) { c.p.y = c.floor + 0.006; if (Math.abs(c.v.y) < 0.9) { c.rest = true; c.r.set(Math.PI / 2, c.r.y, 0); } c.v.multiplyScalar(0.4); c.v.y = Math.abs(c.v.y); } M.compose(c.p, Q.setFromEuler(c.r), S.set(1, 1, 1)); cases.setMatrixAt(i, M); } }); if (spent.length) { cases.count = spent.length; cases.instanceMatrix.needsUpdate = true; }
       flare.intensity *= Math.exp(-dt * 9);
+      if (ringLeft > 0) { ringLeft -= dt; for (const r of rings) { r.scale.setScalar(0.05 + 0.02 * Math.sin(now / 90)); r.material.opacity = Math.min(1, ringLeft); if (ringLeft <= 0) r.visible = false; } }
       const seen = new Set<string>();
       m?.devices.forEach((d, id) => {
         seen.add(id); let f = flying.get(id); if (!f) { f = { o: new THREE.Group(), puff: 0 }; f.o.add((shapes[d.kind] ?? shapes.sensor)()); f.o.position.set(d.x, d.y, d.z); scene.add(f.o); flying.set(id, f); }

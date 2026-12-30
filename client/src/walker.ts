@@ -16,7 +16,7 @@ export class Walker {
 
   sneak() {
     if (this.cooldown > 0) return;
-    this.sneaking = MONSTER.stalkerSeconds; this.cooldown = MONSTER.stalkerCooldown; this.hush?.(); this.hush = null;
+    this.sneaking = MONSTER.stalkerSeconds; this.cooldown = 35; this.hush?.(); this.hush = null;
   }
   stop() { this.hush?.(); }
 

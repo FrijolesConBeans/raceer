@@ -139,7 +139,7 @@ export function build(canvas: HTMLCanvasElement) {
   const flash = new THREE.PointLight(0xffd9a0, 0, 14, 1.6); scene.add(flash);
   const alarm = new THREE.PointLight(0xff2a1a, 0, 22, 1.2); scene.add(alarm);
   const things = props(scene, { metal });
-  const fog = scene.fog as THREE.FogExp2; let shine = 0;
+  const fog = scene.fog as THREE.FogExp2; let shine = 0, gloom = 1;
   /** Flying turns the work lights on and takes the ceilings off once you're above them. The monster sees in the dark. */
   const draw = (view: "human" | "monster" | "fly", hands = true) => {
     ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.2; fog.density = view === "fly" ? 0 : view === "monster" ? 0.02 : 0.03;
@@ -147,7 +147,7 @@ export function build(canvas: HTMLCanvasElement) {
     lit.sort((a, b) => a.d - b.d);
     beams.forEach((l, i) => { const o = lit[i]; l.intensity = o ? 60 : 0; if (!o) return; const c = Math.cos(o.pitch); l.position.set(o.x, o.y, o.z); l.target.position.set(o.x - Math.sin(o.yaw) * c * 5, o.y + Math.sin(o.pitch) * 5, o.z - Math.cos(o.yaw) * c * 5); });
     lit.length = 0;
-    const lum = view === "human" && place ? lampAt(place, camera.position.x, camera.position.y, camera.position.z) : 0.6; shine += (lum - shine) * 0.08;
+    const lum = view === "human" && place ? lampAt(place, camera.position.x, camera.position.y, camera.position.z) * gloom : 0.6; shine += (lum - shine) * 0.08;
     front.environmentIntensity = 0.1 + shine * 0.55; key.intensity = 0.22 + shine * 0.9; fill.intensity = 0.12 + shine * 0.35; blink.intensity = flash.intensity * 0.06;
     const paint = () => { renderer.autoClear = true; renderer.render(scene, camera); if (hands) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(front, eye); } };
     const u = film.uniforms; u.amount.value = effect; u.night.value = view === "monster" ? 1 : 0;
@@ -162,6 +162,8 @@ export function build(canvas: HTMLCanvasElement) {
     load, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */
     setEffect: (n: number) => { effect = n; },
+    /** 1 is normal, 0 is every lamp nearby out. */
+    dim: (k: number) => { gloom = k; (building as (Building & { dim?: (k: number) => void }) | null)?.dim?.(k); },
     zoom: (z: number) => { if (Math.abs(z - zoom) > 0.002) { zoom = z; lens(); } },
   };
 }
