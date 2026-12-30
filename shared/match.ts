@@ -2,13 +2,14 @@
 import { add, everything, fresh, gear, gunSlot, list, remove, setGear, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
 import { random } from "./circuit.ts";
+import { lootRound } from "./loot.ts";
 import { MAPS, world } from "./maps/index.ts";
 import { checkPuzzle } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as THROWIT, HEAL, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
 import { AMMO_KINDS, WEAPONS, type Weapon } from "./items.ts";
-import { BOT, CARRY, DOOR, DT, FLOOR_LOOT, GUN, HEALTH, HIDE, HUMAN, MONSTER, NET, ROUND, SOUND, THROW, TICK, VAULT_LOOT } from "./tuning.ts";
+import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, MONSTER, NET, ROUND, SOUND, THROW, TICK, VAULT_LOOT } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
@@ -251,12 +252,7 @@ export class Game {
       const t = new Terminal(); Object.assign(t, { spot, state: "locked", user: "", seed: this.seed(), left: 0 }); m.terminals.push(t);
     }
     this.shutAll();
-    const spots = mix(def.loot);
-    // The first pistol is never far from where the humans start
-    const close = spots.findIndex(([x, , z]) => Math.hypot(x - def.spawns[0][0], z - def.spawns[0][2]) < 16); this.lay("pistol", ...spots.splice(Math.max(0, close), 1));
-    for (let i = 1; i < humans; i++) this.lay("pistol", ...spots.splice(0, 1));
-    for (let i = 0; i < 2 + humans; i++) this.lay("ammo:light", ...spots.splice(0, 1));
-    for (const at of spots.slice(0, 9 + humans * 2)) this.lay(FLOOR_LOOT[Math.floor(this.rnd() * FLOOR_LOOT.length)], at);
+    for (const [kind, at] of lootRound(this.world, this.rnd, humans)) this.lay(kind, at);
     mix(VAULT_LOOT).forEach((k, i) => this.lay(k, def.vaultLoot[i]));
     this.round = ROUND.maxSeconds; this.lock = 0; this.count = 0;
     Object.assign(m, { phase: "play", countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, monsterDead: false, roundLeft: ROUND.maxSeconds });
