@@ -51,6 +51,7 @@ if (!skip) {
   globalThis.self = globalThis;
   globalThis.ProgressEvent = class {};
   globalThis.createImageBitmap = async () => ({ width: 8, height: 8, close() {} });
+  globalThis.Image = class { height = 1; set src(_) { queueMicrotask(() => (this.onload || this.onerror)?.()); } }; // the loader asks whether this browser can show WebP
   globalThis.Request = class {
     constructor(url) {
       this.url = String(url);
