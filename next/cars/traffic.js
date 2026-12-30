@@ -6,10 +6,10 @@ import { wheelLocal } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
 
 const PAINTS = [0xd8dadb, 0x1c1f24, 0x8d9399, 0x8f1d1b, 0x1f3f77, 0xe9e6dc, 0x3c4a3c, 0xb8862f, 0x5a2f3c, 0x2d6a78].map(c => new T.Color(c));
-const FAR = 55, SEEN = 300; // m
+const MID = 18, FAR = 55, SEEN = 300; // m: a slightly coarser shape from MID on, a coarse one from FAR on
 
 // The same shape with fewer corners: all corners in one small box of space become one. `size` in metres.
-function coarse(geometry, size) {
+export function coarse(geometry, size) {
   const g = geometry, p = g.attributes.position, c = g.attributes.color, names = new Map(), spot = [], at = [], index = g.index?.array, out = [];
   for (let i = 0; i < p.count; i++) {
     const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v / size)).join() + (c ? ',' + Math.round(c.getX(i) * 9) + ',' + Math.round(c.getY(i) * 9) : '');
@@ -33,15 +33,14 @@ export function createTrafficView(look, scene, most) {
   const lift = rest[0].y - hubs[0].y, shift = (rest[0].z + rest[2].z - hubs[0].z - hubs[2].z) / 2;
   const many = (geometry, material, n = most) => { const m = new T.InstancedMesh(geometry, material, n); m.frustumCulled = false; m.count = 0; m.castShadow = m.receiveShadow = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(m); own.push(geometry); return m; };
   body.updateMatrixWorld(true);
-  const lamps = [], bodies = [[], []], wheels = [[], []];
+  const lamps = [], bodies = [[], [], []], wheels = [[], []]; // wheels have no middle shape: they are small already
   for (const o of [...body.children]) {
     if (!o.isMesh) continue;
     const kind = /\| (white|amber|red)$/.exec(o.name)?.[1], g = o.geometry;
     if (kind) { const m = many(g, new T.MeshBasicMaterial({ color: 0xffffff })); m.setColorAt(0, PAINTS[0]); lamps.push([kind, m]); continue; }
     // White under the paint, so that each car's colour can be laid over it
     for (const [name, from, count] of o.userData.parts || []) if (/\| paint$/.test(name)) for (let i = from; i < from + count; i++) g.attributes.color.setXYZ(i, 1, 1, 1);
-    const small = coarse(g, .11);
-    [g, small].forEach((shape, k) => { const m = many(shape, o.material); m.setColorAt(0, PAINTS[0]); bodies[k].push(m); });
+    [g, coarse(g, .035), coarse(g, .11)].forEach((shape, k) => { const m = many(shape, o.material); m.setColorAt(0, PAINTS[0]); bodies[k].push(m); });
   }
   for (const o of look.wheels[0].children) if (o.isMesh) [o.geometry, coarse(o.geometry, .07)].forEach((shape, k) => wheels[k].push([many(shape, o.material, most * 2), many(shape, o.material, most * 2)])); // left and right are mirror images
   look.wheels[1].children.filter(o => o.isMesh).forEach((o, i) => { for (const [k, shape] of [o.geometry, coarse(o.geometry, .07)].entries()) { own.push(wheels[k][i][1].geometry); wheels[k][i][1].geometry = shape; own.push(shape); } });
@@ -58,12 +57,13 @@ export function createTrafficView(look, scene, most) {
   return {
     group,
     // cars: race/traffic.js cars. ahead: seconds since their last step, so they move as smoothly as you do.
-    draw(cars, eye, ahead = 0, night = true) {
-      const n = [0, 0], turns = [0, 0]; let count = 0;
+    // seen(x, y, z): false for a car that is out of view or behind a building, so it isn't drawn at all.
+    draw(cars, eye, ahead = 0, night = true, seen = () => true) {
+      const n = [0, 0, 0], turns = [0, 0]; let count = 0;
       for (const u of cars) {
         const c = u.car, d = Math.hypot(c.pos.x - eye.x, c.pos.z - eye.z);
-        if (d > SEEN) continue;
-        const k = d > FAR ? 1 : 0;
+        if (d > SEEN || !seen(c.pos.x, c.pos.y, c.pos.z)) continue;
+        const k = d > FAR ? 2 : d > MID ? 1 : 0;
         M.compose(v.set(c.pos.x + c.vel.x * ahead, c.pos.y, c.pos.z + c.vel.z * ahead), q.set(c.quat.x, c.quat.y, c.quat.z, c.quat.w), one);
         P.copy(M).multiply(W.makeTranslation(0, lift, shift));
         const paint = PAINTS[u.paint % PAINTS.length];
@@ -74,9 +74,9 @@ export function createTrafficView(look, scene, most) {
         for (let i = 0; i < 4; i++) {
           const w = c.wheels[i], h = hubs[i], side = i % 2; turn.set(w.spin, i < 2 ? w.steer : 0, 0);
           W.makeRotationFromEuler(turn).setPosition(h.x, h.y, h.z); W.premultiply(P);
-          for (const pair of wheels[k]) pair[side].setMatrixAt(turns[k] + (i >> 1), W);
+          for (const pair of wheels[k >> 1]) pair[side].setMatrixAt(turns[k >> 1] + (i >> 1), W);
         }
-        turns[k] += 2;
+        turns[k >> 1] += 2;
         for (let i = 0; i < 4; i++) { // the same places as the glows in kit.js, a little stronger: one point stands for a whole lamp
           const back = i > 1, p = back ? look.lamps.tailAt : look.lamps.headAt, x = i % 2 ? -1 : 1, s = back ? u.brake * .85 + (night ? .3 : .06) : night ? 1.1 : .25, j = (count * 4 + i) * 3;
           v.set(p.x * x, p.y, p.z + Math.sign(p.z) * .05).applyMatrix4(P).toArray(at, j);

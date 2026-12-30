@@ -269,6 +269,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     trapFlash: cameras.flash,
     setRoute(id) { markers.visible = cameras.group.visible = !id; if (!id) refreshMarkers(); if (id && !sets.has(id)) sets.set(id, dressRoute(id)); for (const [k, g] of sets) g.visible = k === id; },
     hidden, // the same question for things that move: hidden.box(x0, z0, x1, z1, top)
+    sees: (x, y, z) => inView(x, y, z, 3.2) && !hidden.box(x - 2.6, z - 2.6, x + 2.6, z + 2.6, y + 1.2), // a car there
     // Just before a frame is drawn: leave out what stands wholly behind other buildings from here.
     hide(camera) { lookThrough(camera); { const e = camera.matrixWorld.elements, n = Math.hypot(e[8], e[10]), side = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + .15; hidden.look(camera.position, seen.x < 700 ? 420 : 260, n > .5 ? -e[8] / n : 0, n > .5 ? -e[10] / n : 0, n > .5 ? Math.cos(Math.min(3, side / n)) : -2); } for (const [b] of shown) b.pick(camera.position, hidden); for (const t of trees) if (t.m.userData.near) { const s = t.m.boundingSphere, c = s.center; t.m.visible = inView(c.x, c.y, c.z, s.radius) && !hidden.gone(t); } EE.hide(); },
     streaming: p => EE.waiting(p), sentAll: () => EE.sentAll(), ready: p => EE.ready(p), // ready: build the East End round a starting point before the first frame
