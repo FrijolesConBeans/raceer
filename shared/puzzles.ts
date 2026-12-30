@@ -1,4 +1,4 @@
-// The five computer puzzles. The same seed always makes the same one, so the server checks an answer without sending a solution.
+// The six computer puzzles. The same seed always makes the same one, so the server checks an answer without sending a solution.
 import { makeCircuit, powered, random, type Circuit } from "./circuit.ts";
 
 export type Puzzle =
@@ -6,9 +6,10 @@ export type Puzzle =
   | { kind: "signal"; target: number[]; start: number[] } // answer: the three dials
   | { kind: "memory"; sequence: number[] } // answer: the squares pressed
   | { kind: "code"; columns: number[][]; target: number[] } // answer: where each column was stopped
-  | { kind: "balance"; links: number[][]; goal: [number, number][]; start: number[] }; // answer: the sliders
+  | { kind: "balance"; links: number[][]; goal: [number, number][]; start: number[] } // answer: the sliders
+  | { kind: "firewall"; gaps: number[] }; // answer: the row the dot was on at each of the ten walls
 
-const KINDS = ["circuit", "signal", "memory", "code", "balance"] as const;
+const KINDS = ["circuit", "signal", "memory", "code", "balance", "firewall"] as const;
 
 export const meters = (links: number[][], sliders: number[]) => links.map((row) => row.reduce((sum, link, j) => sum + link * sliders[j], 0));
 const within = (v: number[], goal: [number, number][]) => v.every((x, i) => x >= goal[i][0] && x <= goal[i][1]);
@@ -31,6 +32,12 @@ export function makePuzzle(seed: number): Puzzle {
     const columns = four.map(() => { const c = [0, 1, 2, 3, 4, 5, 6, 7]; for (let i = 7; i > 0; i--) { const j = pick(i + 1); [c[i], c[j]] = [c[j], c[i]]; } return c; });
     return { kind, columns, target: columns.map((c) => c[1 + pick(7)]) };
   }
+  if (kind === "firewall") {
+    // Each opening is near the one before, so the dot can always be steered across in time
+    const gaps = [pick(10)];
+    while (gaps.length < 10) gaps.push(Math.max(0, Math.min(9, gaps.at(-1)! + pick(7) - 3)));
+    return { kind, gaps };
+  }
   // Each slider drives its own meter and pushes the ones beside it, one way or the other
   const links = four.map((i) => four.map((j) => (i === j ? 2 : Math.abs(i - j) === 1 ? (rnd() < 0.5 ? -1 : 1) : 0)));
   // The goals are read off a real setting, so there is always an answer
@@ -46,5 +53,6 @@ export function checkPuzzle(seed: number, answer: number[]): boolean {
   if (p.kind === "signal") return ints(3, 11) && answer.every((v, i) => v === p.target[i]);
   if (p.kind === "memory") return ints(p.sequence.length, 15) && answer.every((v, i) => v === p.sequence[i]);
   if (p.kind === "code") return ints(4, 7) && p.columns.every((c, i) => c[answer[i]] === p.target[i]);
+  if (p.kind === "firewall") return ints(10, 9) && answer.every((v, i) => v === p.gaps[i]);
   return ints(4, 10) && within(meters(p.links, answer), p.goal);
 }
