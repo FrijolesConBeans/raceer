@@ -69,6 +69,7 @@ export class BelowRoom extends Room<{ state: Match }> {
     p.name = String(options?.name ?? "").replace(/[^\p{L}\p{N} _-]/gu, "").trim().slice(0, 16) || `Player ${spawn + 1}`;
     this.state.players.set(client.sessionId, p);
     this.seats.set(client.sessionId, { queue: [], budget: 0, last: 0, spawn });
+    console.log(`${this.roomId}: ${this.seats.size} in room`);
   }
 
   onDrop(client: Client) {

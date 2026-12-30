@@ -5,6 +5,7 @@ import { Server } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { NET } from "../shared/tuning.ts";
 import { BelowRoom } from "./room.ts";
+import { selfCheck } from "./selfcheck.ts";
 
 const page = fileURLToPath(new URL("../dist", import.meta.url));
 
@@ -24,4 +25,7 @@ if (process.argv[1]?.endsWith("server/index.ts")) {
   const port = Number(process.env.PORT) || NET.port;
   await start(port);
   console.log(`BELOW server on port ${port}`);
+  // On Render, prove the public address works once traffic has moved to this copy
+  const url = process.env.RENDER_EXTERNAL_URL;
+  if (url) setTimeout(() => selfCheck(url), 60_000).unref();
 }
