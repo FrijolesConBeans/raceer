@@ -159,7 +159,7 @@ export function build(canvas: HTMLCanvasElement) {
   const reach = () => Math.min(0.27, 0.27 * camera.aspect);
 
   return {
-    load, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, tape: film.uniforms,
+    renderer, load, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */
     setEffect: (n: number) => { effect = n; },
     /** 1 is normal, 0 is every lamp nearby out. */

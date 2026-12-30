@@ -6,6 +6,7 @@ import { AMMO, CARDS, PARTS, WEAPONS } from "../../shared/items.ts";
 import type { Point } from "../../shared/world.ts";
 import { lampAt } from "./building.ts";
 import { gunCopy } from "./guns.ts";
+import { flatten } from "./flatten.ts";
 import { effects } from "./effects.ts";
 
 type Mats = { metal: THREE.Material };
@@ -15,15 +16,27 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
   const paint = (c: number, rough = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
 
   // Computer screens: a word and a light for each state, so colour is never the only sign
-  const screen = (word: string, ink: string, back: string) => {
-    const c = document.createElement("canvas"); c.width = 256; c.height = 176; const g = c.getContext("2d")!;
-    g.fillStyle = back; g.fillRect(0, 0, 256, 176); g.strokeStyle = ink; g.lineWidth = 6; g.strokeRect(14, 14, 228, 148);
-    g.fillStyle = ink; g.font = "700 52px sans-serif"; g.textAlign = "center"; g.fillText(word, 128, 108);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshBasicMaterial({ map: t });
+  // An old tube: dim glass with lines across it, a small drawing and one plain word
+  const screen = (word: string, ink: string, back: string, draw: (g: CanvasRenderingContext2D) => void) => {
+    const c = document.createElement("canvas"); c.width = 512; c.height = 384; const g = c.getContext("2d")!, r = g.createRadialGradient(256, 180, 30, 256, 192, 330);
+    r.addColorStop(0, back); r.addColorStop(1, "#050605"); g.fillStyle = r; g.fillRect(0, 0, 512, 384); g.strokeStyle = g.fillStyle = ink; g.lineWidth = 9; g.lineCap = g.lineJoin = "round"; g.shadowColor = ink; g.shadowBlur = 16;
+    g.save(); g.translate(256, 150); draw(g); g.restore(); g.font = "600 44px sans-serif"; g.textAlign = "center"; g.fillText(word, 256, 300); g.shadowBlur = 0;
+    g.fillStyle = "#0004"; for (let y = 0; y < 384; y += 4) g.fillRect(0, y, 512, 1.6); const shine = g.createLinearGradient(0, 0, 300, 240); shine.addColorStop(0, "#ffffff2a"); shine.addColorStop(0.5, "#fff0"); g.fillStyle = shine; g.fillRect(0, 0, 512, 384);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return new THREE.MeshBasicMaterial({ map: t });
   };
-  const screens: Record<string, THREE.Material> = { locked: screen("Locked", "#ff8d78", "#2a0f0b"), busy: screen("In use", "#ffc56b", "#2b1d07"), jammed: screen("Jammed", "#d9d4c6", "#24211c"), done: screen("Done", "#8be39a", "#0b2412") };
+  const path = (g: CanvasRenderingContext2D, ...p: number[]) => { g.beginPath(); g.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) g.lineTo(p[i], p[i + 1]); g.stroke(); };
+  const padlock = (g: CanvasRenderingContext2D) => { g.strokeRect(-46, -6, 92, 70); g.beginPath(); g.arc(0, -8, 30, Math.PI, 0); g.stroke(); path(g, 0, 20, 0, 38); };
+  const screens: Record<string, THREE.Material> = {
+    locked: screen("Locked", "#ff9a7a", "#2c130c", padlock), busy: screen("In use", "#ffca74", "#2b1f0a", (g) => { for (const x of [-50, 0, 50]) { g.beginPath(); g.arc(x, 20, 10, 0, 7); g.fill(); } }),
+    jammed: screen("Jammed", "#d9d4c6", "#22211d", (g) => { path(g, 0, -40, 62, 62, -62, 62, 0, -40); path(g, 0, -2, 0, 28); g.beginPath(); g.arc(0, 46, 4, 0, 7); g.fill(); }), done: screen("Working", "#93e8a4", "#0c2614", (g) => path(g, -48, 16, -12, 50, 54, -28)),
+  };
   const casing = paint(0x6b6a5c, 0.7), keysMat = paint(0x34342f), pc: { root: THREE.Group; face: THREE.Mesh }[] = [];
 
+  // A tube television: rounded box, dark lip, bulging glass
+  const round = (w: number, h: number, r: number) => { const q = new THREE.Shape(), x = -w / 2, y = -h / 2; q.moveTo(x + r, y); q.lineTo(x + w - r, y); q.quadraticCurveTo(x + w, y, x + w, y + r); q.lineTo(x + w, y + h - r); q.quadraticCurveTo(x + w, y + h, x + w - r, y + h); q.lineTo(x + r, y + h); q.quadraticCurveTo(x, y + h, x, y + h - r); q.lineTo(x, y + r); q.quadraticCurveTo(x, y, x + r, y); return q; };
+  const tubeCase = new THREE.ExtrudeGeometry(round(0.68, 0.56, 0.05), { depth: 0.3, bevelSize: 0.015, bevelThickness: 0.015, bevelSegments: 2 });
+  const lipShape = round(0.62, 0.46, 0.05); lipShape.holes.push(round(0.55, 0.4, 0.06)); const tubeLip = new THREE.ExtrudeGeometry(lipShape, { depth: 0.02, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1 });
+  const glass = new THREE.PlaneGeometry(0.58, 0.43, 10, 8); { const q = glass.attributes.position; for (let i = 0; i < q.count; i++) q.setZ(i, 0.03 * (1 - (q.getX(i) / 0.29) ** 2) * (1 - (q.getY(i) / 0.215) ** 2)); }
   const loot = new Map<string, THREE.Object3D>(), M = { gold: new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.7, roughness: 0.35 }), dark: paint(0x2a2c30, 0.4), paper: paint(0xcfc6ae), gem: new THREE.MeshStandardMaterial({ color: 0x7fd0e8, roughness: 0.1, metalness: 0.2 }), bone: paint(0xb9ae95), red: paint(0x8a2f25), green: paint(0x4c5b3c), linen: paint(0xd8d3c4), card: paint(0x8a6f4d), steel: new THREE.MeshStandardMaterial({ color: 0x8f9396, roughness: 0.35, metalness: 0.6 }), brass: new THREE.MeshStandardMaterial({ color: 0xb98b3e, roughness: 0.35, metalness: 0.6 }), glass: new THREE.MeshBasicMaterial({ color: 0xff5a44 }) };
   /** A gun lying on its side. */
   const laid = (k: string, parts = "") => { const o = new THREE.Group(), g = gunCopy(k, parts); g.rotation.z = Math.PI / 2; g.position.set(0, 0.02, WEAPONS[k].slot === "primary" ? 0.12 : 0.05); o.add(g); return o; };
@@ -48,9 +61,20 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
     ...Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [`card:${k}`, () => { const g = new THREE.Group(); g.add(box(0.12, 0.006, 0.18, new THREE.MeshStandardMaterial({ color: c.colour, roughness: 0.4 }), 0, 0.004), box(0.1, 0.002, 0.03, M.linen, 0, 0.008, 0.05), box(0.12, 0.002, 0.024, M.dark, 0, 0.008, -0.06)); return g; }])),
     ...Object.fromEntries(Object.keys(AMMO).map((k, i) => [`ammo:${k}`, () => { const g = new THREE.Group(), long = k === "rifle" || k === "long", d = long ? 0.18 : 0.13; g.add(box(0.13 + (i % 2) * 0.03, 0.08, d, k === "shell" ? M.red : i % 2 ? M.green : M.card, 0, 0.04), box(0.1, 0.004, d * 0.5, M.paper, 0, 0.082)); for (let n = 0; n < 3; n++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, long ? 0.07 : 0.035, 8), k === "shell" ? M.red : M.brass); c.rotation.z = Math.PI / 2; c.position.set(0.12, 0.008, (n - 1) * 0.03); g.add(c); } return g; }])),
   };
+  const once = new Map<string, THREE.Object3D>();
+  /** A copy of the thing, joined up the first time it is needed. */
+  const shape = (kind: string, parts = "") => { const k = `${kind}|${parts}`; let o = once.get(k); if (!o) { o = flatten(parts ? laid(kind, parts) : (shapes[kind] ?? shapes.phone)()); once.set(k, o); } return o.clone(); };
   // A small glint, so a phone on a desk can be found with a flashlight
   const dot = document.createElement("canvas"); dot.width = dot.height = 32; { const g = dot.getContext("2d")!, r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, "#fff"); r.addColorStop(0.25, "#fff9"); r.addColorStop(1, "#fff0"); g.fillStyle = r; g.fillRect(0, 0, 32, 32); }
   const glintMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(dot), color: 0xffe9bd, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+
+  const shell = (() => {
+    const root = new THREE.Group(), hood = new THREE.Mesh(tubeCase, casing), lip = new THREE.Mesh(tubeLip, keysMat); hood.castShadow = lip.castShadow = true; hood.position.z = -0.06; lip.position.z = 0.27; root.add(hood, lip, box(0.5, 0.36, 0.16, casing, 0, 0, -0.1));
+    root.add(box(0.7, 0.035, 0.3, casing, 0, -0.36, 0.28)); for (let r = 0; r < 4; r++) for (let k = 0; k < 11; k++) root.add(k === 10 && r === 2 ? box(0.04, 0.02, 0.04, M.red, -0.27 + k * 0.054, -0.335, 0.18 + r * 0.055) : box(0.042, 0.018, 0.042, keysMat, -0.27 + k * 0.054, -0.337, 0.18 + r * 0.055));
+    for (const [x, c] of [[-0.22, M.gold], [-0.16, M.dark], [-0.1, M.dark]] as const) { const kn = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.02, 10), c); kn.rotation.x = Math.PI / 2; kn.position.set(x, -0.235, 0.3); root.add(kn); }
+    for (const x of [-0.24, -0.17, 0.2]) root.add(box(0.022, 1.7, 0.022, keysMat, x, 1.1, 0.03)); // cable runs to the ceiling
+    return flatten(root);
+  })(), glow = new THREE.PointLight(0xff9a7a, 0, 3.2, 1.8); scene.add(glow);
 
   // Everything that depends on the map: big gates that slide up, ordinary doors that swing, signs and generators
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x74776f, roughness: 0.55, metalness: 0.4 }), wood = paint(0x5c4a38, 0.85), tint: Record<string, THREE.Material> = { green: paint(0x4fa35a), blue: paint(0x4a7fc4), yellow: paint(0xd2ad3c), red: paint(0xc0463a), black: paint(0x222226) };
@@ -78,7 +102,7 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
     swings = d.doors.map((q) => {
       const o = new THREE.Group(), leaf = box(q.w - 0.06, q.h - 0.04, 0.06, q.lock ? doorMat : wood, q.w / 2, q.h / 2, 0), turn = q.along === "x" ? 0 : -Math.PI / 2;
       o.position.set(q.at[0] - (q.along === "x" ? q.w / 2 : 0), q.at[1], q.at[2] - (q.along === "x" ? 0 : q.w / 2)); o.rotation.y = turn;
-      const strip = box(0.12, 0.2, 0.1, tint[q.lock ?? "black"], q.w - 0.2, 1.1, 0); o.add(leaf, strip, box(0.05, 0.05, 0.16, metal, q.w - 0.2, 0.95, 0)); strip.visible = !!q.lock; fixed.add(o);
+      const strip = box(0.12, 0.2, 0.1, tint[q.lock ?? "black"], q.w - 0.2, 1.1, 0); const solid = new THREE.Group(), edge = q.lock ? doorMat : wood; solid.add(leaf, box(0.05, 0.05, 0.16, metal, q.w - 0.2, 0.95, 0), box(0.1, 0.18, 0.075, metal, q.w - 0.2, 0.98, 0)); for (const y of [0.52, 1.5]) solid.add(box(q.w - 0.5, q.lock ? 0.05 : 0.7, 0.085, edge, q.w / 2 - 0.05, y, 0)); o.add(flatten(solid), strip); strip.visible = !!q.lock; strip.castShadow = false; fixed.add(o);
       const bar = new THREE.Group(), jam = shapes.jammer(); for (const [y, r] of [[0.55, 0.09], [1.15, -0.13], [1.7, 0.06]]) for (const s of [-0.09, 0.09]) { const b = box(q.w + 0.3, 0.17, 0.035, wood, 0, y, s); b.rotation.z = r; bar.add(b); }
       for (const e of [bar, jam]) { e.position.set(...q.at); e.rotation.y = turn; e.visible = false; fixed.add(e); } jam.position.y += 1; return { o, k: 0, strip, bar, jam };
     });
@@ -94,20 +118,22 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
     update(m: Match | null, dt: number, now: number, cam: THREE.Vector3) {
       const count = m?.phase !== "lobby" && m ? m.terminals.length : 0;
       while (pc.length < count) {
-        const root = new THREE.Group(); root.add(box(0.72, 0.54, 0.3, casing, 0, 0, 0.12), box(0.62, 0.05, 0.24, keysMat, 0, -0.36, 0.26));
-        for (const x of [-0.28, 0.28]) root.add(box(0.03, 1.6, 0.03, keysMat, x, 1.05, 0.03)); // cable runs to the ceiling
-        const face = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.4), screens.locked); face.position.set(0, 0.02, 0.275); root.add(face); scene.add(root); pc.push({ root, face });
+        const root = new THREE.Group(); root.add(shell.clone());
+        const face = new THREE.Mesh(glass, screens.locked); face.position.set(0, 0.02, 0.26); root.add(face); scene.add(root); pc.push({ root, face });
       }
+      let near = Infinity; // one light, always beside the nearest screen
       pc.forEach((p, i) => {
         p.root.visible = i < count; if (i >= count) return; const t = m!.terminals[i], s = w.def.terminals[t.spot];
         p.root.position.set(...s.at); p.root.rotation.y = s.yaw; p.face.material = screens[t.state] ?? screens.locked;
+        const d = cam.distanceToSquared(p.root.position); if (d < near) { near = d; glow.color.set(t.state === "done" ? 0x7be08a : t.state === "busy" ? 0xffca74 : 0xff9a7a); glow.position.set(s.at[0] + Math.sin(s.yaw) * 0.75, s.at[1], s.at[2] + Math.cos(s.yaw) * 0.75); }
       });
+      glow.intensity = near < 400 ? 1.1 : 0;
 
       const seen = new Set<string>();
       if (m) m.items.forEach((it, id) => {
         seen.add(id); let o = loot.get(id);
-        if (!o) { o = new THREE.Group(); const s = it.parts && WEAPONS[it.kind] ? laid(it.kind, it.parts) : (shapes[it.kind] ?? shapes.phone)(); if (["watch", "chain", "ring"].includes(it.kind)) { s.rotation.x = -Math.PI / 2 + 0.2; } o.add(s); const g = new THREE.Sprite(glintMat); g.scale.setScalar(0.3); g.position.y = 0.09; g.name = "glint"; o.add(g); o.position.set(it.x, it.y + 0.04, it.z); o.rotation.y = it.x * 7; loot.set(id, o); scene.add(o); const e = lampAt(w, it.x, it.y + 0.3, it.z); o.traverse((n) => { const k = (n as THREE.Mesh).material as THREE.MeshStandardMaterial; if (k?.emissive && e > 0) { k.emissive.copy(k.color); k.emissiveIntensity = 0.16; } }); }
-        const g = o.getObjectByName("glint")!, d = cam.distanceTo(o.position); g.visible = d < 11; g.scale.setScalar(0.16 + 0.2 * Math.max(0, Math.sin(now / 420 + it.x * 3)) ** 6);
+        if (!o) { o = new THREE.Group(); const s = shape(it.kind, WEAPONS[it.kind] ? it.parts : ""); if (["watch", "chain", "ring"].includes(it.kind)) { s.rotation.x = -Math.PI / 2 + 0.2; } o.add(s); const g = new THREE.Sprite(glintMat); g.scale.setScalar(0.3); g.position.y = 0.09; g.name = "glint"; o.add(g); o.position.set(it.x, it.y + 0.04, it.z); o.rotation.y = it.x * 7; loot.set(id, o); scene.add(o); const e = lampAt(w, it.x, it.y + 0.3, it.z); o.traverse((n) => { const q = n as THREE.Mesh; let k = q.material as THREE.MeshStandardMaterial; if (k?.emissive && e > 0) { q.material = k = k.clone(); k.emissive.copy(k.color); k.emissiveIntensity = Math.min(0.2, e * 0.2); } }); }
+        const g = o.getObjectByName("glint")!, d = cam.distanceTo(o.position); g.visible = d < 11; o.visible = d < 28; g.scale.setScalar(0.16 + 0.2 * Math.max(0, Math.sin(now / 420 + it.x * 3)) ** 6);
       });
       for (const [id, o] of loot) if (!seen.has(id)) { scene.remove(o); loot.delete(id); }
 

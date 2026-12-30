@@ -5,7 +5,7 @@ import * as THREE from "three";
 const SHADER = {
   vertexShader: `varying vec2 at; void main() { at = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: `
-    varying vec2 at; uniform sampler2D shot; uniform vec2 size; uniform float time, amount, glitch, low, night, white, scope;
+    varying vec2 at; uniform sampler2D shot; uniform vec2 size; uniform float time, amount, glitch, low, night, white, scope, slats;
     float rnd(vec2 p) { p = fract(p * vec2(443.897, 441.423)); p += dot(p, p.yx + 19.19); return fract((p.x + p.y) * p.x); }
     void main() {
       float shape = size.x / size.y; vec2 c = at - 0.5; float r = dot(c * vec2(min(shape, 1.8), 1.0), c * vec2(min(shape, 1.8), 1.0));
@@ -32,6 +32,9 @@ const SHADER = {
       float cross = max(step(abs(q.x), px) * step(0.012, abs(q.y)), step(abs(q.y), px) * step(0.012, abs(q.x)));
       cross = max(cross, max(step(abs(q.x), px * 4.0) * step(rad * 0.55, abs(q.y)), step(abs(q.y), px * 4.0) * step(rad * 0.55, abs(q.x))));
       col *= mix(1.0, (1.0 - cross * 0.92) * (1.0 - smoothstep(rad * 0.82, rad, ring)), scope);
+      // Peering out through the slots of a locker door
+      float row = abs(fract((c.y + 0.02) * 9.0) - 0.5) * 2.0, inside = step(abs(c.y), 0.34) * step(abs(c.x) * shape, 0.46);
+      col *= mix(1.0, 0.015 + inside * smoothstep(0.42, 0.62, row), slats);
       col = mix(col, vec3(0.9, 0.93, 0.95), white);
       gl_FragColor = vec4(max(col, 0.0), 1.0);
       #include <colorspace_fragment>
@@ -40,11 +43,11 @@ const SHADER = {
 
 export function camcorder(renderer: THREE.WebGLRenderer) {
   const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 });
-  const uniforms = { shot: { value: target.texture }, size: { value: new THREE.Vector2(4, 4) }, time: { value: 0 }, amount: { value: 1 }, glitch: { value: 0 }, low: { value: 0 }, night: { value: 0 }, white: { value: 0 }, scope: { value: 0 } };
+  const uniforms = { shot: { value: target.texture }, size: { value: new THREE.Vector2(4, 4) }, time: { value: 0 }, amount: { value: 1 }, glitch: { value: 0 }, low: { value: 0 }, night: { value: 0 }, white: { value: 0 }, scope: { value: 0 }, slats: { value: 0 } };
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...SHADER, uniforms, depthTest: false, depthWrite: false })); pane.frustumCulled = false;
   const stage = new THREE.Scene(), lens = new THREE.Camera(); stage.add(pane);
   return {
-    /** glitch: tape trouble 0 to 1. low: badly hurt. night: the monster's eyes. white: blinded by a flash. scope: through a rifle scope. */
+    /** glitch: tape trouble 0 to 1. low: badly hurt. night: the monster's eyes. white: blinded by a flash. scope: through a rifle scope. slats: hiding. */
     uniforms,
     size(w: number, h: number, ratio: number) { target.setSize(Math.round(w * ratio), Math.round(h * ratio)); uniforms.size.value.set(w * ratio, h * ratio); },
     /** Fewer edge samples on slow machines. Has to rebuild the target, so it happens once, not every frame. */

@@ -411,15 +411,15 @@ function frame(now: number) {
   const zoom = gun ? 1 + (gun.zoom - 1) * world.mine.aim : 1; world.zoom(zoom); look.slow = zoom ** 1.2;
   if (p?.reloading && gun) { const part = gun.each ? 1 : p.reloading < 15 ? 0 : p.reloading < 50 ? 1 : p.reloading < 82 ? 2 : 3; if (gun.each ? p.reloading < clicks : part > clicks) audio.own(gun.each ? "shell" : (["dry", "magout", "magin", "rack"] as const)[part], 0.6); clicks = gun.each ? p.reloading : part; } else clicks = 0;
   world.hand.position.set((gun && !gun.auto ? -r * 0.95 : r) + sx, -0.25 - sy - landed * 0.03, -0.55);
-  world.hand.visible = mode !== "none" && !toggles.fly && !hunter && !out && !(gun && WEAPONS[kind].slot === "primary") && !(gun && p!.reloading) && !(gun && world.mine.aim > 0.5);
+  world.hand.visible = !(p && p.hidden >= 0) && mode !== "none" && !toggles.fly && !hunter && !out && !(gun && WEAPONS[kind].slot === "primary") && !(gun && p!.reloading) && !(gun && world.mine.aim > 0.5);
   const reach = p?.lunge ? 1 : Math.sin(clawed * Math.PI) - windup * 0.45;
   world.claws.forEach((c, i) => { const s = i ? 1 : -1; c.visible = hunter && !out; c.position.set(s * (r * 1.1 - reach * 0.12) + sx, -0.34 - sy + reach * 0.17, -0.5 - reach * 0.18); c.rotation.set(reach * 0.35, s * (0.15 - reach * 0.4), 0); });
   // The camera's exposure: a wall right in front of you doesn't bleach the picture
   { const f = cam.getWorldDirection(cam.position.clone()), a = cam.position, far = map.firstHit(a, { x: a.x + f.x * 7, y: a.y + f.y * 7, z: a.z + f.z * 7 }, session ? shutDoors(session.state) : undefined) * 7; glare += (Math.min(1, 0.12 + far / 6) - glare) * Math.min(1, dt * 7); }
-  world.beam.intensity = (toggles.light && !hunter && !out) || mode === "none" ? 95 * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) : 0;
+  world.beam.intensity = (toggles.light && !hunter && !out && !(p && p.hidden >= 0)) || mode === "none" ? 95 * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) : 0;
   gloom += ((now < darkUntil && !hunter ? 0 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom); if (now < staticUntil) tear = Math.max(tear, 0.35);
   world.flash.intensity *= Math.exp(-dt * 26);
-  { const u = world.tape, hp = p && !hunter && p.maxHp ? p.hp / p.maxHp : 1; u.glitch.value = calm.matches ? 0 : tear; u.white.value = Math.min(1, dazzle); u.low.value += ((p && !out && hp < 0.4 ? (0.4 - hp) * 1.6 : p?.status === "down" ? 0.8 : 0) - u.low.value) * Math.min(1, dt * 3); }
+  { const u = world.tape, hp = p && !hunter && p.maxHp ? p.hp / p.maxHp : 1; const shut = p && p.hidden >= 0 && !out ? 1 : 0; u.slats.value += (shut - u.slats.value) * Math.min(1, dt * 10); u.glitch.value = calm.matches ? 0 : tear; u.white.value = Math.min(1, dazzle); u.low.value += ((p && !out && hp < 0.4 ? (0.4 - hp) * 1.6 : p?.status === "down" ? 0.8 : 0) - u.low.value) * Math.min(1, dt * 3); }
 
   const m = session?.state ?? null;
   things.update(m, dt, now, cam.position);

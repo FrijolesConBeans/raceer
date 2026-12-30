@@ -1,6 +1,7 @@
 // Every gun, drawn once from its side profile and used three ways: in your hands, in other people's, and lying on a desk.
 // Profiles are in centimetres: x runs toward the muzzle, y is up, and 0,0 is where the right hand closes on the grip.
 import * as THREE from "three";
+import { flatten } from "./flatten.ts";
 
 type P = [number, number][];
 /** Wear and grain, painted once. Plates carry their centimetre positions as texture coordinates, so the grain keeps its scale on every gun. */
@@ -113,7 +114,8 @@ export function gun(kind: string, parts = ""): Gun {
   const k = `${kind}|${parts}`; let g = drawn.get(k); if (!g) { g = (MAKE[kind] ?? MAKE.pistol)(); if (parts.replace(/,/g, "")) dress(kind, g, parts); drawn.set(k, g); }
   return g;
 }
-export const gunCopy = (kind: string, parts = "") => { const c = gun(kind, parts).root.clone(); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); return c; };
+const flat = new Map<string, THREE.Group>();
+export const gunCopy = (kind: string, parts = "") => { const k = `${kind}|${parts}`; let g = flat.get(k); if (!g) { const c = gun(kind, parts).root.clone(); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); g = flatten(c); flat.set(k, g); } return g.clone(); };
 
 // ---- hands and how a gun behaves in them
 
