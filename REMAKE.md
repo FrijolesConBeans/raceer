@@ -2,11 +2,19 @@
 
 Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this time: sound, a career, and the East End of Houston. Two Claude Opus 5.6 builders split the work. **Read this whole file before starting.** Update "Where we are" after every stage.
 
+## The performance branch (`performance-overhaul`, Dec 30)
+
+**Not merged and not published: Gus decides.** Everything measured, done and left out is in PERFORMANCE.md.
+
+- `node next/tools/bench.mjs <name> [place]` measures; `ROOT=<other checkout>` measures an older version. `node next/tools/leaks.mjs` checks that memory comes back.
+- After changing a model in `models/`, run `node next/tools/pack-models.mjs`. After adding or removing a code file, run `node next/tools/preloads.mjs`. `tests/packing.mjs` fails if you forget.
+- The names in the code are still `low`, `medium`, `high`; the menu says Performance, Balanced, High.
+
 ## The realism branch (`realism-upgrade`, Dec 29)
 
 Merged and published Dec 29, 2026 together with the Houston driving and builds (`houston-handling`), on Gus's word. The version before both is the branch `backup-2026-12-29`. Still waiting for his FPS (F3) on his laptop.
 
-**Not merged and not published: Gus decides after he has seen and driven it.** That beats "publish after every stage" for this work. The original is `backup-2026-12-28`.
+The original is `backup-2026-12-28`.
 
 - What is where: `light/surfaces.js` (textures made while loading), `light/clouds.js`, `light/post.js` (bloom, sun shafts, haze, exposure), `light/props.js` (all street things in one batch; loose ones fall over, but only as a picture), `light/turf.js` (grass that travels with you), `places/furniture.js`, `places/street-life.js`, `places/roadside.js`, `cars/finish.js` (what each part is made of), `sound/combustion.js` (engines cylinder by cylinder), `sound/space.js` (echo).
 - `uFine` in the shaders is 0 on Low, 1 on Medium, 2 on High. Put every extra texture layer behind it: these layers, not triangles, are what cost time.
