@@ -115,4 +115,8 @@ export const VAULT_LOOT = ["gem", "intel", "tech", "classified"];
 export const FLOOR_LOOT = ["watch", "watch", "watch", "phone", "phone", "phone", "chain", "chain", "ring", "laptop", "laptop", "bar", "papers", "artifact"];
 
 /** The computer monster. headStart: seconds it waits before it sets off. */
-export const BOT = { see: 24, hear: 16, cone: 0.3, forget: 5, react: 0.35, aimSlop: 0.12, headStart: 12 };
+export const BOT = {
+  see: 17, cone: 0.35, react: 0.5, forget: 3.5, aimSlop: 0.12, headStart: 20,
+  burst: 2.6, breather: 3.2, // it sprints in short bursts, so running and breaking line of sight works
+  afterHit: 1.8, // stands over you for a moment, which is your chance to get away
+};

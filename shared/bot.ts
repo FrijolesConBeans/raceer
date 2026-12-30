@@ -15,7 +15,7 @@ export class Bot {
   private clue: Point | null = null; private sure = 0; // how recently it saw or heard something, in seconds
   private seen = 0; private lost = 99;
   private stuck = 0; private dodge = 0; private side = 1; private was: Point = { x: 0, y: 0, z: 0 }; private look = 0;
-  private wreck: "exits" | "vault" | null = null; private bored = 0;
+  private wind = BOT.burst; private gloat = 0; private wreck: "exits" | "vault" | null = null; private bored = 0;
   constructor(private rnd: () => number) {}
 
   hear(at: Point, sure: number) { if (this.lost > 1) { this.clue = { x: at.x + (this.rnd() - 0.5) * 3, y: at.y, z: at.z + (this.rnd() - 0.5) * 3 }; this.sure = 6 * sure + 4; this.path = []; this.goal = this.clue; } }
@@ -79,6 +79,9 @@ export class Bot {
     if (to) { this.stuck += DT; if (this.stuck > 0.5) { if (flat(me, this.was) < 0.5 && me.lungeWait < MONSTER.lungeCooldown - 1.5) { this.dodge = 0.5; this.side = -this.side; if (this.goal) this.path = this.route(g, me, this.goal); else if (this.clue) { this.goal = { ...this.clue }; this.path = this.route(g, me, this.goal); } } this.was = { x: me.x, y: me.y, z: me.z }; this.stuck = 0; } } else this.stuck = 0;
     this.dodge -= DT;
 
+    // Limits that make it fair for one person
+    this.gloat -= DT;
+    if (me.cooldown === Math.round(MONSTER.hitCooldown * 10) && this.gloat < -1) this.gloat = BOT.afterHit;
     let want = to ? Math.atan2(me.x - to.x, me.z - to.z) : this.wreck ? Math.PI : me.yaw + Math.sin(m.tick / 25) * 0.9;
     if (target && chasing) want += Math.sin(m.tick / 40) * BOT.aimSlop;
     const off = Math.atan2(Math.sin(want - me.yaw), Math.cos(want - me.yaw)), turn = (chasing ? 5 : 3.6) * DT;
@@ -88,7 +91,9 @@ export class Bot {
       if (d < MONSTER.hitRange - 0.15 && facing) buttons |= FIRE;
       if (d > 3.4 && d < 6.2 && Math.abs(off) < 0.12 && me.lungeWait <= 0 && this.rnd() < 0.02) buttons |= LUNGE;
     }
-    if ((chasing && d > 2.6) || (this.sure > 3 && !target)) buttons |= SPRINT;
+    const run = ((chasing && d > 2.6) || (this.sure > 3 && !target)) && this.wind > 0;
+    if (run) { buttons |= SPRINT; if ((this.wind -= DT) <= 0) this.wind = -BOT.breather; } else this.wind = this.wind < 0 ? (this.wind + DT >= 0 ? BOT.burst : this.wind + DT) : Math.min(BOT.burst, this.wind + DT * 0.5);
+    if (this.gloat > 0) return { seq: 0, mx: 0, mz: 0, yaw, pitch: 0, buttons: 0 };
     if (!chasing && this.sure > 0 && !me.sneakWait && this.rnd() < 0.004) buttons |= SNEAK;
     const go = to && (facing || Math.abs(off) < 1.2) && !(chasing && d < 1.1) ? 1 : 0, dodge = this.dodge > 0 && to ? this.side : 0;
     return { seq: 0, mx: dodge, mz: dodge ? 0.35 : go, yaw, pitch: 0, buttons };

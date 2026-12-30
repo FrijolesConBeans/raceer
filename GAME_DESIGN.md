@@ -12,10 +12,14 @@ The full 17-page brief is `BELOW-Game-and-Sound-Plan.pdf` in Gus's email (Dec 30
 - A fly-through-walls mode for looking around. Alone only, never in a room.
 - Gus has no computer right now: no local Blender, no local server. Show him work through a private page he can open on his phone.
 
+- The monster stays a plain, untextured placeholder shape until Gus says otherwise.
+- UI: he rejected the first look for feeling like other AI games. The tag board is the answer.
+
 ## Technical choices
 - Three.js + TypeScript, Colyseus server in charge of everything, one shared movement function.
 - **No physics library.** The brief suggested Rapier. It hitched on flat floors in tests, and the building is all straight boxes, so `shared/sim.ts` does its own collision. If slanted or round collision is ever needed, that is the place to change.
-- Lamp shadows are drawn once. Only your own flashlight casts live shadows.
+- All lamp light is worked out at build time by `tools/bake.ts` into one picture. Change a lamp or wall in `shared/map.ts` and it rebuilds. Only your own flashlight casts live shadows.
+- `shared/match.ts` holds every rule. The server runs it for rooms and the browser runs it for playing alone, so they can never disagree.
 - Not in the brief, picked by Claude, change in `shared/tuning.ts`: stamina refills in 10 s after a 1 s rest; after running dry you need 1.6 s of stamina before sprinting again; crouch speed 2.2 m/s.
 
 ## Sound
@@ -27,7 +31,7 @@ The full 17-page brief is `BELOW-Game-and-Sound-Plan.pdf` in Gus's email (Dec 30
 Miners hang a numbered brass check before going down; a check still hanging at the end of the shift is someone who didn't come back. The menu is that board, and every later menu belongs on it.
 - **The paint means something.** Pale half is "Up top": things you choose. Dark half is "Below": who is in the building. One hook per seat, eight in all, empty ones showing worn paint where tags used to swing.
 - **Later screens:** a tag that got out moves to the pale half, a tag left on the dark half was lost. Same tags, same hooks, no separate results page. Gear and money go on the board or on printed cards pinned to it.
-- **Metal tells you the kind.** Brass: play, or a switch that is on. Zinc: tools, leaving, a switch that is off. Red: lost connection only. Shapes differ so tags aren't a row of matching boxes.
+- **Metal tells you the kind.** Brass: play, or a switch that is on. Zinc: tools, leaving, a switch that is off. Red: lost connection, lost players and low health. Shapes differ so tags aren't a row of matching boxes.
 - **Colours:** pale paint `#b9bfa6`, dark paint `#1f4a41`, brass `#bd9854`, zinc `#949c9a`, red `#7d2618`, card `#d8d3bf`. No orange accent.
 - **Lettering:** our own alphabet in `client/src/letters.ts`, struck unevenly into tags and brushed onto paint. Adding a character means drawing it there. Printed cards, messages and in-game text use Besley from Google Fonts, falling back to Georgia. Sentence case, plain words.
 - **The flashlight is the pointer.** Mouse, finger, keyboard focus and right stick move one beam. It is a bonus: every label must reach 4.5:1 contrast with the beam elsewhere.
@@ -35,6 +39,7 @@ Miners hang a numbered brass check before going down; a check still hanging at t
 - **In the game:** no panels, no board. White text with a dark edge. The sprint bar is Gus's exact brief; don't restyle it.
 
 ## Risks to settle
+- Balance picks by Claude: 5 shots a second, 1.5 s reload, one pistol per two humans, 90 s lockdown, 20 min round limit, 45 s per puzzle. The computer monster (`BOT`) is weaker than a player on purpose: at full strength it beat a scripted lone player 16 times out of 16; now that player escapes 5 of 16 without a gun.
 - The brief has gun damage but no fire rates. Seven people focusing the monster could end it in seconds. Set fire rates in Phase 3 and test with 7.
 - Voice chat needs WebRTC and usually a relay server.
 - The Quaternius pack may lack crawl, revive and terminal animations. List what is there before Phase 2 uses it.

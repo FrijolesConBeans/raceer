@@ -1,6 +1,6 @@
 # Handoff
 
-Phase 1 is finished. Next unfinished step: Phase 2 in ROADMAP.md.
+Phase 1 and the first playable round (Phase 3) are finished. Next: the rest of Phase 2 and Phase 4 in ROADMAP.md.
 
 ## Run
 `npm install`, then `npm run dev`. Game at http://localhost:5173, server on port 2567. `npm test` runs all tests, `npm run check` checks types.
@@ -13,19 +13,19 @@ Render free web service `below` (workspace "cool's workspace"), built from this 
 `/check.html` on the live site tests the connection with two fake players and says if 3D is missing.
 
 ## Files
-- `shared/tuning.ts` every balance number. `shared/map.ts` the building. `shared/sim.ts` movement and collision. `shared/state.ts` what the server sends.
+- `shared/tuning.ts` every balance number. `shared/map.ts` the building. `shared/sim.ts` movement and collision. `shared/match.ts` rules of a round. `shared/bot.ts` computer monster. `shared/circuit.ts` the switch puzzle. `shared/lightmap.ts` + `tools/bake.ts` baked light. `shared/state.ts` what the server sends.
 - `server/room.ts` rooms, codes, input limits, reconnects.
-- `client/src/` `main.ts` loop and menu, `input.ts` controls, `net.ts` prediction and other players, `scene.ts` the building, `board.ts` and `letters.ts` the tag-board menu (see UI in GAME_DESIGN.md), `audio.ts` sound, `walker.ts` the sound test.
+- `client/src/` `main.ts` loop and menu, `input.ts` controls, `net.ts` prediction and other players, `scene.ts` the building, `board.ts` and `letters.ts` the tag-board menu (see UI in GAME_DESIGN.md), `audio.ts` sound, `walker.ts` the sound test, `props.ts` computers, loot, doors and generators, `board.ts` the menu board, `hud.ts` in-round display, `puzzle.ts` the switch panel.
 
 ## Tested Dec 30, 2026
-- 15 automated tests: speeds, 8 s sprint, half sprint, interrupted recovery, crawl space, full loop, no escaping the building, two clients by code with exact position match, wrong code, input flooding, drop and return.
+- 34 automated tests, including the brief's acceptance table: speeds, 8 s sprint, half sprint, interrupted recovery, crawl space, full loop, no escaping the building, two clients by code with exact position match, wrong code, input flooding, drop and return.
 - Two real browsers: joined by code, saw each other, keyboard and a simulated controller, phone-sized touch.
 
 - Sound measured: 4 m to one side is over twice as loud in that ear, swaps when you turn, one wall removes the sharp part.
 - 8 fake players: about 3% of one core on the workspace machine, 20 updates a second.
 
 ## Not tested
-- A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured.
+- A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured. No full round played by people yet.
 
 ## Rules
 - Never publish publicly or turn on Vercel builds without Gus's yes. `vercel.json` switches builds off on this branch.

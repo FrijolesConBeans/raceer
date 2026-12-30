@@ -266,13 +266,16 @@ export function drawLobby(m: Match, id: string) {
 }
 
 /** The board as a tally: tags that came back up hang on the pale half with what they carried, the rest never left the dark one. */
+/** Someone who arrived mid-round only watched, so they were never lost. */
+const late = (p: Player) => p.status === "dead" && p.hp > 0;
+
 export function drawResults(m: Match, id: string) {
   put("when", m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "");
-  const all = everyone(m, id), people = all.filter(({ p }) => !p.monster), beast = all.find(({ p }) => p.monster), out = people.filter(({ p }) => p.status === "out"), lost = people.filter(({ p }) => p.status !== "out"), me = all.find((e) => e.me);
+  const all = everyone(m, id), people = all.filter(({ p }) => !p.monster && !late(p)), beast = all.find(({ p }) => p.monster), out = people.filter(({ p }) => p.status === "out"), lost = people.filter(({ p }) => p.status !== "out"), me = all.find((e) => e.me);
   const key = JSON.stringify(["results", m.monsterDead, all.map(({ p, name }) => [name, p.status, p.banked, p.monster])]); if (!changed(key)) return;
   const end = m.monsterDead ? "was killed" : "is still down there", n = lost.length;
   const fate = !beast ? "" : beast.me ? `${n} of ${people.length} never came back up.` : `The monster ${end}.`;
-  put("own", `${!me ? "" : me.p.monster ? (m.monsterDead ? "You were killed." : "You hunted them.") : me.p.status === "out" ? (me.p.banked ? `You got out with ${money(me.p.banked)}.` : "You got out with nothing.") : "You never came back up."}`); put("fate", fate);
+  put("own", `${!me ? "" : me.p.monster ? (m.monsterDead ? "You were killed." : "You hunted them.") : late(me.p) ? "You join in next round. " : me.p.status === "out" ? (me.p.banked ? `You got out with ${money(me.p.banked)}.` : "You got out with nothing.") : "You never came back up."}`); put("fate", fate);
   put("ready", ""); put("vsbot", "");
   hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
   hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
@@ -283,7 +286,7 @@ export function drawResults(m: Match, id: string) {
 export function drawCrew(m: Match, id: string) {
   const all = everyone(m, id), key = JSON.stringify(["play", all.map(({ p, name }) => [name, p.status, p.connected, p.monster])]); if (!changed(key)) return;
   put("when", ""); put("own", ""); put("fate", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
-  hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
+  hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : late(p) ? "Watching" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
   settle("play", key);
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
