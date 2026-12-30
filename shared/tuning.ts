@@ -46,6 +46,14 @@ export const HEALTH = {
   saveSeconds: 6, saves: 2, bandagesToSave: 2, bandageSaved: 25, medkitSaved: 75,
 };
 
+/** Doors and hiding places. */
+export const DOOR = { pick: 2, smash: 0.9, smashLocked: 2.5 };
+export const HIDE = {
+  seen: 3, // seconds: climb in this soon after it saw you and it knows where you are
+  damage: 35,
+  reach: 1.8,
+};
+
 export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {
