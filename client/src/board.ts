@@ -2,7 +2,10 @@
 // Drawn only when something changed, so an open menu costs a weak laptop nothing while nobody touches it.
 import * as THREE from "three";
 import type { Match, Player } from "../../shared/state.ts";
+import { MAPS } from "../../shared/maps/index.ts";
+import { TICK, VALUABLES } from "../../shared/tuning.ts";
 import { fit, measure, write } from "./letters.ts";
+import { openSettings } from "./settings.ts";
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Tag = { el: HTMLElement; key: string; group: THREE.Group; shade: THREE.Mesh[]; pin: { x: number; y: number }; rest: number; turn: number; spin: number; r: Rect };
@@ -116,7 +119,7 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
   const keep = (key: string, make: () => THREE.Texture[]) => { let t = kept.get(key); if (!t) kept.set(key, (t = make())); used.add(key); return t; };
   const used = new Set<string>();
   const rect = (el: Element): Rect => { const o = wrap.getBoundingClientRect(), r = el.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
-  const shown = (s: string) => [...menu.querySelectorAll<HTMLElement>(s)].filter((e) => e.offsetParent);
+  const shown = (s: string) => [...wrap.querySelectorAll<HTMLElement>(s)].filter((e) => e.offsetParent);
 
   const blur = (w: number, h: number, soft: number, draw: (g: Pen) => void) => sheet(w + soft * 4, h + soft * 4, 0.5, (g) => {
     g.shadowColor = "#000"; g.shadowBlur = soft; g.shadowOffsetX = 5000; g.translate(soft * 2 - 10000, soft * 2); g.fillStyle = g.strokeStyle = "#000"; draw(g); })[0];
@@ -188,7 +191,7 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
 
   /** Measures the page and hangs everything again. Call when a label, a player or the window changes. */
   function refresh() {
-    if (!menu.offsetParent && getComputedStyle(menu).display === "none") return;
+    if (getComputedStyle(menu).display === "none" || !wrap.offsetWidth) return; // the settings card covers the board
     W = wrap.clientWidth; H = wrap.clientHeight; const k = Math.min(devicePixelRatio, 2); used.clear();
     if (gl.getPixelRatio() !== k || canvas.width !== Math.floor(W * k) || canvas.height !== Math.floor(H * k)) { K = k; gl.setPixelRatio(k); gl.setSize(W, H, false); }
     cam.right = W; cam.bottom = H; cam.updateProjectionMatrix();
@@ -203,7 +206,7 @@ export function board(canvas: HTMLCanvasElement, menu: HTMLElement) {
   /** Points the flashlight. Whatever it lands on swings a little on its hook. */
   function aim(x: number, y: number) { goal.x = x; goal.y = y; moving = true; }
   function aimAt(el: Element | null) { if (!el) return; const r = rect(el), first = !shared.beam.value.x; aim(r.x + r.w / 2, r.y + r.h / 2); if (first) shared.beam.value.set(goal.x, goal.y, shared.beam.value.z); }
-  const spot = () => { const b = goal; let best: Tag | null = null, far = 90; for (const t of tags) { if (t.el.tagName !== "BUTTON") continue; const d = Math.hypot(Math.max(t.r.x - b.x, 0, b.x - t.r.x - t.r.w), Math.max(t.r.y - b.y, 0, b.y - t.r.y - t.r.h)); if (d < far) { far = d; best = t; } } return best?.el ?? null; };
+  const spot = () => { if (!wrap.offsetWidth) return null; const b = goal; let best: Tag | null = null, far = 90; for (const t of tags) { if (t.el.tagName !== "BUTTON") continue; const d = Math.hypot(Math.max(t.r.x - b.x, 0, b.x - t.r.x - t.r.w), Math.max(t.r.y - b.y, 0, b.y - t.r.y - t.r.h)); if (d < far) { far = d; best = t; } } return best?.el ?? null; };
   const push = (el: HTMLElement | null) => { if (el === under) return; under = el; const t = tags.find((t) => t.el === el); if (t && !calm.matches) t.spin += (shared.beam.value.x < t.pin.x ? -1 : 1) * 0.9; };
 
   function frame(dt: number) {
@@ -253,14 +256,46 @@ export function waiting(m: Match, id: string) {
   return l.length ? `Waiting for ${names(l)}` : "";
 }
 
+// ---- Which map. Before a round it is this browser's choice; in a lobby it is the room's.
+let chosen = MAPS[0].id, inRoom = "", sendMap = (_id: string) => {};
+/** The map to use when starting alone. */
+export const chosenMap = () => chosen;
+/** Called with the new map id each time the map tag is pressed. */
+export const onMapPick = (fn: (id: string) => void) => { sendMap = fn; };
+const labelMap = (id: string) => { $("mapbtn").textContent = `Map: ${MAPS.find((x) => x.id === id)?.name ?? id}`; };
+$("mapbtn").onclick = () => {
+  const next = MAPS[(MAPS.findIndex((x) => x.id === (inRoom || chosen)) + 1) % MAPS.length].id;
+  if (!inRoom) { chosen = next; labelMap(next); repaint(); }
+  sendMap(next);
+};
+$("settingsbtn").onclick = openSettings;
+
+// ---- How long each person lasted and what they had on them. The server only keeps the money, so the browser notes the rest.
+const seen = new Map<string, { since: number; secs: number; bag: string }>();
+let round = false;
+/** Call with every new state of a round. */
+export function track(m: Match) {
+  if (m.phase !== "play") { round = false; return; }
+  if (!round) { round = true; seen.clear(); }
+  for (const [id, p] of m.players) {
+    let s = seen.get(id); if (!s) seen.set(id, (s = { since: m.tick, secs: 0, bag: "" }));
+    if (p.status === "up" || p.status === "down") { s.secs = Math.floor((m.tick - s.since) / TICK); s.bag = p.bag || ""; }
+    else if (p.status === "out" && p.bag) s.bag = p.bag;
+  }
+}
+const things = (bag: string) => { const n = new Map<string, number>(); for (const k of bag.split(",").filter(Boolean)) n.set(k, (n.get(k) ?? 0) + 1); return [...n].map(([k, c]) => `${VALUABLES[k]?.name ?? k}${c > 1 ? ` ×${c}` : ""}`).join(", "); };
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
 export function drawLobby(m: Match, id: string) {
   const all = everyone(m, id), me = m.players.get(id), alone = all.length < 2, bot = m.vsBot || alone;
   put("when", waiting(m, id));
-  const key = JSON.stringify(["lobby", bot, alone, all.map(({ p, name }) => [name, p.ready, p.connected])]); if (!changed(key)) return;
+  inRoom = m.map; $("mapbtn").hidden = false;
+  const key = JSON.stringify(["lobby", m.map, bot, alone, all.map(({ p, name }) => [name, p.ready, p.connected])]); if (!changed(key)) return;
   put("ready", me?.ready ? "Ready" : "Not ready"); $("ready").dataset.metal = me?.ready ? "brass" : "zinc"; $("ready").ariaPressed = String(!!me?.ready);
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose
   put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone;
-  put("own", ""); put("fate", ""); hang("back", []);
+  labelMap(m.map);
+  put("own", ""); put("fate", ""); hang("back", []); $("tally").hidden = true;
   hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: p.ready ? "Ready" : "Not ready", metal: p.ready ? "brass" : "zinc" }))));
   settle("lobby", key);
 }
@@ -279,6 +314,13 @@ export function drawResults(m: Match, id: string) {
   put("ready", ""); put("vsbot", "");
   hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
   hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
+  $("mapbtn").hidden = true; inRoom = "";
+  $("tally").replaceChildren(...[...m.players].filter(([, p]) => !late(p)).sort(([a], [b]) => Number(b === id) - Number(a === id)).map(([k, p]) => {
+    const s = seen.get(k), li = document.createElement("li");
+    const what = p.monster ? "The monster" : p.status === "out" ? [things(s?.bag || p.bag || ""), money(p.banked)].filter(Boolean).join(", ") : "Brought nothing out";
+    for (const [tag, text] of [["b", k === id ? "You" : p.name], ["span", what], ["time", s ? clock(s.secs) : ""]]) li.append(Object.assign(document.createElement(tag), { textContent: text }));
+    return li;
+  })); $("tally").hidden = false;
   settle("results", key);
 }
 
@@ -286,11 +328,12 @@ export function drawResults(m: Match, id: string) {
 export function drawCrew(m: Match, id: string) {
   const all = everyone(m, id), key = JSON.stringify(["play", all.map(({ p, name }) => [name, p.status, p.connected, p.monster])]); if (!changed(key)) return;
   put("when", ""); put("own", ""); put("fate", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
+  $("mapbtn").hidden = $("tally").hidden = true; inRoom = "";
   hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : late(p) ? "Watching" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
   settle("play", key);
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
 export function clearRound() {
-  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = "";
+  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; labelMap(chosen); $("mapbtn").hidden = false; $("tally").hidden = true;
   for (const i of ["when", "own", "fate", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
 }
