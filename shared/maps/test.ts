@@ -1,6 +1,6 @@
 // The small test building. The middle is the hall, blind corner, stairs, gallery and crawl space; three wings hang off it.
 // Collision and rendering both read this list, so what you see is what you hit.
-import type { Area, Box, Lamp, MapDef, Spot } from "./types.ts";
+import type { Area, Box, DoorDef, Facing, Lamp, MapDef, Spot } from "./types.ts";
 type Hole = { from: number; to: number; bottom?: number; top: number };
 
 const boxes: Box[] = [];
@@ -135,6 +135,14 @@ const rooms: { name: string; area: Area }[] = [
   { name: "Vault generator", area: [-30, -12, 8, 22] }, { name: "Loading dock", area: [-12, 12, 8, 26] }, { name: "Exit generator", area: [12, 28, 8, 22] },
 ];
 
+/** Locked doors, one of each card colour, and a workbench in the hall. */
+const doors: DoorDef[] = [
+  { at: [-28, 0, 3], along: "z", w: 2, h: 2.5, lock: "green" }, { at: [16, 0, -1], along: "z", w: 2, h: 2.5, lock: "blue" },
+  { at: [-12, 0, 15], along: "z", w: 2, h: 2.5, lock: "yellow" }, { at: [12, 0, 15], along: "z", w: 2, h: 2.5, lock: "red" },
+  { at: [-21, 0, 8], along: "x", w: 2, h: 2.5, lock: "black" },
+];
+const benches: Facing[] = [{ at: [-10, 0, 6.9], yaw: 0 }];
+
 /** Places a wall computer can hang: position of the screen and the way it faces. */
 const terminalSpots: { at: Spot; yaw: number }[] = [
   { at: [-10, 1.45, -5.75], yaw: 0 }, { at: [-12, 1.45, 7.75], yaw: Math.PI }, { at: [-15.75, 1.45, -9.6], yaw: Math.PI / 2 },
@@ -170,9 +178,9 @@ const spawns: Spot[] = [
 ];
 
 export const testMap = (): MapDef => ({
-  id: "test", name: "Test building", boxes, props: [], lamps, doors: [],
+  id: "test", name: "Test building", boxes, props: [], lamps, doors,
   rooms: rooms.map((r) => ({ name: r.name, kind: "plain", area: r.area, y: 0, h: 6 })),
   gates: { vault: gates.vault, exits: [gates.dock, gates.office] },
-  vaultArea, exitAreas, generators, terminals: terminalSpots, loot: lootSpots, vaultLoot: vaultSpots, benches: [], hides: [], spawns, monsterSpawn,
+  vaultArea, exitAreas, generators, terminals: terminalSpots, loot: lootSpots, vaultLoot: vaultSpots, benches, hides: [], spawns, monsterSpawn,
   signs: { exits: [{ at: [0, 3.55, 25.7], yaw: Math.PI }, { at: [-37.7, 3.35, -14.5], yaw: Math.PI / 2 }], vault: { at: [27.7, 2.95, 1.2], yaw: -Math.PI / 2 } },
 });

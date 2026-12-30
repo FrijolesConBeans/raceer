@@ -1,5 +1,5 @@
 // The rules of a round. The server runs this for every room; playing alone runs the very same code in the browser.
-import { add, everything, fresh, gear, gunSlot, list, remove, setGear, type Thing } from "./bag.ts";
+import { add, everything, fresh, gear, gunSlot, list, partsKey, remove, setGear, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
 import { random } from "./circuit.ts";
 import { lootRound } from "./loot.ts";
@@ -8,7 +8,7 @@ import { checkPuzzle } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as THROWIT, HEAL, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
-import { AMMO_KINDS, WEAPONS, type Weapon } from "./items.ts";
+import { AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon } from "./items.ts";
 import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, MONSTER, NET, BARRIER, ROUND, SOUND, THROW, TICK, VAULT_LOOT } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
@@ -51,7 +51,7 @@ export const shutDoors = (m: Match): Solid[] => envFor(m, { monster: false }).sh
 export const eyeOf = (p: { x: number; y: number; z: number; crouch: boolean; monster: boolean }): Point => ({ x: p.x, y: p.y + (p.monster ? MONSTER.standEye : p.crouch ? HUMAN.crouchEye : HUMAN.standEye), z: p.z });
 
 export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: number } | { kind: "sabotage"; what: "exits" | "vault" } | { kind: "save"; id: string }
-  | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "search"; hide: number };
+  | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number };
 /** Still in the building: standing or down. */
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 
@@ -76,6 +76,7 @@ export function usable(m: Match, p: Player): Use | null {
   m.terminals.forEach((t, spot) => { const s = def.terminals[t.spot]; const d = near(s.at[0], s.at[2], ROUND.reach); if (d < far && t.state === "locked") { far = d; best = { kind: "terminal", spot }; } });
   m.players.forEach((q, id) => { if (q === p || q.status !== "down") return; const d = near(q.x, q.z, ROUND.reach); if (d < far && Math.abs(q.y - p.y) < 1.9) { far = d; best = { kind: "save", id }; } });
   def.hides.forEach((h, hide) => { const d = near(h.at[0], h.at[2], HIDE.reach); if (d < far && Math.abs(h.at[1] - p.y) < 1.5 && ![...m.players.values()].some((q) => q.hidden === hide)) { far = d; best = { kind: "hide", hide }; } });
+  def.benches.forEach((b, bench) => { const d = near(b.at[0] + Math.sin(b.yaw) * 0.6, b.at[2] + Math.cos(b.yaw) * 0.6, ROUND.reach); if (d < far && Math.abs(b.at[1] - p.y) < 1.5) { far = d; best = { kind: "bench", bench }; } });
   // A door counts as a little further off, so things lying by it are picked up first
   def.doors.forEach((o, door) => {
     if (m.doors[door]?.broken || Math.abs(o.at[1] - p.y) > 1.9) return;
@@ -178,7 +179,25 @@ export class Game {
     else if (verb === "gear" && gear(p).has(what)) p.chosen = what;
     else if (verb === "drop") { const x = this.without(p, seat, what); if (x) this.scatter(p, x, 0); }
     else if (verb === "give") this.give(id, p, seat, what);
+    else if ((verb === "fit" || verb === "strip") && p.using[0] === "b") this.workbench(p, verb, what);
     else if (verb === "heal" && (what === "bandage" || what === "medkit")) this.heal(p, seat, what);
+  }
+  /** what: "primary:dot" to fit a spare part, "primary:optic" to take one off. */
+  private workbench(p: Player, verb: "fit" | "strip", what: string) {
+    const [slot, name] = what.split(":");
+    if ((slot !== "primary" && slot !== "secondary") || !p[slot]) return;
+    const key = partsKey(slot), on = PART_SLOTS.map((_, i) => p[key].split(",")[i] ?? ""), spare = list(p.spare);
+    if (verb === "fit") {
+      const at = spare.indexOf(name);
+      if (at < 0 || !Object.hasOwn(PARTS, name)) return;
+      const i = PART_SLOTS.indexOf(PARTS[name].slot), old = on[i];
+      spare.splice(at, 1); if (old) spare.push(old); on[i] = name;
+    } else {
+      const i = PART_SLOTS.indexOf(name as "optic");
+      if (i < 0 || !on[i] || spare.length >= CARRY.parts) return;
+      spare.push(on[i]); on[i] = "";
+    }
+    p[key] = on.some(Boolean) ? on.join() : ""; p.spare = spare.join();
   }
   private without(p: Player, seat: Seat, what: string) {
     if (what === p.hands) { seat.reload = 0; p.reloading = 0; }
@@ -192,8 +211,8 @@ export class Game {
     });
     const mate = to as Player | null, x = mate && this.without(p, seat, what);
     if (!mate || !x) return;
-    const got = add(mate, x.kind, x.n);
-    if (!got) { add(p, x.kind, x.n); return; }
+    const got = add(mate, x.kind, x.n, x.parts);
+    if (!got) { add(p, x.kind, x.n, x.parts); return; }
     if (got.left) add(p, x.kind, got.left);
     if (got.swapped) this.scatter(mate, got.swapped, 0);
   }
@@ -227,7 +246,7 @@ export class Game {
 
   private place(p: Player, id: string, at: Spot, monster: boolean) {
     Object.assign(p, newBody(at));
-    Object.assign(p, { monster, status: "up", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, bleed: 0, hidden: -1, stunned: 0, vest: 0, vestMax: 0, gear: "", chosen: "", cards: "", bandages: monster ? 0 : CARRY.startBandages, medkits: monster ? 0 : CARRY.startMedkits, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
+    Object.assign(p, { monster, status: "up", parts1: "", parts2: "", spare: "", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, bleed: 0, hidden: -1, stunned: 0, vest: 0, vestMax: 0, gear: "", chosen: "", cards: "", bandages: monster ? 0 : CARRY.startBandages, medkits: monster ? 0 : CARRY.startMedkits, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
     p.mags.clear(); p.mags.push(0, 0); p.ammo.clear(); p.ammo.push(...AMMO_KINDS.map(() => 0));
     if (monster) p.stamina = MONSTER.sprintSeconds;
     Object.assign(this.seats.get(id)!, { hp: p.hp, shield: 0, calm: 99, wait: 0, reload: 0, bleed: 0, saves: 0, stun: 0, resist: 0, push: 0, door: -1, seenAt: -1e9, spotted: false, sneak: 0, sneakWait: 0, work: 0, held: ~0, past: [], strode: 0 });
@@ -261,9 +280,9 @@ export class Game {
     this.emit({ e: "start" });
   }
   private seed = () => Math.floor(this.rnd() * 2 ** 31);
-  private lay(kind: string, at?: Spot, n = fresh(kind)) {
+  private lay(kind: string, at?: Spot, n = fresh(kind), parts = "") {
     if (!at) return "";
-    const i = new Item(), key = `i${this.nextItem++}`; Object.assign(i, { kind, x: at[0], y: at[1], z: at[2], n }); this.state.items.set(key, i);
+    const i = new Item(), key = `i${this.nextItem++}`; Object.assign(i, { kind, x: at[0], y: at[1], z: at[2], n, parts }); this.state.items.set(key, i);
     return key;
   }
 
@@ -293,7 +312,7 @@ export class Game {
     if (!p.monster) { seat.strode += Math.hypot(p.x - x, p.z - z); if (seat.strode > SOUND.stride) { seat.strode = 0; if (!p.crouch) this.noise(p, p.sprint ? 15 : 7); } }
 
     // Walking off breaks off anything but a bandage; so does pressing a button for something else
-    const off = p.using && ((p.using !== "h:bandage" && Math.hypot(i.mx, i.mz) > 0.3) || (p.using[0] === "t" && pressed & USE) || (p.using[0] === "h" && pressed & (FIRE | USE | SWAP)) || (p.using[0] === "r" && !(i.buttons & USE)) || (p.using[0] === "d" && pressed & USE));
+    const off = p.using && ((p.using !== "h:bandage" && Math.hypot(i.mx, i.mz) > 0.3) || (p.using[0] === "t" && pressed & USE) || (p.using[0] === "h" && pressed & (FIRE | USE | SWAP)) || (p.using[0] === "r" && !(i.buttons & USE)) || ((p.using[0] === "d" || p.using[0] === "b") && pressed & USE));
     if (off) { this.stopUsing(p, id); if (pressed & (USE | FIRE)) return; }
     if (p.monster) this.hunt(id, p, seat, i, pressed, leaping); else this.survive(id, p, seat, i, pressed);
   }
@@ -309,6 +328,7 @@ export class Game {
       } else if (u?.kind === "save" && (p.medkits || p.bandages >= HEALTH.bandagesToSave)) this.begin(p, seat, `r:${u.id}`);
       else if (u?.kind === "door") this.useDoor(p, seat, u.door);
       else if (u?.kind === "hide") return this.hide(id, p, seat, u.hide);
+      else if (u?.kind === "bench") this.begin(p, seat, `b${u.bench}`);
     }
     if (pressed & HEAL) this.heal(p, seat);
     if (pressed & THROWIT && !p.using) { if (p.chosen === "barricade" || p.chosen === "jammer") this.fortify(p); else this.toss(id, p, i); }
@@ -516,7 +536,7 @@ export class Game {
       const have = (["primary", "secondary"] as const).filter((s) => p[s]), next = have[have.indexOf(p.hands as "primary") + 1];
       this.hold(p, seat, next ?? (have.length > 1 ? have[0] : ""));
     }
-    const slot = p.hands as "primary" | "secondary" | "", w = slot ? WEAPONS[p[slot]] : null;
+    const slot = p.hands as "primary" | "secondary" | "", w = slot && p[slot] ? fitted(p[slot], p[partsKey(slot)]) : null;
     p.aiming = !!w && !p.using && !!(i.buttons & AIM) && !seat.reload;
     if (!w || p.using) return;
     const k = gunSlot(slot);
@@ -530,14 +550,14 @@ export class Game {
   }
   private hold(p: Player, seat: Seat, slot: string) {
     if (p.hands === slot) return;
-    p.hands = slot; seat.reload = 0; p.reloading = 0; seat.wait = Math.max(seat.wait, GUN.draw);
+    p.hands = slot; seat.reload = 0; p.reloading = 0; seat.wait = Math.max(seat.wait, GUN.draw * (slot === "primary" || slot === "secondary" ? fitted(p[slot], p[partsKey(slot)]).draw : 1));
   }
   private reload(id: string, p: Player, seat: Seat, w: Weapon, k: number) {
     if (seat.reload || p.mags[k] >= w.magazine || !p.ammo[AMMO_KINDS.indexOf(w.ammo)]) return false;
     seat.reload = w.reload; this.emit({ e: "reload", id }); return true;
   }
   private loading(p: Player, seat: Seat) {
-    const slot = p.hands as "primary" | "secondary" | "", w = slot ? WEAPONS[p[slot]] : null;
+    const slot = p.hands as "primary" | "secondary" | "", w = slot && p[slot] ? fitted(p[slot], p[partsKey(slot)]) : null;
     if (!w) { seat.reload = 0; p.reloading = 0; return; }
     seat.reload = Math.max(0, seat.reload - DT);
     if (seat.reload) { p.reloading = Math.max(1, Math.round((1 - seat.reload / w.reload) * 100)); return; }
@@ -547,11 +567,11 @@ export class Game {
   }
 
   private take(id: string, p: Player, key: string) {
-    const item = this.state.items.get(key)!, { kind } = item, got = add(p, kind, item.n);
+    const item = this.state.items.get(key)!, { kind } = item, got = add(p, kind, item.n, item.parts);
     if (!got) return;
     if (WEAPONS[kind] && p.hands === WEAPONS[kind].slot) { const seat = this.seats.get(id)!; seat.reload = 0; p.reloading = 0; }
     if (got.left) item.n = got.left; else this.state.items.delete(key);
-    if (got.swapped) this.lay(got.swapped.kind, [item.x, item.y, item.z], got.swapped.n);
+    if (got.swapped) this.lay(got.swapped.kind, [item.x, item.y, item.z], got.swapped.n, got.swapped.parts);
     this.emit({ e: "take", id, kind, at: [item.x, item.y, item.z] });
   }
 
@@ -650,7 +670,7 @@ export class Game {
   private scatter(p: Player, x: Thing, n: number) {
     const a = n * 2.4, r = 0.5 + n * 0.04, to = { x: p.x + Math.sin(a) * r, y: p.y + 0.4, z: p.z + Math.cos(a) * r };
     const clear = this.see({ x: p.x, y: p.y + 0.4, z: p.z }, to) === 1;
-    this.lay(x.kind, [clear ? to.x : p.x, p.y, clear ? to.z : p.z], x.n);
+    this.lay(x.kind, [clear ? to.x : p.x, p.y, clear ? to.z : p.z], x.n, x.parts);
   }
 
   private stopUsing(p: Player, id: string) {

@@ -13,6 +13,7 @@ export function play(seed: number, map = "test") {
   let seq = 0, path: Point[] = [], goal = "", thinking = 0, hp = 100, flee = 0;
   for (let t = 0; t < (ROUND.countdown + 1) * TICK; t++) g.tick();
   const p = m.players.get("you")!, hunter = m.players.get("computer")!, { def } = g.world;
+  m.doors.forEach((d) => { d.open = true; }); // the script carries no cards
   let t = 0;
   for (; m.phase === "play" && t < 900 * TICK; t++) {
     const i: Input = { seq: ++seq, mx: 0, mz: 0, yaw: p.yaw, pitch: 0, buttons: 0, at: m.tick };

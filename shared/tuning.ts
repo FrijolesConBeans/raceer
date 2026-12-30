@@ -35,7 +35,7 @@ export const HUMAN = {
 };
 
 /** How many of each a person can carry, and what they start with. */
-export const CARRY = { gearSlots: 3, bandages: 5, medkits: 1, startBandages: 5, startMedkits: 1 };
+export const CARRY = { gearSlots: 3, parts: 6, bandages: 5, medkits: 1, startBandages: 5, startMedkits: 1 };
 
 /** Healing, going down and being saved. */
 export const HEALTH = {

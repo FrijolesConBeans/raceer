@@ -23,6 +23,8 @@ export const Player = schema({
   hands: t.string(), // "primary", "secondary" or "" for bare hands
   mags: t.array("uint8"), // rounds loaded: [primary, secondary]
   ammo: t.array("uint16"), // spare rounds in AMMO_KINDS order
+  parts1: t.string(), parts2: t.string(), // parts on the primary and secondary: "optic,grip,barrel,muzzle" keys such as "dot,vertical,,", or ""
+  spare: t.string(), // loose parts carried, joined by commas
   aiming: t.boolean(),
   reloading: t.uint8(), // percent done, 0 when not reloading
   vest: t.uint8(), vestMax: t.uint8(), // armour points left
@@ -47,7 +49,7 @@ export const Terminal = schema({
 export type Terminal = SchemaType<typeof Terminal>;
 
 // kind: see ItemKind in items.ts. n: loaded rounds for a gun, rounds for ammo, armour left for a vest, otherwise a count
-export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), n: t.uint16() }, "Item");
+export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), n: t.uint16(), parts: t.string() }, "Item"); // parts: what is fitted to a dropped gun
 export type Item = SchemaType<typeof Item>;
 
 /** Something thrown or placed: smoke cloud, flashbang in flight, motion sensor. */
