@@ -92,8 +92,21 @@ export const MONSTER = {
   lungeSeconds: 0.5,
   lungeRest: 0.7, // stuck landing
   lungeCooldown: 12,
-  stalkerCooldown: 35,
   stalkerSeconds: 8, // how long Stalker silences it; the brief gives no length
+  chargeAfter: 0.9, chargedHit: 55, // hold the swing this long, then let go
+};
+
+/** The powers to choose from, one of each group, and how long each takes to come back. */
+export const POWERS = [
+  { lunge: 12, charge: 30, ambush: 25 }, // the lunge button
+  { echo: 30, mimic: 20, stalker: 35 }, // the sneak button
+  { blackout: 45, roar: 40, static: 45 }, // the gear button
+] as const;
+export const POWER = {
+  chargeSeconds: 3, chargeSpeed: 10, chargeSteer: 7, chargeDamage: 60, // damage: to a barricade
+  vanish: 1, ambushRange: 9, ambushReach: 1.8, ambushDamage: 40,
+  echoRange: 30, mimicNear: 8, mimicFar: 20,
+  blackoutRange: 25, roarRange: 14, winded: 5, staticRange: 16, staticSeconds: 6,
 };
 
 export const SOUND = {
@@ -152,5 +165,6 @@ export const BOT = {
   afterHit: 3, // stands over you for a moment, which is your chance to get away
   district: 40, cell: 16, roam: 14, // how often it rethinks where the busy part is, how rough that is, how far it wanders from it
   pathEvery: 0.4, // least seconds between working out a route
+  blackoutEvery: 25, // on average, seconds it waits before using the dark once it could
   search: 0.5, searchNear: 6, // chance it opens a hiding place near where it lost someone
 };

@@ -3,7 +3,7 @@
 import { shutDoors, type Game } from "./match.ts";
 import { toSolid } from "./world.ts";
 import type { Point } from "./world.ts";
-import { FIRE, LUNGE, SNEAK, SPRINT, USE, type Input } from "./sim.ts";
+import { FIRE, GEAR, LUNGE, SNEAK, SPRINT, USE, type Input } from "./sim.ts";
 import type { Player } from "./state.ts";
 import { BOT, DT, MONSTER } from "./tuning.ts";
 
@@ -141,13 +141,15 @@ export class Bot {
     const d = target ? flat(me, target) : 99;
     // fx, fz: which way it was looking, for the swing at someone at its feet
     if (chasing && sameFloor) {
-      if (d < MONSTER.hitRange - 0.15 && (facing || (target!.x - me.x) * fx + (target!.z - me.z) * fz > 0.55 * d)) buttons |= FIRE;
+      if (d < MONSTER.hitRange - 0.15 && (facing || (target!.x - me.x) * fx + (target!.z - me.z) * fz > 0.55 * d) && m.tick % 4 < 2) buttons |= FIRE; // the swing lands on letting go
       if (d > 3.4 && d < 6.2 && Math.abs(off) < 0.12 && me.lungeWait <= 0 && this.rnd() < 0.02) buttons |= LUNGE;
     }
     const run = ((chasing && d > 2.6) || (this.sure > 3 && !target)) && this.wind > 0;
     if (run) { buttons |= SPRINT; if ((this.wind -= DT) <= 0) this.wind = -BOT.breather; } else this.wind = this.wind < 0 ? (this.wind + DT >= 0 ? BOT.burst : this.wind + DT) : Math.min(BOT.burst, this.wind + DT * 0.5);
     if (this.gloat > 0) return { ...still, yaw };
     if (!chasing && this.sure > 0 && !me.sneakWait && this.rnd() < 0.004) buttons |= SNEAK;
+    // Now and then, when it has a lead, it puts the lights out
+    if (this.sure > 0 && !me.powers[2] && this.rnd() < DT / BOT.blackoutEvery) buttons |= GEAR;
     const go = to && (facing || Math.abs(off) < 1.2) && !(chasing && d < 1.1) ? 1 : 0, dodge = this.dodge > 0 && to ? this.side : 0;
     return { seq: 0, mx: dodge, mz: dodge ? 0.35 : go, yaw, pitch: 0, buttons };
   }

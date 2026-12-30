@@ -34,6 +34,11 @@ export const Player = schema({
   cards: t.string(), // colours held, joined by commas
   stunned: t.uint8(), // tenths of a second, for the monster
   cooldown: t.uint8(), // tenths of a second until the next swing
+  kit: t.string(), // the monster powers picked: "movement,hunting,disruption"
+  powers: t.array("uint8"), // seconds until each of those three is ready again
+  vanished: t.boolean(), // the monster is up in the ceiling: don't draw it
+  winded: t.uint8(), // tenths of a second a roar still stops stamina coming back
+  zapped: t.uint8(), // tenths of a second static still keeps the flashlight out
   sneak: t.uint8(), sneakWait: t.uint8(), // whole seconds
   bag: t.string(), bagSlots: t.uint8(), bagValue: t.uint32(), // bag is item kinds joined by commas
   banked: t.uint32(), // value carried out this round
@@ -89,6 +94,9 @@ export type GameEvent =
   | { e: "bang"; kind: string; at: [number, number, number] } // a flashbang or smoke going off
   | { e: "door"; door: number; open: boolean; how: "hand" | "break" | "card" | "pick" | "locked" | "barricade" | "jam" }
   | { e: "sense"; at: [number, number, number] } // a motion sensor noticed something
+  | { e: "echo"; id: string; at: [number, number, number][] } // for the monster alone: who was moving
+  | { e: "noise"; kind: "steps" | "reload" | "door"; at: [number, number, number] } // a false sound made by the monster
+  | { e: "power"; id: string; kind: "charge" | "ambush" | "blackout" | "roar" | "static"; at?: [number, number, number] }
   | { e: "healed" | "down" | "saved" | "hide" | "unhide"; id: string }
   | { e: "dry" | "reload" | "swing" | "lunge" | "hurt" | "died" | "out" | "sneak"; id: string; hit?: boolean; by?: string }
   | { e: "take"; id: string; kind: string; at: [number, number, number] }
