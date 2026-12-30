@@ -1,30 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Game, usable } from "../shared/match.ts";
+import { usable } from "../shared/match.ts";
+import { arm, rig, type Rig } from "./rig.ts";
 import { makeCircuit, powered, turned } from "../shared/circuit.ts";
 import { testMap } from "../shared/maps/test.ts";
 import { inside } from "../shared/maps/types.ts";
-import { FIRE, USE, type Input } from "../shared/sim.ts";
-import type { GameEvent, Player } from "../shared/state.ts";
-import { DT, MONSTER, PISTOL, ROUND, TICK } from "../shared/tuning.ts";
+import { AIM, FIRE, RELOAD, USE } from "../shared/sim.ts";
+import { WEAPONS } from "../shared/items.ts";
+import { DT, MONSTER, ROUND } from "../shared/tuning.ts";
 
 const { generators, terminals: terminalSpots, vaultArea } = testMap();
-type Rig = ReturnType<typeof rig>;
-function rig(players: number, vsBot = false, seed = 5) {
-  const log: GameEvent[] = [], g = new Game((e) => log.push(e), seed), seq = new Map<string, number>();
-  g.state.map = "test";
-  for (let i = 0; i < players; i++) g.join(`p${i}`, "");
-  g.setBot(vsBot); for (let i = 0; i < players; i++) g.ready(`p${i}`, true);
-  const run = (s: number, f?: () => void) => { for (let i = 0; i < Math.round(s * TICK); i++) { f?.(); g.tick(); } };
-  const send = (id: string, i: Partial<Input>) => { const n = (seq.get(id) ?? 0) + 1; seq.set(id, n); g.input(id, [{ seq: n, mx: 0, mz: 0, yaw: g.state.players.get(id)!.yaw, pitch: 0, buttons: 0, at: g.state.tick, ...i }]); };
-  run(ROUND.countdown + 0.1);
-  g.state.players.forEach((p, id) => { if (!p.bot) send(id, {}); }); run(DT);
-  const all = () => [...g.state.players.entries()], humans = () => all().filter(([, p]) => !p.monster), monster = () => all().find(([, p]) => p.monster)!;
-  const put = (p: Player, x: number, z: number, yaw = 0, y = 0) => Object.assign(p, { x, y, z, yaw, vx: 0, vy: 0, vz: 0 });
-  /** Press and let go of a button. */
-  const tap = (id: string, buttons: number, extra: Partial<Input> = {}) => { send(id, { buttons, ...extra }); run(DT); send(id, { buttons: 0, ...extra }); run(DT); };
-  return { g, m: g.state, log, run, send, tap, put, humans, monster, count: (e: string) => log.filter((x) => x.e === e).length };
-}
 function answer(seed: number) {
   // Try turns tile by tile along the lit edge until power gets through
   const c = makeCircuit(seed), n = c.tiles.length;
@@ -63,7 +48,7 @@ test("one press, one pickup: two players can't both get an item, and a full bag 
   r.send(a, { yaw: 0, buttons: USE }); r.send(b, { yaw: 0, buttons: USE }); r.run(DT);
   assert.equal([A, B].filter((p) => p.bag === "artifact").length, 1); assert.equal(r.count("take"), 1);
   const owner = A.bag ? a : b, P = A.bag ? A : B; r.send(owner, { yaw: 0 }); r.run(DT);
-  for (const [k, ok] of [["artifact", true], ["laptop", false], ["bar", true], ["watch", false], ["pistol", true]] as const) { r.m.items.clear(); (r.g as any).lay(k, [0, 0, 0]); r.tap(owner, USE, { yaw: 0 }); assert.equal(r.m.items.size === 0, ok, k); }
+  for (const [k, ok] of [["artifact", true], ["laptop", false], ["bar", true], ["watch", false]] as const) { r.m.items.clear(); (r.g as any).lay(k, [0, 0, 0]); r.tap(owner, USE, { yaw: 0 }); assert.equal(r.m.items.size === 0, ok, k); }
   assert.equal(P.bagSlots, 10); assert.equal(P.bagValue, 10000);
 });
 test("hacking: a wrong or instant answer does nothing, moving backs out, too slow jams it for 5 s", () => {
@@ -87,18 +72,19 @@ test("shield first, damage sticks: 40 shield, 100 HP, hit for 55 leaves 85 for g
 });
 test("seven humans down to one: shield cap 40, real HP unchanged", () => {
   const r = rig(8), [, m] = r.monster(); r.put(m, 36, -13.1); assert.equal(m.maxShield, 160);
-  r.humans().slice(1).forEach(([id]) => (r.g as any).hurt(id, 500, "x")); r.run(DT * 2);
+  r.humans().slice(1).forEach(([id]) => { r.hurt(id, 500); r.hurt(id, 500); }); r.run(DT * 2); // down, then finished
   assert.equal(m.maxShield, 40); assert.equal(m.shield, 40); assert.equal(m.maxHp, 400); assert.equal(m.hp, 400);
 });
 test("pistol: hits, headshots, half damage to friends, magazine, reload, rewinds to what the shooter saw", () => {
   const r = rig(3), [[a, A], [, B]] = r.humans(), [, m] = r.monster();
-  A.gun = true; A.mag = 12; A.reserve = 20; r.put(A, 0, 0); r.put(m, 36, -13.1); r.put(B, 0, -3); r.run(0.5, () => r.send(a, {}));
-  r.tap(a, FIRE, { yaw: 0, pitch: -0.25 }); r.run(DT); assert.equal(B.hp, 98); // 2.5, shown rounded up
-  r.put(B, 14, 5); r.put(m, 0, -4); r.run(0.5, () => r.send(a, {})); r.tap(a, FIRE, { yaw: 0 }); assert.equal(m.shield, 55);
-  r.run(0.3); r.tap(a, FIRE, { yaw: 0, pitch: 0.13 }); assert.equal(m.shield, 49); // 6.25 to the head
-  r.run(0.3); const seen = r.m.tick; r.run(0.1); r.put(m, 3, -4); r.run(DT); r.tap(a, FIRE, { yaw: 0, at: seen }); assert.equal(m.shield, 44);
-  r.run(0.3); r.tap(a, FIRE, { yaw: 0 }); assert.equal(m.shield, 44); // it has moved on
-  while (A.mag) { r.run(0.25); r.tap(a, FIRE, { yaw: 2 }); } r.run(0.3); r.tap(a, FIRE, { yaw: 2 }); r.run(PISTOL.reload + 0.1); assert.equal(A.mag, 12); assert.equal(A.reserve, 8);
+  arm(A, "pistol", 20); r.put(A, 0, 0); r.put(m, 36, -13.1); r.put(B, 0, -3); r.run(0.5, () => r.send(a, {}));
+  const fire = (extra = {}) => r.tap(a, FIRE | AIM, extra);
+  fire({ yaw: 0, pitch: -0.25 }); r.run(DT); assert.equal(B.hp, 98); // 2.5, shown rounded up
+  r.put(B, 14, 5); r.put(m, 0, -4); r.run(0.5, () => r.send(a, {})); fire({ yaw: 0 }); assert.equal(m.shield, 55);
+  r.run(0.3); fire({ yaw: 0, pitch: 0.13 }); assert.equal(m.shield, 49); // 6.25 to the head
+  r.run(0.3); const seen = r.m.tick; r.run(0.1); r.put(m, 3, -4); r.run(DT); fire({ yaw: 0, at: seen }); assert.equal(m.shield, 44);
+  r.run(0.3); fire({ yaw: 0 }); assert.equal(m.shield, 44); // it has moved on
+  while (A.mags[1]) { r.run(0.25); fire({ yaw: 2 }); } r.run(0.3); r.tap(a, RELOAD, { yaw: 2 }); r.run(WEAPONS.pistol.reload + 0.1); assert.equal(A.mags[1], 12); assert.equal(A.ammo[0], 8);
 });
 test("monster: 35 a swing, slower after a miss, can't hit through walls", () => {
   const r = rig(2), [, h] = r.humans()[0], [id, m] = r.monster(); r.put(m, 0, 0); r.put(h, 0, -1.6);
@@ -127,8 +113,8 @@ test("vault: passable at 9.9 s, sealed at 10, whoever is inside is lost", () => 
   }
 });
 test("fallen players drop everything; a monster who quits is replaced by the computer; latecomers watch", () => {
-  const r = rig(3), [[a, A], [b]] = r.humans(), [id, m] = r.monster(); r.m.items.clear(); Object.assign(A, { bag: "watch,artifact", gun: true }); r.put(m, 36, -13.1);
-  (r.g as any).hurt(a, 999, id); assert.equal(r.m.items.size, 3); assert.equal(usable(r.m, A), null);
+  const r = rig(3), [[a, A], [b]] = r.humans(), [id, m] = r.monster(); r.m.items.clear(); Object.assign(A, { bag: "watch,artifact", bandages: 0 }); arm(A, "pistol"); r.put(m, 36, -13.1);
+  r.hurt(a, 999, id); r.hurt(a, 999, id); assert.equal(r.m.items.size, 3); assert.equal(usable(r.m, A), null);
   r.g.leave(id); assert.equal(r.monster()[1].bot, true); assert.equal(r.g.join("late", "").status, "dead"); r.g.leave(b); r.run(0.1); assert.equal(r.m.phase, "results"); assert.ok(MONSTER.hp);
 });
 test("the computer monster hunts: 12 rounds against someone standing still all end", () => {

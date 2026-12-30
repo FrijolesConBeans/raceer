@@ -29,6 +29,8 @@ export class BelowRoom extends Room<{ state: Match }> {
     this.onMessage("i", (c: Client, list: unknown) => this.game.input(c.sessionId, list));
     this.onMessage("ready", (c: Client, yes: unknown) => this.game.ready(c.sessionId, yes === true));
     this.onMessage("bot", (_c: Client, yes: unknown) => this.game.setBot(yes === true));
+    this.onMessage("map", (_c: Client, id: unknown) => this.game.setMap(String(id)));
+    this.onMessage("act", (c: Client, msg: unknown) => this.game.act(c.sessionId, msg));
     this.onMessage("solve", (c: Client, turns: unknown) => this.game.solve(c.sessionId, turns));
     this.setSimulationInterval((ms) => {
       this.carry = Math.min(this.carry + ms, 250);

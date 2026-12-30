@@ -1,5 +1,5 @@
 // Movement, shared by the server (which decides) and the browser (which predicts).
-import { DT, HUMAN, MONSTER } from "./tuning.ts";
+import { DT, HEALTH, HUMAN, MONSTER } from "./tuning.ts";
 import { SKIN, type Solid, type World } from "./world.ts";
 
 export const SPRINT = 1, CROUCH = 2, LIGHT = 4, FLY = 8, FIRE = 16, USE = 32, RELOAD = 64, LUNGE = 128, SNEAK = 256, AIM = 512, SWAP = 1024, HEAL = 2048, GEAR = 4096;
@@ -43,7 +43,7 @@ export function cleanInput(v: any): Input | null {
 
 // The building is made of straight boxes, so a player is an upright box too and collision is simple overlap tests.
 /** What can differ from room to room: the map, which doors are shut, who is the monster, whether flying is allowed. */
-export type Env = { world: World; shut?: Solid[]; monster?: boolean; fly?: boolean; slow?: number }; // slow: 0 to 1, multiplies walking speed
+export type Env = { world: World; shut?: Solid[]; monster?: boolean; fly?: boolean; slow?: number; down?: boolean }; // slow: 0 to 1, multiplies walking speed
 const NONE: Solid[] = [];
 
 /** Slides along one axis: climbs a low step, or stops at the face of whatever is in the way. */
@@ -90,7 +90,7 @@ export function step(b: Body, i: Input, env: Env) {
   if (env.fly && i.buttons & FLY) return fly(b, i);
 
   if (env.monster) b.crouch = false;
-  else if (i.buttons & CROUCH) b.crouch = true;
+  else if (env.down || i.buttons & CROUCH) b.crouch = true;
   else if (b.crouch && !w.touching(b.x, b.y, b.z, HUMAN.standHeight, r, shut).length) b.crouch = false;
 
   // Sprint only works going forward, and running dry locks it until some stamina is back
@@ -116,6 +116,7 @@ export function step(b: Body, i: Input, env: Env) {
     if (b.lunge > 0) { b.lunge = Math.max(0, b.lunge - DT); speed = MONSTER.lungeSpeed; accel = 400; mx = 0; mz = 1; }
     else if (landing) { speed = 1.2; accel = 60; }
   }
+  if (env.down) speed = HEALTH.crawl;
   speed *= env.slow ?? 1;
   const dx = (mx * cos - mz * sin) * speed - b.vx, dz = (-mx * sin - mz * cos) * speed - b.vz, d = Math.hypot(dx, dz), max = accel * DT;
   const k = d > max ? max / d : 1;

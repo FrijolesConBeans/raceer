@@ -34,6 +34,18 @@ export const HUMAN = {
   flyFast: 18,
 };
 
+/** How many of each a person can carry, and what they start with. */
+export const CARRY = { gearSlots: 3, bandages: 5, medkits: 1, startBandages: 2 };
+
+/** Healing, going down and being saved. */
+export const HEALTH = {
+  bandage: 10, bandageTo: 75, bandageSeconds: 2, bandageSlow: 0.5,
+  medkitSeconds: 6,
+  badly: 40, // at or under this the heal button reaches for the medkit
+  bleed: 45, crawl: 0.8, // metres a second while down
+  saveSeconds: 6, saves: 2, bandagesToSave: 2, bandageSaved: 25, medkitSaved: 75,
+};
+
 export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {
@@ -82,11 +94,12 @@ export const SOUND = {
   testPace: 0.7, // the sound test walks a bit slower than the real monster
 };
 
-export const PISTOL = {
-  damage: 5, headshot: 1.25, magazine: 12, reserveMax: 94, startReserve: 12,
-  interval: 0.2, // the brief has no fire rates
-  reload: 1.5, range: 60, ammoBox: 24,
-  perHumans: 2, // one pistol for every two humans, so a big team can't melt the monster
+/** How guns behave. The numbers for each gun are in items.ts. */
+export const GUN = {
+  headshot: 1.25,
+  aimSlow: 0.6, // walking speed while aiming
+  draw: 0.35, // seconds before a gun can fire after switching to it
+  rewind: 20, // ticks: how far back a shot may look for what the shooter saw
 };
 
 export const ROUND = {

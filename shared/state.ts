@@ -28,6 +28,7 @@ export const Player = schema({
   vest: t.uint8(), vestMax: t.uint8(), // armour points left
   bandages: t.uint8(), medkits: t.uint8(),
   gear: t.string(), // up to three "kind:count" joined by commas, such as "flash:2,lockpick:1"
+  chosen: t.string(), // which gear the throw button uses
   cards: t.string(), // colours held, joined by commas
   stunned: t.uint8(), // tenths of a second, for the monster
   cooldown: t.uint8(), // tenths of a second until the next swing
@@ -45,7 +46,8 @@ export const Terminal = schema({
 }, "Terminal");
 export type Terminal = SchemaType<typeof Terminal>;
 
-export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32() }, "Item"); // see ItemKind in items.ts
+// kind: see ItemKind in items.ts. n: loaded rounds for a gun, rounds for ammo, armour left for a vest, otherwise a count
+export const Item = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), n: t.uint16() }, "Item");
 export type Item = SchemaType<typeof Item>;
 
 /** Something thrown or placed: smoke cloud, flashbang in flight, motion sensor. */
