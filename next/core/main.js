@@ -181,7 +181,7 @@ async function open({ place: id }, say) { const time = timeOf(id);
 }
 async function look(g, id, o, raw) { const v = g.kit.mount(raw || await (await LOOKS[id]()).build(o), g.specs[id]); v.dirt = g.dirt.createDirt(v.holder, g.specs[id]); v.ground = -v.group.position.y; g.scene.add(v.holder); g.world.dressCar(v.group); return v; }
 // gauges, shadow and plate are drawn for each car and go with it. Pictures from the model files stay in memory, but the graphics card lets go of them: 30 MB a car, and it asks again if another one needs them
-function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { if (m?.map?.isCanvasTexture) m.map.dispose(); if (m?.emissiveMap?.isCanvasTexture) m.emissiveMap.dispose(); for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (globalThis.ImageBitmap && m?.[k]?.image instanceof ImageBitmap) m[k].dispose(); m?.dispose?.(); } }); return null; }
+function drop(v) { if (!v) return null; v.holder.removeFromParent(); if (v.farShape) { v.farShape.shape.dispose(); for (const [near, less] of v.farShape.mid || []) { near.dispose(); less?.dispose(); } } v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { if (m?.map?.isCanvasTexture) m.map.dispose(); if (m?.emissiveMap?.isCanvasTexture) m.emissiveMap.dispose(); for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (globalThis.ImageBitmap && m?.[k]?.image instanceof ImageBitmap) m[k].dispose(); m?.dispose?.(); } }); return null; }
 // The cars and rules of one session.
 async function prepare(session, say) {
   const g = game, { T } = g;
@@ -219,7 +219,7 @@ async function prepare(session, say) {
 }
 function close() {
   const g = game; game = null; removeEventListener('resize', g.fit); g.hud.off.forEach(f => f()); g.effects.dispose(); g.world.dispose(); g.renderer.dispose(); g.renderer.forceContextLoss();
-  g.chart?.hide(); $('view').replaceChildren(); $('hud').hidden = true; $('perf').textContent = ''; g.map.clear(); sound.update(0, null, { paused: true });
+  g.chart?.hide(); $('chart').replaceChildren(); /* its buttons would keep the whole city in memory */ $('view').replaceChildren(); $('hud').hidden = true; $('perf').textContent = ''; g.map.clear(); sound.update(0, null, { paused: true });
 }
 // Quitting, leaving a job or closing the page in a chase is no way out: it counts as busted.
 function giveUp() { if (game?.bounty && game.police?.heat.level) game.bounty.busted(); }
