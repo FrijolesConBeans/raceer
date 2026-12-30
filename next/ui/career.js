@@ -8,7 +8,7 @@ import { CHARGER_ENGINE } from '../career/setup.js';
 import { clock } from './hud.js';
 import { money, sheet } from './sheet.js';
 
-const TIER = ['Stock', 'Street', 'Sport', 'Race'], place = n => ['1st', '2nd', '3rd'][n - 1] || n + 'th';
+const SWAP = { engine: 'Engine swap', drive: 'Drivetrain' }, TIER = ['Stock', 'Street', 'Sport', 'Race'], place = n => ['1st', '2nd', '3rd'][n - 1] || n + 'th';
 // The looks, by screen: the garage does colors and lights, the parts shop bolts things on.
 const COLORS = { 'Paint and panels': ['paint', 'finish', 'hood', 'roof', 'fenders', 'kit'], 'Lights and glass': ['headlights', 'taillights', 'glow', 'tint'], 'Wheels and smoke': ['rimColor', 'caliper', 'smoke'] };
 // What changes how the car drives is apart from what is only for looks.
@@ -118,7 +118,8 @@ export function createCareerScreens(app, { show: draw, title, carName, without: 
     redo = () => parts(at);
     const id = C.car, list = C.parts(id), now = stats(id), plain = () => sheet(C, { title: carName(id), cls: now.cls, stats: now });
     show('Dusk Performance', [{ icon: 'Settings', label: 'Driving setup', tag: feelName(), see: () => { app.showcase(id, { middle: true, room: 'parts', style: C.look(id) }); app.menu.side(setupCard()); }, go: () => setup(() => parts(0)) }, ...list.map((p, i) => ({ label: p.name, tag: p.tier ? TIER[p.tier] : 'Stock', see: () => { app.showcase(id, partView(id, p.key, p.tier)); app.menu.side(sheet(C, { title: p.name, cls: TIER[p.tier], stats: now, lines: [p.about, p.but].filter(Boolean) })); }, go: () => part(p.key, i + 1) })),
-      ...groupRows(BOLTED, 'parts', list.length + 1, parts, plain), ...slots(['dash']).map(slot => slotRow(slot, 'parts', () => parts(list.length + 4), plain)),
+      ...['engine', 'drive'].map((what, i) => { const s = C.swaps(what, id); return { label: SWAP[what], icon: what === 'engine' ? 'Engine' : 'Gearbox', dim: !!s.none, tag: s.none ? 'Not on this car' : s.now.key === 'stock' ? 'Factory' : s.now.name, see: () => { app.showcase(id, { middle: true, room: 'parts', style: C.look(id), focus: { on: what === 'engine' ? 'engine' : 'diff', tier: s.now.key === 'stock' ? 0 : 3 } }); app.menu.side(sheet(C, { title: SWAP[what], stats: now, lines: [s.none || s.now.about] })); }, go: () => s.none ? deny() : swaps(what, list.length + 1 + i) }; }),
+      ...groupRows(BOLTED, 'parts', list.length + 3, parts, plain), ...slots(['dash']).map(slot => slotRow(slot, 'parts', () => parts(list.length + 6), plain)),
       { label: app.game ? 'Back to the street' : 'Back', go: outside }],
     inRoom('parts', { note: say(''), onBack: outside, start: at, car: id, style: C.look(id), side: plain() }));
   }
@@ -131,6 +132,16 @@ export function createCareerScreens(app, { show: draw, title, carName, without: 
     const go = t => { app.sound.idle?.(null); if (t.tier === p.tier) return deny(); const r = owns(t.tier) ? C.fitPart(key, t.tier, id) : C.buyPart(key, t.tier, id); buySound(r); if (r.ok) part(key, i); };
     show(p.name, [...p.tiers.map(t => ({ icon: p.name, label: TIER[t.tier], dim: !owns(t.tier) && !t.ok, tag: t.tier === p.tier ? 'Fitted' : owns(t.tier) ? 'Owned' : C.level < t.level ? `Level ${t.level}` : money(t.price), buys: true, see: () => { app.menu.side(card(t)); if (key === 'cam') app.sound.idle?.(t.spec); app.showcase(id, partView(id, key, t.tier)); }, go: () => go(t) })), { label: 'Back', go: () => { app.sound.idle?.(null); parts(i); } }],
       inRoom('parts', { note: p.about, onBack: () => { app.sound.idle?.(null); parts(i); }, start: Math.min(p.tier + 1, p.tiers.length - 1), car: id, ...partView(id, key, Math.min(p.tier + 1, p.tiers.length - 1)), side: card(p.tiers[Math.min(p.tier + 1, p.tiers.length - 1)]) }));
+  }
+
+  // ---- another engine, or other driven wheels. One look at the price and at what comes off, then the press that buys it.
+  function swaps(what, i) {
+    redo = () => swaps(what, i);
+    const id = C.car, s = C.swaps(what, id), now = stats(id), at = Math.max(0, s.options.findIndex(o => o.fitted));
+    const card = o => sheet(C, { title: o.name, cls: C.stats(o.spec).cls, stats: C.stats(o.spec), against: now, versus: o.fitted ? 'Fitted now' : 'Compared with what is fitted now', lines: [o.about, o.but, !o.fitted && o.off.length ? `${o.off.join(' and ')} comes off and stays in your garage` : ''].filter(Boolean), price: o.owned ? '' : money(o.price), status: o.fitted ? 'Fitted' : o.owned ? 'You own it' : o.ok ? ready : o.why, good: o.owned || o.ok });
+    const go = o => { app.sound.idle?.(null); if (o.fitted) return deny(); const r = C.swap(what, o.key, id); buySound(r); if (r.ok) swaps(what, i); }, view = o => ({ middle: true, room: 'parts', style: C.look(id), focus: { on: what === 'engine' ? 'engine' : 'diff', tier: o.key === 'stock' ? 0 : 3 } }), out = () => { app.sound.idle?.(null); parts(i); };
+    show(SWAP[what], [...s.options.map(o => ({ icon: what === 'engine' ? 'Engine' : 'Gearbox', label: o.name, dim: !o.ok, tag: o.fitted ? 'Fitted' : o.owned ? 'Owned' : C.level < o.level ? `Level ${o.level}` : money(o.price), buys: true, see: () => { app.showcase(id, view(o)); app.menu.side(card(o)); if (what === 'engine') app.sound.idle?.(o.spec); }, go: () => go(o) })), { label: 'Back', go: out }],
+      inRoom('parts', { note: what === 'engine' ? 'Your other parts carry over where they fit' : 'Which wheels do the pushing', onBack: out, start: at, car: id, ...view(s.options[at]), side: card(s.options[at]) }));
   }
 
   // ---- the driving setup: tires, suspension and differential. Each piece works by itself; a set is only a quick way to buy three.

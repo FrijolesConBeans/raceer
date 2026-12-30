@@ -127,7 +127,7 @@ export function step(car, inp, place, dt) {
   let drive = car._shiftT || hb || geared > C.redline + 300 ? 0 : gas * (H ? full : Math.min(full, hold));
   if (!car._shiftT && !hb) drive -= (1 - gas) * (22 + .009 * geared) * ratio * clamp(geared / 700, 0, 1) * (wr * dir < 0 ? -1 : 1); // engine braking always works against the wheels, also when a car in gear is rolling backwards
   // Houston: traction control is the only thing that keeps the engine from asking for more than the tyres have, and it leaves them what the corner needs.
-  if (H && help.tcs && drive > 0) { const side = clamp(Math.abs(car.angVel.y) * speed / (C.mu[1] * T.grip[1] * on(W[2]).mu * G), 0, .95); drive = Math.min(drive, hold * Math.sqrt(1 - side * side)); }
+  if (H && help.tcs && drive > 0) { const side = clamp(Math.abs(car.angVel.y) * speed / (C.mu[1] * T.grip[1] * on(W[2]).mu * G), 0, .95); const front = AWD ? C.mu[0] * T.grip[0] * hold0 * (W[0].load + W[1].load || m * G * .5) * R : 0; drive = Math.min(drive, .98 * (rearHold + front) * Math.sqrt(1 - side * side)); } // all driven tyres together: the centre moves the torque to the end that has grip
   // Traction control eases off as the driven wheels spin up or the car steps out; stability control backs off with the slide.
   if (help.tcs && drive > 0) drive *= clamp((H ? 1.85 : 1.5) - Math.max(...W.map((w, i) => i > 1 || AWD ? w.slipRatio * dir : 0)) / (C.kp * soft0), .1, 1) * clamp(1.6 - Math.abs(beta) / (T.esc * 1.6), .3, 1);
   const swerve = help.stability && !rev && !hb && vx > 5 ? clamp((Math.abs(beta) - T.esc) / .1, 0, 1) : 0; if (drive > 0) drive *= 1 - .7 * swerve;

@@ -40,8 +40,10 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     loops = { roll, rollF, rumble, wind, windF, sing, a, b, scrub };
   }
 
+  // Which engine a car has in it: after a swap that is another car's, and a turbo or supercharger from the shop whistles too.
+  const motorOf = spec => (spec.voice || spec.id) + (spec.turbo ? '+turbo' : spec.blown ? '+blower' : '');
   function createEngine(id, to = bus.engine) {
-    const E = ENGINES[id] || ENGINES.gt, mix = gain(0, to), tone1 = filter('lowpass', 1200, .5, mix), parts = [mix, tone1]; let last = tone1;
+    const [voice, extra] = id.split('+'), base = ENGINES[voice] || ENGINES.gt, E = extra ? { ...base, turbo: true, belt: extra === 'blower' } : base, mix = gain(0, to), tone1 = filter('lowpass', 1200, .5, mix), parts = [mix, tone1]; let last = tone1;
     const box = (type, f, q, db) => { const p = filter(type, f, q); p.gain.value = db; p.connect(last); parts.push(p); return last = p; }; for (const [f, q, db] of E.body) box('peaking', f, q, db); // the exhaust and body ring at fixed pitches while the note climbs through them
     const chop = gain(1, last), pre = gain(1, chop), soft = gain(0, pre), loud = gain(0, pre), [low, high] = [[1.05, soft], [0, loud]].map(([dull, to]) => { const o = ctx.createOscillator(); o.setPeriodicWave(wave(ctx, E, dull)); o.connect(to); return o; });
     const drift = gain(14); low.detune && [low, high].forEach(o => drift.connect(o.detune)); const wander = noise('pink', filter('lowpass', 9, .5, drift), .5); // no engine holds a perfectly steady note
@@ -53,14 +55,14 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     if (E.turbo) { hiss = gain(0, mix); whistle = ctx.createOscillator(); whistle.frequency.value = 2000; whistle.connect(hiss); const w = noise('white', filter('bandpass', 5200, 1.2, gain(.5, hiss))); src.push(whistle, w); whistle.start(); }
     low.frequency.value = high.frequency.value = 8; low.start(); high.start(); beat.frequency.value = 3.7; beat.start();
     return { id, E, out: mix,
-      update(car, gas, inside, dt, blown = true) { // blown: false on a Charger without its supercharger, which has nothing to whistle
+      update(car, gas, inside, dt, blown = true) { blown ||= !!extra; // blown: false on a Charger without its supercharger, which has nothing to whistle
         const red = car.spec.redline, r = clamp(car.rpm / red, .05, 1.1), rest = clamp((1900 - car.rpm) / 1000, 0, 1), hz = Math.max(5, (car.rpm + (E.idle.rpm - 900) * rest) / 120), tone = 1 + (E.idle.tone - 1) * rest * (1 - gas), load = car.gear < 0 ? .5 : gas;
         set(low.frequency, hz, .018); set(high.frequency, hz, .018);
         set(soft.gain, .5 - .28 * load, .05); set(loud.gain, (.1 * tone + .62 * load) * (.55 + .45 * r), .05); set(pulse.gain, (.1 + .5 * load) * r, .06);
         set(tone1.frequency, (inside ? .5 : 1) * tone * (500 + E.bright * r * (.35 + .65 * load)), .06); set(mix.gain, E.level * (.3 + .32 * r + .38 * load * (.5 + .5 * r)) * (inside ? .85 : 1), .05);
         const cam = car.spec.cam || 0, idle = clamp(1 - (car.rpm - 1000) / (1300 + 500 * cam), 0, 1) * (1 - .85 * gas), lope = Math.min(1, E.idle.lope + (cam && .06 + .15 * cam)) * idle;
         set(beat.frequency, hz * E.idle.beat, .05); set(depth.gain, lope, .08); set(sag.gain, 55 * lope, .08); set(uneven.gain, .5 * lope, .08);
-        if (E.turbo) { spool += (gas * clamp(r * 1.5 - .3, 0, 1) - spool) * Math.min(1, dt * (gas > .3 ? 2.6 : 6)); set(whistle.frequency, 1700 + 4200 * spool, .05); set(hiss.gain, .018 * spool * spool * blown, .05); if (blown && !E.belt && gasHeld > .7 && gas < .15 && spool > .45) { burst(mix, { f: 3200, q: .7, level: .13 * spool, attack: .02, length: .22 }); spool *= .3; } }
+        if (E.turbo) { spool += ((car.spec.turbo ? car._boost || 0 : gas * clamp(r * 1.5 - .3, 0, 1)) - spool) * Math.min(1, dt * (gas > .3 ? 2.6 : 6)); set(whistle.frequency, 1700 + 4200 * spool, .05); set(hiss.gain, .018 * spool * spool * blown, .05); if (blown && !E.belt && gasHeld > .7 && gas < .15 && spool > .45) { burst(mix, { f: 3200, q: .7, level: .13 * spool, attack: .02, length: .22 }); spool *= .3; } }
       },
       cut() { set(pre.gain, .25, .008); pre.gain.setTargetAtTime(pre.gain._to = 1, ctx.currentTime + .07, .03); },
       pop: () => burst(mix, { kind: 'pink', type: 'lowpass', f: 700 + Math.random() * 900, q: 1.5, level: E.pops * (.5 + Math.random() * .6), attack: .002, length: .05 + Math.random() * .05 }),
@@ -81,7 +83,7 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
       osc.connect(amp); osc.start(); sweep.start(); loops.wail = amp;
     }
     if (loops.wail) set(loops.wail.gain, .075 * Math.max(0, 1 - siren / 180), .12);
-    if (engine?.id !== car.spec.id) { engine?.stop(); engine = createEngine(car.spec.id); }
+    if (engine?.id !== motorOf(car.spec)) { engine?.stop(); engine = createEngine(motorOf(car.spec)); }
     if (ambience?.id !== id) { ambience?.stop(); ambience = id ? { id, ...(AMBIENCE[id] || AMBIENCE.desert)(kit(), bus.ambience) } : null; }
     ambience?.update(dt); const gas = clamp(throttle || 0, 0, 1), v = car.speedKmh / 3.6, L = loops, red = car.spec.redline;
     engine.update(car, gas, inside, dt, blown); gasHeld = Math.max(gas, gasHeld - dt * 1.6);
@@ -99,7 +101,7 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
   // The friend's engine: quieter with distance, from the side they are on.
   let other = null; function friend(dt, car, { throttle = 0, away = 1e9, side = 0 } = {}) {
     if (!ctx || dead) return; if (!car || away > 160) { if (other) { other.motor.stop(); const o = other; other = null; setTimeout(() => { o.near.disconnect(); o.pan.disconnect(); }, 600); } return; }
-    if (other?.motor.id !== car.spec.id) { other?.motor.stop(); const pan = ctx.createStereoPanner(), near = gain(0, pan); pan.connect(bus.engine); other = { pan, near, motor: createEngine(car.spec.id, near) }; }
+    if (other?.motor.id !== motorOf(car.spec)) { other?.motor.stop(); const pan = ctx.createStereoPanner(), near = gain(0, pan); pan.connect(bus.engine); other = { pan, near, motor: createEngine(motorOf(car.spec), near) }; }
     set(other.near.gain, .8 / (1 + (away / 9) ** 1.6), .08); set(other.pan.pan, side * Math.min(1, away / 12) * .8, .08); const held = gasHeld; other.motor.update(car, throttle, false, dt); gasHeld = held;
   }
   // A level crossing nearby: a quiet bell, three strokes a second, and the weight of the train itself.
@@ -139,7 +141,7 @@ export function createSound(events, save, makeContext = () => new (globalThis.Au
     // A few seconds of this car idling, over the menu: how a camshaft sounds before you pay for it.
     idle: safe(spec => {
       clearTimeout(idling?.timer); idling?.engine.stop(); idling = null; if (!ctx || !spec) return;
-      const run = createEngine(spec.id, gain(volumes.engine * 1.3, out)); run.update({ spec, rpm: 900, gear: 1 }, 0, false, .016);
+      const run = createEngine(motorOf(spec), gain(volumes.engine * 1.3, out)); run.update({ spec, rpm: 900, gear: 1 }, 0, false, .016);
       idling = { engine: run, timer: setTimeout(() => { run.stop(); idling = null; }, 5000) };
     }),
     click: safe((kind = 'move') => { if (!ctx) return; const f = { move: 620, go: 880, back: 440, deny: 200, count: 520 }[kind] || 620; tone(clicks, { from: f, to: f * .92, level: kind === 'move' ? .06 : .12, length: kind === 'count' ? .16 : .06, type: 'triangle' }); if (kind === 'go') tone(clicks, { from: f * 1.5, level: .07, length: .1, when: .05, type: 'triangle' }); }),

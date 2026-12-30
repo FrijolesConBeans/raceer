@@ -2,7 +2,7 @@
 // changes one plain object, saves it under its own key, and never touches Rally's career.
 import { CARS } from '../drive/cars.js';
 import { createCar, step } from '../drive/index.js';
-import { rating, classOf, power } from './index.js';
+import { rating, power } from './index.js';
 import { CLASSES } from './catalog.js';
 import { DEFAULT_LOOK, LOOKS_FOR_SALE, PLATE_PRICE, PLATE_MAX, lookOption } from '../cars/custom-options.js';
 import * as K from './street-catalog.js';
@@ -10,6 +10,7 @@ import { disk as browser } from '../core/disk.js';
 import { TRAPS, TRAP_PAY } from './traps.js';
 import { PIECES, PIECE_FLAT, PIECE_NOTES, SETS, kindsOf, readSetup, streetSetup, result as setupResult, stockSetup } from './setup.js';
 import { build, atBoost, FUNCTIONAL } from './build.js';
+import { ENGINES, DRIVES, enginesFor, drivesFor, whyNot, partProblem as noFit } from './swaps.js';
 import { houstonCar } from '../drive/houston.js';
 
 export const FEEL = 'houston'; // the career has one way of driving: the car's own (drive/houston.js), with its parts
@@ -23,7 +24,8 @@ const levelOf = rep => clamp(K.LEVEL_REP.filter(need => rep >= need).length, 1, 
 
 // ---- a car with parts fitted is an ordinary car spec, so the same physics drives it. How it is put together: build.js
 export const tuned = (id, parts = {}) => build(id, { parts });
-const rated = spec => rating(atBoost(spec)), classed = spec => classOf(atBoost(spec)); // class counts the turbo's boost and the tires that are really on it
+// Class counts the turbo's boost, the tires that are really on it, and all-wheel drive put into a car that didn't have it.
+export const rated = spec => Math.round(rating(atBoost(spec)) * (spec.front && !houstonCar(spec.id).front ? 1.04 : 1)), classed = spec => CLASSES.filter(c => rated(spec) >= c[1]).at(-1)[0];
 
 // ---- numbers for the screen, measured by driving the car on the real physics, and remembered
 const flat = { surfaceAt: () => 'tarmac', heightAt: () => 0, normalAt: () => ({ x: 0, y: 1, z: 0 }), nearest: () => ({ i: 0 }), centerline: [{ x: 0, y: 0, z: 0, dirX: 0, dirZ: 1 }] };
@@ -108,11 +110,11 @@ export function createBounty({ cash = () => 0, settle } = {}) {
 
 // ---- the save. Every field is checked on its own, so one bad value costs only itself.
 const fresh = () => ({ v: 1, started: false, money: K.START_MONEY, rep: 0, car: null, order: [], cars: {}, events: {}, traps: {} });
-const newCar = paid => ({ paid, parts: Object.fromEntries(KEYS.map(k => [k, { fitted: 0, owned: {} }])), setup: stockSetup(), looks: { ...DEFAULT_LOOK }, lookOwned: {} });
+const newCar = paid => ({ paid, parts: Object.fromEntries(KEYS.map(k => [k, { fitted: 0, owned: {} }])), setup: stockSetup(), engine: { fitted: 'stock', owned: {} }, drive: { fitted: 'stock', owned: {} }, looks: { ...DEFAULT_LOOK }, lookOwned: {} });
 const plateText = value => { const text = typeof value === 'string' ? value.toUpperCase().trim() : null; return text !== null && text.length <= PLATE_MAX && /^[A-Z0-9 ]*$/.test(text) ? text : null; };
 const lookValue = (slot, value) => slot === 'plate' ? plateText(value) : has(LOOKS_FOR_SALE, slot) && lookOption(slot, value) ? value : null;
 
-function readCar(old) {
+function readCar(old, id) {
   const car = newCar(count(old.paid, 0));
   for (const key of KEYS) {
     const part = old.parts?.[key];
@@ -121,6 +123,7 @@ function readCar(old) {
     if (has(car.parts[key].owned, String(part.fitted))) car.parts[key].fitted = Number(part.fitted);
   }
   car.setup = readSetup(old.setup);
+  for (const [what, list] of [['engine', enginesFor(id)], ['drive', drivesFor(id)]]) { for (const k of list) if (Number.isFinite(old[what]?.owned?.[k])) car[what].owned[k] = count(old[what].owned[k], 0); if (has(car[what].owned, String(old[what]?.fitted))) car[what].fitted = old[what].fitted; }
   for (const slot in DEFAULT_LOOK) {
     const value = lookValue(slot, old.looks?.[slot]);
     if (value !== null) car.looks[slot] = value;
@@ -137,7 +140,7 @@ function read(old) {
   const now = id => id === 'bayou' ? 'charger' : id; // the Charger went by that name for its first hours
   const cars = isObject(old.cars) ? Object.fromEntries(Object.entries(old.cars).map(([id, c]) => [now(id), c])) : {}, listed = Array.isArray(old.order) ? old.order.map(now) : [];
   S.order = [...new Set([...listed, ...Object.keys(cars)])].filter(id => has(CARS, id) && isObject(cars[id]));
-  for (const id of S.order) S.cars[id] = readCar(cars[id]);
+  for (const id of S.order) S.cars[id] = readCar(cars[id], id);
   S.started = S.order.length > 0;
   S.car = S.order.includes(now(old.car)) ? now(old.car) : S.order[0] || null;
   for (const t of TRAPS) if (old.traps?.[t.id] > 0 && Number.isFinite(old.traps[t.id])) S.traps[t.id] = old.traps[t.id];
@@ -172,6 +175,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     K.TIER_LEVELS.forEach((n, t) => { if (t && reached(n)) out.push(`${K.TIER_NAMES[t]} parts`); });
     for (const kind in SETS) if (reached(SETS[kind].level)) out.push(`${SETS[kind].name} tires, suspension and differential`);
     for (const slot in LOOKS_FOR_SALE) for (const o of LOOKS_FOR_SALE[slot].options) if (reached(o.level)) out.push(o.name + (suffix[slot] && o.id !== 'swanga' ? suffix[slot] : ''));
+    for (const o of [...Object.values(ENGINES), ...Object.values(DRIVES)]) if (reached(o.level)) out.push(`${o.name} ${o.from ? 'swap' : 'conversion'}`);
     for (const e of K.EVENTS) if (reached(e.level)) out.push(`Event: ${e.name}`);
     return out;
   }
@@ -220,6 +224,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     if (problem) return no(problem);
     if (ownsTier(id, key, tier)) return yes();
     if (level() < K.TIER_LEVELS[tier]) return no(`Needs level ${K.TIER_LEVELS[tier]}`);
+    const wrong = noFit(id, swapped(id).engine, key); if (wrong) return no(wrong);
     const price = partPrice(id, key, tier);
     return S.money < price ? no(short(price)) : yes();
   }
@@ -227,6 +232,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     const problem = partProblem(id, key, tier);
     if (problem) return no(problem);
     if (!ownsTier(id, key, tier)) return no('You don\'t have that part');
+    const wrong = tier && noFit(id, swapped(id).engine, key); if (wrong) return no(wrong);
     for (const [k, t] of Object.entries(swapInduction(fitted(id), key, tier))) S.cars[id].parts[k].fitted = t;
     save();
     return yes();
@@ -234,7 +240,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
 
   // ---- tires, suspension and differential
   // Everything that has to do with the car goes through here: the screens, the class, the race and the drive all get the same one.
-  const kinds = id => owns(id) ? kindsOf(S.cars[id].setup) : kindsOf(stockSetup()), looks = id => owns(id) ? S.cars[id].looks : {}, built = (id, parts = fitted(id), k = kinds(id), look = looks(id)) => build(id, { parts, kinds: k, look });
+  const kinds = id => owns(id) ? kindsOf(S.cars[id].setup) : kindsOf(stockSetup()), looks = id => owns(id) ? S.cars[id].looks : {}, swapped = id => owns(id) ? { engine: S.cars[id].engine.fitted, drive: S.cars[id].drive.fitted } : {}, built = (id, parts = fitted(id), k = kinds(id), look = looks(id), swap = swapped(id)) => build(id, { parts, kinds: k, look, ...swap });
   const piecePrice = (id, kind) => round50(K.CAR_PRICES[id] * SETS[kind].cost + PIECE_FLAT), ownsPiece = (id, key, kind) => kind === 'stock' || has(S.cars[id].setup[key].owned, kind);
   // Buys what is missing out of these pieces and fits them all, or does nothing.
   function takePieces(id, keys, kind) {
@@ -267,6 +273,39 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     };
   }
 
+  // ---- engine swaps and drivetrain conversions. what: 'engine' or 'drive'. Stock is always there to go back to.
+  const LIST = { engine: ENGINES, drive: DRIVES }, FOR = { engine: enginesFor, drive: drivesFor }, swapPrice = (id, what, key) => round50(what === 'engine' ? ENGINES[key].price : K.CAR_PRICES[id] * DRIVES[key].price + K.PART_FLAT);
+  function canSwap(what, key, id) {
+    if (!S.started) return no(notStarted);
+    if (!owns(id)) return no('You don\'t own that car');
+    if (!has(LIST, what)) return no('No such part');
+    if (key === 'stock' || has(S.cars[id][what].owned, key)) return yes();
+    if (!FOR[what](id).includes(key)) return no(whyNot[what](id) || 'It does not fit this car');
+    if (level() < LIST[what][key].level) return no(`Needs level ${LIST[what][key].level}`);
+    const price = swapPrice(id, what, key);
+    return S.money < price ? no(short(price)) : yes();
+  }
+  // Fitted parts that this engine has no place for. They come off, and stay yours.
+  const comesOff = (id, engine) => KEYS.filter(k => fitted(id)[k] && noFit(id, engine, k));
+  function swap(what, key, id = S.car) {
+    const can = canSwap(what, key, id);
+    if (!can.ok) return can;
+    const mine = S.cars[id][what];
+    if (key !== 'stock' && !has(mine.owned, key)) { const price = swapPrice(id, what, key); pay(-price, LIST[what][key].name); mine.owned[key] = price; }
+    if (what === 'engine') for (const k of comesOff(id, key)) S.cars[id].parts[k].fitted = 0;
+    mine.fitted = key;
+    save();
+    return yes();
+  }
+  // What the shop shows: every option for this car with what it costs, what comes off, and the whole car as it would be.
+  function swaps(what, id = S.car) {
+    const now = swapped(id), options = ['stock', ...FOR[what](id)].map(key => {
+      const can = canSwap(what, key, id), O = LIST[what][key], mine = key === 'stock' || (owns(id) && has(S.cars[id][what].owned, key));
+      return { key, name: O?.name || (what === 'engine' ? 'Factory engine' : houstonCar(id).front ? 'Factory all-wheel drive' : 'Factory rear-wheel drive'), about: O?.about || 'As it left the factory', but: O?.but || '', price: mine ? 0 : swapPrice(id, what, key), level: O?.level || 1, owned: mine, fitted: (now[what] || 'stock') === key, ok: can.ok, why: can.why || '', off: what === 'engine' && owns(id) ? comesOff(id, key).map(k => K.PART_LIST[k].name) : [], spec: built(id, undefined, undefined, undefined, { ...now, [what]: key }) };
+    });
+    return { what, options, now: options.find(o => o.fitted), none: options.length > 1 ? '' : whyNot[what](id) };
+  }
+
   function canBuyCar(id) {
     if (!S.started) return no(notStarted);
     if (!has(CARS, id)) return no('Not for sale');
@@ -275,7 +314,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     return S.money < K.CAR_PRICES[id] ? no(short(K.CAR_PRICES[id])) : yes();
   }
   // Share of what was really paid, so the free starter is worth only the parts put into it.
-  const sellPrice = id => !owns(id) ? 0 : Math.floor(K.SELL_SHARE * KEYS.reduce((sum, k) => sum + Object.values(S.cars[id].parts[k].owned).reduce((a, b) => a + b, 0), S.cars[id].paid + Object.values(S.cars[id].setup).reduce((sum, p) => sum + Object.values(p.owned).reduce((a, b) => a + b, 0), 0)));
+  const sellPrice = id => !owns(id) ? 0 : Math.floor(K.SELL_SHARE * KEYS.reduce((sum, k) => sum + Object.values(S.cars[id].parts[k].owned).reduce((a, b) => a + b, 0), S.cars[id].paid + [...Object.values(S.cars[id].setup), S.cars[id].engine, S.cars[id].drive].reduce((sum, p) => sum + Object.values(p.owned).reduce((a, b) => a + b, 0), 0)));
 
   const ownsLook = (slot, value, id = S.car) => {
     const v = lookValue(slot, value);
@@ -355,6 +394,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     },
     spec: (id = S.car) => has(CARS, id) ? built(id) : null,
     stats, setup, feel: () => FEEL, factory: id => houstonCar(id),
+    swaps, swap,
     // The car with one body piece changed, for before and after. Only some of them do anything: `works` says which.
     works: slot => FUNCTIONAL.includes(slot), lookSpec: (slot, value, id = S.car) => built(id, undefined, undefined, { ...looks(id), [slot]: value }),
     buyPiece: (key, kind, id = S.car) => takePieces(id, [key], kind), buySet: (kind, id = S.car) => takePieces(id, Object.keys(PIECES), kind),
@@ -468,6 +508,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
         if (!mine) { S.order.push(id); c.setup = streetSetup(); }
         for (const key of KEYS) for (const t of [1, 2, 3]) c.parts[key].owned[t] ??= 0;
         for (const key in PIECES) for (const kind in SETS) c.setup[key].owned[kind] ??= 0;
+        for (const k of enginesFor(id)) c.engine.owned[k] ??= 0; for (const k of drivesFor(id)) c.drive.owned[k] ??= 0;
         for (const slot in LOOKS_FOR_SALE) c.lookOwned[slot] = LOOKS_FOR_SALE[slot].options.map(o => o.id);
       }
       S.started = true; S.car ??= S.order[0];

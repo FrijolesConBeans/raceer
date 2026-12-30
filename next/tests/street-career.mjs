@@ -7,6 +7,7 @@ import { createCar, step } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
 import { houstonCar } from '../drive/houston.js';
 import { atBoost } from '../career/build.js';
+import { partProblem } from '../career/swaps.js';
 import { createRace, LEVELS } from '../race/ai.js';
 import { play, AVERAGE, LADDER } from '../tools/career-sim.mjs';
 import { createEastEnd } from '../places/east-end-city.js';
@@ -45,6 +46,7 @@ for (const id in CARS) {
   const base = houstonCar(id), before = JSON.stringify(base), measure = { engine: sprint, turbo: sprint, blower: roll, gearbox: roll, weight: sprint, tyres: s => -corner(s).g, brakes: s => stop(s, .5), suspension: s => corner(s).roll };
   const stock = tuned(id); assert(!stock.nitrous && stock.torque === base.torque && stock.id === id);
   for (const key in measure) {
+    if (partProblem(id, 'stock', key)) { assert.equal(JSON.stringify(tuned(id, { [key]: 3 })), JSON.stringify(stock), `${id} has no place for ${key}`); continue; }
     let last = measure[key](stock);
     for (let t = 1; t <= 3; t++) { const now = measure[key](tuned(id, { [key]: t })); assert(now < last || (key === 'gearbox' && now === last && t < 3), `${id} ${key} tier ${t}: ${last} -> ${now}`); last = now; } // a gear change can land on the same moment
   }
@@ -216,7 +218,7 @@ const city = createEastEnd();
     const worth = () => C.money + C.cars.reduce((s, id) => s + C.sellPrice(id), 0); let top = worth();
     for (let i = 0; i < 300; i++) {
       const id = pick(Object.keys(CARS)), key = pick(KEYS), tier = rnd() * 4 | 0;
-      pick([() => C.buyCar(id), () => C.sellCar(id), () => C.choose(id), () => C.buyPart(key, tier, id), () => C.fitPart(key, tier, id), () => C.buySet(pick(['street', 'grip', 'drift']), id), () => C.buyPiece('diff', pick(['stock', 'rally']), id), () => C.buyLook('paint', pick(['stock', 'chalk', 'ice']), id), () => C.buyLook('plate', pick(['', 'A', 'B']), id), () => { C.bounty.update(1, { level: 0, speed: 30 }); C.bounty.escaped(); }])();
+      pick([() => C.buyCar(id), () => C.sellCar(id), () => C.choose(id), () => C.buyPart(key, tier, id), () => C.fitPart(key, tier, id), () => C.buySet(pick(['street', 'grip', 'drift']), id), () => C.buyPiece('diff', pick(['stock', 'rally']), id), () => C.swap('engine', pick(['stock', 'v8', 'six', 'blown']), id), () => C.swap('drive', pick(['stock', 'awd', 'rwd']), id), () => C.buyLook('paint', pick(['stock', 'chalk', 'ice']), id), () => C.buyLook('plate', pick(['', 'A', 'B']), id), () => { C.bounty.update(1, { level: 0, speed: 30 }); C.bounty.escaped(); }])();
       assert(worth() <= top && C.money >= 0 && C.cars.length >= 1 && C.cars.includes(C.car), `run ${run} step ${i}`); top = worth();
     }
   }

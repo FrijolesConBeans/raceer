@@ -1,9 +1,10 @@
 // One car, built: the factory chassis from drive/houston.js, then each fitted thing on top, always from stock and always in the same order. No thing knows about
 // another, so any mix works and taking one off takes away exactly what it gave. CAREER.md has the table of what every option changes.
-//   build(id, { parts: { engine: 0..3, ... }, kinds: { tires, springs, diff }, look }) -> a spec for createCar()
+//   build(id, { parts: { engine: 0..3, ... }, kinds: { tires, springs, diff }, look, engine: a swap, drive: a conversion }) -> a spec for createCar()
 import { houstonCar } from '../drive/houston.js';
 import { lookOption } from '../cars/custom-options.js';
 import { NITROUS } from './street-catalog.js';
+import { applyEngine, applyDrive, partProblem } from './swaps.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), times = (list, k) => list.map((x, i) => x * (Array.isArray(k) ? k[i] : k));
 const G = 9.81, REST = .10; // how far the springs are pressed in at rest (drive/index.js)
@@ -75,9 +76,10 @@ export function heavier(c, dm, at) {
   const load = [now * c.wf / (was * wf), now * (1 - c.wf) / (was * (1 - wf))]; c.k = times(c.k, load); c.pre = times(c.pre, load); c.arb = times(c.arb, load); c.bump *= now / was; c.rebound *= now / was; c.mass = now;
 }
 
-export function build(id, { parts = {}, kinds = {}, look = {} } = {}) {
+export function build(id, { parts = {}, kinds = {}, look = {}, engine, drive } = {}) {
   const from = houstonCar(id), c = { ...from, tq: [...from.tq], rpm: [...from.rpm], gears: [...from.gears], mu: [...from.mu], ap: [...from.ap], tail: [...from.tail], k: [...from.k], arb: [...from.arb], aero: [...(from.aero || [0, 0])], diff: { ...from.diff }, pre: [0, 0] };
-  for (const key of PART_KEYS) { const t = parts[key] || 0; if (t && !(key === 'blower' && parts.turbo)) steps[key](c, t); }
+  applyEngine(c, id, engine); applyDrive(c, id, drive);
+  for (const key of PART_KEYS) { const t = parts[key] || 0; if (t && !(key === 'blower' && parts.turbo) && !partProblem(id, engine, key)) steps[key](c, t); }
   const tire = TIRES[kinds.tires] || {}, springs = SPRINGS[kinds.springs] || {}, diff = DIFFS[kinds.diff];
   if (tire.grip) c.mu = times(c.mu, tire.grip); if (tire.peak) { c.ap = times(c.ap, tire.peak); c.kp *= tire.peak[1]; } if (tire.tail) c.tail = times(c.tail, tire.tail); if (tire.loose) c.loose = tire.loose; if (tire.drag) c.cdA += tire.drag;
   if (springs.k) { spring(c, springs.k); c.arb = times(c.arb, springs.arb); c.bump *= springs.damp; c.rebound *= springs.damp; }
