@@ -1,6 +1,6 @@
 // Where things lie at the start of a round. Spread by walking distance, so far districts and locked rooms are worth the trip.
 import { fresh } from "./bag.ts";
-import { AMMO_KINDS, GEAR, WEAPONS } from "./items.ts";
+import { AMMO_KINDS, GEAR, PARTS, WEAPONS } from "./items.ts";
 import type { Spot } from "./maps/types.ts";
 import { FLOOR_LOOT, VALUABLES } from "./tuning.ts";
 import { enters, type World } from "./world.ts";
@@ -86,7 +86,7 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   const ammo = ["pistol", ...guns].flatMap((k) => [WEAPONS[k].ammo, WEAPONS[k].ammo]);
   ammo.push(pick(AMMO_KINDS));
   const vests = Array.from({ length: Math.ceil(humans / 2) }, () => pick(["vest1", "vest1", "vest1", "vest2", "vest2", "vest3"])).sort((a, b) => fresh(a) - fresh(b));
-  const things = [...ammo.map((a) => `ammo:${a}`), ...Array<string>(1 + humans).fill("bandage"), ...Array<string>(Math.ceil(humans / 3)).fill("medkit"), ...Array.from({ length: 1 + humans }, () => pick(Object.keys(GEAR)))];
+  const things = [...ammo.map((a) => `ammo:${a}`), ...Array<string>(1 + humans).fill("bandage"), ...Array<string>(Math.ceil(humans / 3)).fill("medkit"), ...Array.from({ length: 1 + humans }, () => pick(Object.keys(GEAR))), ...Array.from({ length: 2 + humans }, () => `part:${pick(Object.keys(PARTS))}`)];
   spread(vests.length).forEach((q, i) => out.push([vests[i], q.at]));
   // Mixed up, so no kind always ends up furthest out
   for (let i = things.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [things[i], things[j]] = [things[j], things[i]]; }
