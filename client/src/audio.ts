@@ -2,7 +2,7 @@
 import type { Point, Solid, World } from "../../shared/world.ts";
 import { SOUND } from "../../shared/tuning.ts";
 
-type Sound = "bang" | "wood" | "crack" | "locked" | "sense" | "wrap" | "tock" | "magout" | "magin" | "rack" | "shell" | "latch" | "saved" | "ding" | `shot:${string}` | "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
+type Sound = "bang" | "wood" | "crack" | "locked" | "sense" | "wrap" | "tock" | "magout" | "magin" | "rack" | "shell" | "latch" | "saved" | "ding" | `shot:${string}` | "drip" | "knock" | "relay" | "creak" | "splash" | "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
 type Bank = Partial<Record<string, AudioBuffer | AudioBuffer[]>> & { boot: AudioBuffer[]; hall: AudioBuffer; air: AudioBuffer };
 let ctx: AudioContext | null = null, bank: Bank, master: GainNode, echo: ConvolverNode, volume = 0.9, live = 0;
 
@@ -53,6 +53,10 @@ export function makeBank(c: BaseAudioContext): Bank {
     swing: render(c, 0.4, (t) => whoosh() * 3 * Math.sin(Math.min(1, t * 2.8) * 3.14)), hurt: render(c, 0.35, (t) => (S(120 - t * 120, t) * D(t, 15) + grit() * D(t, 30)) * 0.8),
     growl: render(c, 1.1, (t) => (rasp() * 1.6 * (0.55 + 0.45 * S(27, t)) + S(82 + 14 * S(5, t), t) * 0.4) * Math.sin(Math.min(1, t / 1.1) * 3.14)),
     alarm: render(c, 0.9, (t) => (S(t < 0.45 ? 660 : 495, t) + 0.3 * S(t < 0.45 ? 1320 : 990, t)) * 0.3 * Math.min(1, t * 30, (0.9 - t) * 30)), heart: render(c, 0.6, (t) => (S(68, t) + S(136, t) * 0.7 + S(204, t) * 0.4) * D(t, 17) * 0.8 + (t > 0.24 ? (S(60, t) + S(150, t) * 0.7) * D(t - 0.24, 19) * 0.55 : 0)),
+    drip: render(c, 0.3, (t) => S(1150 + t * 2600, t) * D(t, 26) * 0.3 + S(620, t) * D(t, 60) * 0.12), knock: render(c, 0.9, (t) => (S(233, t) * D(t, 9) + S(541, t) * D(t, 14) * 0.6 + (t > 0.21 ? S(229, t - 0.21) * D(t - 0.21, 10) * 0.6 : 0)) * 0.3),
+    relay: render(c, 0.2, (t) => (tick(t, 0, 2300) + tick(t, 0.06, 1700) * 0.6) * 0.3), creak: render(c, 1.3, (t) => Math.sign(S(74 + 22 * S(0.9, t), t)) * rasp() * 0.8 * Math.sin(Math.min(1, t / 1.3) * 3.14)), splash: render(c, 0.4, (t) => (grit() * D(t, 13) + S(300 + t * 900, t) * D(t, 20) * 0.3) * 0.7),
+    // Beds that loop under each kind of room. Whole cycles only, so the loop has no click
+    hum: render(c, 4, (t) => S(60, t) * 0.1 + S(120, t) * 0.13 + S(180, t) * 0.04 + S(240, t) * 0.035 * (1 + 0.5 * S(0.5, t))), fans: render(c, 4, (t) => (S(98, t) * 0.09 + S(196, t) * 0.05 + slab() * 0.9) * (0.85 + 0.15 * S(7, t))), engine: render(c, 4, (t) => (S(42, t) * 0.22 + S(84, t) * 0.16 + S(126, t) * 0.09 + boom() * 0.5) * (0.7 + 0.3 * S(10.5, t))), water: render(c, 4, (t) => (whoosh() * 0.9 + grit() * 0.05) * (0.8 + 0.2 * S(0.5, t))),
     hall,
     air: render(c, 6, (t) => { brown = brown * 0.996 + (Math.random() * 2 - 1) * 0.02; return brown * 1.6 * Math.min(1, t, 6 - t); }),
   };
@@ -115,6 +119,23 @@ export function listen(w: World, x: number, y: number, z: number, yaw: number, p
     l.positionX.value = x; l.positionY.value = y; l.positionZ.value = z;
     l.forwardX.value = f[0]; l.forwardY.value = f[1]; l.forwardZ.value = f[2]; l.upX.value = u[0]; l.upY.value = u[1]; l.upZ.value = u[2];
   } else { l.setPosition(x, y, z); l.setOrientation(...f, ...u); }
+}
+
+/** What each kind of room sounds like: a bed under everything, and now and then something small from a spot nearby. */
+const ROOMS: [RegExp, string, number, Sound[]][] = [
+  [/generator|plant|boiler/, "engine", 0.5, ["knock", "creak"]], [/sewer|drain|laundry|wash|shower/, "water", 0.55, ["drip", "drip", "splash"]], [/server|armou?ry|workshop|garage|kitchen|vault/, "fans", 0.5, ["creak", "knock"]],
+  [/office|medical|ward|lab|command|security|theatre|reception|pharmacy|records|morgue/, "hum", 0.6, ["relay", "relay", "creak"]], [/./, "hum", 0.22, ["drip", "knock", "creak"]],
+];
+let bed = "", bedGain: GainNode | null = null, bedNode: AudioBufferSourceNode | null = null, detail = 9;
+/** Call every frame with the kind of room the listener is in. */
+export function room(kind: string, dt: number) {
+  if (!ctx || ctx.state !== "running" || !place) return;
+  const [, name, loud, bits] = ROOMS.find(([r]) => r.test(kind))!, key = `${name}${loud}`;
+  if (key !== bed) {
+    bed = key; const t = ctx.currentTime; if (bedGain) { bedGain.gain.setTargetAtTime(0, t, 0.6); bedNode!.stop(t + 4); }
+    bedNode = ctx.createBufferSource(); bedNode.buffer = bank[name as Sound] as unknown as AudioBuffer; bedNode.loop = true; bedGain = ctx.createGain(); bedGain.gain.value = 0; bedGain.gain.setTargetAtTime(loud * 0.4, t, 0.9); bedNode.connect(bedGain); bedGain.connect(master); bedNode.start();
+  }
+  if ((detail -= dt) < 0) { detail = 7 + Math.random() * 16; const a = Math.random() * 6.28, d = 6 + Math.random() * 9; play(bits[Math.floor(Math.random() * bits.length)], { x: ear.x + Math.cos(a) * d, y: ear.y + 0.8, z: ear.z + Math.sin(a) * d }, 0.7, 22); }
 }
 
 const active = new Set<AudioBufferSourceNode>();

@@ -334,6 +334,7 @@ function frame(now: number) {
     }
   }
   audio.listen(map, cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x, session ? shutDoors(session.state) : undefined);
+  if (mode !== "none") audio.room(map.roomAt({ x: body.x, y: body.y + 0.5, z: body.z })?.kind ?? "", dt);
   if (walker && playing()) walker.update(dt);
   world.marker.visible = !!walker && toggles.fly; if (walker) world.marker.position.set(walker.at.x, walker.at.y + 1, walker.at.z);
 
