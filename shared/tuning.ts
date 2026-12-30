@@ -144,6 +144,7 @@ export const ROUND = {
   hackSeconds: 45, // too slow counts as a mistake
   jam: 5,
   minHack: 2, // nobody honestly solves one faster
+  firstComputer: 30, // metres: no required computer is nearer the start than this
 };
 
 export const VALUABLES: Record<string, { name: string; slots: number; value: number }> = {

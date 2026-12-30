@@ -3,7 +3,7 @@
 import { fresh } from "./bag.ts";
 import { AMMO_KINDS, GEAR, PARTS, WEAPONS } from "./items.ts";
 import { inside, type Clearance, type Room, type Spot } from "./maps/types.ts";
-import { FLOOR_LOOT, VALUABLES } from "./tuning.ts";
+import { FLOOR_LOOT, ROUND, VALUABLES } from "./tuning.ts";
 import { enters, type World } from "./world.ts";
 
 const LOCKED_BONUS = 40; // metres: how much further a locked spot counts
@@ -73,10 +73,13 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   const colours = [...new Set(def.doors.flatMap((d) => d.lock ?? []))];
   const none = walking(w, new Set()), all = walking(w, new Set(colours)), [sx, , sz] = def.spawns[0];
   const rooms = guarded(w, none, all);
+  // Rooms further in have no locked door of their own: the card they need is the one without which you can't get there
+  const without = colours.map((c) => [c, walking(w, new Set(colours.filter((x) => x !== c)))] as const).sort((a, b) => RANK.indexOf(a[0]) - RANK.indexOf(b[0]));
   const places: Place[] = def.loot.map((at) => {
     const d = all(at), locked = d < Infinity && none(at) === Infinity;
     let colour: Clearance | undefined;
     for (const [room, c] of rooms) if (inside(room.area, { x: at[0], z: at[2] }) && at[1] > room.y - 1 && at[1] < room.y + room.h) colour = c;
+    if (!colour && locked) for (const [c, walk] of without) if (walk(at) === Infinity) colour = c; // the rarest one needed
     return { at, locked, colour, worth: (d < Infinity ? d : Math.hypot(at[0] - sx, at[2] - sz)) + (locked ? LOCKED_BONUS : 0) };
   });
   let free = [...places];
@@ -148,4 +151,27 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   spread(things.length).forEach((q, i) => out.push([things[i], q.at]));
   spread(val.length).forEach((q, i) => out.push([val[i], q.at]));
   return out;
+}
+
+const fronts = new WeakMap<World, Spot[]>(); // where you stand to use each computer
+
+/** Which computers a round needs: none locked away, none near the start, and spread over the floors and districts. */
+export function computers(w: World, rnd: () => number, n: number): number[] {
+  let at = fronts.get(w);
+  if (!at) fronts.set(w, (at = w.def.terminals.map((s): Spot => [s.at[0] + Math.sin(s.yaw) * 0.9, s.at[1] - 1.45, s.at[2] + Math.cos(s.yaw) * 0.9])));
+  const none = walking(w, new Set()), [sx, sy, sz] = w.def.spawns[0], open = at.map((_, i) => i).filter((i) => none(at[i]) < Infinity);
+  const away = (i: number) => Math.hypot(at[i][0] - sx, at[i][1] - sy, at[i][2] - sz);
+  const room = (i: number) => w.roomAt({ x: at[i][0], y: at[i][1] + 0.5, z: at[i][2] })?.name;
+  let free = open.filter((i) => away(i) >= ROUND.firstComputer);
+  if (free.length < n) free = open.sort((a, b) => away(b) - away(a)).slice(0, n); // a small map has nowhere far enough
+  const chosen: number[] = [], level = (i: number) => Math.round(at[i][1]);
+  while (chosen.length < n && free.length) {
+    // Furthest from the ones picked so far, a floor not used yet first, two to a room only if there is no other choice
+    const score = (i: number) => Math.min(100, ...chosen.map((j) => Math.hypot(at[i][0] - at[j][0], (at[i][1] - at[j][1]) * 6, at[i][2] - at[j][2])))
+      + (chosen.some((j) => level(j) === level(i)) ? 0 : 1000) - (chosen.some((j) => room(j) === room(i)) ? 10000 : 0);
+    const best = free.map((i) => [score(i), i]).sort((a, b) => b[0] - a[0]).slice(0, chosen.length ? 3 : free.length);
+    const [, i] = best[Math.floor(rnd() * best.length)];
+    chosen.push(i); free = free.filter((x) => x !== i);
+  }
+  return chosen;
 }

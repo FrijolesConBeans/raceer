@@ -2,7 +2,7 @@
 import { add, everything, fresh, gear, gunSlot, list, partsKey, remove, setGear, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
 import { random } from "./circuit.ts";
-import { lootRound } from "./loot.ts";
+import { computers, lootRound } from "./loot.ts";
 import { MAPS, world } from "./maps/index.ts";
 import { checkPuzzle } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
@@ -285,7 +285,7 @@ export class Game {
     });
     const mix = <T>(list: T[]) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     m.terminals.clear(); m.items.clear(); this.clearDevices(); m.done = 0;
-    for (const spot of mix(def.terminals.map((_, i) => i)).slice(0, Math.min(12, Math.ceil(humans / 2) * 3))) {
+    for (const spot of computers(this.world, this.rnd, Math.min(12, Math.ceil(humans / 2) * 3))) {
       const t = new Terminal(); Object.assign(t, { spot, state: "locked", user: "", seed: this.seed(), left: 0 }); m.terminals.push(t);
     }
     this.shutAll();

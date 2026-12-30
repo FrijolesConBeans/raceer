@@ -30,8 +30,10 @@ test("every card can be got, none only behind its own door", () => {
   }
 });
 test("better things lie behind locked doors", () => {
-  const shut = walking(w, new Set()); let inside = 0, a = 0, outside = 0, b = 0;
-  for (const loot of rounds(4)) for (const [k, at] of loot) if (VALUABLES[k]) { if (shut(at) === Infinity) { inside += VALUABLES[k].value; a++; } else { outside += VALUABLES[k].value; b++; } }
+  // Guns, armour, parts and medkits gather there; valuables too where the colour is for them
+  const shut = walking(w, new Set()), good = (k: string) => !!WEAPONS[k] || k.startsWith("vest") || k.startsWith("part:") || k === "medkit" || (VALUABLES[k]?.value ?? 0) >= 600;
+  let inside = 0, a = 0, outside = 0, b = 0;
+  for (const loot of rounds(4)) for (const [k, at] of loot) if (!k.startsWith("card:")) { if (shut(at) === Infinity) { inside += +good(k); a++; } else { outside += +good(k); b++; } }
   assert.ok(a && b); assert.ok(inside / a > (outside / b) * 1.5, `${inside / a} inside, ${outside / b} outside`);
 });
 test("about one gun each, a pistol by the start, few big guns, ammo for what is there", () => {
@@ -72,4 +74,10 @@ test("what lies behind a door follows its colour", () => {
   assert.ok(b.west(rich) > 0.6, `black ${b.west(rich)}`); assert.ok(b.east(gearOnly) > a.east(gearOnly) * 2, `yellow ${b.east(gearOnly)} against ${a.east(gearOnly)}`);
   const c = found("green", "red");
   assert.ok(c.east((k) => k === "bandage" || !!VALUABLES[k] || k.startsWith("ammo:")) > 0.8, "green");
+});
+
+test("rooms further in behind a locked door count as locked too", () => {
+  // Medical has no door of its own here: it is only reached through the west corridor, which is shut in red
+  const a = found("blue", "red");
+  assert.ok(a.share(armoury, "Medical") > 0.7, `${a.share(armoury, "Medical")}`);
 });
