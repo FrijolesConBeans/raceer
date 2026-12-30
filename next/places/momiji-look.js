@@ -99,5 +99,5 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
       #include <colorspace_fragment>
       }` }); const o = new T.Points(g, m); o.frustumCulled = false; o.renderOrder = 3; o.name = 'leaves'; scene.add(o); }
   roadside(K, layout, 'momiji');
-  K.finish(); return K.view;
+  await K.finish(); return K.view;
 }

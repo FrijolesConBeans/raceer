@@ -6,7 +6,7 @@ export function createCourse(roads) {
   const nodes = new Map(), node = p => { const k = key(p); let n = nodes.get(k); if (!n) nodes.set(k, n = { p, out: [] }); return n; };
   for (const r of roads) { const a = node(r.a), b = node(r.b); a.out.push({ to: b, r }); b.out.push({ to: a, r }); }
   // The nearest point on any street.
-  function snap(x, z) { let best = null, d = Infinity; for (const r of roads) { const u = Math.min(r.len, Math.max(0, (x - r.a[0]) * r.dx + (z - r.a[1]) * r.dz)), X = r.a[0] + r.dx * u, Z = r.a[1] + r.dz * u, q = Math.hypot(x - X, z - Z); if (q < d) { d = q; best = { x: X, z: Z, r, u }; } } return best; }
+  function snap(x, z) { let best = null, d = Infinity, bx, bz, bu; for (const r of roads) { const u = Math.min(r.len, Math.max(0, (x - r.a[0]) * r.dx + (z - r.a[1]) * r.dz)), X = r.a[0] + r.dx * u, Z = r.a[1] + r.dz * u, q = Math.hypot(x - X, z - Z); if (q < d) { d = q; best = r; bx = X; bz = Z; bu = u; } } return best && { x: bx, z: bz, r: best, u: bu }; }
   // The shortest way between two snapped points: a list of { x, z, name }, name = the street that leads to that point.
   function way(from, to) {
     const end = { x: to.x, z: to.z, name: to.r.name }; if (from.r === to.r) return [end];

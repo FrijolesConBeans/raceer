@@ -31,7 +31,7 @@ export function createHidden() {
   }
   // Is this box, up to `y1`, wholly behind the skyline?
   function box(x0, z0, x1, z1, y1) {
-    if (!on || eye.y < -.4) return false; const ax = x0 - eye.x, bx = x1 - eye.x, az = z0 - eye.z, bz = z1 - eye.z, nx = Math.max(ax, -bx, 0), nz = Math.max(az, -bz, 0), d0 = Math.hypot(nx, nz); if (d0 < FIRST) return false; const up = y1 - eye.y + .05;
+    if (!on || eye.y < -.4) return false; const ax = x0 - eye.x, bx = x1 - eye.x, az = z0 - eye.z, bz = z1 - eye.z, nx = Math.max(ax, -bx, 0), nz = Math.max(az, -bz, 0), d0 = Math.sqrt(nx * nx + nz * nz); if (d0 < FIRST) return false; const up = y1 - eye.y + .05;
     let from, to; if (ax > 0) { from = Math.atan2(az, az < 0 ? ax : bx); to = Math.atan2(bz, bz > 0 ? ax : bx); } else if (bx < 0) { from = Math.atan2(bz, bz > 0 ? bx : ax); to = Math.atan2(az, az < 0 ? bx : ax); if (to < from) to += TURN; } else if (az > 0) { from = Math.atan2(az, bx); to = Math.atan2(az, ax); } else { from = Math.atan2(bz, ax); to = Math.atan2(bz, bx); if (to < from) to += TURN; }
     const k0 = Math.floor(from / STEP - 1e-6), k1 = Math.floor(to / STEP + 1e-6);
     for (let k = k0; k <= k1; k++) { const m = (k % N + N) % N; let d = d0; if (k > k0 && k < k1) { d = Math.min(entry(m, ax, az, bx, bz), entry(m + 1, ax, az, bx, bz)) * .995; if (!(d > d0)) d = d0; } const r = ringOf(d + 1e-6) - 1; if (r < 0) return false; const s = sky[m * RINGS + r]; if (s < 0 || s < (up > 0 ? up / d : 0)) return false; }

@@ -380,6 +380,8 @@ function frame(now) {
   if (!g.paused) { g.acc += dt; while (g.acc >= DT && !g.paused) { g.acc -= DT; step(); } }
   if (pals?.here && g.base.roam) pals.beat(g.car, { throttle: g.input?.throttle, brake: g.input?.brake, still: g.paused, racing: !!g.route, progress: g.run?.progress || 0 }, now - g.acc * 1000);
   if (!tools.draw) return;
+  // Paused behind a menu nothing moves: ten pictures a second are enough, and the laptop cools down.
+  if (g.paused && menu.open && now - (g.drawn || 0) < 95 && now > g.drawn) { sound.update(dt, g.car, { paused: true, place: g.place, throttle: 0 }); return; } g.drawn = now;
   const k = g.paused ? 1 : g.acc / DT, mix = (f, a, b) => { f.pos.lerpVectors(a.pos, b.pos, k); f.quat.slerpQuaternions(a.quat, b.quat, k); }, move = g.paused ? 0 : dt, night = !!g.place.night; mix(g.pose, g.a, g.b);
   g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake, throttle: g.input?.throttle }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
   if (g.race) for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); r.view.dirt.update(move, v.car, g.base.wet, r.view.ground); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }

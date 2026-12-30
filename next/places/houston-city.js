@@ -6,7 +6,7 @@ import { buildings, solids, driveway } from './commerce-layout.js';
 import { corners, hitCircle, push, touch } from '../drive/contact.js';
 const STEP = 2, KEY = 65536, UP = { x: 0, y: 1, z: 0 }, name = p => p.join();
 const put = (map, k, v) => (map.get(k) || map.set(k, []).get(k)).push(v), cell = (x, z, size) => Math.floor(x / size) * KEY + Math.floor(z / size);
-function inside(p, x, z) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [a, b] = p[i], [e, f] = p[j]; if ((b > z) !== (f > z) && x < (e - a) * (z - b) / (f - b) + a) c = !c; } return c; }
+function inside(p, x, z) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const P = p[i], Q = p[j], a = P[0], b = P[1], e = Q[0], f = Q[1]; if ((b > z) !== (f > z) && x < (e - a) * (z - b) / (f - b) + a) c = !c; } return c; }
 function closest(p, x, z) { // nearest point on the outline, and how far
   let best = Infinity, X = 0, Z = 0; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [ax, az] = p[j], dx = p[i][0] - ax, dz = p[i][1] - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))), u = ax + dx * t, v = az + dz * t, d = (x - u) ** 2 + (z - v) ** 2; if (d < best) { best = d; X = u; Z = v; } }
   return [X, Z, Math.sqrt(best)];

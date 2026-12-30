@@ -190,7 +190,9 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   }
 
   // ---- paint the sky, bake the sun, then photograph the valley for reflections. Once, at load.
-  function finish() { if (!live) return;
+  // Everything in the photo needs a shader of its own, used only that once. R.leave: what is too far off to be in it. The rest is made ready together, while the loading bar keeps moving.
+  async function finish() { if (!live) return;
+    const gone = scene.children.filter(o => !o.isLight && (!o.visible || R.leave?.(o))); { const like = new T.WebGLCubeRenderTarget(1, { type: T.HalfFloatType }), was = renderer.getRenderTarget(); gone.forEach(o => scene.remove(o)); renderer.setRenderTarget(like); const ready = renderer.compileAsync(scene, new T.PerspectiveCamera()); renderer.setRenderTarget(was); await ready.catch(() => {}); like.dispose(); }
     const keep = [renderer.getRenderTarget(), renderer.toneMapping, renderer.shadowMap.autoUpdate], shot = (size, hide) => { const rt = new T.WebGLCubeRenderTarget(size, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), cam = new T.CubeCamera(1, 4000, rt); cam.position.set(...R.eye); const off = hide ? scene.children.filter(o => o !== dome && !o.isLight && o.visible) : []; off.forEach(o => o.visible = false); cam.update(renderer, scene); off.forEach(o => o.visible = true); return rt; };
     renderer.toneMapping = T.NoToneMapping; renderer.shadowMap.autoUpdate = false;
     const sky = shot(isPhone() ? 768 : 1024, true); // on a phone's screen that is still a dot of sky for every dot of screen
@@ -202,7 +204,7 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
     // The bake is the only thing that cared which copies cast shadows. Same shape, same material, same tile: one draw from here on.
     { const same = new Map(); for (const m of scattered) { const e = m.instanceMatrix.array, k = [m.geometry.id, m.material.id, Math.floor(e[12] / 170), Math.floor(e[14] / 170)].join(); (same.get(k) || same.set(k, []).get(k)).push(m); }
       for (const l of same.values()) if (l.length > 1) { const n = l.reduce((s, m) => s + m.count, 0), all = new T.InstancedMesh(l[0].geometry, l[0].material, n); let i = 0; all.instanceColor = new T.InstancedBufferAttribute(new Float32Array(n * 3), 3); for (const m of l) { all.instanceMatrix.array.set(m.instanceMatrix.array, i * 16); all.instanceColor.array.set(m.instanceColor.array, i * 3); i += m.count; scene.remove(m); m.dispose(); } all.renderOrder = l[0].renderOrder; all.computeBoundingSphere(); scene.add(all); if (turfs.includes(l[0])) turfs.push(all); } }
-    renderer.setRenderTarget(null); const valley = shot(512, false); U.uSky.value = valley.texture;
+    renderer.setRenderTarget(null); const valley = shot(512, false); gone.forEach(o => scene.add(o)); U.uSky.value = valley.texture;
     // Car reflections. A graphics card can turn one bad pixel into a black car, so the valley is copied through a filter that
     // drops anything that isn't a sane number, and the result is read back. If it is still bad, a plain sky is used instead.
     const pm = new T.PMREMGenerator(renderer), copy = new T.Scene(), ball = tex => { copy.clear(); copy.add(new T.Mesh(new T.SphereGeometry(10, 48, 24), new T.ShaderMaterial({ side: T.BackSide, uniforms: { tex: { value: tex }, on: { value: tex ? 1 : 0 } }, vertexShader: 'varying vec3 v; void main(){ v=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',

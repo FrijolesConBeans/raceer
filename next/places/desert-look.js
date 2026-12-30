@@ -82,5 +82,5 @@ export async function buildDesert(scene, renderer, layout, say = async () => {})
   K.far(people, { hide: 230 }); K.far(cube, { hide: 650 }); scatter(cube, flat, boxes); buildGates(K, layout, { bar: 0xe06a2a, title: 'DESERT' });
   await say('Calling the storm', .88);
   roadside(K, layout, 'desert');
-  K.finish(); return K.view;
+  await K.finish(); return K.view;
 }

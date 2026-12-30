@@ -77,7 +77,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     roads = data.roads.map(([a, b], i) => ({ r: byEnds.get(a.join() + ';' + b.join()), i })).filter(q => q.r && !(dive((q.r.a[0] + q.r.b[0]) / 2, (q.r.a[1] + q.r.b[1]) / 2)?.deep > 0 && /^Navigation/.test(q.r.name))).map(q => ({ ...q.r, i: q.i })),
     FX = bx0 - 220, FZ = bz0 - 220, FW = Math.max(bx1 - bx0, bz1 - bz0) + 440, FP = 2048, px = FP / FW;
   const K = createLight(scene, renderer, { id: 'houston', seed: 279, sky: LOOK.sky, clouds: LOOK.clouds, post: LOOK.post, minLight: .04, ...LOOK.light, lampReach: 5200,
-    eye: [-470, 5, -30], bake: { at: [0, 0, 0], half: [900, 200], depth: 2400, size: [64, 64] } });
+    eye: [-470, 5, -30], leave: o => o.name === 'east' || /^houston-c-/.test(o.isBatchedMesh ? o.name : ''), bake: { at: [0, 0, 0], half: [900, 200], depth: 2400, size: [64, 64] } });
   const { rnd, dress, WET, U } = K, rgbOf = new Map(), rgb = c => rgbOf.get(c) || rgbOf.set(c, new T.Color(c).toArray()).get(c);
   U.uField = { value: null }; U.uField2 = { value: null }; U.uMap2 = { value: new T.Vector4(...EAST_MAP) }; U.uHead = { value: new T.Vector4(0, 0, 0, 1) }; U.uBeam = { value: new T.Vector3(1, 1, 1) }; U.uMap = { value: new T.Vector4(FX, FZ, FW, FW) };
   const paper = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c.getContext('2d'); };
@@ -220,7 +220,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   { const rows = []; for (const r of roads) if (r.len > 60 && (r.i * 7) % 5 < 2) { const P = local(r), at = P(18 + (r.i * 13) % 20, (r.i % 2 ? 1 : -1) * (r.w / 2 + .9)); if (nearest(...at).edge > .4 && !clearFrontage(...at)) rows.push([at[0], 1.55, at[1], 2.3, 3.4]); } if (rows.length) K.sheets(rows, { cold: [.42, .27, .17], warm: [.42, .27, .17], alpha: LOOK.steam, rise: .16, from: 3, to: 9, far: 120 }); }
   // Furniture goes in last, when every pole and tree already stands.
   for (const r of roads) life.downtown(r); for (const r of east) if (!/^Link/.test(r.name)) life.east(r); for (const r of [...roads, ...east]) life.signs(r); for (const q of spaces) life.parking(...q);
-  const boxes = data.parks.map(p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))]), inPark = (x, z) => boxes.some(([a, b, c, d], i) => x > a && x < c && z > b && z < d && inside(data.parks[i], x, z));
+  const boxes = data.parks.map(p => [Math.min(...p.map(q => q[0])), Math.min(...p.map(q => q[1])), Math.max(...p.map(q => q[0])), Math.max(...p.map(q => q[1]))]), inPark = (x, z) => { for (let i = 0; i < boxes.length; i++) { const b = boxes[i]; if (x > b[0] && x < b[2] && z > b[1] && z < b[3] && inside(data.parks[i], x, z)) return true; } return false; };
   K.view.extras.push(life.lawns(dress('lawn', new T.MeshBasicMaterial({ vertexColors: true, side }), { ...K.sway('.25'), sun: 0, fHead: CITY, c: 'diffuseColor.rgb*=night(vW)*(.75+.7*n1(vW.xz*.3));' }), inPark));
 
   // ---- race dressing: arrows at the turns, a gantry. Built when a race first uses its route.
@@ -262,7 +262,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   }
   await say('Painting the sky', .86);
   // greenery: downtown's trees and light cones
-  markers.visible = false; K.finish(); markers.visible = true; const greenery = scene.children.filter(o => o.isInstancedMesh && (o.geometry === coneGeo || o.material.alphaTest > .4)), trees = greenery.map(m => ({ m, boxes: treeBoxes(m) })); const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { trim: 150, street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
+  markers.visible = false; await K.finish(); markers.visible = true; const greenery = scene.children.filter(o => o.isInstancedMesh && (o.geometry === coneGeo || o.material.alphaTest > .4)), trees = greenery.map(m => ({ m, boxes: treeBoxes(m) })); const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { trim: 150, street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
   return Object.assign(view, {
     refreshMarkers,
     headlights(c) { const k = c ? new T.Color(c) : null, most = k ? Math.max(k.r, k.g, k.b) : 1; k ? U.uBeam.value.set(k.r / most, k.g / most, k.b / most).lerp(new T.Vector3(1, 1, 1), .25) : U.uBeam.value.set(1, 1, 1); }, // the colour they throw on the road

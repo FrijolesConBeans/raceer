@@ -146,5 +146,5 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
 
   await say('Painting the sky', .88);
   roadside(K, track, 'akagi', ground);
-  finish(); return view;
+  await finish(); return view;
 }

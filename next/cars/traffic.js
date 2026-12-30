@@ -2,6 +2,7 @@
 // cars or twelve. Each has its own paint, and far away a coarser copy of the same shape takes over.
 import * as T from 'three';
 import { halo } from './kit.js';
+import { apart } from '../light/blocks.js';
 import { wheelLocal } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
 
@@ -42,7 +43,7 @@ export function createTrafficView(look, scene, most) {
     for (const [name, from, count] of o.userData.parts || []) if (/\| paint$/.test(name)) for (let i = from; i < from + count; i++) g.attributes.color.setXYZ(i, 1, 1, 1);
     [g, coarse(g, .035), coarse(g, .11)].forEach((shape, k) => { const m = many(shape, o.material); m.setColorAt(0, PAINTS[0]); bodies[k].push(m); });
   }
-  for (const o of look.wheels[0].children) if (o.isMesh) [o.geometry, coarse(o.geometry, .07)].forEach((shape, k) => wheels[k].push([many(shape, o.material, most * 2), many(shape, o.material, most * 2)])); // left and right are mirror images
+  for (const o of look.wheels[0].children) if (o.isMesh) { const plain = apart(o.material); [o.geometry, coarse(o.geometry, .07)].forEach((shape, k) => wheels[k].push([many(shape, plain, most * 2), many(shape, plain, most * 2)])); } // left and right are mirror images
   look.wheels[1].children.filter(o => o.isMesh).forEach((o, i) => { for (const [k, shape] of [o.geometry, coarse(o.geometry, .07)].entries()) { own.push(wheels[k][i][1].geometry); wheels[k][i][1].geometry = shape; own.push(shape); } });
   const under = many(shadow.geometry, shadow.material); under.renderOrder = 1;
   shadow.updateMatrix(); const flat = shadow.matrix.clone();
