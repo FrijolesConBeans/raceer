@@ -8,8 +8,10 @@
     "client": "vite --host",
     "check": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts",
-    "build": "vite build",
-    "start": "tsx server/index.ts"
+    "build": "tsx tools/bake.ts && vite build",
+    "start": "tsx server/index.ts",
+    "light": "tsx tools/bake.ts",
+    "predev": "npm run light"
   },
   "dependencies": {
     "@colyseus/schema": "^5.0.53",

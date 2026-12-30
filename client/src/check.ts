@@ -1,16 +1,17 @@
 // Two players from one page against the real server: joins by code, walks one, and checks the other sees the exact same spot.
 import { newBody, copyBody, step, type Body, type Input } from "../../shared/sim.ts";
+import { envFor } from "../../shared/match.ts";
 import { Net } from "./net.ts";
 import { spawns } from "../../shared/map.ts";
 
 const say = (t: string) => { const li = document.createElement("li"); li.textContent = t; document.getElementById("log")!.append(li); };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const none = () => {};
+const none = { moved() {}, event() {}, closed() {} };
 const gl = (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } })();
 say(gl ? "3D graphics: working" : "3D graphics: not available in this browser, so the game can't run here");
 try {
   const a = newBody(spawns[0]), b = newBody(spawns[0]), t = performance.now();
-  const A = await Net.open(null, a, none, none), B = await Net.open(A.code, b, none, none);
+  const A = await Net.open(null, a, none), B = await Net.open(A.code, b, none);
   say(`Room ${A.code} opened and joined by code in ${Math.round(performance.now() - t)} ms`);
   await wait(700);
   const mine: Body = { ...a }; copyBody(mine, a);
@@ -18,7 +19,7 @@ try {
   while (seq < 180) {
     while (seq < ((performance.now() - t0) / 1000) * 60 && seq < 180) {
       const i: Input = { seq: ++seq, mx: 0, mz: 1, yaw: Math.PI / 2, pitch: 0, buttons: 0 };
-      step(mine, i); step(a, i); A.send(i);
+      step(mine, i, envFor(A.state, A.me!)); A.send(i);
     }
     await wait(8);
   }

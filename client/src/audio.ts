@@ -1,8 +1,9 @@
 // Sound with a place in the world: left/right/behind, fading with distance, dulled by walls, echoing off concrete.
-import { wallsBetween, type Point } from "../../shared/sim.ts";
+import { wallsBetween, type Point, type Solid } from "../../shared/sim.ts";
 import { SOUND } from "../../shared/tuning.ts";
 
-type Bank = { boot: AudioBuffer[]; claw: AudioBuffer[]; hall: AudioBuffer; air: AudioBuffer; stalker?: AudioBuffer };
+type Sound = "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
+type Bank = Partial<Record<Sound, AudioBuffer | AudioBuffer[]>> & { boot: AudioBuffer[]; hall: AudioBuffer; air: AudioBuffer };
 let ctx: AudioContext | null = null, bank: Bank, master: GainNode, echo: ConvolverNode, volume = 0.9, live = 0;
 
 function render(c: BaseAudioContext, seconds: number, f: (t: number, i: number) => number) {
@@ -26,21 +27,33 @@ function step(c: BaseAudioContext, n: number, low: number, knock: number, weight
 }
 export function makeBank(c: BaseAudioContext): Bank {
   let brown = 0;
+  const S = (f: number, t: number) => Math.sin(6.2832 * f * t), N = () => Math.random() * 2 - 1, D = (t: number, r: number) => Math.exp(-t * r);
+  const low = (k: number) => { let v = 0; return () => (v += (N() - v) * k); };
+  const boom = low(0.22), grit = low(0.5), rasp = low(0.3), whoosh = low(0.12), slab = low(0.06);
+  const tick = (t: number, at: number, f: number) => (t > at ? (S(f, t - at) * 0.5 + N() * 0.5) * D(t - at, 90) : 0);
   const hall = c.createBuffer(2, Math.ceil(c.sampleRate * SOUND.echoSeconds), c.sampleRate);
   for (let ch = 0; ch < 2; ch++) { const d = hall.getChannelData(ch); let s = 0; for (let i = 0; i < d.length; i++) { const k = i / d.length; s += (Math.random() * 2 - 1 - s) * (0.75 - k * 0.6); d[i] = s * (1 - k) ** 3.2; } }
   return {
     boot: [0, 1, 2, 3, 4].map((n) => step(c, n, 82, 430, 0.5, 0.75)),
     claw: [0, 1, 2, 3].map((n) => step(c, n, 50, 420, 0.8, 1.5)),
+    shot: render(c, 0.6, (t) => (N() * D(t, 60) + boom() * D(t, 14) * 2.2 + S(150 - t * 200, t) * D(t, 22)) * 0.75),
+    dry: render(c, 0.1, (t) => tick(t, 0, 1900) * 0.5), reload: render(c, 1.4, (t) => (tick(t, 0.08, 900) + tick(t, 0.2, 520) + tick(t, 0.86, 700) * 1.2 + tick(t, 1.18, 1300) + tick(t, 1.26, 800)) * 0.7),
+    take: render(c, 0.22, (t) => (grit() * D(t, 22) + tick(t, 0.07, 1500) * 0.5) * 0.7), beep: render(c, 0.12, (t) => S(880, t) * D(t, 26) * 0.35),
+    fail: render(c, 0.7, (t) => Math.sign(S(196, t)) * (t % 0.24 < 0.16 ? 0.28 : 0) * Math.min(1, (0.7 - t) * 9)), solved: render(c, 0.7, (t) => ((t < 0.16 ? S(587, t) : S(880, t)) * 0.3 + S(1760, t) * 0.05) * D(t, 4)),
+    door: render(c, 2, (t) => (slab() * 3.4 * Math.min(1, t * 5) + rasp() * 0.35) * Math.min(1, (1.75 - t) * 6) * (t < 1.75 ? 1 : 0) + (t > 1.7 ? (S(62, t) + grit()) * D(t - 1.7, 14) : 0)),
+    swing: render(c, 0.4, (t) => whoosh() * 3 * Math.sin(Math.min(1, t * 2.8) * 3.14)), hurt: render(c, 0.35, (t) => (S(120 - t * 120, t) * D(t, 15) + grit() * D(t, 30)) * 0.8),
+    growl: render(c, 1.1, (t) => (rasp() * 1.6 * (0.55 + 0.45 * S(27, t)) + S(82 + 14 * S(5, t), t) * 0.4) * Math.sin(Math.min(1, t / 1.1) * 3.14)),
+    alarm: render(c, 0.9, (t) => (S(t < 0.45 ? 660 : 495, t) + 0.3 * S(t < 0.45 ? 1320 : 990, t)) * 0.3 * Math.min(1, t * 30, (0.9 - t) * 30)), heart: render(c, 0.6, (t) => (S(68, t) + S(136, t) * 0.7 + S(204, t) * 0.4) * D(t, 17) * 0.8 + (t > 0.24 ? (S(60, t) + S(150, t) * 0.7) * D(t - 0.24, 19) * 0.55 : 0)),
     hall,
     air: render(c, 6, (t) => { brown = brown * 0.996 + (Math.random() * 2 - 1) * 0.02; return brown * 1.6 * Math.min(1, t, 6 - t); }),
   };
 }
 
 /** The path from a sound to your ears. Takes any audio context, so the same path can be measured in a test. */
-export function voice(c: BaseAudioContext, out: AudioNode, echoes: AudioNode | null, at: Point, ear: Point, range: number, gain: number) {
+export function voice(c: BaseAudioContext, out: AudioNode, echoes: AudioNode | null, at: Point, ear: Point, range: number, gain: number, shut?: Solid[]) {
   // Several lines around the source: sound leaks past an edge, so muffling fades in instead of snapping
   const around = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]];
-  const walls = around.reduce((n, [x, z]) => n + Math.min(2, wallsBetween({ x: at.x + x, y: at.y, z: at.z + z }, ear)), 0) / around.length;
+  const walls = around.reduce((n, [x, z]) => n + Math.min(2, wallsBetween({ x: at.x + x, y: at.y, z: at.z + z }, ear, shut)), 0) / around.length;
   const dull = c.createBiquadFilter(); dull.type = "lowpass"; dull.frequency.value = SOUND.openHz * (SOUND.wallHz / SOUND.openHz) ** Math.min(1, walls) * 0.5 ** Math.max(0, walls - 1);
   const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
   const loud = c.createGain(); loud.gain.value = gain * SOUND.wallGain ** walls * Math.max(0, 1 - d / range) ** 1.5;
@@ -83,8 +96,9 @@ export const setVolume = (v: number) => {
 };
 
 const ear: Point = { x: 0, y: 0, z: 0 };
-export function listen(x: number, y: number, z: number, yaw: number, pitch: number) {
-  ear.x = x; ear.y = y; ear.z = z;
+let doors: Solid[] | undefined;
+export function listen(x: number, y: number, z: number, yaw: number, pitch: number, shut?: Solid[]) {
+  doors = shut; ear.x = x; ear.y = y; ear.z = z;
   if (!ctx) return;
   const l = ctx.listener as AudioListener & { setPosition(x: number, y: number, z: number): void; setOrientation(...v: number[]): void };
   const f = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)], u = [Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), Math.cos(yaw) * Math.sin(pitch)];
@@ -94,21 +108,27 @@ export function listen(x: number, y: number, z: number, yaw: number, pitch: numb
   } else { l.setPosition(x, y, z); l.setOrientation(...f, ...u); }
 }
 
+const active = new Set<AudioBufferSourceNode>();
+/** Cuts everything short, for leaving a round. */
+export const hush = () => { for (const s of active) try { s.stop(); } catch {} };
+
 /** Plays a sound at a place. Returns a stop function, or null if it was too far or too busy. */
-export function play(kind: "boot" | "claw" | "stalker", at: Point, gain: number, range: number) {
+export function play(kind: Sound, at: Point, gain: number, range: number) {
   if (!ctx || ctx.state !== "running" || live >= SOUND.maxVoices) return null;
   if (Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z) >= range) return null;
   const list = bank[kind], buffer = Array.isArray(list) ? list[Math.floor(Math.random() * list.length)] : list;
   if (!buffer) return null;
-  const v = voice(ctx, master, echo, at, ear, range, gain), s = ctx.createBufferSource();
+  const v = voice(ctx, master, echo, at, ear, range, gain, doors), s = ctx.createBufferSource();
   s.buffer = buffer; s.playbackRate.value = kind === "stalker" ? 1 : 0.94 + Math.random() * 0.12;
-  s.connect(v.input); live++; s.onended = () => { live--; v.stop(); }; s.start();
+  s.connect(v.input); live++; active.add(s); s.onended = () => { live--; active.delete(s); v.stop(); }; s.start();
   return () => { try { s.stop(); } catch {} };
 }
-/** Your own boots: no direction, just under everything else. */
-export function ownStep(gain: number) {
+export const ownStep = (gain: number) => own("boot", gain);
+/** Sounds you make yourself: no direction, just under everything else. */
+export function own(kind: Sound, gain: number) {
   if (!ctx || ctx.state !== "running") return;
   const s = ctx.createBufferSource(), g = ctx.createGain(), wet = ctx.createGain();
-  s.buffer = bank.boot[Math.floor(Math.random() * bank.boot.length)]; s.playbackRate.value = 0.94 + Math.random() * 0.12;
+  const list = bank[kind]; if (!list) return;
+  s.buffer = Array.isArray(list) ? list[Math.floor(Math.random() * list.length)] : list; s.playbackRate.value = 0.94 + Math.random() * 0.12;
   g.gain.value = gain; wet.gain.value = SOUND.echo * 0.7; s.connect(g); g.connect(master); g.connect(wet); wet.connect(echo); s.start();
 }

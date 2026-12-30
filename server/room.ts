@@ -18,7 +18,7 @@ const cleanName = (n: unknown) => String(n ?? "").replace(/[^\p{L}\p{N} _-]/gu, 
 export class BelowRoom extends Room<{ state: Match }> {
   maxClients = NET.maxPlayers;
   patchRate = NET.patchMs;
-  private game = new Game((ev) => this.broadcast("e", ev));
+  private game = new Game((ev) => this.broadcast("e", ev, { afterNextPatch: true }));
   state = this.game.state;
   private carry = 0;
 

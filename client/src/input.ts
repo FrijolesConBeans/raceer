@@ -1,5 +1,5 @@
 // Keyboard + mouse, controller and touch, all boiled down to one Input per tick.
-import { CROUCH, FLY, LIGHT, SPRINT, type Input } from "../../shared/sim.ts";
+import { CROUCH, FIRE, FLY, LIGHT, LUNGE, RELOAD, SNEAK, SPRINT, USE, type Input } from "../../shared/sim.ts";
 
 export const look = { yaw: 0, pitch: 0 };
 export const toggles = { crouch: false, light: true, fly: false };
@@ -7,7 +7,9 @@ export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "bac
 
 const SETTINGS = { mouse: 0.0022, touch: 0.005, stickX: 3.4, stickY: 2.3, beam: 1100, deadzone: 0.16 };
 const keys = new Set<string>();
-const pad = { mx: 0, mz: 0, lx: 0, ly: 0, sprint: false };
+const pad = { mx: 0, mz: 0, lx: 0, ly: 0, sprint: false, buttons: 0 };
+/** Buttons held on the mouse and on the touch screen. */
+let mouse = 0, thumbs = 0;
 const touch = { mx: 0, mz: 0, sprint: false };
 let held: boolean[] = [];
 let sprintToggle = false;
@@ -29,8 +31,19 @@ export function setup(canvas: HTMLCanvasElement, playing: () => boolean, act: (a
     if (e.code === "KeyV") act("fly");
     if (e.code === "KeyN") act("sound");
     if (e.code === "KeyG") act("sneak");
-    if (/^(Key[WASDCFVNG]|Arrow|Shift|Space|Tab)/.test(e.code)) e.preventDefault();
+    if (/^(Key[WASDCFVNGEQR]|Arrow|Shift|Space|Tab)/.test(e.code)) e.preventDefault();
   });
+  document.addEventListener("mousedown", (e) => { if (playing() && document.pointerLockElement) mouse |= e.button === 0 ? FIRE : e.button === 2 ? LUNGE : 0; });
+  document.addEventListener("mouseup", (e) => { mouse &= ~(e.button === 0 ? FIRE : e.button === 2 ? LUNGE : 0); });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  for (const [id, bit] of [["t-fire", FIRE], ["t-use", USE], ["t-reload", RELOAD], ["t-lunge", LUNGE], ["t-sneak2", SNEAK]] as const) {
+    const b = document.getElementById(id); if (!b) continue;
+    let x = 0, y = 0;
+    b.addEventListener("pointerdown", (e) => { e.preventDefault(); b.setPointerCapture(e.pointerId); thumbs |= bit; x = e.clientX; y = e.clientY; b.classList.add("on"); });
+    // Dragging off the button still aims, so one thumb can shoot and follow a target
+    b.addEventListener("pointermove", (e) => { if (thumbs & bit) { turn((e.clientX - x) * SETTINGS.touch, (e.clientY - y) * SETTINGS.touch); x = e.clientX; y = e.clientY; } });
+    for (const n of ["pointerup", "pointercancel", "lostpointercapture"]) b.addEventListener(n, () => { thumbs &= ~bit; b.classList.remove("on"); });
+  }
   addEventListener("keyup", (e) => keys.delete(e.code));
   addEventListener("blur", clear);
 
@@ -73,7 +86,7 @@ export function lockMouse(canvas: HTMLCanvasElement) {
   try { (canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch {}
 }
 
-export function clear() { keys.clear(); sprintToggle = false; pad.mx = pad.mz = pad.lx = pad.ly = 0; }
+export function clear() { keys.clear(); sprintToggle = false; mouse = thumbs = 0; pad.mx = pad.mz = pad.lx = pad.ly = pad.buttons = 0; }
 
 /** Round deadzone with a gentle curve, so small pushes are precise and diagonals feel even. */
 function stickCurve(x: number, y: number, power: number): [number, number] {
@@ -110,6 +123,7 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => void, 
     if (hit(13)) act("sound");
     if (hit(14)) act("sneak");
   }
+  pad.buttons = playing ? (now[7] ? FIRE : 0) | (now[2] ? USE | RELOAD : 0) | (now[5] ? LUNGE : 0) | (now[4] ? SNEAK : 0) : 0;
   held = now;
   [pad.mx, pad.mz] = stickCurve(g.axes[0] ?? 0, -(g.axes[1] ?? 0), 1);
   if (pad.mz < 0.3) sprintToggle = false; // letting go of forward ends the sprint
@@ -124,7 +138,8 @@ export function sample(seq: number): Input {
   let mz = k("KeyW", "ArrowUp") - k("KeyS", "ArrowDown") + pad.mz + touch.mz;
   const d = Math.hypot(mx, mz);
   if (d > 1) { mx /= d; mz /= d; }
+  const keysDown = (k("KeyE") ? USE : 0) | (k("KeyR") ? RELOAD : 0) | (k("Space") ? LUNGE : 0) | (k("KeyQ") ? SNEAK : 0);
   const sprint = k("ShiftLeft", "ShiftRight") || sprintToggle || touch.sprint;
   return { seq, mx, mz, yaw: look.yaw, pitch: look.pitch,
-    buttons: (sprint ? SPRINT : 0) | (toggles.crouch ? CROUCH : 0) | (toggles.light ? LIGHT : 0) | (toggles.fly ? FLY : 0) };
+    buttons: keysDown | mouse | thumbs | pad.buttons | (sprint ? SPRINT : 0) | (toggles.crouch ? CROUCH : 0) | (toggles.light ? LIGHT : 0) | (toggles.fly ? FLY : 0) };
 }

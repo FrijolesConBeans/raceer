@@ -1,10 +1,15 @@
-import { spawns } from "../../shared/map.ts";
-import { copyBody, fits, newBody, step, wallsBetween } from "../../shared/sim.ts";
-import { DT, HUD, HUMAN, NET, SOUND } from "../../shared/tuning.ts";
+import { generators, spawns, terminalSpots } from "../../shared/map.ts";
+import { makeCircuit } from "../../shared/circuit.ts";
+import { hasRoom, shutDoors, usable } from "../../shared/match.ts";
+import { copyBody, firstHit, FIRE, fits, newBody, step, USE, wallsBetween, type Input } from "../../shared/sim.ts";
+import type { GameEvent } from "../../shared/state.ts";
+import { DT, HUD, HUMAN, MONSTER, NET, PISTOL, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
-import { board as hang } from "./board.ts";
-import { clear, lockMouse, look, pollPad, sample, setup, toggles, type Action } from "./input.ts";
-import { Net, where } from "./net.ts";
+import { board as hang, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
+import { drawHud, flash, say } from "./hud.ts";
+import { clear, lockMouse, look, padSeen, pollPad, sample, setup, toggles, type Action } from "./input.ts";
+import { Net, Practice, where, type Hooks, type Session, type Snap } from "./net.ts";
+import { closePuzzle, isPuzzleOpen, openPuzzle, puzzleAct, puzzleTime } from "./puzzle.ts";
 import { build } from "./scene.ts";
 import { Walker } from "./walker.ts";
 
@@ -23,89 +28,88 @@ const isTouch = matchMedia("(pointer: coarse)").matches;
 
 const body = newBody(spawns[0]), before = newBody(spawns[0]);
 const slip = { x: 0, y: 0, z: 0 }; // leftover server correction, eased away
-let net: Net | null = null, mode: "none" | "solo" | "net" = "none", menu = true, busy = false;
+/** "look" is walking around alone with nothing at stake. "play" has a session: a room, or a round against the computer. */
+let mode: "none" | "look" | "play" = "none", session: Session | null = null, menu = true, busy = false;
 let seq = 0, left = 0, eye = HUMAN.standEye, camY = 0, bob = 0;
 let walker: Walker | null = null;
 const strides = new Map<string, { x: number; z: number; d: number }>();
 const people = new Map<string, ReturnType<typeof world.avatar>>();
 // Without a second drawing surface the menu is still a plain painted board made of page elements
 const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("menu")); $("menu").classList.add("lit"); return b; } catch { return null; } })();
-const playing = () => mode !== "none" && !menu;
+const playing = () => mode !== "none" && !menu && !isPuzzleOpen();
+const me = () => session?.me ?? null;
+const phase = () => session?.state.phase ?? "";
 
 // Sprint bar
 const bar = $("sprint");
 bar.innerHTML = "<i></i>".repeat(HUD.sprintSegments);
 const segs = [...bar.children] as HTMLElement[];
 function drawBar() {
-  const full = (body.stamina / HUMAN.sprintSeconds) * segs.length;
+  const most = me()?.monster ? MONSTER.sprintSeconds : HUMAN.sprintSeconds, full = (body.stamina / most) * segs.length;
   segs.forEach((s, i) => { s.style.opacity = String(0.12 + 0.88 * Math.max(0, Math.min(1, full - i))); });
-  bar.classList.toggle("on", playing() && !toggles.fly && body.stamina < HUMAN.sprintSeconds);
+  bar.classList.toggle("on", playing() && !toggles.fly && body.stamina < most && (!session || session.active));
 }
 
 // Menu
 $("keys").hidden = isTouch; $("thumbs").hidden = !isTouch;
 const label = (id: string, t: string, on = false) => { $(id).textContent = t; $(id).setAttribute("aria-pressed", String(on)); $(id).dataset.metal = on ? "brass" : "zinc"; };
 const canShare = isTouch && !!navigator.share;
+const tally = () => { if (!session) return clearRound(); const m = session.state; if (phase() === "lobby") drawLobby(m, session.id); else if (phase() === "results") drawResults(m, session.id); else drawCrew(m, session.id); };
 const show = () => {
   $("menu").hidden = !menu; $("hud").hidden = menu; $("touch").hidden = menu || !isTouch;
-  const inGame = mode !== "none", room = mode === "net", code = $<HTMLInputElement>("code");
-  $("solo").hidden = inGame; $("resume").hidden = !inGame; $("leave").hidden = !inGame; $("fly").hidden = $("sound").hidden = mode !== "solo"; $("invite").hidden = !room;
-  $("host").hidden = inGame || SOLO_ONLY; $("go").hidden = inGame; $("join").hidden = mode === "solo" || SOLO_ONLY;
+  const idle = mode === "none", room = session instanceof Net, code = $<HTMLInputElement>("code");
+  $("practice").hidden = $("solo").hidden = !idle; $("resume").hidden = idle; $("leave").hidden = idle; $("fly").hidden = $("sound").hidden = mode !== "look"; $("invite").hidden = !room;
+  $("host").hidden = !idle || SOLO_ONLY; $("go").hidden = !idle; $("join").hidden = (!idle && !room) || SOLO_ONLY;
   // The plate you type a code into is the plate you read it off once you're in
-  code.readOnly = room; if (net) code.value = net.code; code.dataset.stamp = code.value.toUpperCase();
+  code.readOnly = room; if (room) code.value = session!.code; code.dataset.stamp = code.value.toUpperCase();
   $("invite").textContent = canShare ? "Send invite link" : "Copy invite link";
   label("sound", `Sound test: ${walker ? "on" : "off"}`, !!walker); label("fly", `Fly through walls: ${toggles.fly ? "on" : "off"}`, toggles.fly);
-  setPick(null); crew(); board?.refresh(); if (menu) board?.aimAt(items()[0]);
+  setPick(null); tally(); board?.refresh(); if (menu) board?.aimAt(items()[0]);
 };
-/** Everyone in the building hangs on the lower half. Later: tags that made it back out go up top, and the ones left here were lost. */
-let hung = "";
-function crew() {
-  const list = mode === "none" ? [] : [{ name: "You", lost: !!net?.offline }, ...[...(net?.others.values() ?? [])].map((o) => ({ name: o.name, lost: !o.connected }))];
-  const now = JSON.stringify(list); if (now === hung) return false; hung = now;
-  $("crew").replaceChildren(...Array.from({ length: Math.max(NET.maxPlayers, list.length) }, (_, i) => {
-    const li = document.createElement("li"), p = list[i];
-    if (!p) { li.className = "free"; li.ariaHidden = "true"; return li; }
-    li.textContent = p.lost ? `${p.name}, lost connection` : p.name; li.dataset.stamp = p.lost ? `${p.name}|Lost connection` : p.name;
-    li.dataset.shape = "round"; li.dataset.metal = p.lost ? "red" : "brass"; return li;
-  }));
-  return true;
-}
 const openMenu = () => { menu = true; clear(); if (document.pointerLockElement) document.exitPointerLock(); show(); };
 const resume = () => { menu = false; (document.activeElement as HTMLElement | null)?.blur(); show(); lockMouse(canvas); };
 const fail = (t: string) => { $("error").textContent = t; $("error").classList.toggle("wait", t.endsWith("...")); board?.refresh(); };
+const settle = () => { slip.x = slip.y = slip.z = 0; copyBody(before, body); camY = body.y; };
 
-function enter(m: "solo" | "net") {
+function enter(m: "look" | "play") {
   mode = m; audio.start(); fail(""); toggles.crouch = toggles.fly = false; toggles.light = true;
-  slip.x = slip.y = slip.z = 0; look.yaw = look.pitch = 0; seq = 0; left = 0;
-  copyBody(before, body); camY = body.y; resume();
+  look.yaw = look.pitch = 0; seq = 0; left = 0; settle();
 }
 function quit(why = "") {
-  const n = net; net = null; mode = "none"; toggles.fly = false; walker?.stop(); walker = null; strides.clear(); n?.leave();
+  const n = session; session = null; mode = "none"; toggles.fly = false; walker?.stop(); walker = null; strides.clear(); closePuzzle(); audio.hush(); n?.leave(); wasPhase = "";
   for (const a of people.values()) a.remove(); people.clear(); openMenu(); fail(why);
 }
+const hooks = (mine: () => boolean): Hooks => ({
+  moved: (x, y, z) => { if (Math.hypot(x, y, z) > 2) return settle(); slip.x += x; slip.y += y; slip.z += z; before.x -= x; before.y -= y; before.z -= z; },
+  event: (e) => { if (mine()) happened(e); },
+  closed: () => { if (mine()) quit("You were disconnected from the room."); },
+});
 async function online(code: string | null) {
   if (busy) return; busy = true; fail(code ? "Joining..." : "Opening a room...");
   try {
     copyBody(body, newBody(spawns[0]));
-    const n: Net = await Net.open(code, body, (x, y, z) => {
-      if (Math.hypot(x, y, z) > 2) { slip.x = slip.y = slip.z = 0; copyBody(before, body); camY = body.y; return; }
-      slip.x += x; slip.y += y; slip.z += z; before.x -= x; before.y -= y; before.z -= z;
-    }, () => { if (net === n) quit("You were disconnected from the room."); });
-    net = n; enter("net");
-  } catch { fail(code ? `Couldn't join ${code}. Check the code and that the room is still open.` : "Couldn't reach the game server. Is it running?"); }
+    const n: Net = await Net.open(code, body, hooks(() => session === n));
+    session = n; enter("play"); openMenu(); // the board is the waiting room
+  } catch (e) {
+    const status = (e as { code?: number })?.code; // 1006: the page loads but live connections are cut, common on school networks
+    fail(status === 1006 ? "This network is blocking live connections. Try mobile data or another Wi-Fi." : code ? `Couldn't join ${code}. Check the code and that the room is still open.` : "Couldn't reach the game server. Wait a minute and try again.");
+  }
   busy = false;
 }
-const setFly = () => { if (mode !== "solo") return; toggles.fly = !toggles.fly; if (!toggles.fly) land(); show(); };
-const setSound = () => { if (mode !== "solo") return; walker?.stop(); walker = walker ? null : new Walker(); show(); };
+const setFly = () => { if (mode !== "look") return; toggles.fly = !toggles.fly; if (!toggles.fly) land(); show(); };
+const setSound = () => { if (mode !== "look") return; walker?.stop(); walker = walker ? null : new Walker(); show(); };
 /** Coming out of fly mode inside a wall or outside the building puts you back at the start. */
 function land() {
   if (!fits(body)) { copyBody(body, newBody(spawns[0])); look.yaw = look.pitch = 0; }
-  copyBody(before, body); camY = body.y;
+  settle();
 }
 
-$("solo").onclick = () => { copyBody(body, newBody(spawns[0])); enter("solo"); };
+$("practice").onclick = () => { copyBody(body, newBody(spawns[0])); const p: Practice = new Practice(body, hooks(() => session === p)); session = p; enter("play"); resume(); };
+$("solo").onclick = () => { copyBody(body, newBody(spawns[0])); enter("look"); resume(); };
 $("host").onclick = () => online(null);
-$("join").onsubmit = (e) => { e.preventDefault(); const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
+$("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
+$("ready").onclick = () => session?.ask("ready", !me()?.ready);
+$("vsbot").onclick = () => session?.ask("bot", !session.state.vsBot);
 $("resume").onclick = resume;
 $("leave").onclick = () => quit();
 $("fly").onclick = () => { setFly(); resume(); };
@@ -113,7 +117,7 @@ $("sound").onclick = () => { setSound(); resume(); };
 $("t-sneak").onclick = () => walker?.sneak();
 $<HTMLInputElement>("volume").oninput = (e) => audio.setVolume(Number((e.target as HTMLInputElement).value));
 $("invite").onclick = async () => {
-  const link = `${location.origin}${location.pathname}?room=${net?.code}`;
+  const link = `${location.origin}${location.pathname}?room=${session?.code}`;
   if (canShare) return navigator.share({ title: "BELOW", url: link }).catch(() => {}); // closing the share sheet isn't an error
   try { await navigator.clipboard.writeText(link); $("invite").textContent = "Copied. Send it to your friend"; board?.refresh(); } catch { fail(link); }
 };
@@ -125,10 +129,11 @@ $("t-crouch").onclick = () => { toggles.crouch = !toggles.crouch; };
 $("t-light").onclick = () => { toggles.light = !toggles.light; };
 $("t-fly").onclick = setFly;
 
-const items = () => [...document.querySelectorAll<HTMLElement>("#menu button, #volume")].filter((b) => b.offsetParent);
+const items = () => [...document.querySelectorAll<HTMLElement>("#menu button, #volume")].filter((b) => b.offsetParent && !(b as HTMLButtonElement).disabled);
 let pick: HTMLElement | null = null;
 function setPick(el: HTMLElement | null) { pick?.classList.remove("pick"); pick = el; el?.classList.add("pick"); }
 function act(a: Action) {
+  if (isPuzzleOpen()) { if (a === "menu") return puzzleAct("back"); if (["up", "down", "left", "right", "accept", "back"].includes(a)) puzzleAct(a as "up"); return; }
   if (a === "menu") return mode === "none" ? undefined : menu ? resume() : openMenu();
   if (a === "fly") return setFly();
   if (a === "sound") return setSound();
@@ -146,75 +151,202 @@ const point = (e: PointerEvent) => { if (!board) return; const o = $("board").ge
 $("menu").addEventListener("pointermove", point); $("menu").addEventListener("pointerdown", point);
 $("menu").addEventListener("focusin", (e) => { if ((e.target as HTMLElement).matches(":focus-visible")) { setPick(null); board?.aimAt(e.target as HTMLElement); } });
 function aim(dx: number, dy: number) {
-  if (!board) return; const box = $("board");
+  if (!board || !menu) return; const box = $("board");
   board.aim(Math.max(0, Math.min(box.clientWidth, board.at.x + dx)), Math.max(0, Math.min(box.clientHeight, board.at.y + dy)));
   const el = board.spot(); if (el !== pick) setPick(el);
 }
 addEventListener("resize", () => board?.refresh());
 setup(canvas, playing, act);
 
+// ---- what happens in a round
+
+let threat: { x: number; z: number; text: string; until: number } | null = null, siren = 0, heart = 0;
+const things = world.things, dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
+const nameOf = (id: string) => session?.state.players.get(id)?.name ?? "Someone";
+const at = (id: string, up = 1.2) => { const p = session!.state.players.get(id); return p ? { x: p.x, y: p.y + up, z: p.z } : { x: 0, y: 1, z: 0 }; };
+function happened(e: GameEvent) {
+  const s = session!, mine = "id" in e && e.id === s.id, hunter = !!me()?.monster;
+  switch (e.e) {
+    case "start": say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
+    case "shot": {
+      const to = { x: e.to[0], y: e.to[1], z: e.to[2] };
+      if (mine) { const c = world.camera; things.tracer(new (c.position.constructor as any)(0.2, -0.14, -0.7).applyMatrix4(c.matrixWorld), to, e.hit); if (e.hit) flash("hit"); }
+      else { const from = at(e.id, 1.4); things.tracer(from, to, e.hit); audio.play("shot", from, 1.5, SOUND.farRange); world.flash.position.set(from.x, from.y, from.z); world.flash.intensity = 40; if (hunter) threat = { ...from, text: "Gunfire", until: performance.now() + 2500 }; }
+      break;
+    }
+    case "dry": if (mine) audio.own("dry", 0.7); break;
+    case "reload": if (mine) audio.own("reload", 0.5); else audio.play("reload", at(e.id), 0.6, 14); break;
+    case "take": if (mine) { audio.own("take", 0.5); const v = VALUABLES[e.kind]; say(v ? `${v.name}, ${dollars(v.value)}` : e.kind === "ammo" ? `${PISTOL.ammoBox} rounds` : "Pistol"); } else audio.play("take", at(e.id), 0.5, 10); break;
+    case "swing": if (!mine) { people.get(e.id)?.swing(); audio.play("swing", at(e.id), 1, 14); } if (mine && e.hit) flash("hit"); break;
+    case "lunge": if (!mine) { people.get(e.id)?.swing(); audio.play("growl", at(e.id, 1.8), 1.6, SOUND.stepRange); } else audio.own("growl", 0.5); break;
+    case "sneak": if (mine) say("Nobody can hear you for now"); break;
+    case "hurt": if (mine) { flash("hurt"); audio.own("hurt", 0.9); kick = 0.05; } else audio.play("hurt", at(e.id), 1, 20); if ("by" in e && e.by === s.id) flash("hit"); break;
+    case "hack": if (!mine) audio.play("beep", at(e.id), 0.5, 10); break;
+    case "fail": { const t = terminalSpots[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
+    case "solved": { const t = terminalSpots[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
+    case "allDone": audio.own("door", 0.6); say(hunter ? "The exits and vault are open. Wreck a generator to shut one" : "Security override complete. Exits and vault open"); break;
+    case "sabotage": { const [x, , z] = generators[e.what].at; audio.play("door", { x, y: 1, z }, 1.2, SOUND.farRange); if (!hunter) say(e.what === "exits" ? "Warning. Exit generator under attack" : "Warning. Vault generator under attack"); break; }
+    case "exitsSealed": audio.own("door", 0.8); say(hunter ? "The exits are sealed. Keep them in" : "Emergency power failure. All exits sealed. Kill the monster to open them"); break;
+    case "exitsBack": audio.own("door", 0.7); say("The monster is dead. The exits are open again"); break;
+    case "vaultCut": say("Vault power lost. Evacuate now"); break;
+    case "vaultSealed": audio.play("door", { x: 28, y: 1.3, z: 1.2 }, 2, 60); say("The vault is sealed"); break;
+    case "died": { const p = s.state.players.get(e.id); audio.play("growl", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
+    case "out": say(mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
+  }
+}
+
+/** The line next to the thing you could use. */
+function prompt() {
+  const s = session, p = me(); if (!s || !p || isPuzzleOpen()) return "";
+  const u = usable(s.state, p); if (!u) return "";
+  if (u.kind === "sabotage") return p.using ? "Keep holding" : `Hold to wreck the ${u.what === "exits" ? "exit" : "vault"} generator`;
+  if (u.kind === "terminal") return "Use the computer";
+  const kind = s.state.items.get(u.id)!.kind, v = VALUABLES[kind];
+  if (!v) return kind === "ammo" ? "Take ammunition" : p.gun ? "Take the rounds from this pistol" : "Take the pistol";
+  const slots = `${v.slots} ${v.slots === 1 ? "slot" : "slots"}`;
+  return hasRoom(p, kind) ? `Pick up ${v.name.toLowerCase()}, ${slots}` : `No room for the ${v.name.toLowerCase()}, it needs ${slots}`;
+}
+
+let wasPhase = "", bail = 0, asked = "", died = 0, watch = "", heldFire = false, wait = 0, recoil = 0, clawed = 0, kick = 0;
+/** Once per frame: react to the round moving from waiting to playing to results. */
+function follow() {
+  const s = session; if (!s?.state.phase) return;
+  if (phase() !== wasPhase) {
+    const first = !wasPhase; wasPhase = phase(); strides.clear(); threat = null; watch = ""; closePuzzle();
+    for (const a of people.values()) a.remove(); people.clear();
+    toggles.crouch = false; toggles.light = true; settle();
+    if (phase() === "play") { look.yaw = me()?.yaw ?? 0; look.pitch = 0; if (menu) resume(); }
+    else if (phase() === "results") { died = died || performance.now(); setTimeout(() => { if (session === s && phase() === "results") openMenu(); }, 1800); }
+    else if (!first) { look.yaw = look.pitch = 0; if (menu) show(); }
+  }
+  const p = me(), spot = p?.using.startsWith("t") ? p.using : "";
+  if (spot && !isPuzzleOpen() && asked !== spot && !menu) {
+    asked = spot; clear(); const t = s.state.terminals[Number(spot.slice(1))];
+    openPuzzle(makeCircuit(t.seed), (turns) => s.ask("solve", turns), () => { closePuzzle(); bail = 6; });
+    if (document.pointerLockElement) document.exitPointerLock();
+  } else if (!spot) { asked = ""; if (isPuzzleOpen()) { closePuzzle(); clear(); lockMouse(canvas); } }
+  if (spot && isPuzzleOpen()) puzzleTime(s.state.terminals[Number(spot.slice(1))].left);
+}
+
+function tickOnce() {
+  copyBody(before, body);
+  const i: Input = sample(++seq), p = me();
+  if (menu || isPuzzleOpen()) { i.mx = i.mz = 0; i.buttons &= ~(1 | FIRE | USE); }
+  if (bail > 0) { bail--; i.buttons = bail > 2 ? i.buttons & ~USE : i.buttons | USE; } // step away from the computer
+  if (mode === "look") { if (!menu) step(body, i, { fly: true }); return; }
+  if (!session || session.offline) return;
+  const o = session.others.values().next().value as { snaps: Snap[] } | undefined;
+  i.at = o?.snaps.length ? where(o as any, performance.now()).tick : session.state.tick;
+  // Your own shots and swings show at once instead of waiting for the server to confirm
+  wait = Math.max(0, wait - DT);
+  if (p?.status === "up" && phase() === "play" && i.buttons & FIRE && wait <= 0) {
+    if (p.monster && p.cooldown <= 0 && !p.lunge) { clawed = 1; wait = MONSTER.hitCooldown; audio.own("swing", 0.7); }
+    else if (p.gun && p.mag && !p.reloading && !p.using) { recoil = 1; wait = PISTOL.interval; audio.own("shot", 0.85); world.flash.position.copy(world.camera.position); world.flash.intensity = 34; }
+  }
+  if (p && p.status !== "up" && i.buttons & FIRE && !heldFire) watch = next();
+  heldFire = !!(i.buttons & FIRE);
+  session.send(i);
+}
+/** Who to watch after you're out: humans still inside. */
+function next() { const l = [...(session?.others ?? [])].filter(([, o]) => !o.p.monster && o.p.status === "up").map(([id]) => id); return l.length ? l[(l.indexOf(watch) + 1) % l.length] : ""; }
+
 let last = performance.now(), seen = 0; // behind the board the building is drawn every third frame, which is plenty for its edges
 function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); world.pace((now - last) / 1000); last = now;
   pollPad(dt, playing(), act, aim);
+  follow();
+  if (mode !== "none") { left += dt; while (left >= DT) { left -= DT; tickOnce(); } }
 
-  if (mode !== "none") {
-    left += dt;
-    while (left >= DT) {
-      left -= DT; copyBody(before, body);
-      const i = sample(++seq);
-      if (menu) { i.mx = i.mz = 0; i.buttons &= ~1; }
-      if (mode === "solo") { if (!menu) step(body, i, true); }
-      else if (net && !net.offline) { step(body, i); net.send(i); }
-    }
-  }
-
+  const p = me(), hunter = !!p?.monster && phase() === "play", out = !!p && p.status !== "up" && phase() !== "lobby";
   // Camera: between the last two ticks, plus any correction still easing out
   const k = left / DT, ease = Math.exp(-dt * 14), cam = world.camera;
   slip.x *= ease; slip.y *= ease; slip.z *= ease;
   const mix = (a: number, b: number) => a + (b - a) * k;
   const x = mix(before.x, body.x) + slip.x, y = mix(before.y, body.y) + slip.y, z = mix(before.z, body.z) + slip.z;
   camY = toggles.fly || Math.abs(y - camY) > 1 ? y : camY + (y - camY) * Math.min(1, dt * 16); // smooths each stair
-  eye += ((body.crouch ? HUMAN.crouchEye : HUMAN.standEye) - eye) * Math.min(1, dt * 12);
-  const v = toggles.fly ? 0 : Math.hypot(body.vx, body.vz);
-  const foot = Math.floor(bob / Math.PI); bob += v * dt * 1.55;
-  if (playing() && Math.floor(bob / Math.PI) !== foot) audio.ownStep(body.crouch ? 0.05 : body.sprint ? 0.42 : 0.24); const sway = Math.min(1, v / HUMAN.walk);
+  const tall = out ? 0.35 : hunter ? MONSTER.standEye : body.crouch ? HUMAN.crouchEye : HUMAN.standEye;
+  eye += (tall - eye) * Math.min(1, dt * (out ? 5 : 12));
+  const v = toggles.fly || out ? 0 : Math.hypot(body.vx, body.vz);
+  const foot = Math.floor(bob / Math.PI); bob += v * dt * 1.55; const sway = Math.min(1, v / HUMAN.walk);
+  if (playing() && Math.floor(bob / Math.PI) !== foot) { if (hunter) audio.own("claw", p!.sneak ? 0.04 : 0.3); else audio.ownStep(body.crouch ? 0.05 : body.sprint ? 0.42 : 0.24); }
+  kick *= Math.exp(-dt * 9);
   if (mode === "none") {
     const t = calm.matches ? 0 : now / 1000; cam.position.set(-1.4 + Math.sin(t * 0.13) * 0.5, 1.6, 5.6); cam.rotation.set(-0.02, 0.3 + Math.sin(t * 0.17) * 0.12, 0);
   } else {
     cam.position.set(x, camY + eye + Math.abs(Math.sin(bob)) * 0.045 * sway, z);
-    cam.rotation.set(look.pitch, look.yaw, Math.sin(bob) * 0.004 * sway);
+    cam.rotation.set(look.pitch + recoil * 0.012, look.yaw, Math.sin(bob) * 0.004 * sway + (calm.matches ? 0 : kick));
   }
-  audio.listen(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x);
+  let watching = "";
+  if (out && now - died > 2200) {
+    if (!session!.others.has(watch) || session!.others.get(watch)!.p.status !== "up") watch = next();
+    const o = session!.others.get(watch);
+    if (o?.snaps.length) {
+      const q = where(o, now), from = { x: q.x, y: q.y + 1.75, z: q.z }, c = Math.cos(look.pitch), to = { x: q.x + Math.sin(look.yaw) * c * 2.6, y: from.y - Math.sin(look.pitch) * 2.6, z: q.z + Math.cos(look.yaw) * c * 2.6 }, far = Math.max(0.1, firstHit(from, to, shutDoors(session!.state)) - 0.12);
+      cam.position.set(from.x + (to.x - from.x) * far, from.y + (to.y - from.y) * far, from.z + (to.z - from.z) * far); watching = o.p.name;
+    }
+  }
+  audio.listen(cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x, session ? shutDoors(session.state) : undefined);
   if (walker && playing()) walker.update(dt);
   world.marker.visible = !!walker && toggles.fly; if (walker) world.marker.position.set(walker.at.x, walker.at.y + 1, walker.at.z);
-  world.hand.position.set(world.reach() + Math.sin(bob) * 0.012 * sway, -0.25 - Math.abs(Math.cos(bob)) * 0.014 * sway, -0.55);
-  world.hand.visible = mode !== "none" && !toggles.fly;
-  world.beam.intensity = toggles.light ? 60 : 0;
 
-  if (net) {
-    for (const [id, o] of net.others) {
-      let a = people.get(id); if (!a) people.set(id, (a = world.avatar(o.name)));
+  // Hands
+  const gun = !!p?.gun && !out && phase() === "play", sx = Math.sin(bob) * 0.012 * sway, sy = Math.abs(Math.cos(bob)) * 0.014 * sway, r = world.reach();
+  recoil = Math.max(0, recoil - dt * 6); clawed = Math.max(0, clawed - dt * 2.4);
+  world.hand.position.set((gun ? -r * 0.95 : r) + sx, -0.25 - sy, -0.55);
+  world.hand.visible = mode !== "none" && !toggles.fly && !hunter && !out;
+  world.pistol.visible = gun; const dip = p?.reloading ? Math.sin((p.reloading / 100) * Math.PI) : 0;
+  world.pistol.position.set(r * 0.82 + sx, -0.19 - sy - dip * 0.14, -0.5 + recoil * 0.05); world.pistol.rotation.set(recoil * 0.22 - dip * 0.7, 0.06, dip * 0.4);
+  world.slide.position.z = -0.05 + recoil * 0.05; world.blast.visible = recoil > 0.75; world.blast.rotation.z = now;
+  const reach = p?.lunge ? 1 : Math.sin(clawed * Math.PI);
+  world.claws.forEach((c, i) => { const s = i ? 1 : -1; c.visible = hunter && !out; c.position.set(s * (r * 1.1 - reach * 0.12) + sx, -0.34 - sy + reach * 0.17, -0.5 - reach * 0.18); c.rotation.set(reach * 0.35, s * (0.15 - reach * 0.4), 0); });
+  world.beam.intensity = toggles.light && !hunter && !out && mode !== "none" ? 60 : mode === "none" ? 60 : 0;
+  world.flash.intensity *= Math.exp(-dt * 26);
+
+  const m = session?.state ?? null;
+  things.update(m, dt, now, cam.position);
+  if (session) {
+    let near = 99;
+    for (const [id, o] of session.others) {
+      let a = people.get(id); if (a && a.monster !== o.p.monster) { a.remove(); people.delete(id); a = undefined; }
+      if (!a) people.set(id, (a = world.avatar(o.p.name, o.p.monster)));
       if (!o.snaps.length) continue;
-      const p = where(o, now); a.set(p, o.crouch, o.light && o.connected, dt);
-      const s = strides.get(id) ?? { x: p.x, z: p.z, d: 0 }; strides.set(id, s);
-      const moved = Math.hypot(p.x - s.x, p.z - s.z); s.x = p.x; s.z = p.z; if (moved < 1) s.d += moved;
-      if (s.d > SOUND.stride) { s.d = 0; audio.play("boot", { x: p.x, y: p.y + 0.1, z: p.z }, o.crouch ? 0.3 : o.sprint ? 1.15 : 0.8, o.crouch ? SOUND.crouchRange : SOUND.stepRange); }
+      const q = where(o, now), dead = o.p.status === "dead";
+      a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0); if (!a.root.visible) continue; // got out, or arrived too late to play
+      a.set(q, { crouch: o.p.crouch, light: o.p.light && o.p.connected, gun: o.p.gun, dead, leap: o.p.lunge > 0 }, dt);
+      if (o.p.monster && !dead) { const d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z); if (d < 15 && wallsBetween({ x: q.x, y: q.y + 1.9, z: q.z }, cam.position, shutDoors(m!)) === 0) near = d; }
+      const s = strides.get(id) ?? { x: q.x, z: q.z, d: 0 }; strides.set(id, s);
+      const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved;
+      if (s.d > (o.p.monster ? SOUND.monsterStride : SOUND.stride) && !dead) {
+        s.d = 0; const spot = { x: q.x, y: q.y + 0.1, z: q.z };
+        if (o.p.monster) { if (!o.p.sneak) { audio.play("claw", spot, 1.1, SOUND.stepRange); if (Math.random() < 0.05) audio.play(Math.random() < 0.6 ? "stalker" : "growl", { ...spot, y: q.y + 1.9 }, 1.7, SOUND.farRange); } }
+        else audio.play("boot", spot, o.p.crouch ? 0.3 : o.p.sprint ? 1.15 : 0.8, o.p.crouch ? SOUND.crouchRange : SOUND.stepRange);
+      }
     }
-    for (const [id, a] of people) if (!net.others.has(id)) { a.remove(); people.delete(id); strides.delete(id); }
-    $("top").textContent = `Room ${net.code}   ${net.count} ${net.count === 1 ? "player" : "players"}`;
-    $("note").textContent = net.offline ? "Connection lost. Reconnecting..." : [...net.others.values()].some((o) => !o.connected) ? "A player lost connection" : "";
-  } else { $("top").textContent = ""; 
-    const e = cam.position, q = walker?.at;
-    $("note").textContent = q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "";
+    for (const [id, a] of people) if (!session.others.has(id)) { a.remove(); people.delete(id); strides.delete(id); }
+    // Only a monster you could actually see gets your heart going
+    if (near < 15 && !hunter && !out && phase() === "play" && (heart -= dt) < 0) { heart = 0.45 + near / 24; audio.own("heart", 0.9 - near / 24); }
+    if ((siren -= dt) < 0) { if (m!.vault === "closing" && m!.vaultLeft <= 8) { siren = m!.vaultLeft <= 3 ? 0.55 : 1; audio.play("alarm", { x: 28, y: 3, z: 1.2 }, 1.6, 70); } else if (m!.lockLeft && phase() === "play") { siren = 3; audio.own("alarm", 0.12); } }
   }
-  $("t-fly").hidden = mode !== "solo"; $("t-sneak").hidden = !walker; $("t-sneak").classList.toggle("on", !!walker?.sneaking);
+  world.alarm.intensity = m?.vault === "closing" ? 30 + 26 * Math.sin(now / 160) : m?.lockLeft ? 9 + 7 * Math.sin(now / 420) : 0;
+
+  // Words on screen
+  const n = session && phase() === "lobby" && session instanceof Net ? session.others.size + 1 : 0, e = cam.position, q = walker?.at;
+  put("top", n ? `Room ${session!.code}   ${n} ${n === 1 ? "player" : "players"}` : "");
+  put("note", session?.offline ? "Connection lost. Reconnecting..." : session && [...session.others.values()].some((o) => !o.p.connected) ? "A player lost connection"
+    : q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "");
+  if (threat && now > threat.until) threat = null;
+  const line = playing() ? prompt() : "";
+  drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: gun, touch: isTouch, pad: padSeen, watching, threat: threat ? { angle: Math.atan2(e.x - threat.x, e.z - threat.z) - look.yaw, text: threat.text } : null });
+  for (const [id, on] of [["t-fly", mode === "look"], ["t-sneak", !!walker], ["t-fire", gun || (hunter && !out)], ["t-use", !!line], ["t-reload", gun && p!.mag < PISTOL.magazine && p!.reserve > 0], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) if ($(id).hidden === on) $(id).hidden = !on;
+  $("t-sneak").classList.toggle("on", !!walker?.sneaking);
   for (const [id, on] of [["t-crouch", toggles.crouch], ["t-light", toggles.light], ["t-fly", toggles.fly]] as const) $(id).classList.toggle("on", on);
   drawBar();
-  if (menu) { if (mode === "net" && crew()) board?.refresh(); board?.frame(dt); }
-  if (!menu || seen++ % 3 === 0) world.draw(toggles.fly && mode === "solo");
+  if (menu) { if (session) tally(); board?.frame(dt); }
+  if (!menu || seen++ % 3 === 0) world.draw(toggles.fly && mode === "look" ? "fly" : hunter ? "monster" : "human", mode !== "none" && !out);
 }
+const said = new Map<string, string>();
+function put(id: string, t: string) { if (said.get(id) === t) return; said.set(id, t); $(id).textContent = t; }
 show();
 requestAnimationFrame(frame);
-if (import.meta.env.DEV) Object.assign(window, { below: { body, look, toggles, get net() { return net; }, get people() { return people; }, get walker() { return walker; }, world, audio } });
+if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, world, audio } });
