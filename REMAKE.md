@@ -4,7 +4,7 @@ Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this 
 
 ## The performance branch (`performance-overhaul`, Dec 30)
 
-**Not merged and not published: Gus decides.** Everything measured, done and left out is in PERFORMANCE.md.
+Published Dec 30, 2026 on Gus's word. The version before it is the branch `backup-2026-12-30`. Still waiting for his FPS (F3) on his laptop. Everything measured, done and left out is in PERFORMANCE.md.
 
 - `node next/tools/bench.mjs <name> [place]` measures; `ROOT=<other checkout>` measures an older version. `node next/tools/leaks.mjs` checks that memory comes back.
 - After changing a model in `models/`, run `node next/tools/pack-models.mjs`. After adding or removing a code file, run `node next/tools/preloads.mjs`. `tests/packing.mjs` fails if you forget.

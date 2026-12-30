@@ -1,6 +1,6 @@
 # Performance
 
-Branch `performance-overhaul`, December 2026. **Not merged and not published until Gus says so.** Before = the live version, `bfe2052`.
+Branch `performance-overhaul`, December 2026. Published Dec 30, 2026 on Gus's word. Before = `bfe2052`, kept as the branch `backup-2026-12-30`.
 
 How it was measured: `node next/tools/bench.mjs <name>`, nine places, the same camera spots, Balanced (`medium`), 682 x 308. The tool counts every call to WebGL itself.
 The machine has **no graphics card**. Draw calls, triangles, memory, shaders and downloads are the same on any computer. Times are not: they only compare before with after.
