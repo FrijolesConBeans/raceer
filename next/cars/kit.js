@@ -2,11 +2,19 @@
 import * as T from 'three';
 import { wheelLocal } from '../drive/index.js';
 import { finish, kindOf, KIND } from './finish.js';
+import { PACKED } from './packed.js';
 
-const files = {};
-export const model = name => files[name] ||= Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')])
-  // ?v=2: until Dec 26, 2026 browsers kept models for a day, and showed the old C5 after it was replaced. Now they ask first (vercel.json).
-  .then(([g, m]) => new g.GLTFLoader().setMeshoptDecoder(m.MeshoptDecoder).loadAsync(new URL('../../models/' + name, import.meta.url).href + '?v=2')).then(g => g.scene).catch(e => { delete files[name]; throw e; });
+const files = {}, MODELS = new URL('../../models/', import.meta.url).href;
+// What players get is models/web/, made by tools/pack-models.mjs: the same models, zipped, with smaller pictures. Its name carries a print of its contents, so a browser can
+// keep it for good and still gets a changed one at once. A browser that can't unzip gets the plain file.
+async function fetched(name) {
+  if (PACKED[name] && globalThis.DecompressionStream) try {
+    const r = await fetch(`${MODELS}web/${name}.gz?${PACKED[name]}`); if (r.ok) { const b = await r.arrayBuffer(), h = new Uint8Array(b, 0, 2); return h[0] === 0x1f && h[1] === 0x8b ? await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : b; } // some servers unzip it on the way
+  } catch (e) { console.warn('the plain model instead', name, e); }
+  const r = await fetch(MODELS + name + '?v=2'); if (!r.ok) throw new Error(name + ' ' + r.status); return r.arrayBuffer();
+}
+export const model = name => files[name] ||= Promise.all([fetched(name), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/libs/meshopt_decoder.module.js')])
+  .then(([b, g, m]) => new g.GLTFLoader().setMeshoptDecoder(m.MeshoptDecoder).parseAsync(b, MODELS)).then(g => g.scene).catch(e => { delete files[name]; throw e; });
 
 let haloMap = null;
 export const halo = () => haloMap ||= (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 1, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.2, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();

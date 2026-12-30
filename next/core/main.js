@@ -22,11 +22,12 @@ import { createStreetCareer, rivalFeel, tuned as withParts } from '../career/str
 import { DEFAULT_LOOK, lookOption } from '../cars/custom-options.js';
 import { variant } from '../cars/charger.js';
 import { houstonCar } from '../drive/houston.js';
+import { ahead } from './preloads.js';
 
 const DT = 1 / 60, $ = id => document.getElementById(id);
 const events = createEvents(), save = createSave(), input = createInput(), menu = createMenu($('menu')), S = save.settings, career = createCareer({ events }), street = createStreetCareer({ events }), sound = createSound(events, save);
 const PLACES = { akagi: () => import('../places/akagi.js'), momiji: () => import('../places/momiji.js'), desert: () => import('../places/desert.js'), houston: () => import('../places/houston.js') }, PLACE_LIST = [['akagi', 'Akagi'], ['momiji', 'Momiji Pass'], ['desert', 'Desert'], ['houston', 'Houston']];
-const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), charger: own('charger'), gt: own(document.documentElement.dataset.game === 'roam' ? 'gtwide' : 'gt'), c5: own('c5'), mustang: own('mustang'), jeep: own('jeep'), a80: own('a80'), m4: own('m4'), svj: own('svj') };
+const own = id => () => import('../cars/models.js').then(m => ({ build: o => m.build(id, o), ahead: o => m.fetchAhead(id, o) })), ours = id => () => import('../cars/ours.js').then(m => ({ build: o => m.build(id, o), ahead: o => m.fetchAhead(id, o) })), LOOKS = { kaze: ours('kaze'), suzume: ours('suzume'), tsubame: ours('tsubame'), charger: own('charger'), gt: own(document.documentElement.dataset.game === 'roam' ? 'gtwide' : 'gt'), c5: own('c5'), mustang: own('mustang'), jeep: own('jeep'), a80: own('a80'), m4: own('m4'), svj: own('svj') };
 const tape = createRecorder(); let sea = createSea($('sea')), room = null, game = null, pals = null, lobby = null, heard = null; // lobby: the list of open rooms.
 // pals: the room shared with a friend (next/net), once opened. heard: the last we know of their car
 const REACH_OUT = .3; // room: the garage behind the menus. game: everything that exists only while a place is loaded
@@ -139,6 +140,7 @@ function start(session) { if (busy) { wish = session; return busy; } return busy
 async function load(session) {
   giveUp(); shopping = false; atCareer = !!session.career; lobby?.look(false); if (!session.race?.friend) { pals?.quit(); pals?.cancel(); }
   const say = menu.loading(PLACE_LIST.find(p => p[0] === session.place)[1]); room?.then(r => r?.rest());
+  fetchCars(session);
   try {
     if (game && (game.placeId !== session.place || game.time !== timeOf(session.place))) close();
     if (!game) await open(session, say);
@@ -149,6 +151,11 @@ async function load(session) {
     if (app.which === 'roam' && session.race && !session.race.friend && !session.event && !session.career) save.markStreet(session.route);
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
+}
+// Everything this session needs from the server, asked for at once and at the start: the code, the place, the car with its cockpit, the rivals. The place takes a while to build, and meanwhile it all arrives.
+function fetchCars(session) {
+  ahead('drive', session.place, ...(session.place === 'houston' ? ['city'] : []), ...(session.race ? ['race'] : [])); const mine = !session.career && S.build === 'mine' && street.owns(session.car), get = (id, o) => LOOKS[id]?.().then(m => m.ahead(o)).catch(() => {});
+  if (game?.carId !== session.car) get(session.car, variant(session.car, session.career || mine ? street.look(session.car) : null)); if (session.race?.cars) for (const c of session.race.cars) get(c.id || c, { lite: true }); else if (app.which === 'roam' && !session.route && !game?.fleet) get('svj', { lite: true });
 }
 // Draw everything once in a corner of the hidden canvas, so the graphics card has all of it before the first corner and not at it.
 function preload({ scene, renderer, camera, world, fit }) {

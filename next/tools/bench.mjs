@@ -8,7 +8,7 @@ import { brotliCompressSync, constants } from 'node:zlib';
 import { dirname, extname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const here = fileURLToPath(new URL('../../', import.meta.url)), root = process.env.ROOT ? resolve(process.env.ROOT) + '/' : here, need = createRequire(import.meta.url), { chromium } = need('playwright'), three = dirname(need.resolve('three')), CDN = 'https://cdn.jsdelivr.net/npm/three@0.170.0/', out = here + 'next/tools/out/';
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.jpg': 'image/jpeg', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.ktx2': 'image/ktx2', '.jpg': 'image/jpeg', '.png': 'image/png', '.gz': 'application/gzip' };
 const [, , name = 'now', ...only] = process.argv, level = process.env.LEVEL || 'medium', city = (spots, o = {}) => ({ url: '/roam/', session: { place: 'houston', route: null, race: null, car: 'gt' }, spots, ...o });
 export const SCENES = {
   downtown: city([[-24, 105], [-494, -221], [330, -190], [-300, 40], [-650, 40], [131, -42]]),

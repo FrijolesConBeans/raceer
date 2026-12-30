@@ -8,6 +8,7 @@ const CARS = { // shift = where the borrowed cockpit sits in this body, compared
   tsubame: { body: lite => import('./tsubame-body.js').then(m => m.buildTsubame(lite)), length: 4.3, tail: [.62, .70, -2.10], head: [.62, .47, 2.08], shift: [0, -.215, .30] },
 };
 
+export function fetchAhead(id, { lite = false } = {}) { if (!lite) model('cabin.glb').catch(() => {}); }
 export async function build(id, { lite = false, police = false } = {}) {
   const C = CARS[id], shift = new T.Vector3(...C.shift);
   const group = new T.Group(), body = await C.body(lite), size = new T.Box3(), v = new T.Vector3(), mats = new Set(), steeringWheel = new T.Group();

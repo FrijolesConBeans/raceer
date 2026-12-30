@@ -48,6 +48,8 @@ function merge(list) {
   const idx = new Uint32Array(list.reduce((s, x) => s + x.idx.length, 0)); let o = 0, base = 0; for (const x of list) { for (let i = 0; i < x.idx.length; i++) idx[o + i] = x.idx[i] + base; o += x.idx.length; base += x.pos.length / 3; } g.setIndex(new T.BufferAttribute(idx, 1)); return g;
 }
 
+// The files a car is made of, to start fetching them while the place is still being built.
+export function fetchAhead(id, { lite = false, body = id, dash } = {}) { const C = CARS[body], cabin = { z: 'cabin.glb', c5: 'c5-interior.glb', svj: 'svj-dash.glb' }[C.cabin] || `${dash ? 'charger-' + dash : C.cabin}-cabin.glb`; for (const f of [`${lite ? 'lite' : 'drive'}/${body}.glb`, ...(lite ? [] : [cabin])]) model(f).catch(() => {}); }
 export async function build(id, { lite = false, police = false, body: shape = id, dash } = {}) { // body: another model of the same car. dash: which of its cockpits
   const C = CARS[shape], source = await model(`${lite ? 'lite' : 'drive'}/${shape}.glb`), group = new T.Group(), body = new T.Group(), size = new T.Box3(), v = new T.Vector3(), I = new T.Matrix4(); group.add(body, underShadow(C.length)); source.updateMatrixWorld(true);
   const mats = new Map(), sides = new Map(), lamps = { tail: [], head: [], reverse: [] }, hidden = [], hood = { value: false };
