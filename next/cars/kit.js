@@ -48,10 +48,13 @@ export function mount(look, spec) {
     brake += ((brakes > .04 ? 1 : 0) - brake) * .45; for (const m of L.tail) m.emissiveIntensity = (night ? 1.1 : .55) + brake * 2.6; for (const m of L.reverse) m.emissiveIntensity = car.gear < 0 ? 2.4 : 0; for (const m of L.head) m.emissiveIntensity = night ? 3 : 1.3;
     for (const s of tails) { s.material.opacity = brake * .85 + (night ? .3 : .06); } for (const s of heads) s.material.opacity = night ? .8 : .25;
   }
+  // Houston's cars are lower in the physics already (spec.drop), so the picture must not lower them again. An engine swap also moves the middle of the car a little.
+  let shown = null, lift = 0; const baseZ = look.group.position.z, eyeZ = eye.z;
+  const follow = spec => { const z = wheelLocal(spec, 0).z - rest[0].z; lift = spec.houston ? spec.drop || 0 : 0; shown = spec; look.group.position.z = baseZ + z; eye.z = eyeZ + z; };
   return { ...look, holder, eye, settle,
     pose(pos, quat, car, dt, info = {}) {
-      holder.position.copy(pos); holder.quaternion.copy(quat);
-      car.wheels.forEach((w, i) => { const v = look.wheels[i]; v.rotation.x = w.spin; if (i < 2) v.rotation.y = w.steer; const travel = w.y - rest[0].y; v.position.y = at[i].y + drop + (drop > 0 ? Math.min(travel, .05 - drop * .7) : travel); /* a low car's wheels stay out of its fenders */ const h = look.hubs?.[i]; if (h) { h.rotation.y = v.rotation.y; h.position.y = v.position.y; } });
+      holder.position.copy(pos); holder.quaternion.copy(quat); if (shown !== car.spec) follow(car.spec); look.group.position.y = base - drop + lift; eye.y = eyeY - drop + lift;
+      car.wheels.forEach((w, i) => { const v = look.wheels[i]; v.rotation.x = w.spin; if (i < 2) v.rotation.y = w.steer; const travel = w.y - rest[0].y - lift; v.position.y = at[i].y + drop + (drop > 0 ? Math.min(travel, .05 - drop * .7) : travel); /* a low car's wheels stay out of its fenders */ const h = look.hubs?.[i]; if (h) { h.rotation.y = v.rotation.y; h.position.y = v.position.y; } });
       look.steeringWheel.rotation.z = -car.steerAngle * 4; look.gauges(dt, car, info); lights(car, info);
     } };
 }

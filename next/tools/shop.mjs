@@ -9,8 +9,8 @@ const rows=()=>page.evaluate(()=>[...document.querySelectorAll('#menu .rows butt
 const settle=()=>page.waitForTimeout(2200);
 let n=0; const shot=async name=>{ if(want.length&&!want.some(w=>name.startsWith(w)))return; await settle(); console.log(name, await page.evaluate(()=>[document.querySelectorAll('#room canvas').length,document.querySelector('#room canvas')?.style.opacity].join())); await g.shot(`shop-${size}-${car}-${String(n++).padStart(2,'0')}-${name.replace(/\W+/g,'_')}`); };
 await page.emulateMedia({reducedMotion:'reduce'}); await page.reload(); await page.waitForSelector('.rows button'); await page.waitForTimeout(800); await click('Career'); await page.waitForTimeout(2500);
-for (const [room,groups] of [['Garage',['Paint and panels','Lights and glass','Wheels and smoke']],['Parts shop',['Wheels and stance','Body kit']]]) { await click(room); await page.waitForTimeout(600);
-  if(room==='Parts shop') for (const p of ['Engine','Turbo','Camshaft','Gearbox','Brakes','Suspension grade','Weight','Nitrous']) { if(want.length&&!want.includes(p))continue; await click(p); await shot(p); await click('Back'); await page.waitForTimeout(100); }
+for (const [room,groups] of [['Garage',['Paint and panels','Lights and glass','Wheels and smoke']],['Parts shop',['Ride height and aero','Wheels and stance','Body kit']]]) { await click(room); await page.waitForTimeout(600);
+  if(room==='Parts shop') for (const p of ['Engine','Turbo','Supercharger','Camshaft','Gearbox','Brakes','Suspension grade','Weight','Nitrous']) { if(want.length&&!want.includes(p))continue; await click(p); await shot(p); await click('Back'); await page.waitForTimeout(100); }
   for (const s of groups) { await click(s); for (const r of (await rows()).slice(0,-1)) { if(want.length&&!want.includes(r))continue; await click(r); for(let i=0;i<+(process.argv[5]||2);i++) await page.keyboard.press('ArrowRight'); await shot(r); await click('Back'); await page.waitForTimeout(100);} await click('Back'); }
   await click('Back'); await page.waitForTimeout(300); }
 console.log(g.errors.slice(0,4)); await g.close();

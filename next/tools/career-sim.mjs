@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createStreetCareer, tuned, STARTERS } from '../career/street.js';
 import { CAR_PRICES, EVENTS } from '../career/street-catalog.js';
+import { atBoost } from '../career/build.js';
 import { LEVELS } from '../race/ai.js';
 import { racingLine, estimate } from '../race/line.js';
 import { createEastEnd } from '../places/east-end-city.js';
@@ -12,7 +13,7 @@ export const AVERAGE = [1, 2, 3].map(k => ({ skill: .69, drift: 24000, seed: k *
 
 // Whole careers, played by the numbers. A race is the time the player's car needs on that road at their skill against the rivals' cars, with good days and bad ones.
 const lines = {}; const line = id => lines[id] ||= racingLine(city.route(id), !STREET_RACES[id].open);
-const times = new Map(), time = (route, spec, nerve, laps) => { const k = `${route}|${spec.id}|${spec.torque}|${spec.mass}|${spec.mu[0]}|${spec.eff}|${nerve.toFixed(2)}|${laps}`; let t = times.get(k); if (!t) times.set(k, t = estimate(line(route), spec, 'street', nerve, laps)); return t; };
+const times = new Map(), time = (route, spec, nerve, laps) => { const k = `${route}|${spec.id}|${spec.torque}|${spec.mass}|${spec.mu[0]}|${spec.eff}|${spec.turbo?.gain}|${spec.redline}|${spec.final}|${spec.front}|${nerve.toFixed(2)}|${laps}`; let t = times.get(k); if (!t) times.set(k, t = estimate(line(route), atBoost(spec), 'houston', nerve, laps)); return t; };
 const rivals = new Map(), rival = r => { const k = r.car + JSON.stringify(r.parts); if (!rivals.has(k)) rivals.set(k, tuned(r.car, r.parts)); return rivals.get(k); };
 export const LADDER = ['c5', 'a80', 'charger', 'm4', 'tsubame', 'svj'];
 
@@ -24,7 +25,7 @@ export function play({ skill, drift, seed, most = 320, onEnter }) { // onEnter(e
     for (const id of [...C.cars].sort((a, b) => CAR_PRICES[b] - CAR_PRICES[a])) {
       C.choose(id);
       for (const p of C.parts(id)) C.fitPart(p.key, Math.max(...p.owned), id);
-      for (const key of ['turbo', 'engine', 'weight', 'tyres']) for (let t = C.parts(id).find(p => p.key === key).tier - 1; t >= 0 && !C.canEnter(e.id).ok && e.rules.most; t--) C.fitPart(key, C.parts(id).find(p => p.key === key).owned.filter(x => x <= t).pop(), id);
+      for (const key of ['turbo', 'blower', 'engine', 'weight', 'tyres']) for (let t = C.parts(id).find(p => p.key === key).tier - 1; t >= 0 && !C.canEnter(e.id).ok && e.rules.most; t--) C.fitPart(key, C.parts(id).find(p => p.key === key).owned.filter(x => x <= t).pop(), id);
       if (C.canEnter(e.id).ok) return true;
     }
     return false;
@@ -51,8 +52,8 @@ export function play({ skill, drift, seed, most = 320, onEnter }) { // onEnter(e
     // Buy the next car when there is money and level for it; spare cash goes into parts for the best car.
     for (const id of LADDER) if (!at[id] && C.buyCar(id).ok) at[id] = n;
     const next = LADDER.find(id => !at[id]), best = [...C.cars].sort((a, b) => CAR_PRICES[b] - CAR_PRICES[a])[0];
-    if (C.setup(best).set !== 'street') C.buySet('street', best); // a Street set for whatever they drive most, as soon as it can be had
-    const offers = C.parts(best).flatMap(p => p.tiers.filter(t => t.ok && t.tier === Math.max(...p.owned) + 1).map(t => ({ ...t, key: p.key }))).sort((a, b) => a.price - b.price);
+    if (C.setup(best).set !== 'street') C.buySet('street', best); // Street pieces for whatever they drive most, as soon as they can be had
+    const offers = C.parts(best).flatMap(p => p.key === 'blower' ? [] : p.tiers.filter(t => t.ok && t.tier === Math.max(...p.owned) + 1).map(t => ({ ...t, key: p.key }))).sort((a, b) => a.price - b.price);
     if (offers[0] && offers[0].price <= C.money * (next ? .2 : 1)) C.buyPart(offers[0].key, offers[0].tier, best);
     if (at.svj && EVENTS.every(x => tries[x.id])) break;
   }

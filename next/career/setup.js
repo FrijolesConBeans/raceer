@@ -1,22 +1,34 @@
-// Houston career: the car's setup decides how it drives. Tires, suspension and differential each come in four kinds. Three of the same
-// kind are a full set, and a full set gives that driving feel. Anything else drives like Street with a little less grip.
-import { FEELS } from '../drive/index.js';
-
+// Houston career: tires, suspension and differential each come in four kinds. Every one works by itself, from the moment it is fitted, on any car and in any mix.
+// Three of a kind have no bonus: they go well together because of what each one does. What they do is in build.js (TIRES, SPRINGS, DIFFS); here is what they are called and cost.
 export const PIECES = { tires: 'Tire type', springs: 'Suspension type', diff: 'Differential' };
-// cost: one piece, as a share of the car's price on top of the flat part. feel: which one of FEELS the full set gives.
+// cost: one piece, as a share of the car's price on top of the flat part.
 export const SETS = {
-  street: { name: 'Street', feel: 'street', level: 1, cost: .01, about: 'Planted and easy to trust. Quick off the line, and it only slides if you ask.' },
-  rally: { name: 'Rally', feel: 'rally', level: 2, cost: .02, about: 'Loose and honest. Steer it with the gas, and catch the slides yourself.' },
-  drift: { name: 'Drift', feel: 'drift', level: 2, cost: .02, about: 'Kicks out easily and holds long slides. Best for drift trials, slower in races.' },
-  grip: { name: 'Grip', feel: 'arcade', level: 4, cost: .04, about: 'Sticks like glue and launches hard. The fastest way round a corner.' },
+  street: { name: 'Street', level: 1, cost: .01, about: 'A little better everywhere, with nothing to get used to.' },
+  rally: { name: 'Rally', level: 2, cost: .02, about: 'Soft and easy to catch, and at home off the road. Gives up some grip on the street.' },
+  drift: { name: 'Drift', level: 2, cost: .02, about: 'The tail moves early, slides stay held on the gas, and it comes back slowly. Slower in races.' },
+  grip: { name: 'Grip', level: 4, cost: .04, about: 'The fastest way round a corner. Past the limit it lets go sooner and harder.' },
+};
+// What one piece does, and what it costs you: shown in the shop next to the measured numbers.
+export const PIECE_NOTES = {
+  tires: {
+    stock: ['Factory tires', ''], street: ['A bit more grip at both ends', ''], rally: ['Lets go gently, and grips on grass and dirt', 'Less grip on the street'],
+    drift: ['Front bites, rear slides early and comes back slowly', 'Less grip from the rear, so slower launches'], grip: ['Much more grip, most of it at the rear', 'Lets go suddenly, and poor on grass'],
+  },
+  springs: {
+    stock: ['Factory springs and bars', ''], street: ['Rolls less and settles sooner', 'Rides a little harder'], rally: ['Soft. Soaks up curbs and bumps', 'Leans more, and answers slower'],
+    drift: ['A stiff rear bar, so the tail comes round easily', 'Loose at speed'], grip: ['Flat and quick to turn', 'Rides hard, and skips a little over bumps'],
+  },
+  diff: {
+    stock: ['Factory differential', ''], street: ['Puts more of the gas down out of corners', ''], rally: ['Pulls with both wheels, steady when you lift', 'Pushes wide in tight turns'],
+    drift: ['Locks both driven wheels together on the gas', 'Fights tight turns at low speed'], grip: ['Locks on the gas, free when you lift', 'The rear steps out if you are clumsy with the gas'],
+  },
 };
 export const PIECE_FLAT = 200;
 export const CHARGER_ENGINE = 'Comes with the supercharger, up through the hood';
-const KEYS = Object.keys(PIECES), LOSS = .06, BACK = .015; // grip a stock car gives up, and what each piece that isn't stock gives back
-const isKind = k => k === 'stock' || Object.hasOwn(SETS, k);
+const KEYS = Object.keys(PIECES), isKind = k => k === 'stock' || Object.hasOwn(SETS, k);
 
 export const stockSetup = () => Object.fromEntries(KEYS.map(k => [k, { fitted: 'stock', owned: {} }]));
-// Cars from before setups existed drove as Street, so they keep that for nothing.
+// Cars from before setups existed got the Street pieces, and keep them for nothing.
 export const streetSetup = () => Object.fromEntries(KEYS.map(k => [k, { fitted: 'street', owned: { street: 0 } }]));
 export function readSetup(old) {
   if (!old || typeof old !== 'object') return streetSetup();
@@ -27,20 +39,10 @@ export function readSetup(old) {
   }
   return out;
 }
-
 export const kindsOf = setup => Object.fromEntries(KEYS.map(k => [k, setup[k].fitted]));
-// What three kinds add up to: { set, feel, grip, best, count }. best = the kind there is most of, count = how many.
+// What three pieces are called together: { set, best, count }. best = the kind there is most of, count = how many. Only a name: nothing here changes the car.
 export function result(kinds) {
   const list = KEYS.map(k => kinds[k]).filter(k => k !== 'stock' && isKind(k)), many = kind => list.filter(k => k === kind).length;
-  const best = list.reduce((a, b) => many(b) > many(a) ? b : a, list[0] || null), count = best ? many(best) : 0, set = count === KEYS.length ? best : null;
-  return { set, best, count, feel: set ? SETS[set].feel : 'street', grip: set ? 1 : 1 - LOSS + BACK * list.length };
+  const best = list.reduce((a, b) => many(b) > many(a) ? b : a, list[0] || null), count = best ? many(best) : 0;
+  return { set: count === KEYS.length ? best : null, best, count };
 }
-// The car as its setup makes it. setup.feel is what the game drives it in; setup.grip is kept so the class can ignore it.
-export function withSetup(spec, kinds) {
-  const { feel, grip } = result(kinds);
-  return { ...spec, mu: spec.mu.map(m => m * grip), setup: { feel, grip } };
-}
-export const withoutLoss = spec => spec.setup ? { ...spec, mu: spec.mu.map(m => m / spec.setup.grip) } : spec;
-// Grip on the screen: a feel has tires of its own, measured against Street.
-const mean = a => (a[0] + a[1]) / 2;
-export const feelGrip = spec => mean(FEELS[spec.setup?.feel || 'street'].grip) / mean(FEELS.street.grip);

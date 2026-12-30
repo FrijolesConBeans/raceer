@@ -85,11 +85,11 @@ export function step(car, inp, place, dt) {
 
   // Brake pressure (Brake sensitivity setting), and reverse after a short wait at standstill.
   const sens = clamp(inp.brakeSensitivity ?? BRAKE_DEFAULT, 0, 100) / 100, last = car._brakePressure || 0;
-  car._brakePressure = car._rev ? 0 : last + clamp(pedal ** (1.8 - .8 * sens) - last, -14 * dt, dt / (inp.keyboard ? .34 : .13));
+  car._brakePressure = car._rev ? 0 : last + clamp(pedal ** (1.8 - .8 * sens) - last, -14 * dt, dt / (inp.keyboard ? .34 : .13) * (C.pedal?.rate || 1));
   car._reverseWait = pedal < .1 || car._rev ? 0 : speed > .4 ? .4 : Math.max(0, (car._reverseWait || 0) - dt);
   if (!car._rev && pedal > .1 && thr < .1 && vx < 1 && !car._reverseWait) car._rev = true;
   else if (car._rev && thr > .1 && vx > -1) { car._rev = false; car._g = 1; }
-  const rev = car._rev, dir = rev ? -1 : 1, gas = rev ? pedal : thr, foot = rev ? thr : car._brakePressure;
+  const rev = car._rev, dir = rev ? -1 : 1, gas = rev ? pedal : thr, foot = rev ? thr : C.pedal ? car._brakePressure ** C.pedal.power : car._brakePressure;
 
   // Steering. Stick = cornering force: work out the wheel angle a settled car would need for it, then let the castor
   // follow whatever the front axle is really doing beyond that (this is the countersteer).

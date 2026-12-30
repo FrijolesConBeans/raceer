@@ -13,19 +13,20 @@ export const LEVEL_REP = [0, 150, 350, 600, 900, 1300, 1800, 2400, 3100, 3900, 4
 export const TIER_NAMES = ['Stock', 'Street', 'Sport', 'Race'];
 export const TIER_LEVELS = [1, 1, 5, 10];
 export const PART_FLAT = 500;
+// about: what you notice. but: what it costs you, where there is something.
 export const PART_LIST = {
-  engine: { name: 'Engine', about: 'More pull at every rev', cost: [.06, .11, .18] },
-  turbo: { name: 'Turbo', about: 'Much more at high revs, a little less down low', cost: [.06, .11, .17] },
-  cam: { name: 'Camshaft', about: 'A choppier idle, more pull up high and a little less down low', cost: [.02, .04, .07] },
-  gearbox: { name: 'Gearbox', about: 'Closer gears that lose less power', cost: [.04, .07, .11] },
-  tyres: { name: 'Tire grade', about: 'More grip in corners and under braking, on any type of tire', cost: [.05, .09, .14] },
-  brakes: { name: 'Brakes', about: 'Stops harder with less pedal', cost: [.03, .05, .08] },
-  suspension: { name: 'Suspension grade', about: 'Sits flatter and settles quicker', cost: [.03, .06, .09] },
-  weight: { name: 'Weight', about: 'Parts taken out, so everything is lighter', cost: [.05, .09, .14] },
-  nitrous: { name: 'Nitrous', about: 'A burst of extra push that refills', cost: [.04, .07, .11] },
+  engine: { name: 'Engine', about: 'More pull at every rev', but: '', cost: [.06, .11, .18] },
+  turbo: { name: 'Turbo', about: 'A big shove once it spins up', but: 'You wait for it, longer the bigger it is, and it is a little weaker off boost', cost: [.06, .11, .17] },
+  blower: { name: 'Supercharger', about: 'Strong from low revs, with no waiting', but: 'Adds weight, and gives less at the top. It takes the turbo\'s place', cost: [.06, .11, .17] },
+  cam: { name: 'Camshaft', about: 'Pulls harder and revs higher at the top, with a choppier idle', but: 'Weaker at low revs', cost: [.02, .04, .07] },
+  gearbox: { name: 'Gearbox', about: 'Shifts faster, and shorter gears pull harder', but: 'Can cost top speed on the highway', cost: [.04, .07, .11] },
+  tyres: { name: 'Tire grade', about: 'Wider tires of the same kind, the rear ones most', but: '', cost: [.05, .09, .14] },
+  brakes: { name: 'Brakes', about: 'Bites sooner and stops shorter. A light press stays gentle', but: '', cost: [.03, .05, .08] },
+  suspension: { name: 'Suspension grade', about: 'Better dampers: leans less and settles quicker', but: '', cost: [.03, .06, .09] },
+  weight: { name: 'Weight', about: 'Parts taken out: quicker to speed up, turn and change direction', but: '', cost: [.05, .09, .14] },
+  nitrous: { name: 'Nitrous', about: 'A burst of extra push that refills', but: 'It can light up the tires', cost: [.04, .07, .11] },
 };
-// What a tier changes, per step (tier 3 = three steps).
-export const STEPS = { engine: .05, turboTop: .055, turboLow: .012, camTop: .02, camLow: .01, gearShort: .005, gearEff: .018, tyres: .025, brakes: .07, arb: .14, damping: .09, weight: .03 };
+// What each tier changes is in build.js.
 export const NITROUS = [null, { tank: 2.5, push: .3, refill: 30 }, { tank: 3.5, push: .45, refill: 25 }, { tank: 5, push: .6, refill: 20 }];
 
 // Police. All by stars, index 0 to 5.

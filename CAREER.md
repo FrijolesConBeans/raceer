@@ -10,13 +10,43 @@ Need for Speed style career inside Free Roam: cash, reputation, cars you buy, pa
 - Own cash and garage. Rally's career (`next/career/index.js`) is left alone.
 - Pick a cheap starter. Slow climb: fast cars take real work.
 - Publish each piece to main when its checks pass.
-- Later that day: **the parts decide the driving feel.** No feel menu in the career. It takes a full matching set of three (tire type, suspension type, differential); a stock or mixed car drives like Street with a bit less grip. Drift trials can be entered on any tires and drive on what is fitted, no more free Drift. Free modes and Rally keep the menu.
+- Later that day (changed on Dec 29, see below): **the parts decide the driving feel.** No feel menu in the career. It takes a full matching set of three (tire type, suspension type, differential); a stock or mixed car drives like Street with a bit less grip. Drift trials can be entered on any tires and drive on what is fitted, no more free Drift. Free modes and Rally keep the menu.
 - **The Charger** is Gus's own pair of models. In the career you buy the regular one; with the last engine (Race) fitted it is the Super, with the supercharger through the hood. Everywhere else it is always the Super. The chrome dash comes with it, the walnut one with the boost gauge is bought (look slot `dash`). `cars/charger.js` picks the model.
 - **Cheat, on purpose.** Up, up, down, down, left while a menu is open: arrow keys, the D-pad, or the mouse (wheel up twice, down twice, left click). It gives $999,999,999, level 20 and every car, part and look in both careers. From then on nothing at all is written until the page is loaded again, not even a best time or a setting: `core/disk.js` is the only door to the browser's storage, and `core/secret.js` shuts it. Save through `disk`, never through `localStorage`.
 - **The shop's camera** goes to the part you are on (`ui/views.js`, moved by `ui/showroom.js`). Parts hidden in the car (engine, turbo, camshaft, gearbox, brakes, suspension, differential, weight, nitrous) float there as models that change with the tier (`cars/part-models.js`); the Charger's last engine is on the car itself. Garage: Paint and panels, Lights and glass, Wheels and smoke. Parts shop: Wheels and stance, Body kit. `node next/tools/shop.mjs` takes a picture of each.
-- **Looks** are never more than looks: ride height, stance and flares don't touch `drive/`. Panel colors follow the models' own gaps (`cars/custom-zones.js`); scoops, flares, canards and exhausts are `cars/custom-kit.js`; stance, calipers, lamps and tire letters are `cars/custom-details.js`. Gus didn't want stripes, race numbers, shop logos or color sliders (asked Dec 25).
+- **Looks** are never more than looks: stance and flares don't touch `drive/`; ride height and the wings do since Dec 29. Panel colors follow the models' own gaps (`cars/custom-zones.js`); scoops, flares, canards and exhausts are `cars/custom-kit.js`; stance, calipers, lamps and tire letters are `cars/custom-details.js`. Gus didn't want stripes, race numbers, shop logos or color sliders (asked Dec 25).
 - **Traffic** in Free Roam and the career, only while driving alone and freely. Hitting a civilian never raises heat. **Race lights:** orange not won, blue when a new race opened where you won one, green all won, red retry, purple drift. **The tutorial** (`ui/tutorial.js`) shows once on the first Career screen, and again from Settings.
 - **Idle and camshaft.** Every car has its own idle (`IDLE` in `sound/engines.js`), the Charger's is the lumpiest; the camshaft (any car) makes it choppier with each tier, and you hear it when you pick one in the shop (`idle` in `sound/index.js`).
+
+## How the Houston cars drive (Dec 29, 2026)
+
+This replaces the full-set rule of Dec 25. **Every part works by itself, the moment it is fitted, in any mix.** No sliders, no set bonus, no penalty for mixing.
+
+- `drive/houston.js` has the factory cars. Their spec carries `houston: true`, and only that switches `step()` to the Houston path: the engine gives what it gives, the tires limit it, no launch help, no hand on the nose in a slide. Solo Drive, street races, drift trials and the career use it. Rooms, races with a friend, Rally and the feels in the menu don't.
+- `career/build.js` makes one car out of the factory car and what is fitted, always from stock. `C.spec()` is that car for the shop, the class, the race and the drive.
+- `career/measure.js` drives a build on an empty lot and says what changed. `tools/houston-lab.mjs` drives it on real streets, with a full log (`LOG=file.csv`).
+
+What each thing you can buy changes (tests: `tests/builds.mjs`, `tests/houston-handling.mjs`):
+
+| Option | Changes | Costs you |
+|---|---|---|
+| Engine | torque at every rev, +5% a step | - |
+| Turbo | +8, 15, 23% once it spins up, later and slower the bigger it is | waiting, a little pull off boost |
+| Supercharger | up to +11, 19, 27% at low revs, about half of that near the redline, at once | 19 to 29 kg, takes the turbo's place |
+| Camshaft | +3.5% a step up high, revs higher | 3.5% a step down low |
+| Gearbox | shift time -20, -40, -62%, shorter gears | top speed, or one more gear change on the highway |
+| Tire grade | width: +2.2, 4, 5.4% grip in front, +3, 5.4, 7.4% at the rear | - |
+| Brakes | +8% force a step, quicker bite, light press unchanged | the tires still set the limit |
+| Suspension grade | +20% damping a step, slightly stiffer bars | - |
+| Weight | -3% a step: mass, inertia, springs | - |
+| Nitrous | extra torque through the driven wheels | wheelspin |
+| Tire type | grip front and rear, how it lets go, grip off the road | see `PIECE_NOTES` in `career/setup.js` |
+| Suspension type | springs, bars, dampers, front to rear balance | see `PIECE_NOTES` |
+| Differential | torque moved between the driven wheels, on and off the gas | see `PIECE_NOTES` |
+| Ride height | where the body and its weight sit, room before the bump stops | travel when low, lean when high |
+| Spoiler, splitter, canards, diffuser | downforce on their axle with speed squared | drag (not the diffuser) |
+
+Only looks: paint, finish, panel colors, lamps, underglow, tint, wheels, tire letters, stance, calipers, smoke, skirts, flares, scoops, exhaust tips, plates, dash.
 
 ## Who owns what
 | | Files |
@@ -41,8 +71,8 @@ C.stats(spec)                            { topSpeed (mph), zero60 (s), power (hp
 C.parts(id)                              [{ key, name, about, tier (fitted), owned (tiers owned), tiers: [{ tier, name, price, level, ok, why, spec }] }]
                                          spec = the car with that tier fitted, so the screen can show before and after
 C.buyPart(key, tier, id), C.fitPart(key, tier, id)   buying fits. Any tier can be bought directly. 0 = stock, always owned
-C.setup(id)                              { set, best, count, feel, grip, name, text, sets, pieces }: the driving setup (career/setup.js has the kinds, prices and feels)
-C.feel(id)                               which of FEELS the car drives in: street, rally, drift or arcade (the Grip set)
+C.setup(id)                              { set, best, count, name, text, sets, pieces }: tires, suspension and differential (career/setup.js has the kinds and prices)
+C.feel()                                 always 'houston': the car's own numbers
 C.buyPiece(key, kind, id), C.buySet(kind, id)   pay for what is missing and fit it. Owned pieces swap for free
 C.look(id)                               the fitted look (all keys of DEFAULT_LOOK). For the Charger also `blower`, worked out from the engine, never saved
 C.lookPrice(slot, value, id), C.ownsLook(slot, value, id)

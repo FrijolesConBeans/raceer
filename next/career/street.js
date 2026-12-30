@@ -8,10 +8,12 @@ import { DEFAULT_LOOK, LOOKS_FOR_SALE, PLATE_PRICE, PLATE_MAX, lookOption } from
 import * as K from './street-catalog.js';
 import { disk as browser } from '../core/disk.js';
 import { TRAPS, TRAP_PAY } from './traps.js';
-import { PIECES, PIECE_FLAT, SETS, feelGrip, kindsOf, readSetup, streetSetup, result as setupResult, stockSetup, withSetup, withoutLoss } from './setup.js';
+import { PIECES, PIECE_FLAT, PIECE_NOTES, SETS, kindsOf, readSetup, streetSetup, result as setupResult, stockSetup } from './setup.js';
+import { build, atBoost, FUNCTIONAL } from './build.js';
+import { houstonCar } from '../drive/houston.js';
 
-// Rivals drive the way you do, so a race is as fair in Rally as in Street. Not in Drift, where they would only slide about: Rally is about as quick.
-export const rivalFeel = feel => /^drift/.test(feel) ? 'rally' : feel;
+export const FEEL = 'houston'; // the career has one way of driving: the car's own (drive/houston.js), with its parts
+export const rivalFeel = feel => /^drift/.test(feel) ? 'rally' : feel; // rivals drive the way you do
 export const STARTERS = ['kaze', 'gt', 'suzume'];
 const KEY = 'dusk.street', KEYS = Object.keys(K.PART_LIST), MPH = .44704, G = 9.81;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -19,48 +21,27 @@ const isObject = o => !!o && typeof o === 'object' && !Array.isArray(o), count =
 const round50 = n => Math.round(n / 50) * 50, dollars = n => '$' + n.toLocaleString('en-US'), no = why => ({ ok: false, why }), yes = () => ({ ok: true });
 const levelOf = rep => clamp(K.LEVEL_REP.filter(need => rep >= need).length, 1, K.LEVEL_REP.length);
 
-// ---- a car with parts fitted is an ordinary car spec, so the same physics drives it
-export function tuned(car, parts = {}) {
-  const spec = typeof car === 'string' ? CARS[car] : car, S = K.STEPS, tier = key => parts[key] || 0;
-  const light = 1 - S.weight * tier('weight'), grip = 1 + S.tyres * tier('tyres'), stiff = 1 + S.arb * tier('suspension'), damp = 1 + S.damping * tier('suspension');
-  const turbo = tier('turbo'), cam = tier('cam'), low = S.turboLow * turbo + S.camLow * cam, high = S.turboTop * turbo + S.camTop * cam, box = tier('gearbox'), times = (list, k) => list.map(x => x * k);
-  const out = {
-    ...spec,
-    torque: spec.torque * (1 + S.engine * tier('engine')),
-    // turbo and cam: a little less below about a third of the revs, rising to much more near the top
-    tq: spec.tq.map((t, i) => t * (1 - low + (high + low) * clamp((spec.rpm[i] / spec.redline - .35) / .45, 0, 1))),
-    // gearbox: the low gears move closer to the top one, which stays, so top speed is not lost
-    gears: spec.gears.map((g, i) => g * (1 + S.gearShort * box * (1 - i / (spec.gears.length - 1)))),
-    eff: spec.eff * (1 + S.gearEff * box),
-    mu: times(spec.mu, grip),
-    brake: spec.brake * (1 + S.brakes * tier('brakes')) * Math.sqrt(grip),
-    // weight: springs follow it, so the car sits at the same height. Suspension stiffens only bars and dampers, for the same reason.
-    mass: spec.mass * light, Ixx: spec.Ixx * light, Iyy: spec.Iyy * light, Izz: spec.Izz * light,
-    k: times(spec.k, light), arb: times(spec.arb, light * stiff), bump: spec.bump * light * damp, rebound: spec.rebound * light * damp,
-  };
-  // numbers a car has for one feel replace the ones above, so they need the weight taken off too
-  if (spec.own) out.own = Object.fromEntries(Object.entries(spec.own).map(([feel, o]) => [feel, o.Iyy ? { ...o, Iyy: o.Iyy * light } : o]));
-  if (cam) out.cam = cam; // heard at idle: sound/index.js
-  if (tier('nitrous')) out.nitrous = { ...K.NITROUS[tier('nitrous')] };
-  return out;
-}
+// ---- a car with parts fitted is an ordinary car spec, so the same physics drives it. How it is put together: build.js
+export const tuned = (id, parts = {}) => build(id, { parts });
+const rated = spec => rating(atBoost(spec)), classed = spec => classOf(atBoost(spec)); // class counts the turbo's boost and the tires that are really on it
 
-// ---- numbers for the screen, worked out from the physics in the feel Houston is driven in, and remembered
+// ---- numbers for the screen, measured by driving the car on the real physics, and remembered
 const flat = { surfaceAt: () => 'tarmac', heightAt: () => 0, normalAt: () => ({ x: 0, y: 1, z: 0 }), nearest: () => ({ i: 0 }), centerline: [{ x: 0, y: 0, z: 0, dirX: 0, dirZ: 1 }] };
-const known = new Map(), STEP = 1 / 30; // coarse steps: within a few hundredths of the game's 60 Hz, at half the work
+const known = new Map(), STEP = 1 / 60;
 function zeroAndStop(spec) {
-  const car = createCar(spec, { pos: { x: 0, y: .63, z: 0 }, heading: 0 }), drive = input => step(car, { feel: spec.setup?.feel || 'street', gamepad: true, ...input }, flat, STEP);
+  const car = createCar(spec, { pos: { x: 0, y: .63, z: 0 }, heading: 0 }), drive = input => step(car, { feel: FEEL, gamepad: true, assists: { tcs: true, abs: true }, ...input }, flat, STEP); // a clean start: traction control does what a good foot does
   const speed = () => Math.hypot(car.vel.x, car.vel.z), sixty = 60 * MPH;
-  for (let i = 0; i < 15; i++) drive({});
+  for (let i = 0; i < 30; i++) drive({});
   let time = 0, before = 0;
   while (speed() < sixty && time < 30) { before = speed(); drive({ throttle: 1 }); time += STEP; }
   time -= STEP * clamp((speed() - sixty) / (speed() - before || 1), 0, 1);
   const from = speed(), z = car.pos.z;
-  for (let i = 0; i < 300 && speed() > .5; i++) drive({ brake: 1 });
+  for (let i = 0; i < 600 && speed() > .5; i++) drive({ brake: 1 });
   return { zero60: time, braking: from * from / (2 * G * Math.max(1, car.pos.z - z)) };
 }
 // The highest speed at which some gear still has more push than air and rolling drag.
-function topSpeed(spec) {
+function topSpeed(built) {
+  const spec = atBoost(built);
   const R = spec.wheelRadius, torque = rpm => { let i = 0; while (i < spec.rpm.length - 2 && rpm > spec.rpm[i + 1]) i++; return spec.torque * (spec.tq[i] + (spec.tq[i + 1] - spec.tq[i]) * clamp((rpm - spec.rpm[i]) / (spec.rpm[i + 1] - spec.rpm[i]), 0, 1)); };
   let top = 0;
   for (const gear of spec.gears) for (let v = top; v < 140; v += .25) {
@@ -74,10 +55,11 @@ function stats(spec) {
   const key = JSON.stringify(spec);
   let s = known.get(key);
   if (!s) {
-    const run = zeroAndStop(spec), rated = withoutLoss(spec), two = n => Math.round(n * 100) / 100;
+    if (known.size > 600) known.delete(known.keys().next().value);
+    const run = zeroAndStop(spec), two = n => Math.round(n * 100) / 100;
     known.set(key, s = {
-      topSpeed: Math.round(topSpeed(spec)), zero60: two(run.zero60), power: Math.round(power(spec) * 1.341), weight: Math.round((spec.mass - 75) * 2.2046), // the mass in the spec includes a driver
-      grip: two((spec.mu[0] + spec.mu[1]) / 2 * feelGrip(spec)), braking: two(run.braking), rating: rating(rated), cls: classOf(rated), // the setup never moves a car to another class
+      topSpeed: Math.round(topSpeed(spec)), zero60: two(run.zero60), power: Math.round(power(atBoost(spec)) * 1.341), weight: Math.round((spec.mass - 75) * 2.2046), // the mass in the spec includes a driver
+      grip: two((spec.mu[0] + spec.mu[1]) / 2), braking: two(run.braking), rating: rated(spec), cls: classed(spec),
     });
   }
   return { ...s };
@@ -188,7 +170,7 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     const out = [], reached = n => n > from && n <= to, suffix = { paint: ' paint', finish: ' finish', rims: ' wheels', rimColor: ' wheel color', tint: ' tint', glow: ' underglow' };
     for (const id in K.CAR_LEVELS) if (reached(K.CAR_LEVELS[id])) out.push(`Dealer: ${CARS[id].name}`);
     K.TIER_LEVELS.forEach((n, t) => { if (t && reached(n)) out.push(`${K.TIER_NAMES[t]} parts`); });
-    for (const kind in SETS) if (reached(SETS[kind].level)) out.push(`${SETS[kind].name} driving setup`);
+    for (const kind in SETS) if (reached(SETS[kind].level)) out.push(`${SETS[kind].name} tires, suspension and differential`);
     for (const slot in LOOKS_FOR_SALE) for (const o of LOOKS_FOR_SALE[slot].options) if (reached(o.level)) out.push(o.name + (suffix[slot] && o.id !== 'swanga' ? suffix[slot] : ''));
     for (const e of K.EVENTS) if (reached(e.level)) out.push(`Event: ${e.name}`);
     return out;
@@ -221,12 +203,14 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     if (!e) return no('No such event');
     if (level() < e.level) return no(`Needs level ${e.level}`);
     if (!owns(carId)) return no('You don\'t own that car');
-    const rank = cls => CLASSES.findIndex(c => c[0] === cls), mine = rank(classOf(tuned(carId, fitted(carId)))), { most, least } = e.rules;
+    const rank = cls => CLASSES.findIndex(c => c[0] === cls), mine = rank(classed(built(carId))), { most, least } = e.rules;
     if (most && mine > rank(most)) return no(`Class ${most} or lower: take some parts off`);
     if (least && mine < rank(least)) return no(`Class ${least} or higher`);
     return yes();
   }
 
+  // A turbo and a supercharger don't go on together: fitting one puts the other back on the shelf, still yours.
+  const swapInduction = (now, key, tier) => ({ ...now, ...(tier && key === 'turbo' && { blower: 0 }), ...(tier && key === 'blower' && { turbo: 0 }), [key]: tier });
   const partPrice = (id, key, tier) => tier ? round50(K.CAR_PRICES[id] * K.PART_LIST[key].cost[tier - 1] + K.PART_FLAT) : 0;
   const ownsTier = (id, key, tier) => tier === 0 || (owns(id) && has(S.cars[id].parts[key].owned, String(tier)));
   // Why a part can't be worked on at all, or null.
@@ -243,13 +227,14 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     const problem = partProblem(id, key, tier);
     if (problem) return no(problem);
     if (!ownsTier(id, key, tier)) return no('You don\'t have that part');
-    S.cars[id].parts[key].fitted = tier;
+    for (const [k, t] of Object.entries(swapInduction(fitted(id), key, tier))) S.cars[id].parts[k].fitted = t;
     save();
     return yes();
   }
 
-  // ---- the setup: which driving feel the car has
-  const kinds = id => owns(id) ? kindsOf(S.cars[id].setup) : kindsOf(stockSetup()), built = (id, parts = fitted(id), k = kinds(id)) => withSetup(tuned(id, parts), k);
+  // ---- tires, suspension and differential
+  // Everything that has to do with the car goes through here: the screens, the class, the race and the drive all get the same one.
+  const kinds = id => owns(id) ? kindsOf(S.cars[id].setup) : kindsOf(stockSetup()), looks = id => owns(id) ? S.cars[id].looks : {}, built = (id, parts = fitted(id), k = kinds(id), look = looks(id)) => build(id, { parts, kinds: k, look });
   const piecePrice = (id, kind) => round50(K.CAR_PRICES[id] * SETS[kind].cost + PIECE_FLAT), ownsPiece = (id, key, kind) => kind === 'stock' || has(S.cars[id].setup[key].owned, kind);
   // Buys what is missing out of these pieces and fits them all, or does nothing.
   function takePieces(id, keys, kind) {
@@ -271,13 +256,12 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
     const offer = (keys, kind) => {
       const missing = keys.filter(k => !(owns(id) && ownsPiece(id, k, kind))).length, price = missing ? missing * piecePrice(id, kind) : 0, need = SETS[kind]?.level || 1;
       const why = missing && level() < need ? `Needs level ${need}` : S.money < price ? short(price) : '';
-      return { kind, name: SETS[kind]?.name || 'Stock', about: SETS[kind]?.about || 'As it left the factory. A little less grip.', price, level: need, missing, ok: !why, why, fitted: keys.every(k => now[k] === kind), spec: built(id, undefined, { ...now, ...Object.fromEntries(keys.map(k => [k, kind])) }) };
+      return { kind, name: SETS[kind]?.name || 'Stock', about: SETS[kind]?.about || 'As it left the factory.', note: keys.length === 1 ? PIECE_NOTES[keys[0]][kind] : null, price, level: need, missing, ok: !why, why, fitted: keys.every(k => now[k] === kind), spec: built(id, undefined, { ...now, ...Object.fromEntries(keys.map(k => [k, kind])) }) };
     };
-    const name = mine.set ? SETS[mine.set].name : mine.count ? 'Mixed' : 'Stock';
-    const lacks = mine.best && !mine.set ? all.filter(k => now[k] !== mine.best).map(k => PIECES[k].toLowerCase()).join(' and ') : '';
+    const name = mine.set ? SETS[mine.set].name : mine.count ? 'Own mix' : 'Stock';
     return {
       ...mine, name,
-      text: mine.set ? `Full ${name} set` : mine.count ? `${SETS[mine.best].name} set ${mine.count} of 3. Still needs ${lacks}` : 'Stock setup: a little less grip',
+      text: all.map(k => `${PIECES[k].replace(' type', '')}: ${(SETS[now[k]]?.name || 'Stock').toLowerCase()}`).join(', '),
       sets: Object.keys(SETS).map(kind => ({ ...offer(all, kind), count: all.filter(k => now[k] === kind).length })),
       pieces: all.map(key => ({ key, name: PIECES[key], kind: now[key], options: ['stock', ...Object.keys(SETS)].map(kind => offer([key], kind)) })),
     };
@@ -370,7 +354,9 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
       return yes();
     },
     spec: (id = S.car) => has(CARS, id) ? built(id) : null,
-    stats, setup, feel: (id = S.car) => setupResult(kinds(id)).feel,
+    stats, setup, feel: () => FEEL, factory: id => houstonCar(id),
+    // The car with one body piece changed, for before and after. Only some of them do anything: `works` says which.
+    works: slot => FUNCTIONAL.includes(slot), lookSpec: (slot, value, id = S.car) => built(id, undefined, undefined, { ...looks(id), [slot]: value }),
     buyPiece: (key, kind, id = S.car) => takePieces(id, [key], kind), buySet: (kind, id = S.car) => takePieces(id, Object.keys(PIECES), kind),
     // ---- parts: buying fits. Owned tiers can be swapped for free.
     parts(id = S.car) {
@@ -380,9 +366,9 @@ export function createStreetCareer({ events, store } = {}) { // store: { get() -
         const owned = [0, 1, 2, 3].filter(t => ownsTier(id, key, t));
         const tiers = [0, 1, 2, 3].map(tier => {
           const can = canBuyPart(key, tier, id);
-          return { tier, name: K.TIER_NAMES[tier], price: ownsTier(id, key, tier) ? 0 : partPrice(id, key, tier), level: K.TIER_LEVELS[tier], ok: can.ok, why: can.why || '', spec: built(id, { ...mine, [key]: tier }) };
+          return { tier, name: K.TIER_NAMES[tier], price: ownsTier(id, key, tier) ? 0 : partPrice(id, key, tier), level: K.TIER_LEVELS[tier], ok: can.ok, why: can.why || '', spec: built(id, swapInduction(mine, key, tier)) };
         });
-        return { key, name: K.PART_LIST[key].name, about: K.PART_LIST[key].about, tier: mine[key] || 0, owned, tiers };
+        return { key, name: K.PART_LIST[key].name, about: K.PART_LIST[key].about, but: K.PART_LIST[key].but, tier: mine[key] || 0, owned, tiers };
       });
     },
     buyPart(key, tier, id = S.car) {

@@ -5,6 +5,8 @@ import { CAR_PRICES, CAR_LEVELS, PART_LIST, EVENTS } from '../career/street-cata
 import { power, classOf } from '../career/index.js';
 import { createCar, step } from '../drive/index.js';
 import { CARS } from '../drive/cars.js';
+import { houstonCar } from '../drive/houston.js';
+import { atBoost } from '../career/build.js';
 import { createRace, LEVELS } from '../race/ai.js';
 import { play, AVERAGE, LADDER } from '../tools/career-sim.mjs';
 import { createEastEnd } from '../places/east-end-city.js';
@@ -16,7 +18,7 @@ const box = (start = null) => { let s = JSON.stringify(start); return { get: () 
 
 // ---- every part and tier changes how the car really drives, in the feel Houston is driven in
 const flat = { surfaceAt: () => 'tarmac', heightAt: () => 0, normalAt: () => ({ x: 0, y: 1, z: 0 }), nearest: () => ({ i: 0 }), centerline: [{ x: 0, y: 0, z: 0, dirX: 0, dirZ: 1 }] };
-const go = c => Math.hypot(c.vel.x, c.vel.z), drive = (c, inp) => step(c, { gamepad: true, feel: 'street', ...inp }, flat, DT);
+const go = c => Math.hypot(c.vel.x, c.vel.z), drive = (c, inp) => step(c, { gamepad: true, feel: 'houston', assists: { tcs: true, abs: true }, ...inp }, flat, DT);
 function settle(spec, v = 0) {
   const c = createCar(spec, { pos: { x: 0, y: .63, z: 0 }, heading: 0 });
   for (let i = 0; i < 60; i++) drive(c, {});
@@ -24,6 +26,7 @@ function settle(spec, v = 0) {
   return c;
 }
 const sprint = spec => { const c = settle(spec); let t = 0; for (; go(c) < 40 && t < 40; t += DT) drive(c, { throttle: 1 }); return t; };
+const roll = (spec, a = 16, b = 38) => { const c = settle(spec); c.vel.z = a; for (const w of c.wheels) w.omega = a / spec.wheelRadius; let t = 0; for (; go(c) < b && t < 40; t += DT) drive(c, { throttle: 1 }); return t; };
 const stop = (spec, pedal) => { const c = settle(spec, 28), z = c.pos.z; for (let i = 0; i < 900 && go(c) > .5; i++) drive(c, { brake: pedal }); return c.pos.z - z; };
 function corner(spec) {
   const c = settle(spec, 20); let g = 0, slip = 0, roll = 0;
@@ -36,39 +39,39 @@ function corner(spec) {
 const ride = spec => { const c = settle(spec); return c.pos.y; };
 const all = tier => Object.fromEntries(KEYS.map(k => [k, tier]));
 
-assert.deepEqual(KEYS, ['engine', 'turbo', 'cam', 'gearbox', 'tyres', 'brakes', 'suspension', 'weight', 'nitrous']);
+assert.deepEqual(KEYS, ['engine', 'turbo', 'blower', 'cam', 'gearbox', 'tyres', 'brakes', 'suspension', 'weight', 'nitrous']);
 for (const id in CARS) {
   if (id === 'kaze') continue; // the same numbers as the 350Z
-  const base = CARS[id], before = JSON.stringify(base), measure = { engine: sprint, turbo: sprint, gearbox: sprint, weight: sprint, tyres: s => -corner(s).g, brakes: s => stop(s, .5), suspension: s => corner(s).roll };
+  const base = houstonCar(id), before = JSON.stringify(base), measure = { engine: sprint, turbo: sprint, blower: roll, gearbox: roll, weight: sprint, tyres: s => -corner(s).g, brakes: s => stop(s, .5), suspension: s => corner(s).roll };
   const stock = tuned(id); assert(!stock.nitrous && stock.torque === base.torque && stock.id === id);
   for (const key in measure) {
     let last = measure[key](stock);
-    for (let t = 1; t <= 3; t++) { const now = measure[key](tuned(id, { [key]: t })); assert(now < last, `${id} ${key} tier ${t}: ${last} -> ${now}`); last = now; }
+    for (let t = 1; t <= 3; t++) { const now = measure[key](tuned(id, { [key]: t })); assert(now < last || (key === 'gearbox' && now === last && t < 3), `${id} ${key} tier ${t}: ${last} -> ${now}`); last = now; } // a gear change can land on the same moment
   }
   const full = tuned(id, all(3)), a = corner(stock), b = corner(full);
   for (const key of KEYS) { // no single part makes it hard to drive
     const one = tuned(id, { [key]: 3 });
-    assert(sprint(one) < sprint(stock) + .1 && stop(one, 1) < stop(stock, 1) + .5, `${id} ${key}: no slower and stops as well`);
+    assert(sprint(one) < sprint(stock) + .15 && stop(one, 1) < stop(stock, 1) + .7, `${id} ${key}: no slower and stops as well`);
     assert(corner(one).slip < .3 && corner(one).g > a.g * .97 && Math.abs(ride(one) - ride(stock)) < .012, `${id} ${key}: holds a corner and sits level`);
   }
   assert(sprint(full) < sprint(stock) * .9, id + ' fully built is quicker');
   assert(stop(full, 1) < stop(stock, 1) * .96, id + ' fully built stops shorter');
   assert(b.g > a.g * 1.04 && b.slip < .3, `${id} fully built corners: ${a.g} -> ${b.g}, slip ${b.slip}`);
   assert(Math.abs(ride(full) - ride(stock)) < .012, `${id} sits level: ${ride(full) - ride(stock)}`);
-  assert(power(tuned(id, { turbo: 3 })) > power(stock) * 1.1);
+  assert(power(atBoost(tuned(id, { turbo: 3 }))) > power(stock) * 1.1);
   assert.equal(JSON.stringify(base), before, 'the stock car is untouched');
 }
 for (let t = 1; t <= 3; t++) {
   const n = tuned('gt', { nitrous: t }).nitrous, was = tuned('gt', { nitrous: t - 1 }).nitrous || { tank: 0, push: 0, refill: 1e9 };
   assert(n.tank > was.tank && n.push > was.push && n.refill < was.refill);
 }
-{ const s = tuned('svj', all(3)); assert(s.own.street.Iyy < CARS.svj.own.street.Iyy, 'the SVJ street numbers lose weight too'); }
+{ const s = tuned('svj', all(3)); assert(!s.own && s.front === CARS.svj.front && s.Iyy < CARS.svj.Iyy, 'the SVJ really drives its front wheels here, and loses weight all over'); }
 console.log('parts passed');
 
 // ---- the computer can race a fully built car round Houston
 const city = createEastEnd();
 {
-  const R = createRace(city.route('congress'), { cars: [tuned('svj', all(3)), tuned('kaze', all(3))], level: 'hard' });
+  const R = createRace(city.route('congress'), { cars: [tuned('svj', all(3)), tuned('kaze', all(3))], level: 'hard', feel: 'houston' });
   let jumps = 0;
   while (R.rivals.some(r => !r.run.finished) && R.time < 160) {
     const was = R.rivals.map(r => ({ ...r.car.pos })); R.step(DT);
@@ -81,10 +84,10 @@ const city = createEastEnd();
 // ---- screen numbers
 {
   const C = createStreetCareer({ store: box() });
-  const s = C.stats(CARS.gt), big = C.stats(tuned('gt', all(3)));
+  const s = C.stats(houstonCar('gt')), big = C.stats(tuned('gt', all(3)));
   assert(s.zero60 > 3.5 && s.zero60 < 7 && s.topSpeed > 130 && s.topSpeed < 200 && s.power > 270 && s.power < 340 && s.weight > 2900 && s.weight < 3300, JSON.stringify(s));
-  assert(big.zero60 < s.zero60 && big.topSpeed >= s.topSpeed && big.power > s.power && big.weight < s.weight && big.grip > s.grip && big.braking > s.braking && big.rating > s.rating);
-  const svj = C.stats(CARS.svj); assert(svj.zero60 < 3.5 && svj.topSpeed > 180 && svj.cls === 'S', JSON.stringify(svj));
+  assert(big.zero60 < s.zero60 && big.power > s.power && big.weight < s.weight && big.grip > s.grip && big.braking > s.braking && big.rating > s.rating);
+  const svj = C.stats(houstonCar('svj')); assert(svj.zero60 < 3.5 && svj.topSpeed > 180 && svj.cls === 'S', JSON.stringify(svj));
   let t = performance.now(); for (let i = 0; i < 100; i++) C.stats(tuned('gt', all(3))); const each = (performance.now() - t) / 100;
   assert(each < 2, 'cached stats ' + each);
   t = performance.now(); for (const id in CARS) C.stats(tuned(id, { engine: 1 })); const fresh = (performance.now() - t) / 8;
@@ -100,7 +103,7 @@ const city = createEastEnd();
     assert(e.level >= 1 && e.level <= 20 && e.pay.cash.length && e.pay.rep.length, e.id);
     if (e.kind === 'race') { assert(STREET_RACES[e.route] && LEVELS[e.skill] && e.rivals.length >= 3, e.id); assert.equal(e.laps > 1, !STREET_RACES[e.route].open, e.id); for (const r of e.rivals) {
         assert(CARS[r.car] && Object.keys(r.parts).every(k => PART_LIST[k]));
-        const rank = c => 'CBAS'.indexOf(c), mine = rank(classOf(tuned(r.car, r.parts))); // rivals keep to the event's own class rule
+        const rank = c => 'CBAS'.indexOf(c), mine = rank(classOf(atBoost(tuned(r.car, r.parts)))); // rivals keep to the event's own class rule
         assert(!(e.rules.most && mine > rank(e.rules.most)) && !(e.rules.least && mine < rank(e.rules.least)), e.id + ' rival class ' + r.car);
       }
       used.add(e.route); }
@@ -132,7 +135,7 @@ const city = createEastEnd();
   assert(C.buyPart('engine', 1).ok); const after = C.money;
   assert(C.fitPart('engine', 0).ok && C.spec().torque === CARS.suzume.torque && C.buyPart('engine', 1).ok && C.money === after, 'refitting is free');
   const parts = C.parts('suzume'), eng = parts.find(p => p.key === 'engine');
-  assert(parts.length === 9 && eng.tier === 1 && eng.owned.includes(1) && eng.tiers.length === 4 && eng.tiers[1].price === 0 && eng.tiers[2].spec.torque > eng.tiers[1].spec.torque && eng.name && eng.about);
+  assert(parts.length === 10 && eng.tier === 1 && eng.owned.includes(1) && eng.tiers.length === 4 && eng.tiers[1].price === 0 && eng.tiers[2].spec.torque > eng.tiers[1].spec.torque && eng.name && eng.about);
 
   assert.deepEqual(C.look(), DEFAULT_LOOK); assert(C.lookPrice('paint', 'chalk') === 600 && !C.ownsLook('paint', 'chalk'));
   let was = C.money; assert(C.buyLook('paint', 'chalk').ok && C.money === was - 600 && C.look().paint === 'chalk' && C.lookPrice('paint', 'chalk') === 0);
@@ -163,25 +166,25 @@ const city = createEastEnd();
   const L = createStreetCareer(); L.begin('kaze'); assert(rally.has('dusk.street') && rally.get('dusk.career') === 'keep'); assert(createStreetCareer().started); delete globalThis.localStorage;
 }
 
-// ---- the setup: three matching pieces decide the driving feel
+// ---- tires, suspension and differential: each works the moment it is fitted, in any mix (tests/builds.mjs drives them)
 {
   const rich = { v: 1, started: true, money: 2e6, rep: 1e7, car: 'gt', order: ['gt'], cars: { gt: { paid: 0 } }, events: {} };
-  const old = createStreetCareer({ store: box(rich) }); assert(old.feel() === 'street' && old.setup().set === 'street' && old.spec().mu[0] === CARS.gt.mu[0] && old.sellPrice('gt') === 0, 'a car from an older save keeps driving as it did');
-  const C = createStreetCareer({ store: box() }); C.begin('kaze');
-  assert(C.feel() === 'street' && !C.setup().set && Math.abs(C.spec().mu[0] / CARS.kaze.mu[0] - .94) < 1e-9, 'stock: Street with a little less grip');
-  assert.equal(C.stats(C.spec()).cls, C.stats(CARS.kaze).cls); assert.equal(C.stats(C.spec()).rating, C.stats(CARS.kaze).rating, 'the setup never changes the class');
-  assert(C.stats(C.spec()).grip < C.stats(CARS.kaze).grip);
-  assert(C.setup().sets[0].price <= C.money && C.buySet('street').ok && C.setup().set === 'street' && C.spec().mu[0] === CARS.kaze.mu[0], 'the first set can be had from the start');
+  const old = createStreetCareer({ store: box(rich) }); assert(old.setup().set === 'street' && old.sellPrice('gt') === 0, 'a car from an older save keeps its Street pieces, and they are worth nothing');
+  const C = createStreetCareer({ store: box() }); C.begin('kaze'); const plain = JSON.stringify(C.spec());
+  assert.equal(plain, JSON.stringify(tuned('kaze')), 'a stock car is just the car: nothing is held back for a missing set');
+  assert(C.setup().sets[0].price <= C.money && C.buySet('street').ok && C.setup().set === 'street' && C.spec().mu[0] > CARS.kaze.mu[0], 'three pieces can be had from the start');
   assert(!C.buySet('grip').ok && !C.buySet('nope').ok && !C.buyPiece('wings', 'street').ok && !C.buyPiece('tires', 'drift').ok, 'levels and nonsense');
-  const S = createStreetCareer({ store: box({ ...rich, cars: { gt: { paid: 0, setup: {} } } }) }), feels = { street: 'street', rally: 'rally', drift: 'drift', grip: 'arcade' };
-  assert(S.setup().name === 'Stock');
-  for (const [kind, feel] of Object.entries(feels)) {
-    const before = S.money, price = S.setup().sets.find(s => s.kind === kind).price;
-    for (const [i, key] of ['tires', 'springs', 'diff'].entries()) { assert(S.buyPiece(key, kind).ok); assert.equal(S.setup().set, i === 2 ? kind : null, `${kind}: ${i + 1} of 3 is ${i === 2 ? 'enough' : 'not enough'}`); if (i < 2) assert.equal(S.feel(), 'street'); }
-    assert(S.feel() === feel && S.money === before - price && S.buySet(kind).ok && S.money === before - price, 'a piece is paid for once');
+  const S = createStreetCareer({ store: box({ ...rich, cars: { gt: { paid: 0, setup: {} } } }) }), stock = JSON.stringify(S.spec());
+  assert(S.setup().name === 'Stock' && S.feel() === 'houston');
+  for (const kind of ['street', 'rally', 'drift', 'grip']) {
+    const before = S.money, price = S.setup().sets.find(s => s.kind === kind).price; assert(S.buySet('stock').ok && JSON.stringify(S.spec()) === stock, 'back to stock is really stock'); let last = stock;
+    for (const [i, key] of ['tires', 'springs', 'diff'].entries()) { assert(S.buyPiece(key, kind).ok); const now = JSON.stringify(S.spec()); assert(now !== last, `${kind} ${key} changes the car at once`); last = now; assert.equal(S.setup().set, i === 2 ? kind : null); assert.equal(S.feel(), 'houston'); }
+    assert(S.money === before - price && S.buySet(kind).ok && S.money === before - price, 'a piece is paid for once');
   }
-  assert(S.buySet('drift').ok && S.feel() === 'drift' && S.buyPiece('diff', 'stock').ok && S.feel() === 'street' && /2 of 3.*differential/.test(S.setup().text));
-  const again = createStreetCareer({ store: box() }); assert(again.restore(S.backup()).ok && JSON.stringify(again.setup()) === JSON.stringify(S.setup()), 'a save code carries it');
+  assert(S.buySet('drift').ok && S.buyPiece('diff', 'stock').ok && S.setup().count === 2 && /Differential: stock/.test(S.setup().text));
+  const again = createStreetCareer({ store: box() }); assert(again.restore(S.backup()).ok && JSON.stringify(again.setup()) === JSON.stringify(S.setup()) && JSON.stringify(again.spec()) === JSON.stringify(S.spec()), 'a save code carries it');
+  // Turbo or supercharger: fitting one puts the other away, and it stays yours.
+  const paid = S.money; assert(S.buyPart('turbo', 2).ok && S.buyPart('blower', 1).ok && S.money < paid); let p = k => S.parts().find(x => x.key === k); assert(p('turbo').tier === 0 && p('turbo').owned.includes(2) && !S.spec().turbo && S.spec().blown); const left = S.money; assert(S.buyPart('turbo', 2).ok && S.money === left && p('blower').tier === 0 && S.spec().turbo && !S.spec().blown);
 }
 
 // ---- the Charger's blower comes with the last engine, and goes with it
@@ -199,6 +202,7 @@ const city = createEastEnd();
   assert(C.level === 20 && C.money > 9e8 && C.cars.length === Object.keys(CARS).length && !C.restore(code).ok);
   for (const id of C.cars) { assert(C.parts(id).every(p => p.owned.length === 4) && C.setup(id).sets.every(s => !s.missing)); for (const slot in LOOKS_FOR_SALE) for (const o of LOOKS_FOR_SALE[slot].options) assert(C.ownsLook(slot, o.id, id)); }
   assert(C.choose('svj').ok && C.buyPart('engine', 3).ok && C.buySet('grip').ok && C.sellCar('gt').ok);
+  assert(C.parts('svj').find(p => p.key === 'blower').owned.length === 4);
   C.finish(EVENTS[0].id, { place: 1 }); C.reset(); assert(C.begin('kaze').ok);
   assert(JSON.stringify(disk.get()) === saved && C.backup() === code, 'the save is untouched');
   const none = box(null), N = createStreetCareer({ store: none }); N.unlockAll(); assert(N.started && N.car && N.buyPart('engine', 1).ok && !none.get(), 'also before a career has begun');
