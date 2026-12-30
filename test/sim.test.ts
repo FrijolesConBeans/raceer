@@ -1,0 +1,80 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { newBody, step, FLY, SPRINT, CROUCH, cleanInput, type Body } from "../shared/sim.ts";
+import { DT, HUMAN, TICK } from "../shared/tuning.ts";
+
+let seq = 0;
+const go = (b: Body, seconds: number, mz = 1, buttons = 0, yaw = b.yaw, mx = 0) => {
+  for (let i = 0; i < Math.round(seconds * TICK); i++) step(b, { seq: ++seq, mx, mz, yaw, pitch: 0, buttons });
+  return b;
+};
+/** Walks toward a point, turning to face it. */
+const to = (b: Body, x: number, z: number, buttons = 0, limit = 12) => {
+  for (let t = 0; t < limit * TICK; t++) {
+    if (Math.hypot(x - b.x, z - b.z) < 0.15) return true;
+    step(b, { seq: ++seq, mx: 0, mz: 1, yaw: Math.atan2(b.x - x, b.z - z), pitch: 0, buttons });
+  }
+  return false;
+};
+const near = (a: number, b: number, e: number, m?: string) => assert.ok(Math.abs(a - b) <= e, `${m ?? ""} got ${a}, wanted ${b}`);
+const W = -Math.PI / 2; // facing +x
+
+test("walk, sprint and crouch speeds match the tuning file", () => {
+  for (const [buttons, speed] of [[0, HUMAN.walk], [SPRINT, HUMAN.sprint], [CROUCH, HUMAN.crouchWalk]]) {
+    const b = newBody([-14, 0, 5]); go(b, 0.5, 1, buttons, W);
+    const x = b.x; go(b, 1, 1, buttons, W);
+    near(b.x - x, speed, 0.05);
+  }
+});
+test("diagonal walking is not faster", () => {
+  const i = cleanInput({ seq: 1, mx: 1, mz: 1, yaw: 0, pitch: 0, buttons: 0 })!;
+  near(Math.hypot(i.mx, i.mz), 1, 1e-9);
+});
+test("full sprint lasts 8 s, then locks until rested", () => {
+  const b = newBody([-14, 0, 5]); let t = 0;
+  do { go(b, DT, 1, SPRINT, W); t += DT; } while (b.sprint && t < 20);
+  near(t, HUMAN.sprintSeconds, 0.05);
+  assert.ok(b.tired);
+  go(b, 1, 1, SPRINT, W); assert.equal(b.sprint, false);
+  go(b, 3, 1, SPRINT, W); assert.equal(b.tired, false);
+});
+test("half sprint uses half the bar; interrupted recovery keeps what came back", () => {
+  const b = newBody([-14, 0, 5]);
+  go(b, 4, 1, SPRINT, W); near(b.stamina, 4, 0.05);
+  go(b, HUMAN.recoverDelay + 2, 0); near(b.stamina, 4 + 2 * 0.8, 0.05);
+  go(b, 1, 1, SPRINT, W + Math.PI); near(b.stamina, 4.6, 0.05);
+  go(b, 12, 0); assert.equal(b.stamina, HUMAN.sprintSeconds);
+});
+test("crawl space: blocked standing, passable crouched, can't stand up inside", () => {
+  const a = newBody([9.7, 0, -4]); assert.equal(to(a, 9.7, -10, 0, 5), false);
+  const b = newBody([9.7, 0, -4]); assert.equal(to(b, 9.7, -7.4, CROUCH), true);
+  go(b, 0.2, 0, 0); assert.equal(b.crouch, true);
+  assert.equal(to(b, 9.7, -10, 0), true); go(b, 0.1, 0); assert.equal(b.crouch, false);
+});
+test("whole loop: hall, corner, up the stairs, gallery, down, crawl back", () => {
+  const b = newBody([-2, 0, 6]);
+  for (const [x, z, buttons, y] of [[-4, -4, 0, 0], [-4, -8.3, 0, 0], [-12, -8.5, 0, 0], [-12, -15, 0, 0], [-9.5, -18, 0, 0], [0, -18, 0, 3],
+    [4.2, -18, 0, 3], [4.2, -9, 0, 0], [9.7, -9.4, 0, 0], [9.7, -4, CROUCH, 0]] as const) {
+    assert.ok(to(b, x, z, buttons), `stuck at ${b.x.toFixed(1)},${b.y.toFixed(1)},${b.z.toFixed(1)} heading for ${x},${z}`);
+    near(b.y, y, 0.12, `height at ${x},${z}`);
+  }
+});
+test("nobody leaves the building in 10 minutes of random sprinting", () => {
+  const b = newBody([-2, 0, 6]); let r = 7; const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 1200; i++) {
+    go(b, 0.5, rnd() * 2 - 0.6, rnd() < 0.5 ? SPRINT : rnd() < 0.4 ? CROUCH : 0, rnd() * 6.28, rnd() * 2 - 1);
+    assert.ok(Math.abs(b.x) < 16 && b.z < 8 && b.z > -20 && b.y > -0.1 && b.y < 5, `escaped to ${b.x},${b.y},${b.z}`);
+  }
+});
+test("bad network input is thrown away", () => {
+  for (const v of [null, 5, {}, { seq: 1, mx: NaN, mz: 0, yaw: 0, pitch: 0, buttons: 0 }, { seq: 1.5, mx: 0, mz: 0, yaw: 0, pitch: 0, buttons: 0 }]) assert.equal(cleanInput(v), null);
+});
+test("flat ground never hitches", () => {
+  const b = newBody([-14, 0, 5]); go(b, 0.3, 1, SPRINT, W);
+  for (let i = 0; i < 150; i++) { const x = b.x; go(b, DT, 1, SPRINT, W); near((b.x - x) * TICK, HUMAN.sprint, 1e-6); }
+});
+test("flying passes through walls, but only where allowed", () => {
+  const f = newBody([0, 0, 5]), n = newBody([0, 0, 5]);
+  for (let i = 0; i < 120; i++) { const inp = { seq: 1, mx: 0, mz: 1, yaw: Math.PI, pitch: 0.2, buttons: FLY }; step(f, inp, true); step(n, inp); }
+  assert.ok(f.z > 9 && f.y > 1); assert.ok(n.z < 8 && n.y === 0);
+});
