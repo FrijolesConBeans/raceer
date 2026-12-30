@@ -1,7 +1,8 @@
-// Where things lie at the start of a round. Spread by walking distance, so far districts and locked rooms are worth the trip.
+// Where things lie at the start of a round. What is behind a door follows its card colour; the rest is spread by walking
+// distance, so far districts are worth the trip.
 import { fresh } from "./bag.ts";
 import { AMMO_KINDS, GEAR, PARTS, WEAPONS } from "./items.ts";
-import type { Spot } from "./maps/types.ts";
+import { inside, type Clearance, type Room, type Spot } from "./maps/types.ts";
 import { FLOOR_LOOT, VALUABLES } from "./tuning.ts";
 import { enters, type World } from "./world.ts";
 
@@ -44,20 +45,46 @@ export function walking(w: World, open: Set<string>) {
   return (spot: Spot) => far[node(w, spot)];
 }
 
-type Place = { at: Spot; worth: number; locked: boolean };
+const PASSAGE = ["corridor", "hall", "tunnel", "stairs", "crawl", "shaft"];
+/** Where two colours guard one room, the rarer card wins. */
+const RANK: Clearance[] = ["green", "yellow", "blue", "red", "black"];
+const RARE = ["ring", "bar", "papers", "artifact"];
+
+/** Which rooms each colour guards: of the two sides of a locked door, the one you can't simply walk into. */
+function guarded(w: World, none: (s: Spot) => number, all: (s: Spot) => number) {
+  const out = new Map<Room, Clearance>(), middle = (r: Room): Spot => [(r.area[0] + r.area[1]) / 2, r.y, (r.area[2] + r.area[3]) / 2];
+  for (const { at: [x, y, z], along, lock } of w.def.doors) {
+    if (!lock) continue;
+    let sides = [-0.7, 0.7].flatMap((o) => w.roomAt({ x: x + (along === "z" ? o : 0), y: y + 0.5, z: z + (along === "x" ? o : 0) }) ?? []);
+    const shut = sides.filter((r) => none(middle(r)) === Infinity);
+    if (shut.length) sides = shut;
+    const rooms = sides.filter((r) => !PASSAGE.includes(r.kind)), far = (rooms.length ? rooms : sides).sort((a, b) => all(middle(b)) - all(middle(a)));
+    // Two ordinary rooms and both open to all: nothing says which one the door is for
+    if (!far.length || (!shut.length && rooms.length !== 1)) continue;
+    const had = out.get(far[0]);
+    if (!had || RANK.indexOf(lock) > RANK.indexOf(had)) out.set(far[0], lock);
+  }
+  return out;
+}
+
+type Place = { at: Spot; worth: number; locked: boolean; colour?: Clearance };
 export function lootRound(w: World, rnd: () => number, humans: number): [string, Spot][] {
   const { def } = w, out: [string, Spot][] = [], pick = <T>(list: T[]) => list[Math.floor(rnd() * list.length)];
   const colours = [...new Set(def.doors.flatMap((d) => d.lock ?? []))];
   const none = walking(w, new Set()), all = walking(w, new Set(colours)), [sx, , sz] = def.spawns[0];
+  const rooms = guarded(w, none, all);
   const places: Place[] = def.loot.map((at) => {
     const d = all(at), locked = d < Infinity && none(at) === Infinity;
-    return { at, locked, worth: (d < Infinity ? d : Math.hypot(at[0] - sx, at[2] - sz)) + (locked ? LOCKED_BONUS : 0) };
+    let colour: Clearance | undefined;
+    for (const [room, c] of rooms) if (inside(room.area, { x: at[0], z: at[2] }) && at[1] > room.y - 1 && at[1] < room.y + room.h) colour = c;
+    return { at, locked, colour, worth: (d < Infinity ? d : Math.hypot(at[0] - sx, at[2] - sz)) + (locked ? LOCKED_BONUS : 0) };
   });
   let free = [...places];
   const claim = (q: Place) => { free.splice(free.indexOf(q), 1); return q; };
   /** n places spread from the nearest to the furthest, in that order. A small map runs out and doubles up. */
   const spread = (n: number) => {
-    if (free.length < n) free = [...free, ...places];
+    const open = places.filter((q) => !q.colour); // doubling up never crowds what is behind a door
+    while (free.length < n) free = [...free, ...(open.length ? open : places)];
     const sorted = [...free].sort((a, b) => a.worth - b.worth);
     return Array.from({ length: n }, (_, i) => claim(sorted[Math.floor(((i + rnd()) / n) * sorted.length)]));
   };
@@ -71,7 +98,7 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   }
 
   // One gun each: a pistol close to the start, then rarer ones further out
-  const near = free.filter((q) => !q.locked && Math.hypot(q.at[0] - sx, q.at[2] - sz) < 16);
+  const near = free.filter((q) => !q.locked && !q.colour && Math.hypot(q.at[0] - sx, q.at[2] - sz) < 16);
   out.push(["pistol", claim(near.length ? pick(near) : free[0]).at]);
   const guns: string[] = [], most = Math.max(1, Math.floor(humans / 2)); // rifles and shotguns
   let big = 0;
@@ -80,19 +107,45 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
     const k = pick(pool); if (WEAPONS[k].slot === "primary" && k !== "smg") big++;
     guns.push(k);
   }
-  guns.sort((a, b) => WEAPONS[a].rarity - WEAPONS[b].rarity);
-  spread(guns.length).forEach((q, i) => out.push([guns[i], q.at]));
-
+  const mix = <T>(list: T[]) => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+  const some = <T>(n: number, from: () => T) => Array.from({ length: n }, from);
   const ammo = ["pistol", ...guns].flatMap((k) => [WEAPONS[k].ammo, WEAPONS[k].ammo]);
   ammo.push(pick(AMMO_KINDS));
-  const vests = Array.from({ length: Math.ceil(humans / 2) }, () => pick(["vest1", "vest1", "vest1", "vest2", "vest2", "vest3"])).sort((a, b) => fresh(a) - fresh(b));
-  const things = [...ammo.map((a) => `ammo:${a}`), ...Array<string>(1 + humans).fill("bandage"), ...Array<string>(Math.ceil(humans / 3)).fill("medkit"), ...Array.from({ length: 1 + humans }, () => pick(Object.keys(GEAR))), ...Array.from({ length: 2 + humans }, () => `part:${pick(Object.keys(PARTS))}`)];
-  spread(vests.length).forEach((q, i) => out.push([vests[i], q.at]));
-  // Mixed up, so no kind always ends up furthest out
-  for (let i = things.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [things[i], things[j]] = [things[j], things[i]]; }
-  spread(things.length).forEach((q, i) => out.push([things[i], q.at]));
+  const vests = some(Math.ceil(humans / 2), () => pick(["vest1", "vest1", "vest1", "vest2", "vest2", "vest3"])).sort((a, b) => fresh(b) - fresh(a));
+  const parts = some(2 + humans, () => `part:${pick(Object.keys(PARTS))}`), tools = some(1 + humans, () => pick(Object.keys(GEAR)));
+  const bandages = Array<string>(1 + humans).fill("bandage"), medkits = Array<string>(Math.ceil(humans / 3)).fill("medkit"), rounds = ammo.map((a) => `ammo:${a}`);
+  const value = (k: string) => VALUABLES[k].value;
+  const valuables = some(9 + humans * 2, () => pick(FLOOR_LOOT)).sort((a, b) => value(a) - value(b));
 
-  const valuables = Array.from({ length: 9 + humans * 2 }, () => pick(FLOOR_LOOT)).map((k) => ({ k, rank: VALUABLES[k].value * (0.7 + rnd() * 0.6) })).sort((a, b) => a.rank - b.rank);
-  spread(valuables.length).forEach((q, i) => out.push([valuables[i].k, q.at]));
+  // Behind each colour of door, what that colour is for. Whatever finds no room there is spread like before
+  const left = [guns, vests, parts, tools, bandages, medkits, rounds, valuables];
+  const behind = (colour: Clearance, ...lists: string[][]) => {
+    for (const q of mix(free.filter((p) => p.colour === colour))) {
+      // Turn about, so a small room holds a bit of each
+      const list = lists.find((l) => l.length); if (!list) return;
+      lists.push(...lists.splice(lists.indexOf(list), 1));
+      out.push([list.pop()!, claim(q).at]);
+    }
+  };
+  guns.sort((a, b) => WEAPONS[a].rarity - WEAPONS[b].rarity); vests.reverse(); // both are taken from the end: best first
+  behind("red", guns, vests, parts);
+  const black = free.filter((q) => q.colour === "black").length;
+  for (let i = 0; i < Math.min(black, valuables.length); i++) valuables[i] = pick(RARE);
+  valuables.sort((a, b) => value(a) - value(b));
+  behind("black", valuables);
+  behind("blue", medkits, rounds, bandages);
+  behind("yellow", tools);
+  // Common things only: cheapest first
+  valuables.reverse(); behind("green", bandages, valuables, rounds); valuables.reverse();
+
+  // Everything still in hand goes out by distance, the better of each kind further away
+  const plain = free.filter((q) => !q.colour); if (plain.length) free = plain;
+  const [g, v, p, t, b, m, r, val] = left;
+  spread(g.length).forEach((q, i) => out.push([g[i], q.at]));
+  spread(v.length).forEach((q, i) => out.push([v[i], q.at]));
+  // Mixed up, so no kind always ends up furthest out
+  const things = mix([...r, ...b, ...m, ...t, ...p]);
+  spread(things.length).forEach((q, i) => out.push([things[i], q.at]));
+  spread(val.length).forEach((q, i) => out.push([val[i], q.at]));
   return out;
 }

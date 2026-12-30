@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { world } from "../shared/maps/index.ts";
 import { doorSolid } from "../shared/world.ts";
 import type { DoorDef } from "../shared/maps/types.ts";
-import { AMMO_KINDS, WEAPONS } from "../shared/items.ts";
+import { AMMO_KINDS, GEAR, WEAPONS } from "../shared/items.ts";
+import { inside } from "../shared/maps/types.ts";
 import { VALUABLES } from "../shared/tuning.ts";
 import { lootRound, walking } from "../shared/loot.ts";
 import { random } from "../shared/circuit.ts";
@@ -49,4 +50,26 @@ test("there is health, armour and gear to find, spread near and far", () => {
     assert.ok(loot.some(([k]) => k.startsWith("vest"))); assert.ok(loot.some(([k]) => ["flash", "smoke", "lockpick", "sensor"].includes(k)));
     const far = loot.filter(([k]) => VALUABLES[k]).map(([, at]) => d(at)); assert.ok(far.some((x) => x < 14) && far.some((x) => x > 26), far.join());
   }
+});
+
+const inArea = (at: number[], ...names: string[]) => w.def.rooms.some((r) => names.includes(r.name) && inside(r.area, { x: at[0], z: at[2] }));
+/** What turns up in two rooms, over many rounds, with the east doors one colour and the west doors another. */
+function found(east: DoorDef["lock"], west: DoorDef["lock"]) {
+  doors.forEach((d, i) => { d.lock = i < 3 ? east : west; });
+  const all = rounds(4).flat().filter(([k]) => !k.startsWith("card:"));
+  const share = (kinds: (k: string) => boolean, ...names: string[]) => { const there = all.filter(([, at]) => inArea(at, ...names)); return there.filter(([k]) => kinds(k)).length / there.length; };
+  return { share, east: (f: (k: string) => boolean) => share(f, "Security", "Servers"), west: (f: (k: string) => boolean) => share(f, "Offices", "West corridor") };
+}
+const armoury = (k: string) => !!WEAPONS[k] || k.startsWith("vest") || k.startsWith("part:");
+const healing = (k: string) => k === "bandage" || k === "medkit" || k.startsWith("ammo:") || WEAPONS[k]?.slot === "secondary";
+const gearOnly = (k: string) => Object.hasOwn(GEAR, k);
+const rich = (k: string) => (VALUABLES[k]?.value ?? 0) >= 600;
+
+test("what lies behind a door follows its colour", () => {
+  const a = found("blue", "red");
+  assert.ok(a.west(armoury) > 0.7, `red ${a.west(armoury)}`); assert.ok(a.east(healing) > 0.6, `blue ${a.east(healing)}`);
+  const b = found("yellow", "black");
+  assert.ok(b.west(rich) > 0.6, `black ${b.west(rich)}`); assert.ok(b.east(gearOnly) > a.east(gearOnly) * 2, `yellow ${b.east(gearOnly)} against ${a.east(gearOnly)}`);
+  const c = found("green", "red");
+  assert.ok(c.east((k) => k === "bandage" || !!VALUABLES[k] || k.startsWith("ammo:")) > 0.8, "green");
 });
