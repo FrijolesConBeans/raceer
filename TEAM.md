@@ -31,3 +31,23 @@ He is on a phone without a computer. Phone, controller, keyboard and weak school
   - memory: { kind, sequence: number[] } 5 to 7 squares out of a 4x4 grid, shown twice then repeated. answer = the squares pressed.
   - code: { kind, columns: number[][] , target: number[] } four columns of 8 symbol ids each scrolling; stop each one on its target. answer = the index stopped at in each column.
   - balance: { kind, links: number[][], goal: [lo, hi][], start: number[] } four sliders 0..10 where each also pushes its neighbours; every meter must be in range. meters[i] = sum over j of links[i][j] * slider[j]. answer = sliders.
+
+## Second list: from Gus's full plan (he asked again on Dec 30: "make sure to add everything I wanted like the armory and key cards")
+
+**Cards and what they open.** Green: staff rooms and storage (supplies, common valuables). Blue: medical and security (healing, pistols, ammo). Yellow: maintenance (gear, shortcuts). Red: **armouries** and restricted stores (guns, vests, parts, workbenches). Black: secret lockboxes and research (rare valuables). A card never lies only behind its own lock. The vault never needs a card.
+
+**Armoury and workbench.** `MapDef.benches: Facing[]`, at least two per map, at least one inside a red-locked armoury and one easier to reach. USE at a bench sets `using = "b<i>"`; walking away or being hit ends it. The round keeps running.
+
+**Gun parts.** Four slots, three choices each, in `PARTS` (items.ts), loose ones are items `part:<key>`, up to six spare:
+optic: `dot` 1x (steadier aim), `holo` 1.5x, `scope` 3x. grip: `vertical` (less climb), `angled` (less sideways), `light` (faster handling, more kick). barrel: `short` (better from the hip, shorter range), `long` (longer range, slower), `heavy` (steadier long bursts, slower). muzzle: `quiet` (much less noise, a little less range), `comp` (less climb, louder), `brake` (less sideways, bigger flash).
+`fitted(kind, parts): Weapon` works out the numbers and is the only place that does, for the rules and for every preview. Player gets `parts1`, `parts2` ("dot,vertical,," in slot order optic, grip, barrel, muzzle) and `spare` (keys joined by commas). Item gets `parts`. Dropped guns keep theirs. `act` gains `fit` ("primary:dot") and `strip` ("primary:optic"), only at a bench.
+
+**Monster powers.** One from each group, picked in the lobby (message `kit`, "lunge,stalker,blackout", also `Player.kit`; `Player.powers`: seconds until each of the three is ready again):
+movement (LUNGE button): `lunge` 12 s, `charge` 30 s (3 s rush that smashes doors, poor steering), `ambush` 25 s (drops onto someone from the ceiling: vanish 1 s, land up to 9 m ahead in view, 40 damage in 1.8 m).
+hunting (SNEAK button): `echo` 30 s (shows humans moving within 30 m for 2 s, event with positions to the monster only), `mimic` 20 s (false footsteps, reload or door noise from a believable spot 8 to 20 m away, as an event), `stalker` 35 s.
+disruption (GEAR button): `blackout` 45 s (lamps within 25 m out for 15 s), `roar` 40 s (humans within 14 m: stamina recovery stops 5 s, view shakes), `static` 45 s (flashlights, sensors and computers within 16 m fail for 6 s).
+Holding FIRE 0.9 s then letting go is a charged swing, 55 damage.
+
+**Sixth puzzle, firewall.** { kind: "firewall", gaps: number[] }: steer a dot through ten moving walls, each open at gaps[i] (0..9). answer = the row the dot was on at each wall.
+
+**Start supplies as in the plan:** five bandages, one medkit. Gear also has `barricade` (a kit that blocks a doorway, 120 points of monster damage), `jammer` (holds one door shut 20 s) and `radio` is left for when voice chat exists.

@@ -2,8 +2,8 @@
 import type { Point, Solid, World } from "../../shared/world.ts";
 import { SOUND } from "../../shared/tuning.ts";
 
-type Sound = "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
-type Bank = Partial<Record<Sound, AudioBuffer | AudioBuffer[]>> & { boot: AudioBuffer[]; hall: AudioBuffer; air: AudioBuffer };
+type Sound = "bang" | "wood" | "crack" | "locked" | "sense" | "wrap" | "tock" | "magout" | "magin" | "rack" | "shell" | "latch" | "saved" | "ding" | `shot:${string}` | "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
+type Bank = Partial<Record<string, AudioBuffer | AudioBuffer[]>> & { boot: AudioBuffer[]; hall: AudioBuffer; air: AudioBuffer };
 let ctx: AudioContext | null = null, bank: Bank, master: GainNode, echo: ConvolverNode, volume = 0.9, live = 0;
 
 function render(c: BaseAudioContext, seconds: number, f: (t: number, i: number) => number) {
@@ -36,7 +36,16 @@ export function makeBank(c: BaseAudioContext): Bank {
   return {
     boot: [0, 1, 2, 3, 4].map((n) => step(c, n, 82, 430, 0.5, 0.75)),
     claw: [0, 1, 2, 3].map((n) => step(c, n, 50, 420, 0.8, 1.5)),
-    shot: render(c, 0.6, (t) => (N() * D(t, 60) + boom() * D(t, 14) * 2.2 + S(150 - t * 200, t) * D(t, 22)) * 0.75),
+    // weight: low thump, crack: sharp edge, tail: how long it rolls on
+    ...Object.fromEntries(Object.entries({ pistol: [0.7, 1, 16], heavy: [1, 1.1, 13], revolver: [1.35, 1.25, 9.5], smg: [0.6, 0.85, 20], pump: [1.7, 0.9, 7.5], double: [1.9, 1, 7], rifle: [1.05, 1.3, 11], hunting: [1.5, 1.6, 6] }).map(([k, [w, crack, tail]]) => {
+      const body = low(0.2), roll = low(0.05), snap = low(0.75);
+      return [`shot:${k}`, render(c, 1.1, (t) => Math.tanh((snap() * D(t, 75) * 1.7 * crack + body() * D(t, tail * 1.6) * 2.5 + roll() * D(t, tail * 0.55) * 2.6 * w + S(118 - 60 * Math.min(1, t * 9), t) * D(t, 19) * w * 0.8) * 1.15) * 0.85)];
+    })),
+    magout: render(c, 0.16, (t) => (tick(t, 0, 760) + grit() * D(t, 30) * 0.4) * 0.6), magin: render(c, 0.2, (t) => (tick(t, 0.01, 430) * 1.3 + tick(t, 0.05, 1050)) * 0.7), rack: render(c, 0.34, (t) => (tick(t, 0, 980) + rasp() * 1.2 * (t < 0.13 ? 1 : 0) + tick(t, 0.15, 640) * 1.4) * 0.65),
+    shell: render(c, 0.18, (t) => (tick(t, 0, 620) * 0.8 + tick(t, 0.07, 1250) * 0.7) * 0.6), tock: render(c, 0.09, (t) => (S(1250, t) + S(2100, t) * 0.5) * D(t, 55) * 0.4), ding: render(c, 0.16, (t) => (S(1900, t) + S(2870, t) * 0.6) * D(t, 34) * 0.4),
+    wood: render(c, 0.75, (t) => (S(310 + 90 * S(3.1, t) + t * 160, t) * 0.05 * (t < 0.5 ? 1 : 0) + rasp() * 0.4 * Math.sin(Math.min(1, t * 2) * 3.14) * (0.4 + 0.6 * Math.abs(S(13, t))) + tick(t, 0.5, 190) * 1.1) * 0.8), latch: render(c, 0.4, (t) => (tick(t, 0, 540) + tick(t, 0.16, 300) * 1.3 + slab() * D(t, 9)) * 0.7),
+    crack: render(c, 0.8, (t) => Math.tanh((grit() * D(t, 9) * (0.5 + 0.5 * Math.random()) * 1.7 + boom() * D(t, 12) * 3 + S(95, t) * D(t, 16)) * 1.3) * 0.85), locked: render(c, 0.36, (t) => (tick(t, 0, 480) + tick(t, 0.09, 430) + tick(t, 0.2, 480)) * 0.6),
+    bang: render(c, 2.2, (t) => Math.tanh((N() * D(t, 30) * 2 + boom() * D(t, 6) * 3) * 1.4) * 0.8 + S(3400, t) * 0.09 * D(t, 1.6)), sense: render(c, 0.3, (t) => (t % 0.15 < 0.07 ? S(1480, t) : 0) * 0.3), wrap: render(c, 1.6, (t) => rasp() * 0.8 * Math.max(0, S(2.1, t)) ** 2 * Math.min(1, (1.6 - t) * 5)), saved: render(c, 0.9, (t) => ((t < 0.2 ? S(440, t) : t < 0.4 ? S(554, t) : S(659, t)) * 0.26) * D(t, 2.4)),
     dry: render(c, 0.1, (t) => tick(t, 0, 1900) * 0.5), reload: render(c, 1.4, (t) => (tick(t, 0.08, 900) + tick(t, 0.2, 520) + tick(t, 0.86, 700) * 1.2 + tick(t, 1.18, 1300) + tick(t, 1.26, 800)) * 0.7),
     take: render(c, 0.22, (t) => (grit() * D(t, 22) + tick(t, 0.07, 1500) * 0.5) * 0.7), beep: render(c, 0.12, (t) => S(880, t) * D(t, 26) * 0.35),
     fail: render(c, 0.7, (t) => Math.sign(S(196, t)) * (t % 0.24 < 0.16 ? 0.28 : 0) * Math.min(1, (0.7 - t) * 9)), solved: render(c, 0.7, (t) => ((t < 0.16 ? S(587, t) : S(880, t)) * 0.3 + S(1760, t) * 0.05) * D(t, 4)),

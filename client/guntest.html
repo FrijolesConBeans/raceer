@@ -1,0 +1,11 @@
+<!doctype html><meta charset=utf8><style>body{margin:0;background:#333}canvas{display:block}</style><script type="module">
+import * as THREE from "three"; import { gun, arms, gunCopy as gunCopyX } from "./src/guns.ts"; import { WEAPONS } from "../shared/items.ts";
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(1200,900);document.body.append(r.domElement);r.toneMapping=THREE.ACESFilmicToneMapping;r.autoClear=false;
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";const env=new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(),0.03).texture;
+const kinds=Object.keys(WEAPONS);
+window.shoot=(mode)=>{const P={dot:"dot,vertical,short,quiet",holo:"holo,angled,long,comp",scope:"scope,light,heavy,brake"};const parts=P[mode.split("_")[1]]??"";mode=mode.split("_")[0];r.setScissorTest(false);r.clear();r.setScissorTest(true);kinds.forEach((k,i)=>{const s=new THREE.Scene();s.background=new THREE.Color(mode==="side"?0x8a8d8f:0x2a2c2c);const key=new THREE.DirectionalLight(0xffe6c8,2.2);key.position.set(-.6,1,.5);s.environment=env;s.environmentIntensity=.55;s.add(key,new THREE.HemisphereLight(0x9aa0a8,0x3a3228,1.1));
+const w=600,h=225,x=(i%2)*600,y=900-225*(Math.floor(i/2)+1);r.setViewport(x,y,w,h);r.setScissor(x,y,w,h);const c=new THREE.PerspectiveCamera(60,w/h,.01,10);
+if(mode==="side"){const g=gunCopyX(k,parts);s.add(g);c.fov=30;c.updateProjectionMatrix();c.position.set(1.15,.25,-.12);c.lookAt(0,0,gun(k).long?-.14:-.07);if(!gun(k).long)c.position.multiplyScalar(.5)}
+else{const a=arms(s);for(let n=0;n<200;n++)a.pose({kind:k,parts,aiming:mode==="aim",sprint:mode==="run",reload:mode==="reload"?35:0,each:!!WEAPONS[k].each,dt:.016,bobX:0,bobY:0,turnX:0,turnY:0,narrow:1,fall:0,busy:false});if(mode==="fire"){a.shoot(WEAPONS[k].kick);a.pose({kind:k,parts,aiming:false,sprint:false,reload:0,each:false,dt:.016,bobX:0,bobY:0,turnX:0,turnY:0,narrow:1,fall:0,busy:false})}}
+r.render(s,c)})};window.ready=1;
+</script>

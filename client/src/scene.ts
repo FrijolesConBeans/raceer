@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import type { World } from "../../shared/world.ts";
 import { lampAt, raise, type Building } from "./building.ts";
+import { camcorder } from "./camcorder.ts";
+import { arms, gun as gunModel, gunCopy } from "./guns.ts";
 import { props } from "./props.ts";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 export function build(canvas: HTMLCanvasElement) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -45,14 +48,11 @@ export function build(canvas: HTMLCanvasElement) {
   camera.add(beam, beam.target);
   // Drawn on top in its own little scene: your own beam can't bleach it and it never pokes into a wall
   const front = new THREE.Scene(), key = new THREE.DirectionalLight(0xffdcb0, 0.75); key.position.set(-0.6, 1, 0.3);
-  front.add(hand, key, new THREE.HemisphereLight(0x8a8f96, 0x2a2420, 0.35));
+  const fill = new THREE.HemisphereLight(0x8a8f96, 0x2a2420, 0.35), blink = new THREE.PointLight(0xffc27a, 0, 3, 1); blink.position.set(0, 0.05, -0.7); front.add(hand, key, fill, blink);
+  // Something for metal to reflect, dimmed to match the room you stand in
+  { const pm = new THREE.PMREMGenerator(renderer); front.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture; pm.dispose(); }
   const eye = new THREE.PerspectiveCamera(60, 1, 0.02, 5);
-  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); to.add(o); return o; };
-  const pistol = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0x5b5e60, roughness: 0.4, metalness: 0.7 });
-  const slide = box(0.034, 0.036, 0.2, steel, 0, 0.022, -0.05, pistol); box(0.03, 0.026, 0.18, grip, 0, -0.006, -0.045, pistol); box(0.03, 0.105, 0.045, grip, 0, -0.06, 0.03, pistol).rotation.x = 0.22;
-  const gunHand = palm.clone(); gunHand.position.set(0, -0.055, 0.035); gunHand.scale.set(1.15, 1.1, 1.2); const cuff = sleeve.clone(); cuff.position.set(0.02, -0.12, 0.24); pistol.add(gunHand, cuff);
-  const blast = new THREE.Mesh(new THREE.OctahedronGeometry(0.05), new THREE.MeshBasicMaterial({ color: 0xffe9b0 })); blast.position.set(0, 0.022, -0.2); blast.scale.z = 2.2; blast.visible = false; pistol.add(blast);
-  pistol.visible = false; front.add(pistol);
+  const mine = arms(front);
   const flesh = new THREE.MeshStandardMaterial({ color: 0x8c8272, roughness: 1 });
   const claws = [-1, 1].map((s) => { const a = new THREE.Group(); const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.5, 4, 10), flesh); m.rotation.x = 1.35; a.add(m); a.visible = false; a.position.set(s * 0.3, -0.34, -0.5); front.add(a); return a; });
 
@@ -66,7 +66,7 @@ export function build(canvas: HTMLCanvasElement) {
     const cloth = new THREE.MeshStandardMaterial({ color: monster ? 0x8c8272 : 0x5d6f6b, roughness: 1 }), dark = monster ? cloth : new THREE.MeshStandardMaterial({ color: 0x2b2a28, roughness: 1 }), face = monster ? cloth : skin.clone();
     const part = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = body) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     const limb = (r: number, l: number, m: THREE.Material, x: number, y: number, to: THREE.Object3D) => { const j = new THREE.Group(); j.position.set(x, y, 0); part(new THREE.CapsuleGeometry(r, l, 4, 10), m, 0, -l / 2, 0, j); to.add(j); return j; };
-    let legs: THREE.Object3D[], arms: THREE.Object3D[] = [], lens: THREE.Object3D | null = null, gun: THREE.Object3D | null = null;
+    let legs: THREE.Object3D[], arms: THREE.Object3D[] = [], lens: THREE.Object3D | null = null; const holds = new THREE.Group(), grips = new THREE.Group();
     if (monster) {
       part(new THREE.CapsuleGeometry(0.24, 0.62, 4, 10), cloth, 0, 1.4, 0);
       legs = [-0.14, 0.14].map((x) => limb(0.08, 0.95, cloth, x, 1.05, body));
@@ -80,55 +80,63 @@ export function build(canvas: HTMLCanvasElement) {
       part(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), cloth, 0.24, -0.16, -0.2, top).rotation.x = 1.2;
       part(new THREE.CylinderGeometry(0.035, 0.025, 0.16, 12), grip, 0.24, -0.08, -0.46, top).rotation.x = -Math.PI / 2;
       lens = part(new THREE.CircleGeometry(0.032, 14), bulb, 0.24, -0.08, -0.545, top); lens.rotation.y = Math.PI; lens.castShadow = false;
-      gun = new THREE.Group(); part(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), cloth, -0.24, -0.16, -0.2, gun).rotation.x = 1.2; part(new THREE.BoxGeometry(0.04, 0.07, 0.24), grip, -0.24, -0.06, -0.5, gun); top.add(gun);
+      part(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), cloth, -0.2, -0.16, -0.2, grips).rotation.set(1.2, 0, 0.25); holds.position.set(-0.08, -0.12, -0.36); grips.add(holds); top.add(grips);
     }
     const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d")!; g.font = "600 30px sans-serif"; g.textAlign = "center"; g.fillStyle = "#e9e4d8"; g.fillText(name, 128, 34);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.8 })); tag.scale.set(0.9, 0.17, 1); tag.visible = !monster;
     body.add(top); root.add(body, tag); scene.add(root);
-    let phase = 0, swing = 0, fall = 0, glow = 0, wait = 0;
+    let phase = 0, swing = 0, fall = 0, glow = 0, wait = 0, flinch = 0, held = "";
     return {
       root, monster,
       swing() { swing = 1; },
-      set(p: { x: number; y: number; z: number; yaw: number; pitch: number }, o: { crouch: boolean; light: boolean; gun: boolean; dead: boolean; leap: boolean }, dt: number) {
+      /** A hit has to look like a hit: the body jerks back and lights up for an instant. */
+      hurt() { flinch = 1; },
+      /** Where a shot from this person seems to come from. */
+      muzzle() { const g = gunModel(held || "pistol"); return holds.localToWorld(new THREE.Vector3(0, g.muzzle[1] * 0.01, -g.muzzle[0] * 0.01)); },
+      set(p: { x: number; y: number; z: number; yaw: number; pitch: number }, o: { crouch: boolean; light: boolean; gun: string; dead: boolean; down: boolean; leap: boolean; stunned: boolean }, dt: number) {
         const v = Math.hypot(p.x - root.position.x, p.z - root.position.z) / Math.max(dt, 0.001);
-        phase += Math.min(v, 9) * dt * (monster ? 1.5 : 2); const stride = o.dead ? 0 : Math.min(1, v / 4.5) * 0.6;
+        phase += Math.min(v, 9) * dt * (monster ? 1.5 : 2); const stride = o.dead || o.down ? 0 : Math.min(1, v / 4.5) * 0.6;
         legs[0].rotation.x = Math.sin(phase) * stride; legs[1].rotation.x = -Math.sin(phase) * stride;
-        swing = Math.max(0, swing - dt * 2.6); const reach = o.leap ? 2.4 : swing > 0 ? 0.35 + Math.sin(swing * Math.PI) * 2.3 : 0.35;
+        swing = Math.max(0, swing - dt * 2.6); flinch = Math.max(0, flinch - dt * 4); const reach = o.stunned ? 2.7 + Math.sin(phase * 3 + performance.now() / 60) * 0.12 : o.leap ? 2.4 : swing > 0 ? 0.35 + Math.sin(swing * Math.PI) * 2.3 : 0.35;
         arms.forEach((a, i) => { a.rotation.x = reach + (i ? 1 : -1) * Math.sin(phase) * stride * 0.5; });
         root.position.set(p.x, p.y, p.z); body.rotation.y = p.yaw;
-        fall += ((o.dead ? 1 : 0) - fall) * Math.min(1, dt * 7); body.rotation.x = -fall * 1.5; body.position.y = fall * 0.22;
+        fall += ((o.dead || o.down ? 1 : 0) - fall) * Math.min(1, dt * 7); body.rotation.x = -fall * 1.5 * (o.down ? -1 : 1) + flinch * (monster ? 0.22 : 0.15); body.position.y = fall * 0.22; tag.material.opacity = o.down ? 1 : 0.8;
         body.scale.y += ((o.crouch ? 0.56 : 1) - body.scale.y) * Math.min(1, dt * 12); tag.position.y = 2.02 * body.scale.y - fall * 1.4;
-        top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (gun) gun.visible = o.gun;
+        top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (o.gun !== held) { held = o.gun; holds.clear(); if (held) holds.add(gunCopy(held)); } grips.visible = !!held && !o.dead && !o.down;
         // Baked light doesn't reach moving things, so they pick up the brightness of the spot they stand on
         if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(place!, p.x, p.y + 1.2, p.z); }
-        for (const m of [cloth, dark, face]) { m.emissive.copy(m.color); m.emissiveIntensity += (glow * 0.3 - m.emissiveIntensity) * Math.min(1, dt * 6); }
+        for (const m of [cloth, dark, face]) { m.emissive.copy(m.color); m.emissiveIntensity += (glow * 0.3 + flinch * 0.9 - m.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6)); }
         if (o.light && !o.dead) lit.push({ d: camera.position.distanceToSquared(root.position), x: p.x + Math.cos(p.yaw) * 0.24, y: p.y + 1.42 * body.scale.y, z: p.z - Math.sin(p.yaw) * 0.24, yaw: p.yaw, pitch: p.pitch });
       },
       remove() { scene.remove(root); },
     };
   }
 
-  // Drops the resolution when a machine can't keep up, and raises it again when it can
-  let scale = Math.min(devicePixelRatio, 1.5), slow = 0, fast = 0;
-  const floor = 0.6, ceil = scale;
+  // Sharpness: a phone packs two or three real dots into each page dot, so 1.5 looked blocky. Slow machines lose edge samples and shadows first and sharpness last.
+  const film = camcorder(renderer);
+  type Quality = "auto" | "sharp" | "fast"; let quality: Quality = "auto", effect = 1, zoom = 1;
+  const most = () => (quality === "fast" ? 1 : quality === "sharp" ? Math.min(devicePixelRatio, 2.5) : Math.min(devicePixelRatio, 2)), least = () => Math.min(most(), quality === "fast" ? 0.75 : devicePixelRatio > 1.5 ? 1.25 : 0.85);
+  let scale = most(), slow = 0, fast = 0, cuts = 0;
+  const lens = () => { const base = camera.aspect < 1 ? 88 : 75; camera.fov = (Math.atan(Math.tan((base * Math.PI) / 360) / zoom) * 360) / Math.PI; camera.updateProjectionMatrix(); };
   const size = () => {
-    renderer.setPixelRatio(scale); renderer.setSize(innerWidth, innerHeight, false);
-    camera.aspect = innerWidth / innerHeight;
-    camera.fov = camera.aspect < 1 ? 88 : 75; camera.updateProjectionMatrix();
+    renderer.setPixelRatio(scale); renderer.setSize(innerWidth, innerHeight, false); film.size(innerWidth, innerHeight, scale);
+    camera.aspect = innerWidth / innerHeight; lens();
     eye.aspect = camera.aspect; eye.updateProjectionMatrix();
   };
   addEventListener("resize", size); size();
+  const cut = () => { cuts++; film.edges(cuts > 1 ? 0 : cuts ? 2 : 4); const px = cuts > 1 ? 512 : 1024; if (beam.shadow.mapSize.x !== px) { beam.shadow.mapSize.set(px, px); beam.shadow.map?.dispose(); beam.shadow.map = null as any; } };
+  const setQuality = (q: Quality) => { quality = q; cuts = q === "fast" ? 1 : -1; cut(); scale = most(); slow = fast = 0; size(); };
   const pace = (dt: number) => {
-    if (dt > 0.2) return;
-    if (dt > 1 / 45) { slow += dt; fast = 0; } else { fast += dt; slow = Math.max(0, slow - dt); }
-    if (slow > 1.2 && scale > floor) { scale = Math.max(floor, scale * 0.82); slow = 0; size(); }
-    if (fast > 12 && scale < ceil) { scale = Math.min(ceil, scale * 1.15); fast = 0; size(); }
+    if (dt > 0.2 || quality === "sharp") return;
+    if (dt > 1 / 42) { slow += dt; fast = 0; } else { fast += dt; slow = Math.max(0, slow - dt); }
+    if (slow > 1.5) { slow = 0; if (cuts < 2) cut(); else if (scale > least()) { scale = Math.max(least(), scale * 0.87); size(); } }
+    if (fast > 14 && scale < most()) { scale = Math.min(most(), scale * 1.12); fast = 0; size(); }
   };
 
   const flash = new THREE.PointLight(0xffd9a0, 0, 14, 1.6); scene.add(flash);
   const alarm = new THREE.PointLight(0xff2a1a, 0, 22, 1.2); scene.add(alarm);
-  const things = props(scene, { grip, metal });
-  const fog = scene.fog as THREE.FogExp2;
+  const things = props(scene, { metal });
+  const fog = scene.fog as THREE.FogExp2; let shine = 0;
   /** Flying turns the work lights on and takes the ceilings off once you're above them. The monster sees in the dark. */
   const draw = (view: "human" | "monster" | "fly", hands = true) => {
     ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.2; fog.density = view === "fly" ? 0 : view === "monster" ? 0.02 : 0.03;
@@ -136,13 +144,21 @@ export function build(canvas: HTMLCanvasElement) {
     lit.sort((a, b) => a.d - b.d);
     beams.forEach((l, i) => { const o = lit[i]; l.intensity = o ? 60 : 0; if (!o) return; const c = Math.cos(o.pitch); l.position.set(o.x, o.y, o.z); l.target.position.set(o.x - Math.sin(o.yaw) * c * 5, o.y + Math.sin(o.pitch) * 5, o.z - Math.cos(o.yaw) * c * 5); });
     lit.length = 0;
-    renderer.autoClear = true; renderer.render(scene, camera);
-    if (hands) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(front, eye); }
+    const lum = view === "human" && place ? lampAt(place, camera.position.x, camera.position.y, camera.position.z) : 0.6; shine += (lum - shine) * 0.08;
+    front.environmentIntensity = 0.1 + shine * 0.55; key.intensity = 0.22 + shine * 0.9; fill.intensity = 0.12 + shine * 0.35; blink.intensity = flash.intensity * 0.06;
+    const paint = () => { renderer.autoClear = true; renderer.render(scene, camera); if (hands) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(front, eye); } };
+    const u = film.uniforms; u.amount.value = effect; u.night.value = view === "monster" ? 1 : 0;
+    film.film(paint);
   };
   /** Swaps in another map. */
   const load = (w: World) => { if (w === place) return; if (building) { scene.remove(building.root); building.dispose(); } place = w; building = raise(w); scene.add(building.root); things.load(w); };
   /** Keeps the hand on screen on a narrow phone. */
   const reach = () => Math.min(0.27, 0.27 * camera.aspect);
 
-  return { load, camera, marker, beam, hand, pistol, slide, blast, claws, flash, alarm, things, avatar, pace, draw, reach };
+  return {
+    load, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, tape: film.uniforms,
+    /** 0 turns the camcorder look off, 1 is all of it. */
+    setEffect: (n: number) => { effect = n; },
+    zoom: (z: number) => { if (Math.abs(z - zoom) > 0.002) { zoom = z; lens(); } },
+  };
 }
