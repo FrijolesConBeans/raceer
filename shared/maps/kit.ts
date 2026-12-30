@@ -107,7 +107,7 @@ export class Kit {
         const nx = e.axis === "x" ? 0 : s, nz = e.axis === "x" ? s : 0, face = Math.atan2(nx, nz);
         if (way === "gate") { const g: Facing = { at: [cx + nx * 0.22, y + 2.85, cz + nz * 0.22], yaw: face }; if (other.kind === "exit") this.signs[other.id] = g; else if (other.kind === "vault") this.signs.vault = g; continue; }
         if (way === "vent" || way === "window") continue;
-        if (!HALLS.has(other.kind)) this.props.push({ kind: `sign:${lock ?? other.look.tint}:${other.name}`, at: [cx + nx * 0.19, y + 2.75, cz + nz * 0.19], yaw: face });
+        if (!HALLS.has(other.kind)) this.props.push({ kind: `sign:${lock ?? other.look.tint}:${other.name}${lock ? `~${lock[0].toUpperCase()}${lock.slice(1)} card` : ""}`, at: [cx + nx * 0.19, y + 2.75, cz + nz * 0.19], yaw: face });
         if (lock) this.props.push({ kind: `cardpanel:${lock}`, at: [cx + nx * 0.17 + (e.axis === "x" ? 1 : 0), y + 1.3, cz + nz * 0.17 + (e.axis === "x" ? 0 : 1)], yaw: face });
       }
       if (way === "gate") { const other = [A, B].find((r) => r.kind === "exit" || r.kind === "vault")!; this.gates[other.id] = { c: [cx, y + 1.3, cz], s: e.axis === "x" ? [w, 2.6, 0.24] : [0.24, 2.6, w] }; }

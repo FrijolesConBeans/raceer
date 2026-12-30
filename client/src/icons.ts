@@ -11,6 +11,9 @@ const I: Record<string, string> = {
   person: "M9 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 21c0-10 14-10 14 0", close: "M6 6l12 12M18 6 6 18", check: "M5 13l5 5 9-11", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", minus: "M5 12h14", plus: "M5 12h14M12 5v14",
   fire: "M12 3v5M12 16v5M3 12h5M16 12h5M11 12h2", aim: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 2v7M12 15v7M2 12h7M15 12h7", reload: "M19 12a7 7 0 1 1-3-6M16 2v5h-5", swap: "M4 8h15l-4-4M20 16H5l4 4",
   use: "M8 12V6a1.5 1.5 0 0 1 3 0v5V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v9c0 4-2 6-5 6-4 0-5-3-8-8 1-2 3-1 4 1", crouch: "M11 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 9l-4 5h6v7M9 14l-3 7", light: "M3 9h8l4-3v12l-4-3H3ZM18 9l3-2M18 12h4M18 15l3 2", menu: "M4 7h16M4 12h16M4 17h16",
+  barricade: "M3 7h18v4H3ZM3 14h18v4H3ZM6 3v18M18 3v18", jammer: "M9 11h6v10H9ZM12 11V7M7 7a7 7 0 0 1 10 0M4 4l16 16", workbench: "M2 9h20v3H2ZM5 12v9M19 12v9M8 9V5h5v4",
+  charge: "M3 6l7 6-7 6M11 6l7 6-7 6M21 4v16", ambush: "M4 3h16M12 7v11M7 13l5 5 5-5", echo: "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M7 8a6 6 0 0 0 0 8M17 8a6 6 0 0 1 0 8M4 5a10 10 0 0 0 0 14M20 5a10 10 0 0 1 0 14",
+  mimic: "M4 5h16v11H9l-5 4ZM9 11h.1M12 11h.1M15 11h.1", stalker: "M4 9h4l5-4v14l-5-4H4ZM16 9l5 6M21 9l-5 6", blackout: "M9 17h6M10 21h4M9 17c-6-5-3-14 3-14s9 9 3 14M3 3l18 18", roar: "M4 4l5 8-5 8M12 7a7 7 0 0 1 0 10M16 4a11 11 0 0 1 0 16", static: "M3 12h3l2-7 4 14 3-10 2 3h4",
   claw: "M5 4c5 4 7 10 7 16M11 3c5 4 7 9 7 15M3 10c3 2 5 6 5 10", lunge: "M3 12h12M10 6l6 6-6 6M20 5v14", mute: "M4 9h4l5-4v14l-5-4H4ZM16 9l5 6M21 9l-5 6", fly: "M2 8c5 0 8 2 10 6 2-4 5-6 10-6-1 6-5 9-10 9S3 14 2 8Z",
 };
 const svg = (box: string, cls: string, inner: string) => `<svg class="${cls}" viewBox="${box}" aria-hidden="true">${inner}</svg>`;

@@ -186,15 +186,15 @@ export function litAt(w: World, x: number, y: number, z: number): Lit {
 }
 
 /** The shared surface for props and signs: painted part by part, lit by the lamps found above, worn by a dirt picture. power: 1 with the lamps on, 0 in a blackout. */
-export function propMaterial(dirt: THREE.Texture, power: { value: number }, more: THREE.MeshStandardMaterialParameters = {}) {
+export function propMaterial(dirt: THREE.Texture, power: { value: number }, bad: { value: THREE.Vector4 }, more: THREE.MeshStandardMaterialParameters = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...more });
   m.onBeforeCompile = (s) => {
-    s.uniforms.dirt = { value: dirt }; s.uniforms.power = power;
+    s.uniforms.dirt = { value: dirt }; s.uniforms.power = power; s.uniforms.bad = bad;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 mat; attribute vec4 lampA; attribute vec4 lampB; attribute vec3 fill; attribute vec3 tint; attribute vec2 hue; varying vec4 vMat; varying vec4 vA; varying vec4 vB; varying vec3 vFill; varying vec3 vAt; varying vec3 vUp; varying vec2 vHue;")
       .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= mix(vec3(1.0), tint, mat.w); vMat = mat; vA = lampA; vB = lampB; vFill = fill; vHue = hue;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 at = vec4(position, 1.0); vec3 up = normal;\n#ifdef USE_INSTANCING\nat = instanceMatrix * at; up = mat3(instanceMatrix) * up;\n#endif\nvAt = (modelMatrix * at).xyz; vUp = normalize(up); }");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      uniform sampler2D dirt; uniform float power; varying vec4 vMat; varying vec4 vA; varying vec4 vB; varying vec3 vFill; varying vec3 vAt; varying vec3 vUp; varying vec2 vHue;
+      uniform sampler2D dirt; uniform float power; uniform vec4 bad; varying vec4 vMat; varying vec4 vA; varying vec4 vB; varying vec3 vFill; varying vec3 vAt; varying vec3 vUp; varying vec2 vHue;
       vec3 hueOf(float h) { return h < 0.5 ? vec3(1.0, 0.72, 0.44) : h < 1.5 ? vec3(0.74, 0.92, 1.0) : vec3(1.0, 0.1, 0.05); }
       vec3 fromLamp(vec4 l, float h, vec3 n) { vec3 d = l.xyz - vAt; float r = length(d), f = 1.0 - pow(min(r / 13.0, 1.0), 4.0); return hueOf(h) * 24.0 * l.w * max(dot(n, d / r), 0.0) * f * f / max(0.3, r * r); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
@@ -202,8 +202,8 @@ export function propMaterial(dirt: THREE.Texture, power: { value: number }, more
       float wear = worn.r * 0.62 + fine.g * 0.38; diffuseColor.rgb *= 0.55 + 0.8 * wear; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.075, 0.045), smoothstep(0.62, 0.85, worn.b) * 0.55 * (1.0 - min(1.0, vMat.z)));`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vMat.x + (0.5 - wear) * 0.35, 0.08, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vMat.y * smoothstep(0.9, 0.5, worn.b);")
-      .replace("#include <lights_fragment_maps>", "vec3 plain = normalize(vUp); irradiance += power * (fromLamp(vA, vHue.x, plain) + fromLamp(vB, vHue.y, plain)) + mix(vec3(0.02), vFill, power) * (0.75 + 0.25 * plain.y);\n#include <lights_fragment_maps>")
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vColor.rgb * vMat.z * (0.03 + 0.97 * power);");
+      .replace("#include <lights_fragment_maps>", "vec3 plain = normalize(vUp); float weak = 1.0 - bad.w * max(0.0, 1.0 - distance(vAt, bad.xyz) / 9.0); irradiance += weak * power * (fromLamp(vA, vHue.x, plain) + fromLamp(vB, vHue.y, plain)) + mix(vec3(0.02), vFill, power) * (0.75 + 0.25 * plain.y);\n#include <lights_fragment_maps>")
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += (vMat.z > 0.5 ? vColor.rgb : diffuseColor.rgb) * vMat.z * (0.03 + 0.97 * power);");
   };
   return m;
 }

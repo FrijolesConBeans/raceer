@@ -1,7 +1,10 @@
 // The five computer puzzles in one plain frame. Big targets, shape as well as brightness, and leaving is instant.
 import { COLS, powered } from "../../shared/circuit.ts";
 import { icon } from "./icons.ts";
-import type { Puzzle } from "../../shared/puzzles.ts";
+import type { Puzzle as Made } from "../../shared/puzzles.ts";
+
+// The sixth kind, until puzzles.ts has it
+export type Puzzle = Made | { kind: "firewall"; gaps: number[] };
 
 type Dir = "up" | "down" | "left" | "right" | "accept" | "back";
 type Game = { how: string; act: (a: Exclude<Dir, "back">) => void; stop?: () => void };
@@ -130,7 +133,35 @@ function code(p: Puzzle & { kind: "code" }, send: (a: number[]) => void, body: H
   return { how: "Stop each column when the middle symbol matches the one above it.", act: (a) => (a === "accept" ? stop(cur.at) : a === "left" || a === "right" ? cur.move(a) : undefined), stop: () => timers.forEach(clearInterval) };
 }
 
-const GAMES = { circuit, signal, memory, code, balance } as Record<Puzzle["kind"], (p: any, send: (a: number[]) => void, body: HTMLElement) => Game>;
+/** Ten walls come at the dot, each open on one row. The row the dot is on as each one passes is the answer. */
+function firewall(p: Puzzle & { kind: "firewall" }, send: (a: number[]) => void, body: HTMLElement): Game {
+  const ROW = 20, DOT = 40, APART = 130, SPEED = 120, passed: number[] = [];
+  let row = 4, to = 4, gone = -260, last = 0, frame = 0, over = false;
+  const field = el("div", { className: "field" }), status = el("p", { className: "status", role: "status", textContent: `Wall 1 of ${p.gaps.length}` });
+  field.innerHTML = `<svg viewBox="0 0 320 200" preserveAspectRatio="none" role="img" aria-label="Walls moving toward your dot"><g>${p.gaps.map((g, i) => { const x = DOT + i * APART; return `<path d="M${x} 0V${g * ROW}M${x} ${(g + 1) * ROW}V200"/><path class="lip" d="M${x - 6} ${g * ROW}h12M${x - 6} ${(g + 1) * ROW}h12"/>`; }).join("")}</g><ellipse cx="${DOT}" cy="90" rx="7" ry="7"/></svg>`;
+  const walls = field.querySelector("g")!, dot = field.querySelector("ellipse")!;
+  const steer = (n: number) => { to = Math.max(0, Math.min(9, n)); };
+  field.onpointerdown = field.onpointermove = (e) => { if (e.type === "pointermove" && !e.buttons) return; const r = field.getBoundingClientRect(); steer(Math.floor(((e.clientY - r.top) / r.height) * 10)); };
+  const pads = el("div", { className: "pads" });
+  pads.append(button("Move the dot up", () => steer(to - 1), { innerHTML: icon("up") }), button("Move the dot down", () => steer(to + 1), { innerHTML: icon("down") }));
+  body.append(status, field, pads);
+  const tick = (now: number) => {
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0; last = now;
+    row += Math.max(-dt * 16, Math.min(dt * 16, to - row)); gone += SPEED * dt;
+    walls.setAttribute("transform", `translate(${-gone} 0)`); dot.setAttribute("cy", String(row * ROW + ROW / 2));
+    while (!over && passed.length < p.gaps.length && gone >= passed.length * APART) {
+      const at = Math.round(row), hit = at !== p.gaps[passed.length]; passed.push(at);
+      over = hit || passed.length === p.gaps.length;
+      status.textContent = hit ? `Hit wall ${passed.length}` : over ? "Through" : `Wall ${passed.length + 1} of ${p.gaps.length}`;
+      if (over) { while (passed.length < p.gaps.length) passed.push(at); send(passed); }
+    }
+    if (!over) frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  return { how: "Steer the dot through the gap in each wall. Tap the field or use up and down.", act: (a) => { if (a === "up") steer(to - 1); else if (a === "down") steer(to + 1); }, stop: () => cancelAnimationFrame(frame) };
+}
+
+const GAMES = { circuit, signal, memory, code, balance, firewall } as Record<Puzzle["kind"], (p: any, send: (a: number[]) => void, body: HTMLElement) => Game>;
 
 export function openPuzzle(p: Puzzle, done: (answer: number[]) => void, quit: () => void) {
   closePuzzle();
