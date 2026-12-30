@@ -23,6 +23,17 @@ The full 17-page brief is `BELOW-Game-and-Sound-Plan.pdf` in Gus's email (Dec 30
 - `audio.ts` `voice()` is the one path from a sound to an ear: wall count dulls it, distance fades it, HRTF gives direction, one shared echo.
 - Stalker lasts 8 s (picked by Claude, no length in the brief). When the real monster exists the server must decide it. Clients still receive its position, so a cheater could see it: hide it server-side in Phase 3.
 
+## UI: the tag board
+Miners hang a numbered brass check before going down; a check still hanging at the end of the shift is someone who didn't come back. The menu is that board, and every later menu belongs on it.
+- **The paint means something.** Pale half is "Up top": things you choose. Dark half is "Below": who is in the building. One hook per seat, eight in all, empty ones showing worn paint where tags used to swing.
+- **Later screens:** a tag that got out moves to the pale half, a tag left on the dark half was lost. Same tags, same hooks, no separate results page. Gear and money go on the board or on printed cards pinned to it.
+- **Metal tells you the kind.** Brass: play, or a switch that is on. Zinc: tools, leaving, a switch that is off. Red: lost connection only. Shapes differ so tags aren't a row of matching boxes.
+- **Colours:** pale paint `#b9bfa6`, dark paint `#1f4a41`, brass `#bd9854`, zinc `#949c9a`, red `#7d2618`, card `#d8d3bf`. No orange accent.
+- **Lettering:** our own alphabet in `client/src/letters.ts`, struck unevenly into tags and brushed onto paint. Adding a character means drawing it there. Printed cards, messages and in-game text use Besley from Google Fonts, falling back to Georgia. Sentence case, plain words.
+- **The flashlight is the pointer.** Mouse, finger, keyboard focus and right stick move one beam. It is a bonus: every label must reach 4.5:1 contrast with the beam elsewhere.
+- **How it works:** real buttons decide the layout, `client/src/board.ts` paints and lights metal under them and draws only when something changes. Without WebGL the same buttons show as a flat painted board. A new menu choice is a `<button data-shape data-metal>` in the nav; shapes are eight, round, six, arch, oblong.
+- **In the game:** no panels, no board. White text with a dark edge. The sprint bar is Gus's exact brief; don't restyle it.
+
 ## Risks to settle
 - The brief has gun damage but no fire rates. Seven people focusing the monster could end it in seconds. Set fire rates in Phase 3 and test with 7.
 - Voice chat needs WebRTC and usually a relay server.

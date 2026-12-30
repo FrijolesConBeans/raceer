@@ -15,7 +15,7 @@ Render free web service `below` (workspace "cool's workspace"), built from this 
 ## Files
 - `shared/tuning.ts` every balance number. `shared/map.ts` the building. `shared/sim.ts` movement and collision. `shared/state.ts` what the server sends.
 - `server/room.ts` rooms, codes, input limits, reconnects.
-- `client/src/` `main.ts` loop and menu, `input.ts` controls, `net.ts` prediction and other players, `scene.ts` everything drawn, `audio.ts` sound, `walker.ts` the sound test.
+- `client/src/` `main.ts` loop and menu, `input.ts` controls, `net.ts` prediction and other players, `scene.ts` the building, `board.ts` and `letters.ts` the tag-board menu (see UI in GAME_DESIGN.md), `audio.ts` sound, `walker.ts` the sound test.
 
 ## Tested Dec 30, 2026
 - 15 automated tests: speeds, 8 s sprint, half sprint, interrupted recovery, crawl space, full loop, no escaping the building, two clients by code with exact position match, wrong code, input flooding, drop and return.

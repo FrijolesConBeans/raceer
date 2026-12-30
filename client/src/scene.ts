@@ -104,7 +104,7 @@ export function build(canvas: HTMLCanvasElement) {
     part(new THREE.CylinderGeometry(0.035, 0.025, 0.16, 12), grip, 0.24, -0.08, -0.46, top).rotation.x = -Math.PI / 2;
     const lens = part(new THREE.CircleGeometry(0.032, 14), bulb, 0.24, -0.08, -0.545, top); lens.rotation.y = Math.PI; lens.castShadow = false;
     const light = torch(false); light.position.set(0.24, -0.08, -0.55); light.target.position.set(0.1, -0.1, -10); top.add(light, light.target);
-    const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d")!; g.font = "600 32px 'Barlow Condensed',sans-serif"; g.textAlign = "center"; g.fillStyle = "#e9e4d8"; g.fillText(name, 128, 34);
+    const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d")!; g.font = "700 28px Besley,Georgia,serif"; g.textAlign = "center"; g.fillStyle = "#e9e4d8"; g.fillText(name, 128, 34);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.8 })); tag.scale.set(0.9, 0.17, 1); tag.position.y = 2.02;
     body.add(top); root.add(body, tag); scene.add(root);
     let phase = 0;
