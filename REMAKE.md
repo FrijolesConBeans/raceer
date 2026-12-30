@@ -24,6 +24,9 @@ The original is `backup-2026-12-28`.
 - Open: the frame rate on a real graphics card, and the M4's cockpit at sunset, which was over 350k triangles before this and still is.
 
 ## Where we are
+
+Dec 30 • Quest 2 ZIP only. See QUEST-2.md for controls and HANDOFF.md for test details. No changes to driving physics. No deployment.
+
 | Stage | What Gus gets | Status |
 |---|---|---|
 | 0 | Foundation, one car on one track at /next/ | published, waiting for Gus's FPS number |

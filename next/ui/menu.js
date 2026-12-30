@@ -21,6 +21,7 @@ export function createMenu(root) {
   };
   const draw = r => { if (r.go || r.text) return; r.el.querySelector('.value').textContent = r.options ? r.options.find(o => o[0] === r.value)?.[1] : r.value; if (!r.options) r.el.style.setProperty('--fill', (r.value - r.min) / (r.max - r.min)); r.el.setAttribute('aria-label', `${r.label}, ${r.el.querySelector('.value').textContent}`); };
   return {
+    snapshot() { return rows.map(r => [r.label, r.go ? r.tag : r.text ? r.type.value : '‹ ' + r.el.querySelector('.value').textContent + ' ›']); },
     get open() { return !root.hidden; }, get at() { return at; }, pick(i) { if (rows.length) focus(Math.min(i, rows.length - 1)); }, get loads() { return !root.hidden && !rows.length; }, // loads: only the loading screen is up
     close() { root.hidden = true; root.replaceChildren(); rows = []; back = null; document.activeElement?.blur?.(); },
     show({ title, note, list, onBack, cover, start, side, kind = '', deck = false }) {
@@ -96,7 +97,7 @@ export function createMenu(root) {
     loading(name) { // returns say(text, share)
       root.hidden = false; root.className = 'cover'; rows = []; back = null;
       root.innerHTML = '<div class="panel load" role="status"><h1></h1><p></p><i></i></div>'; root.querySelector('h1').textContent = name;
-      return (text, share) => { root.querySelector('p').textContent = text; root.querySelector('i').style.setProperty('--fill', share); return new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = ok; requestAnimationFrame(() => c.port2.postMessage(0)); }); };
+      return (text, share) => { root.querySelector('p').textContent = text; root.querySelector('i').style.setProperty('--fill', share); return new Promise(ok => { const c = new MessageChannel(); c.port1.onmessage = ok; this.immersive ? c.port2.postMessage(0) : requestAnimationFrame(() => c.port2.postMessage(0)); }); };
     },
     move(moves) {
       if (!rows.length) return;

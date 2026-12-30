@@ -262,7 +262,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   }
   await say('Painting the sky', .86);
   // greenery: downtown's trees and light cones
-  markers.visible = false; await K.finish(); markers.visible = true; const greenery = scene.children.filter(o => o.isInstancedMesh && (o.geometry === coneGeo || o.material.alphaTest > .4)), trees = greenery.map(m => ({ m, boxes: treeBoxes(m) })); const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), REACH = { trim: 150, street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
+  markers.visible = false; await K.finish(); markers.visible = true; const greenery = scene.children.filter(o => o.isInstancedMesh && (o.geometry === coneGeo || o.material.alphaTest > .4)), trees = greenery.map(m => ({ m, boxes: treeBoxes(m) })); const view = K.view, base = view.update, near = new T.Vector3(), seen = new T.Vector3(1e9, 0, 0), seat = new T.Vector3(), REACH = { trim: 150, street: 420, shop: 320, sign: 220, links: 160, solid: 520, stone: 800, brick: 520, glass: 9999, office: 9999, garage: 420 };
   return Object.assign(view, {
     refreshMarkers,
     headlights(c) { const k = c ? new T.Color(c) : null, most = k ? Math.max(k.r, k.g, k.b) : 1; k ? U.uBeam.value.set(k.r / most, k.g / most, k.b / most).lerp(new T.Vector3(1, 1, 1), .25) : U.uBeam.value.set(1, 1, 1); }, // the colour they throw on the road
@@ -271,7 +271,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
     hidden, // the same question for things that move: hidden.box(x0, z0, x1, z1, top)
     sees: (x, y, z) => inView(x, y, z, 3.2) && !hidden.box(x - 2.6, z - 2.6, x + 2.6, z + 2.6, y + 1.2), // a car there
     // Just before a frame is drawn: leave out what stands wholly behind other buildings from here.
-    hide(camera) { lookThrough(camera); { const e = camera.matrixWorld.elements, n = Math.hypot(e[8], e[10]), side = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) + .15; hidden.look(camera.position, seen.x < 700 ? 420 : 260, n > .5 ? -e[8] / n : 0, n > .5 ? -e[10] / n : 0, n > .5 ? Math.cos(Math.min(3, side / n)) : -2); } for (const [b] of shown) b.pick(camera.position, hidden); for (const t of trees) if (t.m.userData.near) { const s = t.m.boundingSphere, c = s.center; t.m.visible = inView(c.x, c.y, c.z, s.radius) && !hidden.gone(t); } EE.hide(); },
+    hide(camera) { lookThrough(camera); { const e = camera.matrixWorld.elements, n = Math.hypot(e[8], e[10]), P = camera.projectionMatrix.elements, wide = (1 + Math.abs(P[8])) / P[0], side = Math.atan(camera.parent ? Math.hypot(wide, (1 + Math.abs(P[9])) / P[5]) : wide) + .15; /* in a headset (the camera hangs in a seat) the head can tilt: count the corners too */ hidden.look(seat.setFromMatrixPosition(camera.matrixWorld), seen.x < 700 ? 420 : 260, n > .5 ? -e[8] / n : 0, n > .5 ? -e[10] / n : 0, n > .5 ? Math.cos(Math.min(3, side / n)) : -2); } for (const [b] of shown) b.pick(seat, hidden); for (const t of trees) if (t.m.userData.near) { const s = t.m.boundingSphere, c = s.center; t.m.visible = inView(c.x, c.y, c.z, s.radius) && !hidden.gone(t); } EE.hide(); },
     streaming: p => EE.waiting(p), sentAll: () => EE.sentAll(), ready: p => EE.ready(p), // ready: build the East End round a starting point before the first frame
     update(dt, p, q) {
       if (cameras.group.visible) cameras.update(dt, p);
