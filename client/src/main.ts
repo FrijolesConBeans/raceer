@@ -196,7 +196,7 @@ function nameItem(kind: string) {
   const [k, sub] = kind.split(":"), v = VALUABLES[kind];
   return v ? `${v.name}, ${dollars(v.value)}` : WEAPONS[kind]?.name ?? GEAR[kind]?.name ?? VESTS[kind]?.name ?? (k === "ammo" ? AMMO[sub as keyof typeof AMMO]?.name : k === "card" ? CARDS[sub]?.name : k === "part" ? PARTS[sub]?.name : k === "medkit" ? "Medkit" : k === "bandage" ? "Bandage" : kind);
 }
-let darkUntil = 0, staticUntil = 0, gloom = 1, glare = 1, struck = 0, fell = 0, yawWas = 0, pitchWas = 0, tear = 0, dazzle = 0, trauma = 0, pitchKick = 0, climb = 0, drift = 0, landed = 0, lean = 0, clicks = 0;
+let windup = 0, darkUntil = 0, staticUntil = 0, gloom = 1, glare = 1, struck = 0, fell = 0, yawWas = 0, pitchWas = 0, tear = 0, dazzle = 0, trauma = 0, pitchKick = 0, climb = 0, drift = 0, landed = 0, lean = 0, clicks = 0;
 /** Which side something is on, clockwise from where you look. */
 const from = (o: { x: number; z: number }) => { const a = look.yaw - Math.atan2(world.camera.position.x - o.x, world.camera.position.z - o.z); return Math.atan2(Math.sin(a), Math.cos(a)); };
 const shake = (n: number) => { trauma = Math.min(1, trauma + n); };
@@ -221,7 +221,7 @@ function happened(e: GameEvent) {
     case "bang": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; things.fx.bang(e.kind, p); audio.play("bang", p, e.kind === "flash" ? 2 : 0.6, SOUND.farRange); if (e.kind === "flash" && map.firstHit(world.camera.position, { ...p, y: p.y + 0.3 }, shutDoors(s.state)) >= 1) { const d = world.camera.position.distanceTo(p as any); dazzle = Math.max(dazzle, (hunter ? 1.6 : 0.8) * Math.max(0, 1 - d / 16)); shake(0.5 * Math.max(0, 1 - d / 14)); } break; }
     case "door": { const d = map.def.doors[e.door], p = { x: d.at[0], y: d.at[1] + 1, z: d.at[2] }; audio.play(e.how === "break" ? "crack" : e.how === "locked" ? "locked" : e.how === "card" || e.how === "pick" || e.how === "jam" ? "latch" : e.how === "barricade" ? "knock" : "wood", p, e.how === "break" ? 2 : 0.9, e.how === "break" ? SOUND.farRange : 16); if (e.how === "break") shake(0.35 * Math.max(0, 1 - Math.hypot(p.x - body.x, p.z - body.z) / 10)); break; }
     case "sense": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; audio.play("sense", p, 1.4, 60); if (!hunter) { say("Your motion sensor picked something up"); threat = { ...p, text: "Movement", until: performance.now() + 3000 }; } break; }
-    case "echo": things.fx.ping(e.at, 2); audio.own("ding", 0.6); if (!e.at.length) say("Nobody is moving nearby"); break;
+    case "echo": if (!mine) break; things.fx.ping(e.at, 2); audio.own("ding", 0.6); if (!e.at.length) say("Nobody is moving nearby"); break;
     case "noise": { const p = { x: e.at[0], y: e.at[1] + 0.2, z: e.at[2] }; if (e.kind === "steps") for (const d of [0, 420, 860, 1270]) setTimeout(() => audio.play("boot", p, 0.9, SOUND.stepRange), d); else audio.play(e.kind === "door" ? "wood" : "reload", p, 0.9, SOUND.stepRange); break; }
     case "power": {
       const p = e.at ? { x: e.at[0], y: e.at[1] + 1, z: e.at[2] } : at(e.id, 1.8), far = Math.hypot(p.x - body.x, p.y - 1 - body.y, p.z - body.z), felt = (r: number) => (hunter ? 0.25 : 1) * Math.max(0, 1 - far / r);
@@ -314,8 +314,10 @@ function tickOnce() {
   // Your own shots and swings show at once instead of waiting for the server to confirm
   wait = Math.max(0, wait - DT);
   const kind = held(p), gun = kind ? fitted(kind, partsOf(p)) : undefined;
-  if (p?.status === "up" && phase() === "play" && i.buttons & FIRE && wait <= 0) {
-    if (p.monster && p.cooldown <= 0 && !p.lunge) { clawed = 1; wait = MONSTER.hitCooldown; audio.own("swing", 0.7); pitchKick = -0.03; }
+  // The monster winds up while the button is held and swings on letting go
+  const letGo = heldFire && !(i.buttons & FIRE); if (p?.monster) windup = i.buttons & FIRE && p.cooldown <= 0 ? Math.min(1, windup + DT / 0.9) : letGo ? windup : 0;
+  if (p?.status === "up" && phase() === "play" && (p.monster ? letGo : i.buttons & FIRE) && wait <= 0) {
+    if (p.monster) { if (p.cooldown <= 0 && !p.lunge) { clawed = 1; wait = MONSTER.hitCooldown; audio.own("swing", 0.7); pitchKick = -0.03 - windup * 0.05; windup = 0; } }
     else if (gun && loaded(p) && (gun.auto || !heldFire) && !p.using && p.hidden < 0 && (!p.reloading || gun.each)) {
       wait = gun.interval; const k = gun.kick * (p.aiming ? 0.75 : 1);
       world.mine.shoot(gun.kick); audio.own(`shot:${kind}`, gun.noise < WEAPONS[kind].noise * 0.6 ? 0.4 : 0.95); shake(Math.min(0.4, gun.kick * 3.5)); world.flash.position.copy(muzzle()); world.flash.intensity = (26 + WEAPONS[kind].kick * 260) * (gun.flash ?? 1);
@@ -391,7 +393,7 @@ function frame(now: number) {
   if (p?.reloading && gun) { const part = gun.each ? 1 : p.reloading < 15 ? 0 : p.reloading < 50 ? 1 : p.reloading < 82 ? 2 : 3; if (gun.each ? p.reloading < clicks : part > clicks) audio.own(gun.each ? "shell" : (["dry", "magout", "magin", "rack"] as const)[part], 0.6); clicks = gun.each ? p.reloading : part; } else clicks = 0;
   world.hand.position.set((gun && !gun.auto ? -r * 0.95 : r) + sx, -0.25 - sy - landed * 0.03, -0.55);
   world.hand.visible = mode !== "none" && !toggles.fly && !hunter && !out && !(gun && WEAPONS[kind].slot === "primary") && !(gun && p!.reloading) && !(gun && world.mine.aim > 0.5);
-  const reach = p?.lunge ? 1 : Math.sin(clawed * Math.PI);
+  const reach = p?.lunge ? 1 : Math.sin(clawed * Math.PI) - windup * 0.45;
   world.claws.forEach((c, i) => { const s = i ? 1 : -1; c.visible = hunter && !out; c.position.set(s * (r * 1.1 - reach * 0.12) + sx, -0.34 - sy + reach * 0.17, -0.5 - reach * 0.18); c.rotation.set(reach * 0.35, s * (0.15 - reach * 0.4), 0); });
   // The camera's exposure: a wall right in front of you doesn't bleach the picture
   { const f = cam.getWorldDirection(cam.position.clone()), a = cam.position, far = map.firstHit(a, { x: a.x + f.x * 7, y: a.y + f.y * 7, z: a.z + f.z * 7 }, session ? shutDoors(session.state) : undefined) * 7; glare += (Math.min(1, 0.12 + far / 6) - glare) * Math.min(1, dt * 7); }
@@ -409,7 +411,7 @@ function frame(now: number) {
       if (!a) people.set(id, (a = world.avatar(o.p.name, o.p.monster)));
       if (!o.snaps.length) continue;
       const q = where(o, now), dead = o.p.status === "dead";
-      a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0) && o.p.hidden < 0; if (!a.root.visible) continue; // got out, or arrived too late to play
+      a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0) && o.p.hidden < 0 && !o.p.vanished; if (!a.root.visible) continue; // got out, or arrived too late to play
       a.set(q, { crouch: o.p.crouch, light: o.p.light && o.p.connected, gun: held(o.p), parts: partsOf(o.p), dead, down: o.p.status === "down", leap: o.p.lunge > 0, stunned: o.p.stunned > 0 }, dt);
       if (o.p.monster && !dead) { const d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z); if (d < 15 && map.wallsBetween({ x: q.x, y: q.y + 1.9, z: q.z }, cam.position, shutDoors(m!)) === 0) near = d; }
       const s = strides.get(id) ?? { x: q.x, z: q.z, d: 0 }; strides.set(id, s);
