@@ -1,0 +1,13 @@
+// node next/tools/look.mjs <place> <out name> "x,z,dx,dz[,up,back,side]" ...   Quick pictures while building: put the car on a spot and look. Stages take metres along the road instead of x,z,dx,dz: "420".
+// CAR=, VIEW=cockpit, LEVEL=low|medium|high, FREE="left,up,ahead,lookLeft,lookUp,lookAhead" for a free camera beside the car. Setup as in drive.mjs.
+import { openGame } from './page.mjs';
+const [place, name, ...spots] = process.argv.slice(2), roam = place === 'houston' || place === 'sunset', g = await openGame(roam ? '/roam/' : '/rally/');
+await g.page.evaluate(t => { const S = __dusk.save.settings; S.traffic = 'off'; S.line = 'off'; if (t) S.time = t; }, roam && (place === 'sunset' ? 'sunset' : 'night'));
+await g.start({ place: roam ? 'houston' : place, route: null, car: process.env.CAR || 'gt', race: null }).catch(e => { console.log(e.message, g.errors); process.exit(1); }); if (process.env.VIEW) await g.page.waitForFunction(() => __dusk.game.cabin);
+await g.page.evaluate(q => { __dusk.game.quality.choose(q); }, process.env.LEVEL || 'medium'); await g.page.addStyleTag({ content: '#hud{visibility:hidden}' });
+for (const [i, s] of spots.entries()) { const n = s.split(',').map(Number);
+  const r = await g.page.evaluate(([n, view, free]) => { const G = __dusk.game, c = G.car; let x, y, z, h; if (n.length > 3) { [x, z] = n; h = Math.atan2(n[2], n[3]); y = G.base.heightAt(x, z); } else { const p = G.place.centerline[Math.round(n[0] / 2)]; ({ x, y, z } = p); h = Math.atan2(p.dirX, p.dirZ); }
+    __dusk.draw = false; for (let k = 0; k < 2; k++) { Object.assign(c.pos, { x, y: y + .6, z }); c.quat = { x: 0, y: Math.sin(h / 2), z: 0, w: Math.cos(h / 2) }; c.vel = { x: 0, y: 0, z: 0 }; c.angVel = { x: 0, y: 0, z: 0 }; G.count = 9; for (let j = 0; j < 500 && G.world.streaming?.(c.pos); j++) G.world.update(0, c.pos, null); __dusk.draw = k > 0; G.rig.view = view || 'chase'; G.car3d.setInside(!!view); G.rig.snap(); for (let i = 0; i < 6; i++) __tick(); }
+    if (free) { const V = G.T.Vector3, C = G.camera, a = new V(free[0], free[1] - .5, free[2]).applyQuaternion(G.pose.quat).add(G.pose.pos), b = new V(free[3], free[4] - .5, free[5]).applyQuaternion(G.pose.quat).add(G.pose.pos); C.position.copy(a); C.lookAt(b); C.updateMatrixWorld(); G.renderer.render(G.scene, C); G.world.present?.(); } const q = G.renderer.info.render; return [q.calls, q.triangles, G.renderer.info.memory.textures, String(G.world.eye)]; }, [n, process.env.VIEW, process.env.FREE?.split(',').map(Number)]);
+  await g.shot(`${name}-${i}`); console.log(s, r.join(' ')); }
+if (g.errors.length) console.log(g.errors.slice(0, 4).join('\n').slice(0, 3000)); await g.close();

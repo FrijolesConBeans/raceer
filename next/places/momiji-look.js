@@ -2,6 +2,7 @@
 // a damp gravel road, and the maples burn against the dark cedars. Trees, rails, lanterns and gates stand where the layout says.
 import * as T from 'three';
 import { createLight } from '../light/kit.js';
+import { roadside } from './roadside.js';
 import { buildGates, buildLand, fitBake } from './stage-look.js';
 import { ridgeY } from './momiji-layout.js';
 
@@ -12,7 +13,6 @@ vec3 sky(vec3 d,vec3 sun){
   float up=max(d.y,0.),s=max(dot(d,sun),0.),l=max(length(d.xz),1e-4),toward=pow(clamp(.5+.5*dot(d.xz/l,normalize(sun.xz)),0.,1.),1.6),a=atan(d.x,d.z);
   vec3 low=mix(vec3(.60,.50,.58),vec3(1.12,.80,.46),toward),mid=mix(vec3(.36,.47,.66),vec3(.72,.70,.66),toward),top=vec3(.115,.225,.42);
   vec3 c=mix(mix(low,mid,smoothstep(0.,.20,up)),top,smoothstep(.12,.80,up)); c+=vec3(1.2,.72,.30)*pow(s,24.)*.55+vec3(.9,.55,.25)*pow(s,5.)*.16;
-  vec2 p=d.xz/(up+.14); float k=cl(vec2(p.x*.5+p.y*.2,p.y*1.5-p.x*.6)+5.),v=smoothstep(.50,.84,k)*smoothstep(.06,.28,up); c=mix(c,mix(vec3(.66,.62,.70),vec3(1.30,.92,.60),toward),v*.55); // thin high cloud
   // the snow peak, front-lit across the valley
   float q=a+2.02; q=atan(sin(q),cos(q)); float side=abs(q),n=cl(vec2(q*22.,up*26.)),peak=.265*exp(-side*4.4)-.018+.012*(n-.5); peak=min(peak,.232+.010*n);
   if(up<peak&&side<.9){ float face=.5+.5*sin(q*46.+n*7.+up*30.),snow=smoothstep(.095,.135,up+.05*(n-.5)+.02*face),lit=clamp(.55+q*3.2+(face-.5)*.8,0.,1.); vec3 rock=mix(vec3(.17,.23,.36),vec3(.40,.36,.42),lit),ice=mix(vec3(.42,.52,.74),vec3(1.12,.88,.74),lit); c=mix(mix(rock,ice,snow),low,(1.-smoothstep(0.,.13,up))*.45); }
@@ -21,19 +21,22 @@ vec3 sky(vec3 d,vec3 sun){
   vec3 haze=mix(vec3(.50,.55,.67),vec3(.98,.74,.47),pow(s,2.4)*.8)+vec3(1.,.66,.32)*pow(s,14.)*.5; return mix(c,haze,1.-smoothstep(.0,.05,up)); } // the same haze as the mist, so land and sky meet
 `;
 const LAND = `
-vec3 litter(vec2 p,out float leafy){ vec4 L=texture2D(uN,p*.055),Q=texture2D(uN,p*.055+.37); float h=Q.a*.75+texture2D(uN,p*.03+.6).r*.4; leafy=L.a; return mix(mix(vec3(.300,.030,.014),vec3(.470,.140,.022),smoothstep(.25,.62,h)),vec3(.520,.300,.050),smoothstep(.62,.95,h))*(.55+.75*Q.b); }
+vec3 litter(vec2 p,out float leafy){ vec4 L=texture2D(uN,p*.055),Q=texture2D(uN,p*.055+.37); float h=Q.a*.75+texture2D(uN,p*.03+.6).r*.4; leafy=L.a*.62+texture2D(uSoil,p*.47).a*.42; return mix(mix(vec3(.300,.030,.014),vec3(.470,.140,.022),smoothstep(.25,.62,h)),vec3(.520,.300,.050),smoothstep(.62,.95,h))*(.55+.75*Q.b)*(.62+.62*texture2D(uSoil,p*.47).a+.2*texture2D(uSoil,p*.8).r); }
 vec3 land(vec3 p,float steep){ vec4 A=texture2D(uN,p.xz*.0093),B=texture2D(uN,p.xz*.083+.3); float a=A.r*.6+A.g*.4,b=B.r*.55+B.b*.45,f=texture2D(uN,p.xz*.9).a,q; vec3 leaf=litter(p.xz,q);
-  vec3 c=mix(vec3(.052,.040,.026),vec3(.050,.070,.024),smoothstep(.42,.62,a+b*.25-.12))*(.6+.55*f+.25*b); float thick=smoothstep(.30,.68,a*.75+b*.35); c=mix(c,leaf,smoothstep(.78,.62,q+(1.-thick)*.42)*.9);
-  c=mix(c,vec3(.105,.098,.092)*(.45+.8*b)*(.7+.5*f),smoothstep(.20,.42,steep+b*.10)); return c; }`;
+  vec3 c=mix(vec3(.052,.040,.026),vec3(.050,.070,.024),smoothstep(.42,.62,a+b*.25-.12))*(.30+.95*earthAt(p.xz).r)*(.7+.35*f+.25*b); float thick=smoothstep(.30,.68,a*.75+b*.35); c=mix(c,leaf,smoothstep(.78,.62,q+(1.-thick)*.42)*.9);
+  vec4 rk=texture2D(uWall,vec2(p.x+p.z,p.y*1.3)*.13),r2=texture2D(uWall,vec2(p.x-p.z,p.y)*.041); c=mix(c,vec3(.112,.104,.097)*(.30+.75*rk.r+.45*r2.b)*(1.-.4*rk.g)*(.75+.5*b),smoothstep(.20,.42,steep+b*.10)); return c; }`;
 const ROAD = `
 vec4 track(float s,float o,vec3 g){ float n=texture2D(uN,vec2(o*.05,s*.012)).r,m=texture2D(uN,vec2(o*.31,s*.043)+.2).g,f=texture2D(uN,vW.xz*1.1).a,f2=texture2D(uN,vW.xz*2.7+.4).a,q; vec3 leaf=litter(vW.xz*1.25+3.,q);
-  float lane=o+(n-.5)*1.1,rut=exp(-pow(abs(abs(lane)-.88)/.40,2.)),w=abs(o)+(m-.5)*1.7; vec4 G=texture2D(uN,vW.xz*.21),Q2=texture2D(uN,vW.xz*.17+.7); float grit=G.b*.45+f*.55; vec3 c=mix(vec3(.150,.122,.094),vec3(.262,.226,.184),n*.6+Q2.g*.4)*(.42+.55*grit+.38*f2); c=mix(c,vec3(.34,.315,.28)*(.7+.5*f2),smoothstep(.74,.90,Q2.a+(1.-rut)*.06)*.6); c=mix(c,vec3(.105,.080,.058)*(.45+.95*grit),rut*.80);
-  float p=texture2D(uN,vec2(o*.045+.1,s*.021)).r*.65+texture2D(uN,vW.xz*.09).g*.35,pool=smoothstep(.640,.685,p+rut*.075)*(1.-smoothstep(3.2,4.2,w)); c=mix(c,vec3(.030,.027,.024),pool*.85);
+  float lane=o+(n-.5)*1.1,rut=exp(-pow(abs(abs(lane)-.88)/.40,2.)),w=abs(o)+(m-.5)*1.7; vec4 G=texture2D(uN,vW.xz*.21),Q2=texture2D(uN,vW.xz*.17+.7); vec4 st=texture2D(uStone,vW.xz*.23),s3=texture2D(uStone,vW.xz.yx*.094+.4); float grit=G.b*.15+f*.15+st.r*.55+s3.r*.45; vec3 c=mix(vec3(.150,.122,.094),vec3(.262,.226,.184),n*.6+Q2.g*.4)*(.42+.55*grit+.38*f2); c=mix(c,vec3(.34,.315,.28)*(.7+.5*f2),smoothstep(.74,.90,Q2.a+(1.-rut)*.06)*.6); c=mix(c,vec3(.105,.080,.058)*(.45+.95*grit),rut*.80);
+  float p=texture2D(uN,vec2(o*.045+.1,s*.021)).r*.65+texture2D(uN,vW.xz*.09).g*.35,pool=smoothstep(.640,.685,p+rut*.075)*(1.-smoothstep(3.2,4.2,w)); c*=.72+.42*st.a; c=mix(c,vec3(.030,.027,.024),pool*.85);
   float drift=smoothstep(2.4,4.9,w)*.85+(1.-smoothstep(.15,.75,abs(lane)))*.33+.05; c=mix(c,leaf,smoothstep(1.02,.80,q+1.-drift)*.92*(1.-pool*.8)); return vec4(mix(c,g,smoothstep(4.6,6.2,w)),max(pool*.95,(.03+.13*rut)*(1.-smoothstep(3.5,4.8,w)))); }`;
 
 export async function buildMomiji(scene, renderer, layout, say = async () => {}) {
-  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'momiji', seed: 1126, sky: SKY, sun: SUN, sunColor: 0xffd9a4, sunPower: 4.6, hemi: [0xb4cbf0, 0x7a5a48, 2.25], back: 0x8fa0b8, disc: [16, 12, 7], discSize: 1.1, aura: [1.5, 1, .5], leafGlow: [1.1, .62, .26], glint: [1, .78, .48], lamp: [1, .55, .2], lampReach: 5000,
-    mist: { density: .0034, fall: .0115, base: 14, cold: [.50, .55, .67], warm: [.98, .74, .47], burst: [1, .66, .32] }, eye: [120, 60, 262], bake: fitBake(pts, SUN, 60, 24, [4096, 3072]) });
+  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'momiji', leaf: 'maple', seed: 1126, sky: SKY,
+    // Fair weather clouds, lit from the side, drifting behind the peak
+    clouds: { base: 1500, thick: 850, size: 5200, cover: .43, dense: .9, sun: [6.6, 5.0, 3.4], top: [.80, .90, 1.10], under: [.42, .48, .60], wind: [46, -18], shade: .45, haze: 24000, mask: 'smoothstep(.0,.03,d.y-max(.125,.262*exp(-abs(atan(sin(atan(d.x,d.z)+2.02),cos(atan(d.x,d.z)+2.02)))*4.4)))' },
+    post: { bloom: .30, threshold: .80, shafts: .55, vignette: .18, key: .34 }, sun: SUN, sunColor: 0xffd9a4, sunPower: 4.6, hemi: [0xb4cbf0, 0x7a5a48, 2.25], back: 0x8fa0b8, disc: [16, 12, 7], discSize: 1.1, aura: [1.5, 1, .5], leafGlow: [1.1, .62, .26], glint: [1, .78, .48], lamp: [1, .55, .2], lampReach: 5000,
+    mist: { density: .0036, patchy: .8, fall: .0115, base: 14, cold: [.50, .55, .67], warm: [.98, .74, .47], burst: [1, .66, .32] }, eye: [120, 60, 262], bake: fitBake(pts, SUN, 60, 24, [4096, 3072]) });
   const { rnd, span, scatter, tint, join, M, flat, cube, dress, lambert, cards, cedar, glow } = K, H = layout.heightAt, B = layout.built, pick = a => a[Math.floor(rnd() * a.length)], roadOff = (x, z) => layout.nearest(x, z).dist;
   await say('Cutting the pass', .15);
   buildLand(K, layout, { land: LAND, road: ROAD, reach: 260, step: 4, far: (mat, hole) => { // the mountain goes on: valley floor in front, high forest behind
@@ -57,13 +60,13 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
   scatter(K.tuft, M.grass, grass, false); scatter(low, M.leaf, bush, false);
   const stone = tint((() => { const g = new T.IcosahedronGeometry(1, 1), p = g.attributes.position, v = new T.Vector3(); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const k = 1 + .17 * Math.sin(v.x * 4 + 1) * Math.cos(v.z * 3.4) + .12 * Math.sin(v.y * 5 + v.x * 3); p.setXYZ(i, v.x * k, v.y * k * .8, v.z * k); } g.computeVertexNormals(); return g; })(), (x, y) => y > .35 ? [.62, .78, .42] : [.8, .82, .86]), rocks = []; // moss on top
   for (let i = 0; i < 420; i++) { const p = pick(pts), o = pick([-1, 1]) * span(10, 60), x = p.x + p.dirZ * o, z = p.z - p.dirX * o, r = span(.4, 1.9); if (roadOff(x, z) > 25 + r) rocks.push([x, H(x, z) + r * .1, z, r, r * span(.7, 1.1), r, rnd() * 6, pick([0x8a8e94, 0x74797f, 0x9a9a98])]); }
-  scatter(stone, flat, rocks); K.far(wood, { hide: 210 }); K.far(low, { hide: 130 }); K.far(big, { swap: wild2, at: 75, hide: 340 }); K.far(tall, { swap: spire2, at: 75, hide: 340 }); K.far(wild, { hide: 430 }); K.far(spire, { swap: cedar(3, 4), at: 110, hide: 430 }); K.far(stone, { hide: 170 }); K.far(M.lit, { hide: 420 }); K.far(cube, { hide: 380 });
+  scatter(stone, flat, rocks); K.far(wood, { hide: 210 }); K.far(low, { hide: 130 }); K.far(big, { swap: wild2, at: 62, hide: 340 }); K.far(tall, { swap: spire2, at: 52, hide: 340 }); K.far(wild, { hide: 430 }); K.far(spire, { swap: cedar(3, 4), at: 110, hide: 430 }); K.far(stone, { hide: 170 }); K.far(M.lit, { hide: 420 }); K.far(cube, { hide: 380 });
 
   await say('Setting the rails', .65);
   { // ---- guard rails: a folded steel beam on posts, one strip per run
     const pos = [], idx = [], posts = [], prof = [[.80, 0], [.74, .07], [.64, .01], [.56, .07], [.48, 0]]; let prev = null;
     for (const r of layout.rails) { const c = pts[r.i], n = pos.length / 3, y = H(r.x, r.z); for (const [h, o] of prof) pos.push(r.x - c.dirZ * r.side * (o - .02), y + h, r.z + c.dirX * r.side * (o - .02)); if (prev && prev.i === r.i - 1 && prev.side === r.side) for (let k = 0; k < 4; k++) { const a = n - 5 + k; idx.push(a, a + 5, a + 1, a + 1, a + 5, a + 6); } if (r.i % 2) posts.push([r.x + c.dirZ * r.side * .1, y + .3, r.z - c.dirX * r.side * .1, .13, 1.1, .13, Math.atan2(c.dirX, c.dirZ), 0x6d7278]); prev = r; }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); K.add(g, dress('rail', new T.MeshLambertMaterial({ color: 0xb4bcc4, side: T.DoubleSide }), { c: '{ float r=texture2D(uN,vW.xz*.12+vW.y*.6).r*.6+texture2D(uN,vW.xz*.9).a*.4; diffuseColor.rgb*=.7+.45*r; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.085,.035),smoothstep(.60,.72,r)*.7); }' }), 0, true); scatter(cube, flat, posts); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); K.add(g, dress('rail', new T.MeshLambertMaterial({ color: 0xb4bcc4, side: T.DoubleSide }), { c: '{ float r=texture2D(uN,vW.xz*.12+vW.y*.6).r*.6+texture2D(uN,vW.xz*.9).a*.4; diffuseColor.rgb*=.7+.45*r; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.20,.085,.035),smoothstep(.60,.72,r)*.7); }', f: 'gl_FragColor.rgb+=sheen(vW,.30);' }), 0, true); scatter(cube, flat, posts); }
 
   // ---- built by hand: vermilion gates, lanterns, the tea house, the shrine
   const boxes = [], glowing = [], lights = [], kit = (o, lift = 0) => { const c = Math.cos(o.yaw), s = Math.sin(o.yaw), y = H(o.x, o.z) + lift; return (u, Y, v, w, h, d, color, lean = 0, warm = false) => { const row = [o.x + c * u + s * v, y + Y, o.z - s * u + c * v, w, h, d, o.yaw, color, lean]; (warm ? glowing : boxes).push(row); return new T.Vector3(row[0], row[1], row[2]); }; };
@@ -83,6 +86,10 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
   scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y < -.05 ? [.32, .34, .4] : [1, 1, 1]), people, crowd); scatter(tint(new T.SphereGeometry(.5, 8, 6), (x, y) => y > .1 ? [.35, .16, .14] : [1, 1, 1]), people, heads);
   scatter(cube, flat, boxes); scatter(cube, M.lit, glowing, false); buildGates(K, { ...layout, checkpoints: layout.checkpoints.filter(c => c.finish) }, { bar: VERMILION, title: 'MOMIJI' });
 
+  { // ---- mist between the trees: sheets that lie in the hollows beside and below the road
+    const rows = []; for (let i = 20; i < pts.length - 20; i += 24) for (const s of [-1, 1]) { const o = s * (22 + (i * 7 % 5) * 9), x = pts[i].x + pts[i].dirZ * o, z = pts[i].z - pts[i].dirX * o, y = H(x, z); if (roadOff(x, z) > 17 && y < pts[i].y + 7) rows.push([x, y + 2.5, z, 46 + i % 4 * 9, 8 + i % 3 * 2.5]); }
+    K.sheets(rows, { cold: [.62, .67, .78], warm: [1.05, .82, .56], alpha: .34, from: 16, to: 60, far: 420 }); }
+
   await say('Letting the leaves fall', .85);
   { // ---- leaves in the air: a box of them that travels with the camera, one draw
     const n = 420, box = new Float32Array(n * 3).map(() => rnd()), g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(box, 3)); const m = new T.ShaderMaterial({ uniforms: { uT: K.U.uT, uSun: K.U.uSun }, vertexShader: `uniform float uT; uniform vec3 uSun; varying vec4 vC; varying float vR; void main(){ float id=position.x*91.7+position.z*37.; vec3 B=vec3(46.,16.,46.),p=position*B+vec3(uT*.9+sin(uT*1.1+id)*.9,-uT*(.7+.5*fract(id)),uT*.5+cos(uT*.9+id)*.9); p=mod(p-cameraPosition+B*.5,B)-B*.5; vec4 mv=viewMatrix*vec4(p+cameraPosition,1.); float d=max(-mv.z,.3); vec3 r=p/max(length(p),.1);
@@ -91,5 +98,6 @@ export async function buildMomiji(scene, renderer, layout, say = async () => {})
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }); const o = new T.Points(g, m); o.frustumCulled = false; o.renderOrder = 3; o.name = 'leaves'; scene.add(o); }
+  roadside(K, layout, 'momiji');
   K.finish(); return K.view;
 }

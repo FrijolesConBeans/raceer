@@ -2,6 +2,7 @@
 // dry grass that glows against the sun, a line of old power poles beside the one stretch of tarmac.
 import * as T from 'three';
 import { createLight } from '../light/kit.js';
+import { roadside } from './roadside.js';
 import { buildGates, buildLand, fitBake } from './stage-look.js';
 
 const SUN = [.80, .235, .55];
@@ -20,27 +21,29 @@ vec3 sky(vec3 d,vec3 sun){
 `;
 const LAND = `
 vec3 land(vec3 p,float steep){ vec4 A=texture2D(uN,p.xz*.0085),B=texture2D(uN,p.xz*.071+.3); float a=A.r*.6+A.g*.4,b=B.r*.55+B.b*.45,f=texture2D(uN,p.xz*.47).a;
-  float rip=sin((p.x*.55+p.z*1.25)*2.6+B.r*9.+A.g*14.)*.5+.5; vec3 c=mix(vec3(.340,.165,.085),vec3(.520,.310,.165),smoothstep(.25,.75,a+b*.35-.15)); c*=.80+.24*b+.12*f; c*=1.-.13*rip*(1.-smoothstep(.0,.10,steep));
-  c=mix(c,vec3(.255,.115,.070)*(.7+.6*b),smoothstep(.035,.16,steep)); return c; }`;
+  float rip=sin((p.x*.55+p.z*1.25)*2.6+B.r*9.+A.g*14.)*.5+.5; vec3 c=mix(vec3(.340,.165,.085),vec3(.520,.310,.165),smoothstep(.25,.75,a+b*.35-.15)); vec4 so=texture2D(uSoil,p.xz*.16),s4=texture2D(uSoil,mat2(.8,.6,-.6,.8)*p.xz*.043+.3); float flatn=1.-smoothstep(.0,.10,steep),drift=smoothstep(.35,.62,A.b); c*=(.80+.24*b+.12*f)*(.58+.72*earthAt(p.xz).r); c*=1.-.10*rip*flatn; c*=mix(1.,(.80+.36*so.b)*(.86+.24*s4.b),flatn*drift);
+  vec4 rk=texture2D(uWall,vec2(p.x+p.z,p.y*2.)*.11); c=mix(c,vec3(.255,.115,.070)*(.35+.6*b+.55*rk.r)*(1.-.3*rk.g),smoothstep(.035,.16,steep)); return c; }`;
 const ROAD = `
 vec4 track(float s,float o,vec3 g){ float n=texture2D(uN,vec2(o*.05,s*.012)).r,m=texture2D(uN,vec2(o*.31,s*.043)+.2).g,f=texture2D(uN,vW.xz*1.3).a,w=abs(o)+(m-.5)*1.5;
-  vec3 c=mix(vec3(.400,.235,.135),vec3(.470,.300,.180),n)*(.80+.30*f); float rut=exp(-pow((abs(o+(n-.5)*.8)-.86)/.36,2.)); c=mix(c,vec3(.300,.165,.095)*(.8+.35*f),rut*.62);
+  vec3 c=mix(vec3(.400,.235,.135),vec3(.470,.300,.180),n)*(.80+.30*f)*(.52+.42*earthAt(vW.xz).r+.40*texture2D(uStone,vW.xz*.21).r); float rut=exp(-pow((abs(o+(n-.5)*.8)-.86)/.36,2.)); c=mix(c,vec3(.300,.165,.095)*(.8+.35*f),rut*.62);
   c+=vec3(.07,.05,.03)*exp(-pow((abs(o)-3.1-m)/.6,2.)); c=mix(c,vec3(.19,.12,.085),step(.86,texture2D(uN,vW.xz*2.1).a)*.55*(1.-rut)); return vec4(mix(c,g,smoothstep(3.7,5.6,w)),0.); }`;
 const PAVED = `
-vec4 paved(float s,float o,vec3 g){ float f=texture2D(uN,vW.xz*1.7).a,n=texture2D(uN,vec2(o*.12,s*.02)).r,w=fwidth(o)+.01,e=abs(o)+(texture2D(uN,vec2(s*.05,.5)).g-.5)*.5; vec3 c=vec3(.150,.135,.128)*(.72+.35*f+.3*n);
-  float crack=smoothstep(.030,.0,abs(texture2D(uN,vW.xz*.09).r-.5))*step(.45,n); c*=1.-.5*crack; float line=(1.-smoothstep(.07,.07+w,abs(abs(o)-4.05)))+(1.-smoothstep(.07,.07+w,abs(o)))*step(mod(s,9.),4.); c=mix(c,vec3(.62,.50,.33),clamp(line,0.,1.)*(.45+.5*f));
+vec4 paved(float s,float o,vec3 g){ float f=texture2D(uN,vW.xz*1.7).a,n=texture2D(uN,vec2(o*.12,s*.02)).r,w=fwidth(o)+.01,e=abs(o)+(texture2D(uN,vec2(s*.05,.5)).g-.5)*.5; vec4 t=tarmac(vW.xz,.10); vec3 c=t.rgb*vec3(2.75,2.50,2.35)*(.74+.3*n); { float tr=abs(abs(o)-2.0)-.80; c*=1.-.16*exp(-tr*tr*7.); } float line=(1.-smoothstep(.07,.07+w,abs(abs(o)-4.05)))+(1.-smoothstep(.07,.07+w,abs(o)))*step(mod(s,9.),4.); c=mix(c,vec3(.62,.50,.33),clamp(line,0.,1.)*paintLeft(vW.xz,.55)*.85);
   float sand=smoothstep(.52,.75,n+smoothstep(2.6,4.6,abs(o))*.4); c=mix(c,g*1.02,sand*.75); return vec4(mix(c,g,smoothstep(4.3,4.9,e)),0.); }`;
 
 export async function buildDesert(scene, renderer, layout, say = async () => {}) {
-  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'desert', seed: 4410, sky: SKY, sun: SUN, sunColor: 0xffb070, sunPower: 5.2, hemi: [0xb9b4d8, 0x8a5636, 1.35], back: 0xc08a60, disc: [15, 10, 5], discSize: 1.6, aura: [1.6, .8, .3], leafGlow: [1, .66, .30], glint: [1, .6, .28],
-    mist: { density: .00055, fall: .010, base: 0, cold: [.52, .36, .32], warm: [1.0, .52, .22], burst: [1, .45, .14] }, eye: [420, 14, 330], bake: fitBake(pts, SUN, 95, 22, [4096, 2048]) });
+  const pts = layout.centerline, K = createLight(scene, renderer, { id: 'desert', seed: 4410, sky: SKY,
+    // A few high heaps of cloud, never in front of the dust storm
+    clouds: { base: 2100, thick: 900, size: 6400, cover: .36, dense: .85, sun: [7.6, 4.2, 1.9], top: [.72, .62, .66], under: [.42, .30, .28], wind: [70, 20], shade: .38, haze: 30000, mask: '1.-smoothstep(.30,.80,.5+.5*cos(atan(d.x,d.z)+1.15))*smoothstep(.42,.24,d.y)' },
+    post: { bloom: .34, threshold: .78, shafts: .22, shimmer: 1, vignette: .16, key: .38, grade: [1.01, 1, .985] }, sun: SUN, sunColor: 0xffb070, sunPower: 5.2, hemi: [0xb9b4d8, 0x8a5636, 1.35], back: 0xc08a60, disc: [15, 10, 5], discSize: 1.6, aura: [1.6, .8, .3], leafGlow: [1, .66, .30], glint: [1, .6, .28],
+    mist: { density: .00072, patchy: .9, fall: .010, base: 0, cold: [.52, .36, .32], warm: [1.0, .52, .22], burst: [1, .45, .14] }, eye: [420, 14, 330], bake: fitBake(pts, SUN, 95, 22, [4096, 2048]) });
   const { rnd, span, scatter, tint, join, M, flat, cube, dress, lambert } = K, H = layout.heightAt;
   await say('Raking the dunes', .15);
   const { away } = buildLand(K, layout, { land: LAND, road: ROAD, tarmac: PAVED, reach: 380, far: mat => { const g = new T.RingGeometry(300, 2900, 96, 14).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i) + 700, z = p.getZ(i) + 350, d = Math.hypot(p.getX(i), p.getZ(i)); p.setXYZ(i, x, -14 + 26 * K.smooth(900, 2700, d) + 5 * Math.sin(x * .006) * Math.cos(z * .005), z); } g.computeVertexNormals(); K.add(g, mat, 2).name = 'terrain'; } });
 
   await say('Stacking the mesas', .45);
   // Mesas: straight walls in bands of red rock on a skirt of fallen stone.
-  const rock = dress('rock', new T.MeshLambertMaterial({ side: T.DoubleSide }), { sun: 0, c: '{ float b=texture2D(uN,vec2(vW.y*.021,.3)).r*.6+texture2D(uN,vec2(vW.y*.083,.7)).g*.4,v=texture2D(uN,vec2((vW.x+vW.z)*.013,vW.y*.004)).r; diffuseColor.rgb=mix(vec3(.245,.095,.060),vec3(.560,.275,.155),smoothstep(.3,.7,b))*(.62+.62*v); }' });
+  const rock = dress('rock', new T.MeshLambertMaterial({ side: T.DoubleSide }), { sun: 0, c: '{ float b=texture2D(uN,vec2(vW.y*.021,.3)).r*.6+texture2D(uN,vec2(vW.y*.083,.7)).g*.4,v=texture2D(uN,vec2((vW.x+vW.z)*.013,vW.y*.004)).r; diffuseColor.rgb=mix(vec3(.245,.095,.060),vec3(.560,.275,.155),smoothstep(.3,.7,b))*(.62+.62*v); vec4 w=texture2D(uWall,vec2(vW.x+vW.z,vW.y)*.018),w3=texture2D(uWall,vec2(vW.x-vW.z,vW.y*.5)*.05); diffuseColor.rgb*=(.62+.40*w.b+.30*w3.r)*(1.-.35*w.g); }' });
   const mesa = (x, z, r, h, seed, y0 = -12) => { const n = 72, rows = [[1.75, 0], [1.42, .16], [1.12, .34], [1.02, .42], [1, .72], [.975, .74], [.965, .98], [.90, 1]], g = new T.CylinderGeometry(1, 1, 1, n, rows.length, true), p = g.attributes.position; for (let j = 0; j <= rows.length; j++) for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, [k, t] = rows[rows.length - 1 - Math.min(rows.length - 1, j)] || rows[0], w = 1 + .20 * Math.sin(a * 2 + seed) + .11 * Math.sin(a * 5 + seed * 3) + .055 * Math.sin(a * 13 + seed * 7) * (t < .4 ? .4 : 1) + .03 * Math.sin(a * 31 + seed); p.setXYZ(j * (n + 1) + i, x + Math.cos(a) * r * k * w, y0 + h * t, z + Math.sin(a) * r * k * w); }
     g.computeVertexNormals(); const c = new T.CircleGeometry(r * .93, 24).rotateX(-Math.PI / 2).translate(x, y0 + h * .995, z); K.add(g, rock, 3); K.add(c, rock, 3); };
   for (let i = 0; i < 26; i++) { const a = i / 26 * Math.PI * 2 + span(-.08, .08), R = span(1050, 1900), x = 700 + Math.cos(a) * R * 1.15, z = 350 + Math.sin(a) * R; if (Math.abs(Math.atan2(Math.sin(a - .60), Math.cos(a - .60))) < .16) continue; mesa(x, z, span(60, 210), span(70, 240), i * 1.7); if (rnd() < .5) mesa(x + span(-260, 260), z + span(-260, 260), span(14, 34), span(80, 190), i * 2.3); }
@@ -78,5 +81,6 @@ export async function buildDesert(scene, renderer, layout, say = async () => {})
   scatter(tint(new T.CapsuleGeometry(.5, .55, 2, 6).scale(1, .64, 1), (x, y) => y < -.05 ? [.35, .37, .42] : [1, 1, 1]), people, crowd); scatter(tint(new T.SphereGeometry(.5, 8, 6), (x, y) => y > .12 ? [.3, .22, .16] : [1, 1, 1]), people, heads);
   K.far(people, { hide: 230 }); K.far(cube, { hide: 650 }); scatter(cube, flat, boxes); buildGates(K, layout, { bar: 0xe06a2a, title: 'DESERT' });
   await say('Calling the storm', .88);
+  roadside(K, layout, 'desert');
   K.finish(); return K.view;
 }

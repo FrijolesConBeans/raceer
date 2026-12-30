@@ -3,6 +3,7 @@
 // Everything is generated here; the light comes from light/kit.js.
 import * as T from 'three';
 import { createLight } from '../light/kit.js';
+import { roadside } from './roadside.js';
 
 const LAKE = [165, 95], WATER = -.75, DOWN = -.25;
 const VERMILION = 0xd8381e, INK = 0x15181d, PAPER = 0xf3e7cf;
@@ -13,22 +14,18 @@ vec3 sky(vec3 d,vec3 sun){
   // the clear strip under the storm: molten near the sun, cold jade away from it
   vec3 low=mix(vec3(.30,.41,.50),vec3(1.02,.36,.085),toward),high=mix(vec3(.15,.27,.42),vec3(.42,.30,.25),toward);
   vec3 c=mix(low,high,smoothstep(.0,.27,up)); c+=vec3(1.4,.58,.15)*pow(s,40.)*.75+vec3(.9,.34,.08)*pow(s,6.)*.22;
-  // cloud deck on a flat ceiling, lit from below on the side facing the sun
-  vec2 p=d.xz/(up+.11)*.82; vec2 w=vec2(cl(p*.7+3.),cl(p*.7+9.)); float k=cl(p+w*1.5),k2=cl(p+w*1.5+normalize(sun.xz)*.28);
-  float cover=mix(.34,.52,toward)-smoothstep(.10,.55,up)*.25+pow(s,60.)*.12, den=smoothstep(cover,cover+.24,k)*smoothstep(.015,.11,up);
-  float lit=clamp((k-k2)*3.2+.36,0.,1.); vec3 body=mix(vec3(.052,.070,.105),vec3(.19,.23,.30),lit);
-  body+=vec3(1.30,.40,.12)*pow(toward,2.6)*lit*lit*exp(-up*2.1)*1.5+vec3(.5,.13,.15)*toward*lit*exp(-up*4.)*.5;
-  c=mix(c,body,den*.96);
   // rain curtain and rainbow opposite the sun
   float away=1.-toward; c=mix(c,vec3(.115,.15,.205)*(1.+.4*vn(vec2(atan(d.x,d.z)*26.,up*2.))),away*away*exp(-up*4.5)*.62);
-  float a=degrees(acos(clamp(dot(d,-sun),-1.,1.))),r=(a-39.6)/2.9; vec3 bow=clamp(vec3(1.-abs(r-.86)*2.6,1.-abs(r-.5)*2.6,1.-abs(r-.16)*2.6),0.,1.);
-  c+=(bow*vec3(.30,.27,.36)+(1.-smoothstep(36.,40.,a))*vec3(.018))*smoothstep(.02,.12,up)*(1.-.45*den);
   return c; }
 `;
+const BOW = `vec3 over(vec3 d,vec3 sun){ float a=degrees(acos(clamp(dot(d,-sun),-1.,1.))),r=(a-39.6)/2.9; vec3 bow=clamp(vec3(1.-abs(r-.86)*2.6,1.-abs(r-.5)*2.6,1.-abs(r-.16)*2.6),0.,1.); return (bow*vec3(.21,.19,.26)+(1.-smoothstep(36.,40.,a))*vec3(.018))*smoothstep(.02,.12,d.y)*smoothstep(.75,.25,d.y); }`;
 
 // say(text, share) reports loading progress and lets the browser breathe between chunks.
 export async function buildAkagi(scene, renderer, track, say = async () => {}) {
-  const K = createLight(scene, renderer, { id: 'akagi', sky: SKY }), { U, SUN, rnd, span, dress, lambert, glow, LIB, WET, along, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, lampsAt, finish, view } = K;
+  const K = createLight(scene, renderer, { id: 'akagi', sky: SKY, over: BOW,
+    // The storm that has just gone through: a heavy broken deck, open under the sun
+    clouds: { base: 900, thick: 1500, size: 7200, cover: .68, dense: 1.35, sun: [7.4, 3.5, 1.5], top: [.36, .42, .54], under: [.075, .095, .14], wind: [58, 24], shade: .35, haze: 17000, mask: '1.-.75*smoothstep(.55,1.,dot(d,uSun))*smoothstep(.62,.2,d.y)' },
+    mist: { density: .00135, patchy: .75 }, post: { bloom: .42, threshold: .70, shafts: .30, vignette: .18, key: .43 } }), { U, SUN, rnd, span, dress, lambert, glow, LIB, WET, along, tint, join, cedar, cards, canvas, tuft, sway, M, scatter, flat, cube, soft, lampsAt, finish, view } = K;
   const pts = track.centerline, N = pts.length - 1, at = (p, o) => [p.x + p.dirZ * o, p.z - p.dirX * o], ribbon = (...a) => K.ribbon(pts, { loop: true, extra: i => line[i] }, ...a);
   await say('Shaping the valley', 0.15);
   // ---- land: distance to the road shapes everything, on a coarse grid
@@ -45,7 +42,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   { const g = new T.PlaneGeometry((NX - 1) * STEP, (NZ - 1) * STEP, NX - 1, NZ - 1); g.rotateX(-Math.PI / 2); g.translate(X0 + (NX - 1) * STEP / 2, 0, Z0 + (NZ - 1) * STEP / 2);
     const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, ground(p.getX(i), p.getZ(i))); g.computeVertexNormals();
     const m = new T.Mesh(g, dress('land', new T.MeshLambertMaterial({ color: 0xffffff }), { c: `{ vec4 A=texture2D(uN,vW.xz*.011),B=texture2D(uN,vW.xz*.094+.3); float a=A.r*.6+A.g*.3+.05,b=B.r*.55+B.b*.45,q=texture2D(uN,vW.xz*.31).r; vec3 g=mix(vec3(.045,.068,.026),vec3(.135,.125,.040),smoothstep(.38,.66,a+b*.3-.12)); g*=.62+.6*q+.25*b;
-        g=mix(g,vec3(.040,.034,.026),smoothstep(.1,-.55,vW.y+b*.5)); diffuseColor.rgb=g; }` })), at = g.index.array, W = NX - 1, C = 26; g.computeBoundingSphere(); // in blocks, so the half behind you is not drawn
+        g=mix(g,grassAt(vW.xz)*(.55+.9*b),.55); g=mix(g,vec3(.040,.034,.026),smoothstep(.1,-.55,vW.y+b*.5)); diffuseColor.rgb=g; }` })), at = g.index.array, W = NX - 1, C = 26; g.computeBoundingSphere(); // in blocks, so the half behind you is not drawn
     for (let bj = 0; bj < NZ - 1; bj += C) for (let bi = 0; bi < W; bi += C) { const idx = []; for (let j = bj; j < Math.min(NZ - 1, bj + C); j++) for (let i = bi; i < Math.min(W, bi + C); i++) for (let k = 0; k < 6; k++) idx.push(at[(j * W + i) * 6 + k]); const o = new T.BufferGeometry(), pos = g.attributes.position, box = new T.Box3(), v = new T.Vector3(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(idx); for (const k of idx) box.expandByPoint(v.fromBufferAttribute(pos, k)); o.boundingSphere = box.getBoundingSphere(new T.Sphere()); const q = new T.Mesh(o, m.material); q.name = 'terrain'; q.renderOrder = 2; scene.add(q); } }
 
   await say('Drying the racing line', 0.3);
@@ -55,21 +52,21 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
 
   const asphalt = dress('road', lambert(), { ...along, lift: '+vec3(0.,.05,0.)', fHead: 'varying vec3 vR;' + WET + 'float wet,pool;', c: `{ float s=vR.x,o=vR.y,w=fwidth(o),e=fwidth(s);
       vec4 A=texture2D(uN,vW.xz*.021),B=texture2D(uN,vW.xz*vec2(.11,.09)+.4); float grain=texture2D(uN,vW.xz*1.9).a,patchy=A.r*.6+A.g*.25+.075,m=B.r*.55+B.g*.3+B.b*.15;
-      vec3 a=vec3(.060,.062,.066)*(.72+.5*grain)*(.82+.36*patchy);
+      vec4 t=tarmac(vW.xz,.80); vec3 a=t.rgb*vec3(1.06,1.10,1.14)*(.84+.36*patchy);
       float d=abs(o-vR.z+(m-.5)*1.1),dry=(1.-smoothstep(.75,2.3,d))*smoothstep(.30,.52,patchy+.16);
       pool=smoothstep(.565,.66,m+.10*smoothstep(4.5,6.9,abs(o)))*(1.-dry); wet=mix(.80,.13,dry); wet=mix(wet,1.,pool);
       a*=mix(1.5,.72,wet); a*=1.-.42*(1.-smoothstep(.12,.42,abs(abs(o-vR.z)-.78)))*dry; // rubber, two wheel tracks
       float paint=(1.-smoothstep(.09,.09+w,abs(abs(o)-6.72))); float L=${(N * 2).toFixed(1)},sg=s>L-120.?s-L:s; // start line and grid
       float cheq=step(abs(sg),.85)*step(.5,fract((floor(sg/.425+.01)+floor(o/.425))*.5)); float slot=mod(-sg-4.,6.),row=floor((-sg-4.)/6.),ox=o-(mod(row,2.)<.5?3.:-3.);
       float box=step(sg,-4.)*step(row,15.)*step(abs(ox),1.5)*max(step(abs(slot-.6),.09),step(1.38,abs(ox))*step(.5,slot)*step(slot,1.9));
-      a=mix(a,vec3(.60,.58,.53)*(.75+.35*grain),max(max(paint,cheq*step(abs(o),6.6)),box)*(.72+.28*m)); diffuseColor.rgb=a; }`,
+      a=mix(a,vec3(.60,.58,.53)*(.72+.38*grain),max(max(paint,cheq*step(abs(o),6.6)),box)*(.35+.65*paintLeft(vW.xz,.28))); diffuseColor.rgb=a; }`,
     e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW);',
-    f: `{ vec2 r=(texture2D(uN,vW.xz*.55+uT*.004).ba-.5)*.055*(1.-pool)+(texture2D(uN,vW.xz*.23+uT*.013).rg-.5)*.012; float k=clamp(fresnel(vW)*1.25,0.,.9)*wet; gl_FragColor.rgb=mix(gl_FragColor.rgb,shine(vW,r,mix(2.6,.3,pool)),k); }` });
+    f: `{ vec2 r=(texture2D(uN,vW.xz*.55+uT*.004).ba-.5)*.055*(1.-pool)+(texture2D(uN,vW.xz*.23+uT*.013).rg-.5)*.012+tarmacLean.xz*.09*(1.-pool); float k=clamp(fresnel(vW)*1.25,0.,.9)*wet; gl_FragColor.rgb=mix(gl_FragColor.rgb,shine(vW,r,mix(2.6,.3,pool)),k); }` });
   const damp = (key, c, k) => dress(key, lambert({ side: T.DoubleSide }), { ...along, lift: '+vec3(0.,.05,0.)', fHead: 'varying vec3 vR;' + WET, c, e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW);', f: k ? `gl_FragColor.rgb=mix(gl_FragColor.rgb,shine(vW,(texture2D(uN,vW.xz*.6).rg-.5)*.09,2.5),fresnel(vW)*${k});` : '' });
   ribbon(7, -7, 0, 0, 0xffffff, asphalt, 'road');
-  const kerb = damp('kerb', 'diffuseColor.rgb*=.8+.3*texture2D(uN,vW.xz*.8).a;', '.7'), turf = damp('turf', '{ vec4 A=texture2D(uN,vW.xz*.12); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*.9).a; diffuseColor.rgb=mix(vec3(.040,.072,.022),vec3(.105,.120,.034),a)*(.55+.8*b); }', ''),
-    gravel = damp('gravel', '{ vec4 A=texture2D(uN,vW.xz*.07); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*2.3).a,g=A.b; diffuseColor.rgb=mix(vec3(.105,.098,.090),vec3(.185,.168,.148),a)*(.45+.55*b+.35*g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.075,.024),smoothstep(14.,16.,abs(vR.y)+a*1.5-.7)); }', '.5*smoothstep(.52,.68,texture2D(uN,vW.xz*.06+.4).r)'),
-    steel = dress('steel', lambert({ side: T.DoubleSide }), { ...along, fHead: 'varying vec3 vR;' + WET, c: 'diffuseColor.rgb*=.75+.4*fb(vW.xz*.2+vW.y);', e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW)*1.5;' });
+  const kerb = damp('kerb', '{ vec4 w=texture2D(uWall,vW.xz*.4); float left=paintLeft(vW.xz*.8,.18); diffuseColor.rgb=mix(vec3(.17,.165,.155),diffuseColor.rgb,.5+.5*left)*(.62+.60*w.r); diffuseColor.rgb*=1.-.45*smoothstep(.5,.75,texture2D(uN,vec2(vR.x*.02,vR.y*.3)).r)*(1.-smoothstep(7.,7.7,abs(vR.y))); }', '.7'), turf = damp('turf', '{ float worn=smoothstep(.55,.72,texture2D(uN,vW.xz*.12).r*.6+texture2D(uN,vW.xz*.33).g*.4)*(1.-smoothstep(8.6,9.6,abs(vR.y))); diffuseColor.rgb=mix(grassAt(vW.xz)*1.12,earthAt(vW.xz)*vec3(.105,.080,.055),worn*.8); }', ''),
+    gravel = damp('gravel', '{ vec4 A=texture2D(uN,vW.xz*.07); float a=A.r*.6+A.g*.4,b=texture2D(uN,vW.xz*2.3).a,g=A.b; vec4 st=texture2D(uStone,vW.xz*.17),s3=texture2D(uStone,vW.xz.yx*.071+.3); diffuseColor.rgb=mix(vec3(.105,.098,.090),vec3(.185,.168,.148),a)*(.22+1.15*st.r+.35*s3.r)*(.55+.5*st.a)*(.85+.3*g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.075,.024),smoothstep(14.,16.,abs(vR.y)+a*1.5-.7)); }', '.5*smoothstep(.52,.68,texture2D(uN,vW.xz*.06+.4).r)'),
+    steel = dress('steel', lambert({ side: T.DoubleSide }), { ...along, fHead: 'varying vec3 vR;' + WET, c: '{ vec4 w=texture2D(uWall,vec2(vR.x*.11,vW.y*.9)); diffuseColor.rgb*=(.62+.55*w.r)*(1.-.3*w.g); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.075,.035)*(.6+.8*w.r),smoothstep(.70,.95,w.a)*.55); }', e: 'totalEmissiveRadiance+=diffuseColor.rgb*lamps(vW)*1.5;', f: 'gl_FragColor.rgb+=sheen(vW,.42);' });
   for (const s of [-1, 1]) {
     const lay = (a, b, ya, yb, c, m) => s > 0 ? ribbon(b, a, yb, ya, c, m) : ribbon(-a, -b, ya, yb, c, m);
     lay(7, 7.95, .004, .055, i => (i >> 1) % 2 ? VERMILION : PAPER, kerb); lay(7.95, 10, .055, 0, 0xffffff, turf); lay(10, 16.3, 0, -.02, 0xffffff, gravel); lay(16.3, 26, -.02, DOWN - .15, 0xffffff, turf);
@@ -100,7 +97,7 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   for (const [R, H, c, k] of [[1550, 330, 0x4a5a6e, 3], [1200, 215, 0x3a4a52, 5], [930, 120, 0x2c3d38, 7]]) { const g = new T.CylinderGeometry(R * .66, R, 1, 200, 9, true), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), t = p.getY(i) + .5; let r = .34, f = k, m = .3; for (let o = 0; o < 6; o++) { r += m * Math.sin(a * f + o * 2.3 + R + 1.2 * Math.sin(a * (f - 1) + o)); f = Math.round(f * 1.9); m *= .56; }
       const akagi = R > 1500 ? 1.15 * Math.exp(-(((a - 1.72) / .2) ** 2)) : 0, gully = 1 - .13 * Math.sin(t * Math.PI) * (1 + Math.sin(a * 47 + Math.sin(a * 13) * 3)); p.setXYZ(i, 320 + x * (1 + .03 * Math.sin(a * 31 + t * 4)), -25 + H * (Math.max(.12, r) + akagi) * t ** 1.5 * gully, 140 + z); }
-    g.computeVertexNormals(); const m = new T.Mesh(g, dress('ridge', new T.MeshLambertMaterial({ side: T.DoubleSide }), { sun: 0, c: 'diffuseColor.rgb*=.6+.8*texture2D(uN,vW.xz*.003+vW.y*.005).g;' })); m.material.color.set(c); m.renderOrder = 3; scene.add(m); }
+    g.computeVertexNormals(); const m = new T.Mesh(g, dress('ridge', new T.MeshLambertMaterial({ side: T.DoubleSide }), { sun: 0, c: '{ float b=texture2D(uN,vec2((vW.x+vW.z)*.0045,vW.y*.0016)).r,c=texture2D(uN,vec2((vW.x-vW.z)*.013,vW.y*.006)).g; diffuseColor.rgb*=.45+.75*b+.45*c; }' })); m.material.color.set(c); m.renderOrder = 3; scene.add(m); }
 
   // ---- lake, torii and its reflection
   const torii = (x, y, z, w, h, yaw, flip) => { const c = Math.cos(yaw), s = Math.sin(yaw), P = (u, Y, a, b, d, col, lean = 0) => box(x + c * u, y + flip * Y, z - s * u, a, b, d, col, yaw, lean * flip); const red = flip < 0 ? 0x8a2a1a : VERMILION, k = w * .045;
@@ -144,14 +141,10 @@ export async function buildAkagi(scene, renderer, track, say = async () => {}) {
   scatter(cube, flat, boxes); scatter(cube, M.room, lights, false);
   // Soft light around each lantern, and sheets of mist over the lake and at the forest edge.
   lampsAt(halo, 0xff9a45);
-  { const at3 = [], n = 20; for (let i = 0; i < n; i++) { const a = i * 2.4, onLake = i < 11; const x = onLake ? LAKE[0] + Math.cos(a) * span(5, 72) : 320 + Math.cos(a) * span(240, 420), z = onLake ? LAKE[1] + Math.sin(a) * span(5, 66) : 140 + Math.sin(a) * span(260, 440); if (!onLake && away(x, z) < 45) continue; at3.push([x, ground(x, z) < WATER ? .7 : ground(x, z) + 3, z, onLake ? span(46, 80) : span(90, 160), onLake ? span(3.5, 6) : span(12, 22), 1, rnd() * 9]); }
-    const g = new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1, 1)); g.instanceCount = at3.length; g.setAttribute('p', new T.InstancedBufferAttribute(new Float32Array(at3.flatMap(r => [r[0], r[1], r[2], r[6]])), 4)); g.setAttribute('s', new T.InstancedBufferAttribute(new Float32Array(at3.flatMap(r => [r[3], r[4]])), 2));
-    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: U, vertexShader: 'attribute vec4 p; attribute vec2 s; varying vec2 q; varying vec4 w; void main(){ q=uv; vec3 r=vec3(viewMatrix[0][0],0.,viewMatrix[2][0]); vec3 P=p.xyz+normalize(r)*position.x*s.x+vec3(0.,position.y*s.y,0.); w=vec4(P,p.w); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }',
-      fragmentShader: `varying vec2 q; varying vec4 w; ${LIB} void main(){ vec2 e=q*2.-1.; float n=n1(vec2(q.x*.5+w.w+uT*.004,q.y*.16+w.w)),a=smoothstep(1.,.1,length(e*vec2(1.,1.05)))*smoothstep(.28,.75,n)*.42; vec3 d=w.xyz-cameraPosition; float L=length(d); a*=smoothstep(14.,70.,L); float s=max(dot(d/L,uSun),0.); gl_FragColor=vec4(mix(vec3(.34,.40,.47),vec3(.95,.46,.19),pow(s,2.5)),a);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
-      }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); }
+  { const at3 = [], n = 34; for (let i = 0; i < n; i++) { const a = i * 2.4, onLake = i < 14; const x = onLake ? LAKE[0] + Math.cos(a) * span(5, 72) : 320 + Math.cos(a) * span(240, 420), z = onLake ? LAKE[1] + Math.sin(a) * span(5, 66) : 140 + Math.sin(a) * span(260, 440); if (!onLake && away(x, z) < 45) continue; at3.push([x, ground(x, z) < WATER ? .7 : ground(x, z) + 3, z, onLake ? span(46, 80) : span(90, 160), onLake ? span(3.5, 6) : span(12, 22), 1, rnd() * 9]); }
+    K.sheets(at3).renderOrder = 2; }
 
   await say('Painting the sky', .88);
+  roadside(K, track, 'akagi', ground);
   finish(); return view;
 }

@@ -2,6 +2,17 @@
 
 Everything gets rebuilt: driving, light, places, cars, race AI, menus. New this time: sound, a career, and the East End of Houston. Two Claude Opus 5.6 builders split the work. **Read this whole file before starting.** Update "Where we are" after every stage.
 
+## The realism branch (`realism-upgrade`, Dec 29)
+
+**Not merged and not published: Gus decides after he has seen and driven it.** That beats "publish after every stage" for this work. The original is `backup-2026-12-28`.
+
+- What is where: `light/surfaces.js` (textures made while loading), `light/clouds.js`, `light/post.js` (bloom, sun shafts, haze, exposure), `light/props.js` (all street things in one batch; loose ones fall over, but only as a picture), `light/turf.js` (grass that travels with you), `places/furniture.js`, `places/street-life.js`, `places/roadside.js`, `cars/finish.js` (what each part is made of), `sound/combustion.js` (engines cylinder by cylinder), `sound/space.js` (echo).
+- `uFine` in the shaders is 0 on Low, 1 on Medium, 2 on High. Put every extra texture layer behind it: these layers, not triangles, are what cost time.
+- three's `readRenderTargetPixelsAsync` leaves its buffer bound while it waits, and every ordinary pixel read then fails, also the one that keeps cars from going black. Unbind it right after the call, as `post.js` does.
+- `trim` in `sound/engines.js` keeps all engines equally loud. Change an engine, then measure again with `tests/sound.mjs`.
+- `node next/tools/compare.mjs <name>` takes pictures from fixed spots; `node next/tools/look.mjs` takes one quickly.
+- Open: the frame rate on a real graphics card, and the M4's cockpit at sunset, which was over 350k triangles before this and still is.
+
 ## Where we are
 | Stage | What Gus gets | Status |
 |---|---|---|
