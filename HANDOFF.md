@@ -1,6 +1,7 @@
-# Quest 2 VR • Dec 30, 2026 • Local ZIP only
+# Quest 2 VR • Dec 30, 2026
 
-Read QUEST-2.md for controls. Based on the shared vr archive. Nothing published.
+Read QUEST-2.md for controls. Merged with the performance overhaul (PERFORMANCE.md) and published Dec 30, 2026; before it: branch `backup-2026-12-30-before-vr`.
+In VR `wear()` in main.js places the head before `world.hide()` decides what to leave out. Anything new that asks for the camera's place must use its matrixWorld: the camera hangs in the seat.
 The menu is above and to the right. Gloves close on the measured rim. vr-wheel.js
 measures visible cockpit geometry in car space. vr-display.js draws the existing
 menu rows, notes and maps. The flat game's actions still handle choices, purchases
