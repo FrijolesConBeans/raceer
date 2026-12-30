@@ -37,6 +37,15 @@ export const HUMAN = {
 /** How many of each a person can carry, and what they start with. */
 export const CARRY = { gearSlots: 3, bandages: 5, medkits: 1, startBandages: 2 };
 
+/** Healing, going down and being saved. */
+export const HEALTH = {
+  bandage: 10, bandageTo: 75, bandageSeconds: 2, bandageSlow: 0.5,
+  medkitSeconds: 6,
+  badly: 40, // at or under this the heal button reaches for the medkit
+  bleed: 45, crawl: 0.8, // metres a second while down
+  saveSeconds: 6, saves: 2, bandagesToSave: 2, bandageSaved: 25, medkitSaved: 75,
+};
+
 export const HUD = { sprintSegments: 20 };
 
 export const MONSTER = {

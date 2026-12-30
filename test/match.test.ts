@@ -72,7 +72,7 @@ test("shield first, damage sticks: 40 shield, 100 HP, hit for 55 leaves 85 for g
 });
 test("seven humans down to one: shield cap 40, real HP unchanged", () => {
   const r = rig(8), [, m] = r.monster(); r.put(m, 36, -13.1); assert.equal(m.maxShield, 160);
-  r.humans().slice(1).forEach(([id]) => (r.g as any).hurt(id, 500, "x")); r.run(DT * 2);
+  r.humans().slice(1).forEach(([id]) => { r.hurt(id, 500); r.hurt(id, 500); }); r.run(DT * 2); // down, then finished
   assert.equal(m.maxShield, 40); assert.equal(m.shield, 40); assert.equal(m.maxHp, 400); assert.equal(m.hp, 400);
 });
 test("pistol: hits, headshots, half damage to friends, magazine, reload, rewinds to what the shooter saw", () => {
@@ -114,7 +114,7 @@ test("vault: passable at 9.9 s, sealed at 10, whoever is inside is lost", () => 
 });
 test("fallen players drop everything; a monster who quits is replaced by the computer; latecomers watch", () => {
   const r = rig(3), [[a, A], [b]] = r.humans(), [id, m] = r.monster(); r.m.items.clear(); Object.assign(A, { bag: "watch,artifact", bandages: 0 }); arm(A, "pistol"); r.put(m, 36, -13.1);
-  (r.g as any).hurt(a, 999, id); assert.equal(r.m.items.size, 3); assert.equal(usable(r.m, A), null);
+  r.hurt(a, 999, id); r.hurt(a, 999, id); assert.equal(r.m.items.size, 3); assert.equal(usable(r.m, A), null);
   r.g.leave(id); assert.equal(r.monster()[1].bot, true); assert.equal(r.g.join("late", "").status, "dead"); r.g.leave(b); r.run(0.1); assert.equal(r.m.phase, "results"); assert.ok(MONSTER.hp);
 });
 test("the computer monster hunts: 12 rounds against someone standing still all end", () => {
