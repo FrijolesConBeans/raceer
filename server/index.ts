@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import { Server } from "colyseus";
 import { WebSocketTransport } from "@colyseus/ws-transport";
+import { MAPS, world } from "../shared/maps/index.ts";
 import { NET } from "../shared/tuning.ts";
 import { BelowRoom } from "./room.ts";
 import { selfCheck } from "./selfcheck.ts";
@@ -10,6 +11,8 @@ import { selfCheck } from "./selfcheck.ts";
 const page = fileURLToPath(new URL("../dist", import.meta.url));
 
 export async function start(port: number) {
+  // Everything slow about a map happens before anyone can join
+  for (const { id } of MAPS) { const file = fileURLToPath(new URL(`../dist-nav/${id}.json`, import.meta.url)); if (existsSync(file)) world(id).loadNav(JSON.parse(readFileSync(file, "utf8"))); }
   const server = new Server({ transport: new WebSocketTransport(), greet: false, express: (app: express.Express) => {
     app.disable("x-powered-by");
     app.get("/health", (_req, res) => { res.send("ok"); });

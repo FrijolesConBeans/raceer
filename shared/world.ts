@@ -112,19 +112,33 @@ export class World {
     for (let r = 0; r < 12 && far === Infinity; r++) for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) { if (Math.max(Math.abs(x), Math.abs(z)) !== r) continue; for (const i of at.get(World.key(q.x + x, q.z + z)) ?? []) { const d = Math.hypot(p[i].x - q.x, p[i].z - q.z) + Math.abs(p[i].y - q.y) * 6; if (d < far) { far = d; best = i; } } }
     return best;
   }
+  /** The grid as plain numbers, worked out once when the game is built, so a small server never stops to think about it. */
+  saveNav() { const { p, next } = this.nav(); return { p: p.flatMap((q) => [q.x, Math.round(q.y * 1000) / 1000, q.z]), next: [...next] }; }
+  loadNav(d: { p: number[]; next: number[] }) {
+    const p: Point[] = [], at = new Map<string, number[]>();
+    for (let i = 0; i < d.p.length; i += 3) { const k = World.key(d.p[i], d.p[i + 2]), l = at.get(k); if (l) l.push(p.length); else at.set(k, [p.length]); p.push({ x: d.p[i], y: d.p[i + 1], z: d.p[i + 2] }); }
+    this.grid = { p, next: Int32Array.from(d.next), at };
+  }
+  // Kept between searches, because making big lists many times a second is what costs
+  private work: { cost: Float32Array; back: Int32Array; mark: Uint32Array; turn: number; heapF: Float64Array; heapI: Int32Array } | null = null;
   /** Shortest way between two places as points to walk to. `ok` can rule points out, such as those inside a shut door. */
-  path(from: Point, to: Point, ok: (p: Point) => boolean = () => true): Point[] {
-    const { p, next } = this.nav(), a = this.nearest(from), b = this.nearest(to), cost = new Float32Array(p.length).fill(Infinity), back = new Int32Array(p.length).fill(-1);
-    const heap: [number, number][] = [[0, a]]; cost[a] = 0;
-    const push = (e: [number, number]) => { heap.push(e); let i = heap.length - 1; while (i > 0) { const u = (i - 1) >> 1; if (heap[u][0] <= heap[i][0]) break; [heap[u], heap[i]] = [heap[i], heap[u]]; i = u; } };
-    const pop = () => { const top = heap[0], e = heap.pop()!; if (heap.length) { heap[0] = e; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[i][0] <= heap[c][0]) break; [heap[c], heap[i]] = [heap[i], heap[c]]; i = c; } } return top; };
-    const guess = (i: number) => Math.hypot(p[i].x - p[b].x, p[i].z - p[b].z);
-    while (heap.length) {
-      const [, i] = pop(); if (i === b) break;
-      for (let k = 0; k < 8; k++) { const j = next[i * 8 + k]; if (j < 0 || !ok(p[j])) continue; const c = cost[i] + (k < 4 ? 1 : 1.414); if (c < cost[j]) { cost[j] = c; back[j] = i; push([c + guess(j), j]); } }
+  path(from: Point, to: Point, ok?: (p: Point) => boolean): Point[] {
+    const { p, next } = this.nav(), a = this.nearest(from), b = this.nearest(to); if (a === b) return [];
+    const w = (this.work ??= { cost: new Float32Array(p.length), back: new Int32Array(p.length), mark: new Uint32Array(p.length), turn: 0, heapF: new Float64Array(p.length * 8 + 8), heapI: new Int32Array(p.length * 8 + 8) });
+    const { cost, back, mark, heapF: F, heapI: I } = w, open = (w.turn += 2), shut = open + 1, gx = p[b].x, gz = p[b].z; let n = 0;
+    const push = (f: number, i: number) => { let c = n++; while (c > 0) { const u = (c - 1) >> 1; if (F[u] <= f) break; F[c] = F[u]; I[c] = I[u]; c = u; } F[c] = f; I[c] = i; };
+    const pop = () => { const top = I[0], f = F[--n], i = I[n]; let c = 0; for (;;) { let k = c * 2 + 1; if (k >= n) break; if (k + 1 < n && F[k + 1] < F[k]) k++; if (f <= F[k]) break; F[c] = F[k]; I[c] = I[k]; c = k; } F[c] = f; I[c] = i; return top; };
+    cost[a] = 0; back[a] = -1; mark[a] = open; push(0, a);
+    while (n) {
+      const i = pop(); if (i === b) break; if (mark[i] === shut) continue; mark[i] = shut;
+      for (let k = 0; k < 8; k++) {
+        const j = next[i * 8 + k]; if (j < 0 || mark[j] === shut || (ok && !ok(p[j]))) continue;
+        const c = cost[i] + (k < 4 ? 1 : 1.4142); if (mark[j] === open && c >= cost[j]) continue;
+        const dx = Math.abs(p[j].x - gx), dz = Math.abs(p[j].z - gz); cost[j] = c; back[j] = i; mark[j] = open; push(c + dx + dz - 0.5858 * Math.min(dx, dz), j);
+      }
     }
-    if (a !== b && back[b] < 0) return [];
-    const out: Point[] = []; for (let i = b; i >= 0 && i !== a; i = back[i]) out.unshift(p[i]); return out;
+    if (mark[b] < open) return [];
+    const out: Point[] = []; for (let i = b; i !== a; i = back[i]) out.push(p[i]); return out.reverse();
   }
 }
 export type { Box };
