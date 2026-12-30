@@ -6,6 +6,7 @@ import { MAPS } from "../../shared/maps/index.ts";
 import { TICK, VALUABLES } from "../../shared/tuning.ts";
 import { fit, measure, write } from "./letters.ts";
 import { openSettings } from "./settings.ts";
+import { openKit, sendKit } from "./kit.ts";
 
 type Rect = { x: number; y: number; w: number; h: number };
 type Tag = { el: HTMLElement; key: string; group: THREE.Group; shade: THREE.Mesh[]; pin: { x: number; y: number }; rest: number; turn: number; spin: number; r: Rect };
@@ -269,6 +270,7 @@ $("mapbtn").onclick = () => {
   sendMap(next);
 };
 $("settingsbtn").onclick = openSettings;
+$("powersbtn").onclick = openKit;
 
 // ---- How long each person lasted and what they had on them. The server only keeps the money, so the browser notes the rest.
 const seen = new Map<string, { since: number; secs: number; bag: string }>();
@@ -290,8 +292,10 @@ export function drawLobby(m: Match, id: string) {
   const all = everyone(m, id), me = m.players.get(id), alone = all.length < 2, bot = m.vsBot || alone;
   put("when", waiting(m, id));
   inRoom = m.map; $("mapbtn").hidden = false;
+  $("powersbtn").hidden = bot; // only worth asking when one of the people here could be the monster
   const key = JSON.stringify(["lobby", m.map, bot, alone, all.map(({ p, name }) => [name, p.ready, p.connected])]); if (!changed(key)) return;
   put("ready", me?.ready ? "Ready" : "Not ready"); $("ready").dataset.metal = me?.ready ? "brass" : "zinc"; $("ready").ariaPressed = String(!!me?.ready);
+  if (!bot) sendKit();
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose
   put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone;
   labelMap(m.map);
@@ -314,7 +318,7 @@ export function drawResults(m: Match, id: string) {
   put("ready", ""); put("vsbot", "");
   hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
   hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
-  $("mapbtn").hidden = true; inRoom = "";
+  $("mapbtn").hidden = $("powersbtn").hidden = true; inRoom = "";
   $("tally").replaceChildren(...[...m.players].filter(([, p]) => !late(p)).sort(([a], [b]) => Number(b === id) - Number(a === id)).map(([k, p]) => {
     const s = seen.get(k), li = document.createElement("li");
     const what = p.monster ? "The monster" : p.status === "out" ? [things(s?.bag || p.bag || ""), money(p.banked)].filter(Boolean).join(", ") : "Brought nothing out";
@@ -328,12 +332,12 @@ export function drawResults(m: Match, id: string) {
 export function drawCrew(m: Match, id: string) {
   const all = everyone(m, id), key = JSON.stringify(["play", all.map(({ p, name }) => [name, p.status, p.connected, p.monster])]); if (!changed(key)) return;
   put("when", ""); put("own", ""); put("fate", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
-  $("mapbtn").hidden = $("tally").hidden = true; inRoom = "";
+  $("mapbtn").hidden = $("powersbtn").hidden = $("tally").hidden = true; inRoom = "";
   hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : late(p) ? "Watching" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
   settle("play", key);
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
 export function clearRound() {
-  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; labelMap(chosen); $("mapbtn").hidden = false; $("tally").hidden = true;
+  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; labelMap(chosen); $("mapbtn").hidden = false; $("tally").hidden = $("powersbtn").hidden = true;
   for (const i of ["when", "own", "fate", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
 }

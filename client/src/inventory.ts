@@ -4,6 +4,7 @@ import type { Match, Player } from "../../shared/state.ts";
 import { HUMAN, ROUND, VALUABLES } from "../../shared/tuning.ts";
 import { chooseGear, chosenGear, gearOf, money } from "./hud.ts";
 import { gun, icon } from "./icons.ts";
+import { PARTS, partsOn, spares } from "./parts-stub.ts";
 
 export type BagAct = (doWhat: string, what: string) => void;
 type Dir = "up" | "down" | "left" | "right" | "accept" | "back" | "drop";
@@ -44,7 +45,7 @@ function weapon(me: Player, i: number) {
     return `<span class="stat"><span>${name}</span><span class="scale"><i style="width:${Math.min(100, (n / most) * 100)}%"></i>${o === null ? "" : `<u style="left:${Math.min(100, (o / most) * 100)}%"></u>`}</span><b>${say(n)}</b></span>`;
   }).join("");
   return thing(slot, { name: w.name, note: `${mag} loaded, ${spare} spare${held ? ", in your hands" : ""}`, use: held ? ["Put away", () => act("hands", "")] : ["Hold", () => act("hands", slot)], drop: slot, give: slot },
-    `<span class="head"><b>${w.name}</b><span>${mag} <small>/ ${spare}</small></span></span>${gun(kind)}<span class="stats">${stats}</span>`, `weapon${held ? " held" : ""}`);
+    `<span class="head"><b>${w.name}</b><span>${mag} <small>/ ${spare}</small></span></span>${gun(kind)}<span class="stats">${stats}</span><span class="fitted">${partsOn(me, i).filter(Boolean).map((p) => PARTS[p]?.name ?? p).join(", ") || "No parts fitted"}</span>`, `weapon${held ? " held" : ""}`);
 }
 
 /** Two rows of five. Big things take cells side by side, and only split over the two rows when nothing else fits. */
@@ -69,14 +70,18 @@ function bag(me: Player) {
 function kit(me: Player) {
   const { act } = open!, chip = (id: string, t: Thing, pic: string, label: string, cls = "") => thing(id, t, `${icon(pic)}<span>${label}</span>`, `chip ${cls}`);
   const on = chosenGear(me), out: string[] = [];
-  for (const g of gearOf(me)) out.push(chip(`gear:${g.kind}`, { name: GEAR[g.kind]?.name ?? g.kind, note: `${GEAR[g.kind]?.what ?? ""}${g.kind === on ? ". In hand" : ""}`, use: g.kind === on ? undefined : ["Use this", () => { chooseGear(g.kind); act("gear", g.kind); }], drop: g.kind, give: g.kind }, g.kind, `${g.n}`, g.kind === on ? "held" : ""));
+  for (const g of gearOf(me)) out.push(chip(`gear:${g.kind}`, { name: GEAR[g.kind]?.name ?? EXTRA_GEAR[g.kind]?.[0] ?? g.kind, note: `${GEAR[g.kind]?.what ?? EXTRA_GEAR[g.kind]?.[1] ?? ""}${g.kind === on ? ". In hand" : ""}`, use: g.kind === on ? undefined : ["Use this", () => { chooseGear(g.kind); act("gear", g.kind); }], drop: g.kind, give: g.kind }, g.kind, `${g.n}`, g.kind === on ? "held" : ""));
   for (const [k, n, name, what] of [["bandage", me.bandages, "Bandage", "Heals a little"], ["medkit", me.medkits, "Medkit", "Heals a lot, slowly"]] as const)
     if (n) out.push(chip(k, { name, note: what, use: ["Heal", () => act("heal", k)], give: k }, k, `${n}`));
   if (me.vest) { const v = Object.values(VESTS).find((x) => x.armor === me.vestMax)?.name ?? "Vest"; out.push(chip("vest", { name: v, note: `${me.vest} of ${me.vestMax} armour left`, drop: "vest", give: "vest" }, "vest", `${me.vest}`)); }
   for (const c of me.cards ? me.cards.split(",") : []) out.push(chip(`card:${c}`, { name: CARDS[c]?.name ?? c, note: "Opens doors of its colour", give: `card:${c}` }, "card", `<i style="background:${CARDS[c]?.colour}"></i>${c[0].toUpperCase()}${c.slice(1)}`));
   AMMO_KINDS.forEach((k, i) => { const n = me.ammo[i] ?? 0; if (n) out.push(chip(`ammo:${k}`, { name: AMMO[k].name, note: `${n} of ${AMMO[k].most}`, drop: k, give: k }, "ammo", `${n} <small>${AMMO[k].name.replace(" rounds", "")}</small>`)); });
+  spares(me).forEach((p, i) => out.push(chip(`part:${p}:${i}`, { name: PARTS[p]?.name ?? p, note: `${PARTS[p]?.what ?? ""}. Fit it at a workbench`, drop: `part:${p}`, give: `part:${p}` }, "workbench", PARTS[p]?.name ?? p)));
   return `<section class="kit" aria-label="Kit"><h3>Kit</h3><div>${out.join("") || "<p>Nothing else on you</p>"}</div></section>`;
 }
+
+/** Gear the rules are still adding to the table. */
+const EXTRA_GEAR: Record<string, [string, string]> = { barricade: ["Barricade", "Blocks a doorway"], jammer: ["Jammer", "Holds one door shut for 20 seconds"] };
 
 /** The row along the bottom: what the chosen thing is and what you can do with it. */
 function actions() {
@@ -104,7 +109,7 @@ export function drawInventory(m: Match, me: Player) {
   if (!open) return;
   if (me.status !== "up" || m.phase !== "play") return closeInventory();
   open.m = m; open.me = me;
-  const key = [me.primary, me.secondary, me.hands, [...me.mags], [...me.ammo], me.gear, chosenGear(me), me.bandages, me.medkits, me.vest, me.vestMax, me.cards, me.bag, me.bagValue, mate(m, me)].join("|");
+  const key = [me.primary, me.secondary, me.hands, [...me.mags], [...me.ammo], me.gear, chosenGear(me), me.bandages, me.medkits, me.vest, me.vestMax, me.cards, me.bag, me.bagValue, mate(m, me), partsOn(me, 0), partsOn(me, 1), spares(me)].join("|");
   if (key === drawn) return;
   const cursor = !!box.querySelector(".pick"); drawn = key; things = new Map();
   box.innerHTML = `<div class="sheet"><header><h2>Your kit</h2><button type="button" class="close" aria-label="Close your bag">${icon("close")}</button></header>
@@ -131,14 +136,19 @@ export function inventoryAct(a: Dir) {
     if (id) go(box.querySelector<HTMLElement>(".acts button:not(:disabled)") ?? cur);
     return;
   }
-  // The nearest button that way, counting sideways distance double so rows and columns hold
-  const mid = (b: Element) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, [x, y] = mid(cur), flat = a === "left" || a === "right", sign = a === "left" || a === "up" ? -1 : 1;
+  moveFocus(box, a);
+}
+/** Moves the .pick cursor to the nearest button that way, counting sideways distance double so rows and columns hold. */
+export function moveFocus(root: HTMLElement, a: "up" | "down" | "left" | "right") {
+  const cur = root.querySelector<HTMLElement>(".pick")!, mid = (b: Element) => { const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, [x, y] = mid(cur), flat = a === "left" || a === "right", sign = a === "left" || a === "up" ? -1 : 1;
   let best: HTMLElement | null = null, far = Infinity;
-  for (const b of list) {
+  for (const b of root.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")) {
     const [bx, by] = mid(b), along = (flat ? bx - x : by - y) * sign, d = along + Math.abs(flat ? by - y : bx - x) * 2;
     if (b !== cur && along > 4 && d < far) { far = d; best = b; }
   }
-  if (best) go(best);
+  if (!best) return;
+  cur.classList.remove("pick"); best.classList.add("pick"); best.focus({ preventScroll: true });
+  if (root === box) at = best.classList.contains("close") ? "close" : best.dataset.id ?? best.id;
 }
 
 const KEY: Record<string, Dir> = { ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Enter: "accept", Space: "accept", KeyE: "accept", Escape: "back", Backspace: "drop", Delete: "drop", KeyX: "drop" };

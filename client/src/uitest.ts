@@ -2,7 +2,7 @@
 import type { Match, Player } from "../../shared/state.ts";
 import { makeCircuit } from "../../shared/circuit.ts";
 import type { HudView } from "./hud.ts";
-import type { Puzzle } from "../../shared/puzzles.ts";
+import type { Puzzle } from "./puzzle.ts";
 
 async function run() {
   const q = new URLSearchParams(location.search), name = q.get("s") ?? "human", touch = q.has("touch"), bright = q.get("bg") === "bright";
@@ -23,11 +23,12 @@ async function run() {
 
   const hud = await import("./hud.ts"), board = await import("./board.ts"), inv = await import("./inventory.ts"), puzzle = await import("./puzzle.ts");
   await import("./settings.ts");
+  const bench = await import("./bench.ts");
 
   const player = (o: Partial<Record<keyof Player, unknown>> = {}) => ({
     name: "You", x: 0, y: 0, z: 0, monster: false, status: "up", connected: true, ready: true, hp: 100, maxHp: 100, shield: 0, maxShield: 0,
     primary: "pump", secondary: "revolver", hands: "secondary", mags: [3, 4], ammo: [0, 0, 18, 0, 11, 0, 0], reloading: 0, vest: 22, vestMax: 30, bandages: 3, medkits: 1,
-    gear: "flash:2,lockpick:1,sensor:1", cards: "green,blue", stunned: 0, cooldown: 0, sneak: 0, sneakWait: 0, lungeWait: 0, bag: "artifact,bar,watch,phone", bagSlots: 8, bagValue: 5695, banked: 0, using: "", progress: 0, bleed: 0, ...o,
+    gear: "flash:2,lockpick:1,barricade:1", cards: "green,blue,red", parts1: "dot,,,quiet", parts2: ",,,", spare: "scope,vertical,holo,long", kit: "charge,echo,roar", powers: [7, 0, 22], chosen: "", stunned: 0, cooldown: 0, sneak: 0, sneakWait: 0, lungeWait: 0, bag: "artifact,bar,watch,phone", bagSlots: 8, bagValue: 5695, banked: 0, using: "", progress: 0, bleed: 0, ...o,
   }) as unknown as Player;
   const terminals = ["done", "done", "locked", "jammed", "locked"].map((state) => ({ state }));
   const match = (me: Player, o: Partial<Record<keyof Match, unknown>> = {}, others: Player[] = [player({ name: "Sam", x: 1 }), player({ name: "Priya", x: 9, z: 8 }), player({ name: "Dee", monster: true })]) => ({
@@ -42,7 +43,7 @@ async function run() {
     $("menu").hidden = true; $("hud").hidden = false; $("touch").hidden = !touch; hud.drawHud(view(me, m, o));
     $("t-fly").hidden = true;
     const up = me.status === "up";
-    if (up) unhide(me.monster ? ["t-fire", "t-lunge", "t-sneak2"] : ["t-fire", "t-aim", "t-reload", "t-swap", "t-use", "t-bag", "t-heal", "t-gear"]);
+    if (up) unhide(me.monster ? ["t-fire", "t-lunge", "t-sneak2", "t-gear"] : ["t-fire", "t-aim", "t-reload", "t-swap", "t-use", "t-bag", "t-heal", "t-gear"]);
     for (const id of ["t-crouch", "t-light"]) $(id).hidden = me.monster || !up;
   };
   const sprint = () => { $("sprint").innerHTML = "<i></i>".repeat(20); $("sprint").classList.add("on"); [...$("sprint").children].forEach((e, i) => { (e as HTMLElement).style.opacity = i < 13 ? "1" : ".12"; }); };
@@ -52,6 +53,7 @@ async function run() {
     signal: { kind: "signal", target: [4, 8, 3], start: [2, 5, 0] },
     memory: { kind: "memory", sequence: [0, 5, 10, 15, 6, 9] },
     code: { kind: "code", columns: [0, 1, 2, 3].map((c) => Array.from({ length: 8 }, (_, i) => (i + c * 2) % 8)), target: [2, 5, 1, 7] },
+    firewall: { kind: "firewall", gaps: [4, 2, 6, 7, 3, 1, 5, 8, 6, 2] },
     balance: { kind: "balance", links: [[2, 1, 0, 0], [1, 2, -1, 0], [0, -1, 2, 1], [0, 0, 1, 2]], goal: [[10, 14], [6, 9], [8, 12], [15, 19]], start: [2, 3, 4, 5] },
   };
 
@@ -67,6 +69,8 @@ async function run() {
     stunned: () => { const me = player({ monster: true, hp: 60, maxHp: 250, shield: 0, maxShield: 100, stunned: 18, cooldown: 9, sneakWait: 24 }); screen(me); },
     lobby: () => { const me = player({ ready: false }); screen(me, match(me, { phase: "lobby" })); },
     bag: () => { const me = player(); screen(me); inv.openInventory(match(me), me, (a, b) => console.log(a, b)); inv.inventoryAct("down"); inv.inventoryAct("accept"); },
+    bench: () => { const me = player(); screen(me); bench.openBench(match(me), me, (a, b) => console.log(a, b)); setInterval(() => bench.drawBench(match(me), me), 100); },
+    door: () => { const me = player(); screen(me, match(me), { prompt: "Locked. It needs a red card" }); hud.say("Sam picked up the blue card"); },
     bagfull: () => { const me = player({ bag: "laptop,laptop,laptop,ring", bagSlots: 10, bagValue: 3150, secondary: "", ammo: [20, 12, 18, 40, 11, 25, 5], bandages: 5 }); screen(me); inv.openInventory(match(me), me, () => {}); },
     ...Object.fromEntries(Object.entries(PUZZLES).map(([k, p]) => [k, () => { const me = player({ using: "t0" }); screen(me); puzzle.openPuzzle(p, (a) => console.log("answer", JSON.stringify(a)), puzzle.closePuzzle); puzzle.puzzleTime(k === "balance" ? 8 : 34); }])),
     menu: () => {},
@@ -77,6 +81,7 @@ async function run() {
       Object.assign(m, { phase: "results", resultsLeft: 19 }); $("leave").hidden = $("resume").hidden = false; $("practice").hidden = $("solo").hidden = $("host").hidden = true; board.drawResults(m, "me");
     },
     settings: () => $("settingsbtn").click(),
+    menupowers: () => { $("powersbtn").hidden = false; $("powersbtn").click(); },
   };
   if (name.startsWith("menu") || name === "results" || name === "settings") {
     $("tape").remove(); $("thumbs").hidden = !touch; $("keys").hidden = touch;
