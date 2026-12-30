@@ -201,7 +201,7 @@ const from = (o: { x: number; z: number }) => { const a = look.yaw - Math.atan2(
 const shake = (n: number) => { trauma = Math.min(1, trauma + n); };
 /** Where your own shots leave the gun, in the building. */
 const muzzle = () => { const c = world.camera, m = world.mine.muzzle(); return m.applyMatrix4(c.matrixWorld); };
-let threat: { x: number; z: number; text: string; until: number } | null = null, siren = 0, heart = 0;
+let threat: { x: number; z: number; text: string; until: number } | null = null, siren = 0, heart = 0, chirp = 2;
 const things = world.things, dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
 const nameOf = (id: string) => session?.state.players.get(id)?.name ?? "Someone";
 const at = (id: string, up = 1.2) => { const p = session!.state.players.get(id); return p ? { x: p.x, y: p.y + up, z: p.z } : { x: 0, y: 1, z: 0 }; };
@@ -412,6 +412,8 @@ function frame(now: number) {
     if (near < 15 && !hunter && !out && phase() === "play" && (heart -= dt) < 0) { heart = 0.45 + near / 24; audio.own("heart", 0.9 - near / 24); }
     if ((siren -= dt) < 0) { if (m!.vault === "closing" && m!.vaultLeft <= 8) { siren = m!.vaultLeft <= 3 ? 0.55 : 1; audio.play("alarm", { x: map.def.gates.vault.c[0], y: 3, z: map.def.gates.vault.c[2] }, 1.6, 70); } else if (m!.lockLeft && phase() === "play") { siren = 3; audio.own("alarm", 0.12); } }
   }
+  // Unsolved computers chirp, so in a place this big your ears lead you to the next one
+  if (m && phase() === "play" && !hunter && (chirp -= dt) < 0) { chirp = 3.2; m.terminals.forEach((t) => { if (t.state !== "locked") return; const [tx, ty, tz] = map.def.terminals[t.spot].at; audio.play("beep", { x: tx, y: ty, z: tz }, 0.9, 20); }); }
   world.alarm.position.set(map.def.gates.vault.c[0], 3.2, map.def.gates.vault.c[2]); world.alarm.intensity = m?.vault === "closing" ? 30 + 26 * Math.sin(now / 160) : m?.lockLeft ? 9 + 7 * Math.sin(now / 420) : 0;
 
   tape(mode === "play" && phase() === "play" && !menu ? (ROUND.maxSeconds - m!.roundLeft) : null);

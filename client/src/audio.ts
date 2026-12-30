@@ -123,8 +123,8 @@ export function listen(w: World, x: number, y: number, z: number, yaw: number, p
 
 /** What each kind of room sounds like: a bed under everything, and now and then something small from a spot nearby. */
 const ROOMS: [RegExp, string, number, Sound[]][] = [
-  [/generator|plant|boiler/, "engine", 0.5, ["knock", "creak"]], [/sewer|drain|laundry|wash|shower/, "water", 0.55, ["drip", "drip", "splash"]], [/server|armou?ry|workshop|garage|kitchen|vault/, "fans", 0.5, ["creak", "knock"]],
-  [/office|medical|ward|lab|command|security|theatre|reception|pharmacy|records|morgue/, "hum", 0.6, ["relay", "relay", "creak"]], [/./, "hum", 0.22, ["drip", "knock", "creak"]],
+  [/generator|plant|boiler|power/, "engine", 0.5, ["knock", "creak"]], [/tunnel|cistern|pump|laundry|washroom|decon/, "water", 0.55, ["drip", "drip", "splash"]], [/armoury|magazine|workshop|garage|kitchen|vault|cold|ambulance|assembly|lifts|morgue/, "fans", 0.5, ["creak", "knock"]],
+  [/office|infirmary|ward|lab|guard|theatre|reception|pharmacy|records|radio|war|xray|specimen|autopsy|consult|nurse|waiting|clean/, "hum", 0.6, ["relay", "relay", "creak"]], [/./, "hum", 0.22, ["drip", "knock", "creak"]],
 ];
 let bed = "", bedGain: GainNode | null = null, bedNode: AudioBufferSourceNode | null = null, detail = 9;
 /** Call every frame with the kind of room the listener is in. */
