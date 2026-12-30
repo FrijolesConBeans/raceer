@@ -6,7 +6,7 @@ import { inView } from '../light/blocks.js';
 import { ground, ownLook, paintings, signsOf } from './navigation-look.js';
 export const EAST_KINDS = { wood: [.32, .46, .40, .90], works: [.62, .30, .13, .60] }; // wood siding and old brick works, for the wall shader: window width, height, share lit, share warm
 export const EAST_MAP = [800, -520, 1860, 1560]; // the East End's own lamp map: x, z, width, depth
-const TILE = 200, NEAR = 620, SEEN = 780, SLICE = 1.2, len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const TILE = 200, NEAR = 620, SEEN = 780, GONE = 1050, SLICE = 1.2, len = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const SHOPS = [['TACOS EL COMETA', '#a3201c', '#ffe9b8'], ['LLANTERA LUNA AZUL', '#143a7a', '#ffffff'], ['PANADERÍA SOL DORADO', '#e0a020', '#5a1a10'], ['TALLER RELÁMPAGO', '#1c1c20', '#ffd23c'], ['CAFÉ LA GARZA', '#0e5a50', '#fff2d8'], ['LAVANDERÍA BURBUJA', '#2a9ac0', '#ffffff'], ['FLORES MARIPOSA', '#b03070', '#ffe8f0'], ['BAYOU BAIT & ICE', '#1a4a6a', '#e8f4ff'], ['MUEBLES COLIBRÍ', '#2c6a34', '#fff4c8'], ['NIEVES COPO ROJO', '#f0e4d0', '#c02030'], ['DISCOS CUMBIA 45', '#e06a1c', '#1a1014'], ['BARRIO BIKES', '#20303c', '#7ae0c0'], ['RADIO NORTE REPAIRS', '#5a2a7a', '#ffe070'], ['BIRRIA DOÑA CHELO', '#7a1420', '#ffd890'], ['TÍO BETO TIRES', '#d8c8a0', '#20242c'], ['LA ESQUINA GROCERY', '#c03a20', '#fff6dc']];
 const seeded = s => () => ((s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296), hash = (x, z) => { const v = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return v - Math.floor(v); };
 
@@ -190,7 +190,7 @@ export async function eastEnd(kit, say) {
     const lights = [-.6, .6].map(s => { const m = new T.Mesh(bulb, red); m.position.set(s, 2.66, -.12); m.visible = false; g.add(m); return m; }); let arm = null; if (!c.idle) { const reach = Math.min(9, c.w / 2 + 1.6 + (c.w > 9 ? 0 : 1.5)); arm = new T.Mesh(only(() => { for (let i = 0; i < reach / .9; i++) box(.45 + i * .9, 0, -.06, .9, .08, .13, i % 2 ? 0xa8241c : 0xb8b4ac); box(-.7, 0, -.1, .7, .2, .35, 0x3a3c40); }), solid); arm.position.set(0, 1.05, -.2); arm.rotation.z = 1.45; g.add(arm); } group.add(g); gates.push({ c, g, lights, arm, x, z }); }
   function crossings(dt, p) { const down = new Map(city.railCrossings.map(c => [c, c.down(clock)])), flash = Math.floor(clock * 1.7) % 2; for (const q of gates) { q.g.visible = Math.hypot(q.x - p.x, q.z - p.z) < 420; if (!q.g.visible) continue; const on = down.get(q.c); q.lights.forEach((l, i) => l.visible = on && i === flash); if (q.arm) q.arm.rotation.z += Math.max(-dt * .42, Math.min(dt * .5, (on ? 0 : 1.45) - q.arm.rotation.z)); } }
 
-  const map = new T.CanvasTexture(g.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; K.U.uField2.value = map;
+  const map = new T.CanvasTexture(g.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = T.LinearFilter; K.U.uField2.value = map;
   { const warm = new T.Group(); warm.visible = false; for (const k of KEYS) { const b = { p: [0, 0, 0, 1, 0, 0, 0, 1, 0], c: [1, 1, 1, 1, 1, 1, 1, 1, 1], uv: [0, 0, 1, 0, 0, 1], idx: [0, 1, 2] }; warm.add(new T.Mesh(geometry(b), mats.get(k))); } warm.add(new T.LineSegments(new T.BufferGeometry(), wireMat)); group.add(warm); } // so every shader is ready before the first tile appears
 
   // Which houses stand in the way of what is behind them: only those with plain walls all round, up to the eaves, and only while they are drawn.
@@ -209,7 +209,7 @@ export async function eastEnd(kit, say) {
     update(dt, p) {
       trains(dt, p); crossings(dt, p); if (p.x < 100 && !working) { for (const t of order) if (t.state === 2) t.group.visible = false; return; }
       if (!working) { const t = next(p); if (t) begin(t); } if (working) slice(SLICE);
-      for (const t of order) if (t.state === 2) { const d = Math.hypot(t.x - p.x, t.z - p.z) - TILE * .71; t.group.visible = d < SEEN; if (t.group.visible) for (const [m, r] of t.parts) { m.visible = d < r; if (m.userData.tree) m.geometry = K.low ? thinGeo : leafGeo; } }
+      for (const t of order) if (t.state === 2) { const d = Math.hypot(t.x - p.x, t.z - p.z) - TILE * .71; t.group.visible = d < SEEN; if (d > GONE && t.kept !== false) { t.kept = false; for (const [m] of t.parts) if (!m.isInstancedMesh) m.geometry.dispose(); } else if (d < SEEN) t.kept = true; /* far behind: the graphics card lets go of it, and gets it again when you come back */ if (t.group.visible) for (const [m, r] of t.parts) { m.visible = d < r; if (m.userData.tree) m.geometry = K.low ? thinGeo : leafGeo; } }
       // One new part a frame goes to the graphics card, seen or not, so a whole block never arrives in one go.
       if (sent) { sent.frustumCulled = true; sent.userData.tile.left--; } sent = unsent.shift() || null; for (const m of unsent) m.visible = false; if (sent) { sent.visible = sent.parent.visible = true; sent.frustumCulled = false; }
     },

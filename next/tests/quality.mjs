@@ -17,4 +17,7 @@ for (const [name, power, want] of [['very fast', 3, 'high 1.5'], ['fast', 8, 'hi
 { const r = play(13, { load: t => t % 40 < 20 ? 1.35 : .8 }); show('heavy and light every 20 s', r); assert(r.changes <= 12, 'bounces with the view ' + r.changes); }
 { const r = play(9, { load: t => t > 200 && t < 230 ? 3 : 1 }); show('one bad half minute', r); assert(r.end.startsWith('high'), 'comes back up afterwards'); }
 { let q; const Q = createQuality(x => q = x, 1.5); Q.choose('high'); for (let i = 0; i < 2000; i++) Q.frame(50); assert.equal(q.level, 'high', 'a choice by hand stays'); }
+{ // Automatic starts next time where it ended, and a broken memory does no harm
+  let kept, q; const make = v => { kept = v; const Q = createQuality(x => q = x, 1.5, { get: () => kept, set: r => { kept = r; } }); Q.choose('auto'); return Q; }; let Q = make(undefined); assert.equal(q.level, 'medium'); for (let i = 0; i < 600; i++) Q.frame(40); assert.equal(q.level, 'low'); const end = q.res; make(kept); assert.equal(q.res, end, 'starts where it was'); for (const bad of [null, 'x', -1, 99, 1.5]) { make(bad); assert.equal(q.level, 'medium'); } }
+{ let q; const Q = createQuality(x => q = x, 1); Q.choose('ultra'); assert.deepEqual([q.level, q.name, q.res, q.shadow], ['high', 'Ultra', 1.25, 4096]); Q.choose('low'); assert.equal(q.name, 'Performance'); Q.choose('nonsense'); assert.equal(q.level, 'medium', 'an unknown choice is Automatic'); }
 console.log('quality passed');

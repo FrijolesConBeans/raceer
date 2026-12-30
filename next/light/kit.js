@@ -2,6 +2,7 @@
 // reflections in the road and the shine on the cars. Shadows of things that never move are baked once from the sun.
 // A place gives a recipe (sun, colours, mist, its own sky shader), adds its scenery, then calls finish().
 import * as T from 'three';
+import { isPhone } from '../core/phone.js';
 import { createPost } from './post.js';
 import { createSurfaces } from './surfaces.js';
 import { createClouds, CLOUD_LOOKUP } from './clouds.js';
@@ -192,9 +193,10 @@ vec3 mist(vec3 c,vec3 p){ vec3 d=p-cameraPosition; float L=length(d); vec3 r=d/m
   function finish() { if (!live) return;
     const keep = [renderer.getRenderTarget(), renderer.toneMapping, renderer.shadowMap.autoUpdate], shot = (size, hide) => { const rt = new T.WebGLCubeRenderTarget(size, { type: T.HalfFloatType, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }), cam = new T.CubeCamera(1, 4000, rt); cam.position.set(...R.eye); const off = hide ? scene.children.filter(o => o !== dome && !o.isLight && o.visible) : []; off.forEach(o => o.visible = false); cam.update(renderer, scene); off.forEach(o => o.visible = true); return rt; };
     renderer.toneMapping = T.NoToneMapping; renderer.shadowMap.autoUpdate = false;
-    const sky = shot(1024, true); U.uSky.value = sky.texture; dome.material.uniforms.uSky.value = sky.texture; dome.material.uniforms.baked.value = 1; clouds?.first();
+    const sky = shot(isPhone() ? 768 : 1024, true); // on a phone's screen that is still a dot of sky for every dot of screen
+    U.uSky.value = sky.texture; dome.material.uniforms.uSky.value = sky.texture; dome.material.uniforms.baked.value = 1; clouds?.first();
     const cam = new T.OrthographicCamera(-B.half[0], B.half[0], B.half[1], -B.half[1], 1, B.depth), mid = new T.Vector3(...B.at); cam.position.copy(mid).addScaledVector(SUN, B.depth / 2); cam.lookAt(mid); cam.updateMatrixWorld(); cam.layers.set(1); casters.forEach(m => m.layers.enable(1));
-    const rt = new T.WebGLRenderTarget(...B.size, { depthTexture: new T.DepthTexture(...B.size, T.UnsignedIntType), generateMipmaps: false }); rt.depthTexture.minFilter = rt.depthTexture.magFilter = T.NearestFilter;
+    const rt = new T.WebGLRenderTarget(...B.size, { depthTexture: new T.DepthTexture(...B.size, T.UnsignedIntType), generateMipmaps: false, format: T.RedFormat }); /* only the depth is used: the colour takes one byte instead of four */ rt.depthTexture.minFilter = rt.depthTexture.magFilter = T.NearestFilter;
     const bg = scene.background; scene.background = null; renderer.setRenderTarget(rt); renderer.clear(); renderer.render(scene, cam); scene.background = bg;
     U.uBakeM.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.uBake.value = rt.depthTexture;
     // The bake is the only thing that cared which copies cast shadows. Same shape, same material, same tile: one draw from here on.

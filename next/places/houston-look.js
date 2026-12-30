@@ -214,7 +214,7 @@ export async function buildHouston(scene, renderer, city, say = async () => {}, 
   // ---- the East End: planned now, built later in slices
   const kit = { T, K, LOOK, city, data, east, mats, basic, texture, paper, plain, api, crossing, pointsOf, conesOf, rgb, kerb, trunk, life, CITY, SOLID, CUT, lit, street: STREET_SHINE, cellOf, pool, hidden, treeBoxes,
     swap(o) { const was = { into, glows, cones }; into = o.into; glows = o.glows; cones = o.cones; return was; } }, EE = await eastEnd(kit, say);
-  const map = new T.CanvasTexture(lamps.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; U.uField.value = map;
+  const map = new T.CanvasTexture(lamps.canvas); map.flipY = false; map.colorSpace = T.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = T.LinearFilter; U.uField.value = map; // always read at full size
 
   // Steam from the drains, lit by the street lamps. Only downtown.
   { const rows = []; for (const r of roads) if (r.len > 60 && (r.i * 7) % 5 < 2) { const P = local(r), at = P(18 + (r.i * 13) % 20, (r.i % 2 ? 1 : -1) * (r.w / 2 + .9)); if (nearest(...at).edge > .4 && !clearFrontage(...at)) rows.push([at[0], 1.55, at[1], 2.3, 3.4]); } if (rows.length) K.sheets(rows, { cold: [.42, .27, .17], warm: [.42, .27, .17], alpha: LOOK.steam, rise: .16, from: 3, to: 9, far: 120 }); }

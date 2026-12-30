@@ -7,7 +7,7 @@ export function createPerf(el, renderer, note = () => '') {
     read, clear() { n = 0; },
     frame(ms, work, q, now) {
       ring[n++ % 300] = ms; cpu += (work - cpu) * .05; if (el.hidden || now < next) return; next = now + 500; const r = read();
-      el.textContent = `${r.fps} FPS   slow ${r.slow}\n${r.ms.toFixed(1)} ms a frame, ${cpu.toFixed(1)} ms game\n${q.level}, ${renderer.domElement.width} x ${renderer.domElement.height}\n${r.draws} draws, ${Math.round(r.tris / 1000)}k triangles\n${r.gpu}\n${note()}`;
+      el.textContent = `${r.fps} FPS   slow ${r.slow}\n${r.ms.toFixed(1)} ms a frame, ${cpu.toFixed(1)} ms game\n${q.name || q.level}, ${renderer.domElement.width} x ${renderer.domElement.height}\n${r.draws} draws, ${Math.round(r.tris / 1000)}k triangles\n${r.gpu}\n${note()}`;
     },
   };
 }

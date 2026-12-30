@@ -78,7 +78,7 @@ function guide(g, dt) { // the plotted course, while driving
 // Shops and the events list can be left in several ways (Back, Start, the map): if the career car changed in there, drive the new one.
 function resume() {
   if (game.session?.career && !game.route && (game.carId !== street.car || game.fitted !== fittedNow())) { toStreet({ at: here() }); return; }
-  shopping = false; if (phone) empty(); else room?.then(r => r?.hide()); /* a phone has no memory to spare for a room nobody is in */ menu.close(); game.paused = false; game.quality.settle(); game.perf.clear();
+  shopping = false; if (phone || navigator.deviceMemory <= 4) empty(); else room?.then(r => r?.hide()); /* a phone or a small laptop has no memory to spare for a room nobody is in */ menu.close(); game.paused = false; game.quality.settle(); game.perf.clear();
 }
 
 // ---- the Houston career: driving round in your own car, and its events
@@ -167,20 +167,21 @@ const parts = () => [import('../drive/index.js'), import('../drive/cars.js'), im
 async function open({ place: id }, say) { const time = timeOf(id);
   await say('Fetching the place', .03);
   const [T, base, drive, specs, cam, qual, perf, kit, hud, fx, timing, ghost, map, dirt, plot, contact, liner, crowd] = await Promise.all([import('three'), PLACES[id]().then(m => id === 'houston' ? m.createPlace({ streetStatus, online: () => !!pals?.open, career: () => atCareer }) : m.createPlace()), ...parts()]);
-  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
+  // Smoothing the edges costs a weak graphics card up to four times the memory for each picture, and it can only be chosen here: Performance goes without.
+  const renderer = new T.WebGLRenderer({ antialias: !(S.quality === 'low' || S.quality === 'auto' && S.rung <= 2), powerPreference: 'high-performance' }), scene = new T.Scene(), camera = new T.PerspectiveCamera(62, 1, .1, 3000), frame3 = () => ({ pos: new T.Vector3(), quat: new T.Quaternion() });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   if (time === 'sunset') Object.assign(base, { wet: false, daylight: '#a88468' }); // a dry road: no spray, and the tyres sound like it. The grip is the same
   const world = await base.build({ scene, renderer, say, time }), effects = fx.createEffects(scene, { wet: base.wet, light: base.daylight }), hud3 = hud.createHud($('hud'), events);
   const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
-  const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); effects.setQuality(q.level); fit(); }, devicePixelRatio);
+  const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); effects.setQuality(q.level); fit(); }, devicePixelRatio, { get: () => S.rung, set: r => save.set('rung', r) });
   addEventListener('resize', fit); quality.choose(S.quality);
   const line = liner.createLine(scene); line.mode(S.line); const course = base.roam ? plot[0].createCourse(base.streets) : null, chart = course && plot[1].createBigMap($('chart'), base, course, { units: () => S.units, sound: k => sound.click(k), close: closeMap, patrols: () => game?.police?.units });
   game = { T, dirt, crowd, glows: crowd.createGlows(scene), line, plan: liner.plan, course, chart, far: plot[1].far, renderer, scene, camera, base, place: base, placeId: id, time, world, drive, specs: specs.CARS, kit, quality, effects, fit, contactPoints: fx.contactPoints, timing, ghosts: ghost.createGhosts(), ghost, rig: cam.createCamera(camera), perf: perf.createPerf($('perf'), renderer, () => world.light + (pals?.here && game.friend ? `\nfriend: ${Math.round((pals.trip ?? 0) / 2)} ms away, ${Math.round(game.friend.puppet.lost * 100)}% lost, ${pals.lanes} lanes` : '')), hud: hud3, map: map.createMap($('map')),
     rivals: [], friend: null, duel: null, bumped: -1e9, apart: false, hitCars: contact.hitCars, frame3, contacts: [0, 1, 2, 3].map(() => new T.Vector3()), pose: frame3(), a: frame3(), b: frame3(), acc: 0, paused: true, cabin: false };
 }
 async function look(g, id, o, raw) { const v = g.kit.mount(raw || await (await LOOKS[id]()).build(o), g.specs[id]); v.dirt = g.dirt.createDirt(v.holder, g.specs[id]); v.ground = -v.group.position.y; g.scene.add(v.holder); g.world.dressCar(v.group); return v; }
-// gauges, shadow and plate are drawn for each car; pictures from the model files are shared and stay
-function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { if (m?.map?.isCanvasTexture) m.map.dispose(); if (m?.emissiveMap?.isCanvasTexture) m.emissiveMap.dispose(); m?.dispose?.(); } }); return null; }
+// gauges, shadow and plate are drawn for each car and go with it. Pictures from the model files stay in memory, but the graphics card lets go of them: 30 MB a car, and it asks again if another one needs them
+function drop(v) { if (!v) return null; v.holder.removeFromParent(); v.holder.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) { if (m?.map?.isCanvasTexture) m.map.dispose(); if (m?.emissiveMap?.isCanvasTexture) m.emissiveMap.dispose(); for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap']) if (globalThis.ImageBitmap && m?.[k]?.image instanceof ImageBitmap) m[k].dispose(); m?.dispose?.(); } }); return null; }
 // The cars and rules of one session.
 async function prepare(session, say) {
   const g = game, { T } = g;

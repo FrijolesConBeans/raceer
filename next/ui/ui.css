@@ -275,7 +275,7 @@ body:has(#menu.deck:not([hidden])) :is(#hud,#map,#touch){visibility:hidden}
   .deck .rows button{font-size:18px}
   .deck .legend{font-size:10px;letter-spacing:0}
 }
-#menu.deck.city{background:linear-gradient(0deg,#050611fa 0%,transparent 37%),linear-gradient(115deg,#0b091ce0,transparent 60%),url(pics/roam.jpg) center 85%/cover}
+#menu.deck.city{background:linear-gradient(0deg,#050611fa 0%,transparent 37%),linear-gradient(115deg,#0b091ce0,transparent 60%),url(pics/roam.webp) center 85%/cover}
 #menu.city h1{font-size:min(12vw,14vh);top:8vh}
 @media(min-width:960px) and (min-height:541px){
   #menu.city .rows button{flex:1 0 0}
