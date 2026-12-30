@@ -173,6 +173,6 @@ export const testMap = (): MapDef => ({
   id: "test", name: "Test building", boxes, props: [], lamps, doors: [],
   rooms: rooms.map((r) => ({ name: r.name, kind: "plain", area: r.area, y: 0, h: 6 })),
   gates: { vault: gates.vault, exits: [gates.dock, gates.office] },
-  vaultArea, exitAreas, generators, terminals: terminalSpots, loot: lootSpots, vaultLoot: vaultSpots, hides: [], spawns, monsterSpawn,
+  vaultArea, exitAreas, generators, terminals: terminalSpots, loot: lootSpots, vaultLoot: vaultSpots, hides: [], benches: [], spawns, monsterSpawn,
   signs: { exits: [{ at: [0, 3.55, 25.7], yaw: Math.PI }, { at: [-37.7, 3.35, -14.5], yaw: Math.PI / 2 }], vault: { at: [27.7, 2.95, 1.2], yaw: -Math.PI / 2 } },
 });

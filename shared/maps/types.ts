@@ -16,6 +16,7 @@ export type MapDef = {
   gates: { vault: Box; exits: Box[] };
   vaultArea: Area; exitAreas: Area[];
   generators: { exits: { at: Spot }; vault: { at: Spot } };
+  benches: Facing[]; // workbenches: where to stand and which way to look
   terminals: Facing[]; loot: Spot[]; vaultLoot: Spot[]; hides: Facing[]; // hides: lockers a human can climb into
   spawns: Spot[]; monsterSpawn: Spot;
   signs: { exits: Facing[]; vault: Facing };
