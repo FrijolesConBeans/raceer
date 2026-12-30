@@ -10,7 +10,7 @@ const SHADER = {
     void main() {
       float shape = size.x / size.y; vec2 c = at - 0.5; float r = dot(c * vec2(min(shape, 1.8), 1.0), c * vec2(min(shape, 1.8), 1.0));
       // Lens bulge, scaled so the corners stay inside the picture
-      float bend = 0.10 * amount; vec2 p = c * (1.0 + bend * (r - 0.62)) + 0.5;
+      float wide = min(shape, 1.8), edge = 0.25 * (wide * wide + 1.0), bend = 0.10 * amount; vec2 p = c * (1.0 + bend * (r - edge)) + 0.5;
       // Tape trouble: a few bands jump sideways when you are hurt
       float band = floor(at.y * 26.0 + time * 9.0), jump = step(1.0 - glitch * 0.75, rnd(vec2(band, floor(time * 24.0)))) * glitch;
       p.x += jump * (rnd(vec2(band, 3.1)) - 0.5) * 0.09;
