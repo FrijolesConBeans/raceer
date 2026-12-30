@@ -55,7 +55,8 @@ export function createInput(target = window) {
       return out;
     },
     raw() { const gp = find(); return gp ? { x: gp.axes[0] || 0, gas: gp.buttons[7]?.value || 0, brake: gp.buttons[6]?.value || 0 } : { x: 0, gas: 0, brake: 0 }; }, // straight from the controller, for the recorder
-    boost: () => pressed('boost') || !!find()?.buttons[5]?.pressed, // nitrous: Shift, RB or the touch button
+    vr: null, // core/vr.js while a headset is on: its controllers drive
+    boost() { return pressed('boost') || !!find()?.buttons[5]?.pressed || !!this.vr?.boost(); }, // nitrous: Shift, RB, the touch button or B in VR
     look() { // the right stick: looking around while driving. x + = right, y + = down
       const gp = find(), x = gp?.axes[2] || 0, y = gp?.axes[3] || 0, l = Math.hypot(x, y); if (l < .16) return { x: 0, y: 0 }; const k = Math.min(1, (l - .16) / .8) ** 1.5 / l; return { x: x * k, y: y * k };
     },
@@ -65,6 +66,7 @@ export function createInput(target = window) {
     },
     // direct (Houston): the car itself eases the wheel round, so nothing is smoothed here first. The stick and trigger arrive as they are.
     drive(dt, preferController = false, direct = false) { // called once per physics step
+      const own = this.vr?.drive(); if (own) { device = 'gamepad'; return own; }
       const gp = find();
       if (touch.size || wheel !== null) device = 'touch';
       else if (gp) {

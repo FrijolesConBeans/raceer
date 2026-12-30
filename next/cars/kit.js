@@ -84,6 +84,6 @@ export function mount(look, spec) {
     pose(pos, quat, car, dt, info = {}) {
       holder.position.copy(pos); holder.quaternion.copy(quat); if (shown !== car.spec) follow(car.spec); look.group.position.y = base - drop + lift; eye.y = eyeY - drop + lift;
       car.wheels.forEach((w, i) => { const v = look.wheels[i]; v.rotation.x = w.spin; if (i < 2) v.rotation.y = w.steer; const travel = w.y - rest[0].y - lift; v.position.y = at[i].y + drop + (drop > 0 ? Math.min(travel, .05 - drop * .7) : travel); /* a low car's wheels stay out of its fenders */ const h = look.hubs?.[i]; if (h) { h.rotation.y = v.rotation.y; h.position.y = v.position.y; } });
-      look.steeringWheel.rotation.z = -car.steerAngle * 4; look.gauges(dt, car, info); lights(car, info);
+      look.steeringWheel.rotation.z = info.wheel ?? -car.steerAngle * 4; /* wheel: where VR hands have turned it */ look.gauges(dt, car, info); lights(car, info);
     } };
 }

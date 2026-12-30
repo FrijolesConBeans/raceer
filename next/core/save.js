@@ -1,7 +1,7 @@
 // Everything the game remembers, in one versioned object. Storage can be blocked or full, so the game never relies on it.
 import { disk } from './disk.js';
 const KEY = 'dusk.save', VERSION = 1;
-const fresh = () => ({ v: VERSION, settings: { mobile: 'off', tilt: 50, car: 'kaze', place: 'akagi', kind: 'time', street: 'sprint', level: 'medium', ghost: true, volume: 80, engine: 80, effects: 80, ambience: 70, quality: 'auto', fps: false, units: 'mph', feel: 'rally', soloFeel: 'houston', trialFeel: 'houston', build: 'stock', traction: false, stability: false, abs: true, steering: 50, brakes: 35, deadzone: 7, view: 'chase', line: 'full', listed: true, time: 'night', tips: 0 }, best: {}, streets: {}, drifts: {} });
+const fresh = () => ({ v: VERSION, settings: { mobile: 'off', tilt: 50, car: 'kaze', place: 'akagi', kind: 'time', street: 'sprint', level: 'medium', ghost: true, volume: 80, engine: 80, effects: 80, ambience: 70, quality: 'auto', fps: false, units: 'mph', feel: 'rally', soloFeel: 'houston', trialFeel: 'houston', build: 'stock', traction: false, stability: false, abs: true, steering: 50, brakes: 35, deadzone: 7, view: 'chase', line: 'full', listed: true, time: 'night', tips: 0, vrSteer: 'wheel', vrUp: 0, vrForward: 0, vrSide: 0 }, best: {}, streets: {}, drifts: {} });
 
 export function createSave(storage) {
   let data = fresh();

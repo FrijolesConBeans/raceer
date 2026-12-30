@@ -46,6 +46,7 @@ const app = { phone, tilt, menu, save, S, events, input, sound, career, street, 
     begin({ ...g.session, at: onRoad(g.base, g.car) });
     resume();
   },
+  enterVR, get vr() { return vr; },
   setFps(on) { save.set('fps', on); $('perf').hidden = !on; }, setTraffic() { if (game) traffic(game); }, again() { if (game.duel) { pals.invite(game.route.id); return; } begin(game.session); resume(); } };
 sound.light = phone; app.volumes(); const screens = createScreens(app);
 // Gus's code: all the money, cars and parts in both careers, and from then on nothing is kept until the page is loaded again.
@@ -145,7 +146,7 @@ async function load(session) {
     game.paused = true; await prepare(session, say); begin(session); await game.world.ready?.(game.car.pos);
     await say('Warming up', .98); const { renderer, scene, camera, world, car3d } = game;
     if (!game.cabin) await car3d.cabin().then(c => { world.dressCar(c); game.cabin = true; car3d.setInside(true); return renderer.compileAsync(scene, camera); }).catch(e => console.warn('cabin unavailable', e)); // its lamps change every shader, so those are made ready too
-    car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view); if (game.duel) pals.ready(); pals?.hello(); listed();
+    car3d.setInside(false); await renderer.compileAsync(scene, camera); preload(game); setView(S.view); checkVR(); if (game.duel) pals.ready(); pals?.hello(); listed();
     if (app.which === 'roam' && session.race && !session.race.friend && !session.event && !session.career) save.markStreet(session.route);
     sea?.stop(); sea = null; empty(); $('view').replaceChildren(game.renderer.domElement); game.hud.show(true); resume(); last = null;
   } catch (e) { console.error(e); if (game) close(); sea ??= createSea($('sea')); screens.failed(session); }
@@ -164,7 +165,7 @@ async function open({ place: id }, say) { const time = timeOf(id);
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   if (time === 'sunset') Object.assign(base, { wet: false, daylight: '#a88468' }); // a dry road: no spray, and the tyres sound like it. The grip is the same
   const world = await base.build({ scene, renderer, say, time }), effects = fx.createEffects(scene, { wet: base.wet, light: base.daylight }), hud3 = hud.createHud($('hud'), events);
-  const fit = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+  const fit = () => { if (renderer.xr.isPresenting) return; renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
   const quality = qual.createQuality(q => { renderer.setPixelRatio(q.res); world.setQuality(q); effects.setQuality(q.level); fit(); }, devicePixelRatio);
   addEventListener('resize', fit); quality.choose(S.quality);
   const line = liner.createLine(scene); line.mode(S.line); const course = base.roam ? plot[0].createCourse(base.streets) : null, chart = course && plot[1].createBigMap($('chart'), base, course, { units: () => S.units, sound: k => sound.click(k), close: closeMap, patrols: () => game?.police?.units });
@@ -206,7 +207,7 @@ async function prepare(session, say) {
   g.world.setRoute?.(session.route || null); g.map.set(g.place, g.route); setView(S.view);
 }
 function close() {
-  const g = game; game = null; removeEventListener('resize', g.fit); g.hud.off.forEach(f => f()); g.effects.dispose(); g.world.dispose(); g.renderer.dispose(); g.renderer.forceContextLoss();
+  vr?.stop(); const g = game; game = null; removeEventListener('resize', g.fit); g.hud.off.forEach(f => f()); g.effects.dispose(); g.world.dispose(); g.renderer.dispose(); g.renderer.forceContextLoss();
   g.chart?.hide(); $('view').replaceChildren(); $('hud').hidden = true; $('perf').textContent = ''; g.map.clear(); sound.update(0, null, { paused: true });
 }
 // Quitting, leaving a job or closing the page in a chase is no way out: it counts as busted.
@@ -336,10 +337,29 @@ function meetOnRoad(g, dt, night, when) { // when: the moment our own car is dra
   const p = (g.friend.at ??= new g.T.Vector3()).set(car.pos.x, car.pos.y + 1.35, car.pos.z).project(g.camera), seen = p.z < 1 && Math.abs(p.x) < 1.05 && Math.abs(p.y) < 1; g.hud.tag(seen ? pals.friend.name + (away > 70 ? '  ' + g.far(away, S.units) : '') + (puppet.silent(pals.now) > 700 || puppet.lost > .35 ? '  weak connection' : '') : '', p.x, p.y); g.friend.away = away;
 }
 
+// ---- VR on a headset (core/vr.js). The browser only opens it from a click or tap, so it starts from a button on the screen or in Settings > VR.
+let vr = null, vrBusy = false; app.vrOK = false;
+const vrGo = Object.assign(document.createElement('button'), { id: 'vr-go', type: 'button', textContent: 'Enter VR', hidden: true, onclick: () => { vrGo.blur(); enterVR(); } }); document.body.append(vrGo);
+function checkVR() { if (!phone) navigator.xr?.isSessionSupported('immersive-vr').then(ok => { app.vrOK = ok; }, () => {}); }
+async function enterVR() {
+  const g = game; if (!g?.cabin || vr || vrBusy || !navigator.xr) return; vrBusy = true; let session = null;
+  try {
+    session = await navigator.xr.requestSession('immersive-vr'); const { startVR } = await import('./vr.js');
+    g.rig.view = 'cockpit'; g.car3d.setInside(true); sound.start();
+    vr = await startVR(session, { game: g, S, save, input, tick: run, recover, click: k => sound.click(k), alive: () => game === g, done: paused => { vr = null; last = null; if (game !== g) return; setView(S.view); if (paused) pause(); } });
+  } catch (e) { console.warn('no VR', e); session?.end().catch(() => {}); } finally { vrBusy = false; }
+}
+checkVR();
+
 let last = null;
 const tools = { draw: true, app, get game() { return game; }, menu, input, save, events, start, screens, career, street, enterEvent, toStreet, get pals() { return pals; }, get lobby() { return lobby; }, together };
 function frame(now) {
   requestAnimationFrame(frame);
+  const go = app.vrOK && !!game && !menu.open && !busy && !vr && !vrBusy && !game.chart?.open; if (vrGo.hidden === go) vrGo.hidden = !go;
+  if (!vr && !vrBusy) run(now); // in VR the headset times the frames (core/vr.js)
+}
+function run(now) {
+  if (vr && (menu.open || game?.chart?.open)) vr.stop(); // menus are flat pages: take the headset off for them
   last ??= now; const ms = now - last, dt = Math.min(.1, Math.max(0, ms / 1000)), work = performance.now(); last = now;
   const { taps, moves } = input.poll(dt); pals?.tick(); secret.poll(input.pad());
   mobile?.update(S.mobile, menu.open ? null : game);
@@ -364,7 +384,7 @@ function frame(now) {
   if (pals?.here && g.base.roam) pals.beat(g.car, { throttle: g.input?.throttle, brake: g.input?.brake, still: g.paused, racing: !!g.route, progress: g.run?.progress || 0 }, now - g.acc * 1000);
   if (!tools.draw) return;
   const k = g.paused ? 1 : g.acc / DT, mix = (f, a, b) => { f.pos.lerpVectors(a.pos, b.pos, k); f.quat.slerpQuaternions(a.quat, b.quat, k); }, move = g.paused ? 0 : dt, night = !!g.place.night; mix(g.pose, g.a, g.b);
-  g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake, throttle: g.input?.throttle }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
+  g.car3d.pose(g.pose.pos, g.pose.quat, g.car, move, { brakes: g.input?.brake || (g.count > 0 ? 1 : 0), night, units: S.units, time: g.run?.t || 0, dist: g.run?.s || 0, handbrake: g.input?.handbrake, throttle: g.input?.throttle, wheel: vr?.wheel }); g.car3d.dirt.update(move, g.car, g.base.wet, g.car3d.ground);
   if (g.race) for (const [i, r] of g.rivals.entries()) { const v = g.race.rivals[i]; r.pose ??= g.frame3(); mix(r.pose, r.a, r.b); r.view.holder.visible = !(v.finish && !g.route.laps); r.view.pose(r.pose.pos, r.pose.quat, v.car, move, { brakes: v.input?.brake || 0, night }); r.view.dirt.update(move, v.car, g.base.wet, r.view.ground); if (move && r.pose.pos.distanceToSquared(g.pose.pos) < 3600) { g.contactPoints(v.car, g.contacts); g.effects.emit(move, v.car, g.contacts); } }
   if (g.police) g.fleet.forEach((view, i) => {
     const u = g.police.units[i];
@@ -375,7 +395,7 @@ function frame(now) {
   });
   if (g.traffic) g.civilians.draw(g.traffic.cars, g.pose.pos, g.paused ? 0 : g.acc - DT, night);
   if (g.friend) meetOnRoad(g, dt, night, now - DT * 1000); if (g.ghostCar) { const f = g.best && g.count <= 0 && g.run && !g.run.finished ? g.ghost.sample(g.best, g.run.t) : null, h = g.ghostCar.holder; h.visible = !!f && !f.done && g.pose.pos.distanceToSquared(f.pos) > 9; if (f) { h.position.copy(f.pos); h.quaternion.copy(f.quat); } }
-  g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt, g.base.wallAt);
+  g.line.update(g.pose.pos, g.car.speedKmh); g.rig.look = menu.open ? { x: 0, y: 0 } : input.look(); if (!vr) g.rig.update(move, g.pose, g.car3d.eye, g.car.speedKmh, g.place.heightAt, g.base.wallAt);
   g.world.update(move, g.pose.pos, g.pose.quat); if (move) g.contactPoints(g.car, g.contacts); g.effects.update(move, move ? g.car : null, g.contacts, g.camera, g.quality.now.res / Math.min(devicePixelRatio, 1.5));
   if (g.friend) { const s = g.friend.puppet.state, d = g.friend.at, side = d ? Math.max(-1, Math.min(1, d.z < 1 ? d.x : -d.x)) : 0; sound.friend(dt, s && !s.still ? g.friend.car : null, { throttle: s?.throttle, away: g.friend.away, side }); } else sound.friend(dt, null);
   flames(g, move); sound.update(dt, g.car, { blown: !g.session.career || g.look?.blower !== false, boost: !!g.nitrous?.active && !g.paused, inside: g.rig.view === 'cockpit', siren: g.police?.heat.level ? g.police.nearest : Infinity, paused: g.paused, place: g.place, throttle: g.count > 0 || g.done ? 0 : g.input?.throttle });
@@ -386,11 +406,11 @@ function frame(now) {
   else if (g.base.spots && !g.route) { const s = [...(g.session.career && !g.job && !g.police?.heat.level ? g.base.shops : []), ...g.base.spots].find(s => !s.hidden && Math.hypot(s.x - g.pose.pos.x, s.z - g.pose.pos.z) < 6.5 && !(g.job || s.status === 'locked' || (g.session.career && g.police?.heat.level))); g.spot = s ? { ...s, go: () => screens.spot(s) } : null; g.hud.hint(s ? `${s.label}   ${action}` : ''); }
   if (g.course && !g.route && move) guide(g, move);
   g.hud.update(g, S.units); g.hud.nitro(g.nitrous ? g.nitrous.share : null); g.hud.career(g.session.career && !g.route ? street : null, g.bounty?.amount); g.map.update(g);
-  g.renderer.render(g.scene, g.camera); g.world.present?.(g.camera);
-  if (!g.paused) { tape.frame(ms / 1000); g.quality.frame(ms); g.traffic?.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
+  vr?.frame(dt); g.renderer.render(g.scene, g.camera); g.world.present?.(g.camera);
+  if (!g.paused) { tape.frame(ms / 1000); if (!vr) g.quality.frame(ms); g.traffic?.frame(ms); g.perf.frame(ms, performance.now() - work, g.quality.now, now); }
 }
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => sound.start());
-addEventListener('blur', () => { if (game && !game.duel && !game.paused && !menu.open && game.count <= 0 && !game.done && !tools.stay) pause(); });
+addEventListener('blur', () => { if (game && !game.duel && !game.paused && !menu.open && game.count <= 0 && !game.done && !tools.stay && !vr && !vrBusy) pause(); });
 window.__dusk = tools; // for next/tools/drive.mjs
 addEventListener('pagehide', () => { giveUp(); pals?.leave(); lobby?.leave(); });
 const invited = app.which === 'roam' && new URLSearchParams(location.search).get('join'); invited ? screens.friend(invited) : screens.title(); requestAnimationFrame(frame);
