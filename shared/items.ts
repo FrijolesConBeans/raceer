@@ -33,6 +33,8 @@ export const GEAR: Record<string, { name: string; most: number; what: string }> 
   smoke: { name: "Smoke grenade", most: 2, what: "Fills a corridor so nothing can see through it" },
   lockpick: { name: "Lockpick", most: 3, what: "Opens one locked door without its card" },
   sensor: { name: "Motion sensor", most: 1, what: "Beeps when something moves near it" },
+  barricade: { name: "Barricade kit", most: 1, what: "Boards up a doorway until the monster breaks it down" },
+  jammer: { name: "Door jammer", most: 2, what: "Holds one door shut for a while" },
 };
 export const VESTS: Record<string, { name: string; armor: number }> = { vest1: { name: "Light vest", armor: 15 }, vest2: { name: "Vest", armor: 30 }, vest3: { name: "Heavy vest", armor: 50 } };
 export const CARDS: Record<string, { name: string; colour: string }> = { green: { name: "Green card", colour: "#4fa35a" }, blue: { name: "Blue card", colour: "#4a7fc4" }, yellow: { name: "Yellow card", colour: "#d2ad3c" }, red: { name: "Red card", colour: "#c0463a" }, black: { name: "Black card", colour: "#3a3a3e" } };

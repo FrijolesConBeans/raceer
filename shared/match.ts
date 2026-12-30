@@ -9,7 +9,7 @@ import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as THROWIT, HEAL, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
 import { AMMO_KINDS, WEAPONS, type Weapon } from "./items.ts";
-import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, MONSTER, NET, ROUND, SOUND, THROW, TICK, VAULT_LOOT } from "./tuning.ts";
+import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, MONSTER, NET, BARRIER, ROUND, SOUND, THROW, TICK, VAULT_LOOT } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
@@ -109,8 +109,8 @@ export class Game {
     const m = this.state; if (m.phase !== "lobby" || id === m.map || !MAPS.some((x) => x.id === id)) return;
     m.map = id; let n = 0; m.players.forEach((p, k) => { this.place(p, k, this.world.def.spawns[n++], false); p.ready = false; }); this.shutAll();
   }
-  private clearDevices() { this.state.devices.clear(); this.flying.clear(); }
-  private shutAll() { const m = this.state; m.doors.clear(); for (const d of this.world.def.doors) { const o = new Door(); o.open = false; o.lock = d.lock ?? ""; m.doors.push(o); } }
+  private clearDevices() { this.state.devices.clear(); this.flying.clear(); this.jammers.clear(); }
+  private shutAll() { const m = this.state; m.doors.clear(); for (const d of this.world.def.doors) { const o = new Door(); Object.assign(o, { open: false, lock: d.lock ?? "", broken: false, bar: 0, jam: 0 }); m.doors.push(o); } }
 
   // ---- people coming and going
 
@@ -227,7 +227,7 @@ export class Game {
 
   private place(p: Player, id: string, at: Spot, monster: boolean) {
     Object.assign(p, newBody(at));
-    Object.assign(p, { monster, status: "up", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, bleed: 0, hidden: -1, stunned: 0, vest: 0, vestMax: 0, gear: "", chosen: "", cards: "", bandages: monster ? 0 : CARRY.startBandages, medkits: 0, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
+    Object.assign(p, { monster, status: "up", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, bleed: 0, hidden: -1, stunned: 0, vest: 0, vestMax: 0, gear: "", chosen: "", cards: "", bandages: monster ? 0 : CARRY.startBandages, medkits: monster ? 0 : CARRY.startMedkits, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
     p.mags.clear(); p.mags.push(0, 0); p.ammo.clear(); p.ammo.push(...AMMO_KINDS.map(() => 0));
     if (monster) p.stamina = MONSTER.sprintSeconds;
     Object.assign(this.seats.get(id)!, { hp: p.hp, shield: 0, calm: 99, wait: 0, reload: 0, bleed: 0, saves: 0, stun: 0, resist: 0, push: 0, door: -1, seenAt: -1e9, spotted: false, sneak: 0, sneakWait: 0, work: 0, held: ~0, past: [], strode: 0 });
@@ -311,7 +311,7 @@ export class Game {
       else if (u?.kind === "hide") return this.hide(id, p, seat, u.hide);
     }
     if (pressed & HEAL) this.heal(p, seat);
-    if (pressed & THROWIT && !p.using) this.toss(id, p, i);
+    if (pressed & THROWIT && !p.using) { if (p.chosen === "barricade" || p.chosen === "jammer") this.fortify(p); else this.toss(id, p, i); }
     this.gun(id, p, seat, i, pressed);
   }
 
@@ -404,25 +404,62 @@ export class Game {
 
   // ---- doors and hiding places
 
-  private swing(door: number, open: boolean, how: "hand" | "break" | "card" | "pick" | "locked") {
+  private swing(door: number, open: boolean, how: "hand" | "break" | "card" | "pick" | "locked" | "barricade" | "jam") {
     const d = this.state.doors[door];
-    if (how !== "locked") { d.open = open; if (how !== "hand") d.lock = ""; if (how === "break") d.broken = true; }
+    if (how === "card" || how === "pick" || how === "break") d.lock = "";
+    if (how === "break") { d.broken = true; d.bar = 0; }
+    if (how !== "locked") d.open = open;
     this.emit({ e: "door", door, open: d.open, how });
   }
   private useDoor(p: Player, seat: Seat, door: number) {
-    const d = this.state.doors[door], s = this.world.doors[door], r = HUMAN.radius;
-    if (d.open) {
-      let blocked = false;
-      this.state.players.forEach((q) => { const size = q.monster ? MONSTER.radius : r; if (alive(q) && q.hidden < 0 && q.x + size > s.x0 && q.x - size < s.x1 && q.z + size > s.z0 && q.z - size < s.z1 && Math.abs(q.y - s.y0) < 1.9) blocked = true; });
-      if (!blocked) this.swing(door, false, "hand");
-    } else if (!d.lock) this.swing(door, true, "hand");
+    const d = this.state.doors[door];
+    if (d.bar || d.jam) this.swing(door, false, "locked");
+    else if (d.open) { if (!this.occupied(door)) this.swing(door, false, "hand"); }
+    else if (!d.lock) this.swing(door, true, "hand");
     else if (list(p.cards).includes(d.lock)) this.swing(door, true, "card");
     else if (gear(p).has("lockpick")) this.begin(p, seat, `d${door}`);
     else this.swing(door, false, "locked");
   }
+  private occupied(door: number) {
+    const s = this.world.doors[door]; let blocked = false;
+    this.state.players.forEach((q) => { const r = q.monster ? MONSTER.radius : HUMAN.radius; if (alive(q) && q.hidden < 0 && q.x + r > s.x0 && q.x - r < s.x1 && q.z + r > s.z0 && q.z - r < s.z1 && Math.abs(q.y - s.y0) < 1.9) blocked = true; });
+    return blocked;
+  }
+  /** The doorway in front of someone, within this far, or -1. */
+  private doorAhead(p: Player, reach: number) {
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw); let best = -1, far = reach;
+    this.world.def.doors.forEach((o, n) => {
+      if (Math.abs(o.at[1] - p.y) > 1.9) return;
+      const half = o.w / 2, dx = (o.along === "x" ? Math.max(o.at[0] - half, Math.min(o.at[0] + half, p.x)) : o.at[0]) - p.x, dz = (o.along === "z" ? Math.max(o.at[2] - half, Math.min(o.at[2] + half, p.z)) : o.at[2]) - p.z, d = Math.hypot(dx, dz);
+      if (d < far && (d < 0.7 || (dx * fx + dz * fz) / d > 0.35)) { far = d; best = n; }
+    });
+    return best;
+  }
+  /** Barricade or jammer on the doorway ahead. Nothing is used up unless it goes on. */
+  private fortify(p: Player) {
+    const g = gear(p), kind = p.chosen, n = g.get(kind), door = this.doorAhead(p, ROUND.reach), d = this.state.doors[door];
+    if (!n || !d || d.bar || d.jam || (d.open && this.occupied(door))) return;
+    setGear(p, g.set(kind, n - 1));
+    d.open = false; d.broken = false;
+    if (kind === "barricade") d.bar = BARRIER.strength;
+    else { d.jam = BARRIER.jam; this.jammers.set(door, BARRIER.jam); }
+    this.swing(door, false, kind === "barricade" ? "barricade" : "jam");
+  }
+  /** The monster's blows wear a barricade down. */
+  private batter(p: Player, amount: number) {
+    const door = this.doorAhead(p, MONSTER.hitRange), d = this.state.doors[door];
+    if (!d?.bar) return false;
+    d.bar = Math.max(0, d.bar - amount);
+    if (!d.bar) this.swing(door, true, "break");
+    return true;
+  }
+  /** Is it up against a barricade? */
+  barred(id: string) { const s = this.seats.get(id); return !!s && s.push > 0 && !!this.state.doors[s.door]?.bar; }
+
   private picking(id: string, p: Player, seat: Seat) {
     const door = Number(p.using.slice(1)), g = gear(p), picks = g.get("lockpick");
-    if (!picks || !this.state.doors[door]?.lock) return this.stopUsing(p, id);
+    const d = this.state.doors[door];
+    if (!picks || !d?.lock || d.bar || d.jam) return this.stopUsing(p, id);
     seat.work += DT; p.progress = Math.min(100, Math.floor((seat.work / DOOR.pick) * 100));
     if (seat.work < DOOR.pick - 1e-9) return;
     setGear(p, g.set("lockpick", picks - 1)); this.stopUsing(p, id); this.swing(door, true, "pick");
@@ -438,7 +475,8 @@ export class Game {
     if (hit < 0) { seat.push = Math.max(0, seat.push - DT); return; }
     if (hit !== seat.door) { seat.door = hit; seat.push = 0; }
     seat.push += DT;
-    if (seat.push >= (this.state.doors[hit].lock ? DOOR.smashLocked : DOOR.smash)) { seat.push = 0; this.swing(hit, true, "break"); }
+    const d = this.state.doors[hit];
+    if (!d.bar && !d.jam && seat.push >= (d.lock ? DOOR.smashLocked : DOOR.smash)) { seat.push = 0; this.swing(hit, true, "break"); }
   }
   /** Is the monster leaning on a door right now? */
   pushing(id: string) { return (this.seats.get(id)?.push ?? 0) > 0; }
@@ -554,7 +592,7 @@ export class Game {
       const v = this.inFront(id, p, MONSTER.hitRange, MONSTER.hitCone);
       seat.wait = v ? MONSTER.hitCooldown : MONSTER.missCooldown; p.using = ""; seat.work = 0;
       this.emit({ e: "swing", id, hit: !!v });
-      if (v) this.hurt(v, MONSTER.hit, id);
+      if (v) this.hurt(v, MONSTER.hit, id); else this.batter(p, MONSTER.hit);
     }
     const u = i.buttons & USE ? usable(m, p) : null;
     if (u?.kind === "search" && pressed & USE && seat.wait <= 0) {
@@ -650,11 +688,13 @@ export class Game {
     }
   }
   private jams = new Map<number, number>();
+  private jammers = new Map<number, number>(); // seconds left, by door
   private flying = new Map<string, { vx: number; vy: number; vz: number; left: number; near: boolean }>(); // by device key
 
   private play() {
     const m = this.state;
     this.devices();
+    for (const [door, left] of this.jammers) { const n = left - DT, d = m.doors[door]; if (n <= 0) this.jammers.delete(door); else this.jammers.set(door, n); if (d) d.jam = Math.max(0, Math.ceil(n)); }
     // Ten looks a second is enough to know who was watched climbing into a locker
     m.players.forEach((p, id) => { if (p.monster && p.status === "up") this.collect(id, p); });
     if (m.tick % 6 === 0) m.players.forEach((hunter) => {

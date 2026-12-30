@@ -18,6 +18,8 @@ export function rig(players: number, vsBot = false, seed = 5) {
   const send = (id: string, i: Partial<Input>) => { const n = (seq.get(id) ?? 0) + 1; seq.set(id, n); g.input(id, [{ seq: n, mx: 0, mz: 0, yaw: g.state.players.get(id)!.yaw, pitch: 0, buttons: 0, at: g.state.tick, ...i }]); };
   run(ROUND.countdown + 0.1);
   g.state.players.forEach((p, id) => { if (!p.bot) send(id, {}); }); run(DT);
+  // Most tests want to count supplies from a lean start, not the full one a round begins with
+  g.state.players.forEach((p) => { if (!p.monster) { p.bandages = 2; p.medkits = 0; } });
   const all = () => [...g.state.players.entries()], humans = () => all().filter(([, p]) => !p.monster), monster = () => all().find(([, p]) => p.monster)!;
   const put = (p: Player, x: number, z: number, yaw = 0, y = 0) => Object.assign(p, { x, y, z, yaw, vx: 0, vy: 0, vz: 0 });
   /** Press and let go of a button. */

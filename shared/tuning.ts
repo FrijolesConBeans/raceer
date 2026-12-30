@@ -35,7 +35,7 @@ export const HUMAN = {
 };
 
 /** How many of each a person can carry, and what they start with. */
-export const CARRY = { gearSlots: 3, bandages: 5, medkits: 1, startBandages: 2 };
+export const CARRY = { gearSlots: 3, bandages: 5, medkits: 1, startBandages: 5, startMedkits: 1 };
 
 /** Healing, going down and being saved. */
 export const HEALTH = {
@@ -48,6 +48,8 @@ export const HEALTH = {
 
 /** Doors and hiding places. */
 export const DOOR = { pick: 2, smash: 0.9, smashLocked: 2.5 };
+/** A barricade soaks this much of the monster's swings; a jammer holds a door this many seconds. */
+export const BARRIER = { strength: 120, jam: 20 };
 export const HIDE = {
   seen: 3, // seconds: climb in this soon after it saw you and it knows where you are
   damage: 35,

@@ -33,6 +33,7 @@ export class Bot {
   /** A way there that avoids shut vault and exit doors. Ordinary doors are no obstacle: it goes through them. */
   private route(g: Game, from: Point, to: Point) {
     const w = g.world, { gates } = w.def, m = g.state, no = [...(m.vault === "open" || m.vault === "closing" ? [] : [gates.vault]), ...gates.exits].map(toSolid);
+    m.doors.forEach((d, n) => { if (d.jam) no.push(w.doors[n]); }); // a jammed door is no way through
     return w.path(from, to, (p) => !no.some((s) => p.x > s.x0 - 0.5 && p.x < s.x1 + 0.5 && p.z > s.z0 - 0.5 && p.z < s.z1 + 0.5 && p.y > s.y0 - 1 && p.y < s.y1));
   }
 
@@ -126,6 +127,8 @@ export class Bot {
     // Not getting anywhere? Step round it, then find a proper route. Leaning on a door is getting somewhere
     if (to && !g.pushing(id)) { this.stuck += DT; if (this.stuck > 0.5) { if (flat(me, this.was) < 0.5 && me.lungeWait < MONSTER.lungeCooldown - 1.5) { this.dodge = 0.5; this.side = -this.side; this.replan = !!this.goal; if (!this.goal && this.clue) this.goTo(this.clue); } this.was = { x: me.x, y: me.y, z: me.z }; this.stuck = 0; } } else this.stuck = 0;
     this.dodge -= DT;
+
+    if (g.barred(id) && m.tick % 4 < 2) buttons |= FIRE; // boards have to be broken
 
     // Limits that make it fair for one person
     this.gloat -= DT;

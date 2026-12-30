@@ -55,7 +55,8 @@ export const Device = schema({ kind: t.string(), owner: t.string(), x: t.float32
 export type Device = SchemaType<typeof Device>;
 
 // Same order as the map's doors. lock: card colour needed, "" once unlocked. broken: smashed open for good
-export const Door = schema({ open: t.boolean(), lock: t.string(), broken: t.boolean() }, "Door");
+// bar: what is left of a barricade. jam: seconds a jammer still holds it
+export const Door = schema({ open: t.boolean(), lock: t.string(), broken: t.boolean(), bar: t.uint8(), jam: t.uint8() }, "Door");
 export type Door = SchemaType<typeof Door>;
 
 export const Match = schema({
@@ -84,7 +85,7 @@ export type Match = SchemaType<typeof Match>;
 export type GameEvent =
   | { e: "shot"; id: string; weapon: string; to: [number, number, number][]; hit: boolean } // one end point per pellet
   | { e: "bang"; kind: string; at: [number, number, number] } // a flashbang or smoke going off
-  | { e: "door"; door: number; open: boolean; how: "hand" | "break" | "card" | "pick" | "locked" }
+  | { e: "door"; door: number; open: boolean; how: "hand" | "break" | "card" | "pick" | "locked" | "barricade" | "jam" }
   | { e: "sense"; at: [number, number, number] } // a motion sensor noticed something
   | { e: "healed" | "down" | "saved" | "hide" | "unhide"; id: string }
   | { e: "dry" | "reload" | "swing" | "lunge" | "hurt" | "died" | "out" | "sneak"; id: string; hit?: boolean; by?: string }
