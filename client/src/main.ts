@@ -100,7 +100,7 @@ $("homebtn").onclick = async () => {
 };
 
 // A headset. Its code is only fetched when someone presses the sign
-navigator.xr?.isSessionSupported("immersive-vr").then((yes) => { canVR = yes; document.body.classList.toggle("headset", yes); if (yes) show(); }).catch(() => {});
+navigator.xr?.isSessionSupported("immersive-vr").then((yes) => { canVR = yes; document.body.classList.toggle("headset", yes); if (yes) show(); if (yes && /OculusBrowser|Quest/.test(navigator.userAgent)) void import("./vr.ts"); /* ready before the press, which only counts for a few seconds */ }).catch(() => {});
 $("vrbtn").onclick = async () => {
   if (vr || putting) return; putting = true; audio.start(); fail("Starting VR...");
   try {
@@ -110,6 +110,7 @@ $("vrbtn").onclick = async () => {
       me, match: () => session?.state ?? null, map: () => map, host, mode: () => mode, menu: () => menu, dialog: () => (isPuzzleOpen() ? "puzzle" : ""),
       act, playing, resume, solo: () => $("practice").click(), start: () => $("ready").click(), quit: () => quit(), goal: needed, threat: () => (threat ? { angle: from(threat), text: threat.text } : null), own: (name, loud) => audio.own(name as "dry", loud),
     });
+    const { session: worn } = vr, wake = () => { if (worn.visibilityState !== "hidden") audio.pause(false); }; worn.addEventListener("visibilitychange", wake); wake(); // the page itself may count as hidden behind the headset
     mirrored?.remove(); mirrored = null; closeInventory(); closeBench(); closeWardrobe(); climb = drift = 0; fail(""); if (mode !== "none" && menu) resume(); show(); vr.go();
   } catch (e) { console.warn(e); fail("The headset didn't start VR. Try again."); }
   putting = false; if (!vr) flat();
@@ -192,7 +193,7 @@ $("invite").onclick = async () => {
 };
 $<HTMLInputElement>("code").value = (new URLSearchParams(location.search).get("room") ?? "").toUpperCase().slice(0, NET.codeLength);
 $("code").oninput = () => { $("code").dataset.stamp = $<HTMLInputElement>("code").value.toUpperCase(); board?.refresh(); };
-document.addEventListener("visibilitychange", () => audio.pause(document.hidden && !vr));
+document.addEventListener("visibilitychange", () => audio.pause(document.hidden && !vr && !putting));
 $("t-menu").onclick = openMenu;
 $("t-crouch").onclick = () => { toggles.crouch = !toggles.crouch; };
 $("t-light").onclick = () => { toggles.light = !toggles.light; };

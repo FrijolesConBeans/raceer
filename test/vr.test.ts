@@ -72,6 +72,11 @@ test("a hand through a wall shoots from this side of it", () => {
   const w = world("test"), eye = { x: 0, y: 1.65, z: 0 }, wall = [{ x0: -5, x1: 5, y0: 0, y1: 3, z0: -0.5, z1: -0.4 }], at = (z: number) => gunLine(w, eye, { ...base, aim: [0, 0, 0, 0, z] }, wall).a.z;
   assert.ok(at(-0.8) > -0.4 && at(-0.8) < -0.3); assert.ok(at(-0.42) > -0.4); assert.ok(Math.abs(at(-0.2) + 0.2) < 1e-9); assert.deepEqual(gunLine(w, eye, { ...base, yaw: 1, pitch: 0.2 }, wall), { a: eye, yaw: 1, pitch: 0.2 });
 });
+test("a gun held right up against a wall still can't shoot through it", () => {
+  const r = rig(2, true), [id, p] = [...r.g.state.players].find(([, q]) => !q.monster)!, w = r.g.world, eye = eyeOf(p); let a = 0; while (w.firstHit(eye, { x: eye.x - Math.sin(a) * 40, y: eye.y, z: eye.z - Math.cos(a) * 40 }) === 1) a += 0.1;
+  a = Math.round(a / (Math.PI / 2)) * (Math.PI / 2); const s = Math.sin(a), c = Math.cos(a), far = w.firstHit(eye, { x: eye.x - s * 100, y: eye.y, z: eye.z - c * 100 }) * 100; assert.ok(far < 100); Object.assign(p, { x: p.x - s * (far - 0.4), z: p.z - c * (far - 0.4), primary: "rifle", hands: "primary" }); p.mags[0] = 20; const from = eyeOf(p);
+  for (const gap of [0.01, 0.03, 0.06, 0.12]) { r.log.length = 0; const aim = [a, 0, -s * (0.4 - gap), 0, -c * (0.4 - gap)] as [number, number, number, number, number]; r.run(1, () => r.send(id, { yaw: a, aim })); r.tap(id, FIRE | AIM, { yaw: a, aim }); const shot = r.log.find((e) => e.e === "shot") as any; assert.ok(Math.hypot(shot.to[0][0] - from.x, shot.to[0][2] - from.z) < 0.5, `${gap}: ${shot.to[0]}`); }
+});
 test("in a round: a VR shot leaves along the barrel, not the view, and the empty trigger never reloads", () => {
   const r = rig(2, true), id = [...r.g.state.players].find(([, p]) => !p.monster)![0], p = r.g.state.players.get(id)!; Object.assign(p, { primary: "rifle", hands: "primary", crouch: false }); p.mags[0] = 1; p.ammo[4] = 20; r.run(1, () => r.send(id, {}));
   const aim = [1.2, 0.15, 0.2, -0.3, -0.35] as [number, number, number, number, number], eye = eyeOf(p); r.log.length = 0; r.tap(id, FIRE | AIM, { yaw: 0, aim });
