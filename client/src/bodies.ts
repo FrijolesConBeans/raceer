@@ -1,13 +1,14 @@
 // The people and the monster: their models, and every move they make. People mix a real walk and run with hands and knees
 // that are worked out each frame, so any gun fits any hand. The monster is moved entirely from here.
 import * as THREE from "three";
+import type { Odd } from "./jolt.ts";
 import { lookOf } from "../../shared/look.ts";
 import { deinterleaveGeometry, mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { fetchModel } from "./model.ts";
 
 export type Stance = { crouch: boolean; light: boolean; gun: string; long: boolean; front?: [number, number] | null; dead: boolean; down: boolean; leap: boolean; stunned: boolean; busy: boolean };
-export type Moving = { fwd: number; side: number; speed: number; pitch: number; swing: number; flinch: number; fall: number };
+export type Moving = { fwd: number; side: number; speed: number; pitch: number; swing: number; flinch: number; fall: number; look: number; near: number; crumple: number; spasm: number; odd: Odd }; // look: how far round you are from where it faces. near: 0 to 1 as it gets to you. The rest is in jolt.ts
 type Bones = Record<string, THREE.Bone>;
 const OUTFITS = ["Casual_2", "Casual_Hoodie", "Worker", "Swat", "Adventurer", "Punk", "Suit", "Farmer"], PARTS = ["head", "body", "legs", "feet"];
 const SKIN = [[1.2, 1.25, 1.4], [1, 1, 1], [0.74, 0.68, 0.64], [0.56, 0.49, 0.48], [0.4, 0.33, 0.33]];

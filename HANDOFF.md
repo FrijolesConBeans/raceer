@@ -78,6 +78,13 @@ Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunt
 - **Music** (`client/src/music.ts`, `client/public/audio/music/`): Gus's two ChatGPT packs, Zombies only. Quiet tracks until something is within 13 m of you, then combat tracks; a stalker doesn't set it off. Each kind carries on where it left off. Eleanor's Answer plays when the game is over and is meant for the quest ending too. Its own Music row in the settings, on top of Volume.
 - Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors.
 
+## How the monsters move
+Gus, Dec 31: stiff and lame before; he picked all four of broken and twitchy, fast and feral, slow and creepy, heavy and brutal. `client/src/jolt.ts` has the loose joints (springs that overshoot), what makes each one different (`oddOne`: bad leg, crooked head, dead arm), dying and getting up. `pawnbody.ts` and `alphabody.ts` do the poses.
+- A bite event is the start of the windup, so the swing is paced to land at 0.6 of it, just when the damage does (`slam` in scene.ts).
+- `Moving.look` and `near` are where you are from it and how close: heads follow you, runners claw as they close in, a stalker turns its head in notches.
+- Runners limp on one leg without sliding (`dutyI`). Heads stay about where the server puts them, so headshots still match. Don't put a runner on all fours for that reason.
+- To judge movement here, step the clock by hand and save every frame: real time draws at 1 to 3 frames a second on this machine.
+
 ## Wall maps
 `plans()` in kit.ts hangs "plan" boards in halls and lobbies on its own dice, so nothing else in a map moves. `client/src/plans.ts` draws one sheet per floor and a red arrow per board that points the way the reader faces.
 

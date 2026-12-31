@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { fetchModel } from "./model.ts";
 import type { Stance, Moving } from "./bodies.ts";
+import { Loose } from "./jolt.ts";
 
 let beast: THREE.Object3D | null = null, skin: THREE.MeshStandardMaterial | null = null;
 const rest: Record<string, THREE.Vector3> = {}; // where each joint is in the model
@@ -93,7 +94,16 @@ export function pawnBody(kind: PawnKind = "runner") {
   inner.rotation.y = Math.PI;
   // Each limb bone's own line at rest and its length, by side. The last of a limb carries on the line before it
   const line = SIDES.map(([s]) => LIMB.map((n, i) => { const last = n === "claw" || n === "foot", a = own[(last ? LIMB[i - 1] : n) + s], z = own[(last ? n : LIMB[i + 1]) + s]; return { bone: b[n + s], dir: z.clone().sub(a).normalize(), len: a.distanceTo(z) }; }));
-  let step = Math.random(), t = Math.random() * 9, fast = 0, go = 0, next = 1, tilt = 0, pan = 0, arm = 1, was = 0;
+  let step = Math.random(), t = Math.random() * 9, fast = 0, go = 0, next = 1, tilt = 0, pan = 0, arm = 1, was = 0, gaze = 0, tick = 0, kickz = 0;
+  // Springs: 0 head tilt, 1 head turn, 2 shoulders popping sideways, 3 back arching, 4 sinking under its weight, 5 head nodding, then nine for each arm
+  const L = new Loose(6 + 18), A = new Float32Array(9);
+  /** The nine numbers of an arm, on springs, with the twitching of a dead one on top. */
+  const loose = (i: number, w: number, z: number, spasm: number, dt: number) => { for (let k = 0; k < 9; k++) A[k] = L.to(6 + i * 9 + k, A[k], w, z, dt) + (spasm ? Math.sin(t * (31 + k * 3) + i * 2 + k) * spasm * 0.55 : 0); };
+  /** A twitch: every so often, and more as it gets close, something in it jumps. */
+  const nerves = (v: Moving, dt: number, calm: number, busy: number, hard: number) => {
+    if ((next -= dt) > 0) return; next = v.near > 0.3 || busy ? 0.06 + Math.random() * 0.4 : calm * (0.25 + Math.random() ** 2 * 2.2);
+    tilt = (Math.random() - 0.5) * 2; pan = (Math.random() - 0.5) * 0.9; if (Math.random() < 0.4) { tilt = v.odd.cock; pan = 0; } const k = hard * (1 - v.fall); L.kick(2, (Math.random() - 0.5) * 15 * k); L.kick(3, (Math.random() - 0.4) * 11 * k); L.kick(5, (Math.random() - 0.5) * 12 * k); L.kick(6 + 9 * Math.floor(Math.random() * 2) + 4, (Math.random() - 0.3) * 24 * k);
+  };
   /** Points a bone (whose parent is turned `up`) along (x, y, z), then turns it `yaw` with the chest. Leaves its turn in wNow. */
   const aim = (l: { bone: THREE.Bone; dir: THREE.Vector3 }, up: THREE.Quaternion, x: number, y: number, z: number, yaw: number) => {
     wNow.setFromUnitVectors(l.dir, V.set(x, y, z).normalize()); if (yaw) wNow.premultiply(Q.setFromAxisAngle(V.set(0, 1, 0), yaw));
@@ -108,11 +118,11 @@ export function pawnBody(kind: PawnKind = "runner") {
   };
   /** Thigh, shin and long foot bone from H over the knee to the hock K and the ankle F; limp as he falls. */
   const legTo = (l: (typeof line)[number], x: number, y: number, z: number, fall: number) => {
-    const m = Math.sign(x);
+    const m = Math.sign(x), out = kind === "crawler" ? 1 : 0; // a dead crawler's legs splay
     bend(l[4].len, l[5].len, x, y, z);
-    D.copy(P).sub(H); aim(l[4], wHips, mix(D.x, m * 0.1, fall), mix(D.y, -0.27, fall), mix(D.z, 0.05, fall), 0); wUp.copy(wNow);
-    D.copy(K).sub(P); aim(l[5], wUp, mix(D.x, m * 0.1, fall), mix(D.y, -0.28, fall), mix(D.z, -0.12, fall), 0); wUp.copy(wNow);
-    D.copy(F).sub(K); aim(l[6], wUp, mix(D.x, m * 0.12, fall), mix(D.y, -0.43, fall), mix(D.z, 0.05, fall), 0); wUp.copy(wNow);
+    D.copy(P).sub(H); aim(l[4], wHips, mix(D.x, m * (0.1 + out * 0.5), fall), mix(D.y, -0.27 + out * 0.25, fall), mix(D.z, 0.05 + kickz, fall), 0); wUp.copy(wNow);
+    D.copy(K).sub(P); aim(l[5], wUp, mix(D.x, m * (0.1 + out * 0.2), fall), mix(D.y, -0.28 + out * 0.1, fall), mix(D.z, -0.12 + kickz * 1.4, fall), 0); wUp.copy(wNow);
+    D.copy(F).sub(K); aim(l[6], wUp, mix(D.x, m * (0.12 - out * 0.3), fall), mix(D.y, -0.43 + out * 0.28, fall), mix(D.z, 0.05, fall), 0); wUp.copy(wNow);
   };
   const toes = (l: (typeof line)[number], lift: number, fall: number) => { Q.setFromEuler(E.set(Math.min(0.8, lift * 2) + fall * 0.6, 0, 0)); l[7].bone.quaternion.copy(wUp).invert().multiply(Q); };
   /** The other four kinds. `yell` is how far into a scream; for the giant, the room over his head, so he stoops through doorways. */
@@ -120,29 +130,37 @@ export function pawnBody(kind: PawnKind = "runner") {
     const fall = v.fall, alive = 1 - fall, crawl = kind === "crawler", stalk = kind === "stalker", screech = kind === "screamer", giant = kind === "giant", brute = kind === "brute" || giant, k = sh!.size;
     t += dt; go += (clamp(v.speed / 0.6) - go) * Math.min(1, dt * 8); fast += (clamp((v.speed - (crawl ? 2 : 3.8)) / 2.4) - fast) * Math.min(1, dt * 6);
     // A cycle is a step with each foot: its length, and how much of it a foot is down
-    const stride = (crawl ? mix(0.75, 1.05, fast) : stalk ? mix(1.3, 2.3, fast) : giant ? 2.05 : brute ? 1.65 : 1.75) * Math.max(0.4, clamp(v.speed / 1.2));
+    const near = v.near * alive, odd = v.odd, lame = brute ? odd.lame * 0.5 : crawl ? 0 : stalk ? 0 : odd.lame;
+    const stride = (crawl ? mix(0.62, 0.95, fast) : stalk ? mix(1.3, 2.3, fast) : giant ? 2.05 : brute ? 1.65 : 1.75) * Math.max(0.4, clamp(v.speed / 1.2));
     const duty = crawl ? mix(0.62, 0.5, fast) : stalk ? mix(0.6, 0.36, fast) : brute ? 0.55 : 0.42;
     step = (((step + (v.speed * dt * (v.fwd < -0.3 ? -1 : 1)) / stride) % 1) + 1) % 1;
-    if ((next -= dt) < 0) { next = screech ? 0.08 + Math.random() ** 2 * 0.9 : 0.4 + Math.random() * 3; tilt = (Math.random() - 0.5) * 0.9; pan = (Math.random() - 0.5) * 0.8; if (Math.random() < 0.4) tilt = pan = 0; }
+    if (!stalk) nerves(v, dt, screech ? 0.3 : crawl ? 0.7 : 2, screech ? 1 : 0, screech ? 1.5 : crawl ? 0.9 : 0.35);
+    // The stalker only ever moves its head, a notch at a time, until it is pointing at you
+    if ((tick -= dt) < 0) { tick = stalk ? 0.12 + Math.random() * 0.5 : 0; const to = v.look; gaze = stalk ? gaze + Math.max(-0.34, Math.min(0.34, to - gaze)) : to; }
+    const watch = L.to(1, (Math.max(-1.35, Math.min(1.35, gaze)) * (stalk ? 1 : brute ? 0.75 : 0.9) + (stalk ? 0 : pan * (screech ? 0.7 : 0.25))) * alive, stalk ? 55 : brute ? 7 : 26, stalk ? 0.7 : brute ? 0.8 : 0.34, dt), jump = L.to(5, 0, 24, 0.2, dt), pop = L.to(2, 0, brute ? 13 : 27, 0.2, dt), arch = L.to(3, 0, brute ? 11 : 22, 0.2, dt);
     const s = 1 - v.swing, on = v.swing > 0 ? 1 : 0, wave = Math.sin(step * Math.PI * 2), bob = Math.cos(step * Math.PI * 4) * go, fl = v.flinch * alive, breath = stalk ? 0 : Math.sin(t * 2.1) * alive;
-    // A blow: brute heaves up high and only then brings it down; the rest strike at once
-    const up = on * soft(clamp(s / (brute ? 0.45 : 0.3))), cut = on * soft(clamp((s - (brute ? 0.68 : 0.3)) / (brute ? 0.18 : 0.3))), out = up * (1 - soft(clamp((s - (brute ? 0.9 : 0.7)) / (brute ? 0.1 : 0.3))));
+    // A blow is held back, shaking, and lands six tenths of the way through, when the bite does (scene.ts sets the pace)
+    const up = on * soft(clamp(s / (brute ? 0.42 : 0.34))), cut = on * soft(clamp((s - (brute ? 0.5 : 0.46)) / 0.12)), out = up * (1 - soft(clamp((s - (brute ? 0.82 : 0.74)) / (brute ? 0.18 : 0.26)))), held = up * (1 - cut), strain = held * Math.sin(t * 64) * (brute ? 0.035 : 0.07);
+    if (on && was < 0.52 && s >= 0.52) { L.kick(4, brute ? 5 : 2); L.kick(3, brute ? 4 : 6); } was = on ? s : 0; // everything behind the blow
     const open = stalk ? Math.max(fast, out) * alive : 0, cry = screech ? soft(clamp(yell)) * alive : 0, stoop = giant ? soft(clamp((3 - yell) / 0.75)) * alive : 0, shake = cry * cry * Math.sin(t * 71), shake2 = cry * cry * Math.sin(t * 53 + 1);
-    const lean = (crawl ? 1.42 - out * 0.45 - fl * 0.3 : stalk ? -0.04 + open * 0.16 - fl * 0.5 : screech ? mix(0.55 + fast * 0.15, -0.5, cry) - fl * 0.6 + out * 0.25 : 0.2 + go * 0.08 - up * out * (1 - cut) * 0.6 * (1 - stoop) + cut * out * 0.75 - fl * 0.3 + stoop * 0.72) * alive;
-    const twist = (wave * (brute ? 0.3 : crawl ? 0.06 : stalk ? 0 : 0.12) * go * (1 - out) + shake * 0.1 + (screech ? pan * 0.12 * (1 - cry) : 0)) * alive, roll = (brute ? wave * 0.13 * go : crawl ? wave * 0.05 : 0) * alive;
-    const drop = (crawl ? own.hips.y - 0.63 * k - out * 0.16 + (bob * 0.012 - breath * 0.006) : stalk ? 0.15 + 0.08 * go + fast * 0.13 : screech ? 0.1 + go * 0.05 + bob * 0.035 - cry * 0.02 : 0.13 + go * 0.08 + bob * 0.05 + cut * out * 0.18 - breath * 0.01 + stoop * 0.34) * alive;
-    const hy = own.hips.y - drop, hz = own.hips.z + ((crawl ? -0.22 + out * 0.3 : 0) - fl * 0.08) * alive;
+    const land = Math.max(0, Math.cos((step * 2 - 0.12) * Math.PI * 2)) ** 3 * go, sink = L.to(4, brute ? land * (giant ? 0.13 : 0.09) : 0, brute ? 16 : 22, 0.35, dt), rear = crawl ? near * (1 - go * 0.7) * 0.35 : 0;
+    const lean = (crawl ? 1.42 - rear - out * 0.6 - fl * 0.3 : stalk ? -0.04 + open * 0.16 - fl * 0.5 : screech ? mix(0.55 + fast * 0.15 + Math.sin(t * 9.1) * 0.05, -0.75, cry) - fl * 0.6 + out * 0.25 : 0.2 + go * 0.08 - up * out * (1 - cut) * 0.75 * (1 - stoop) + cut * out * 0.95 + sink * 0.7 - fl * 0.3 + stoop * 0.72 + (crawl ? arch * 0.5 : arch) + strain) * (crawl ? 1 : alive);
+    const twist = (wave * (brute ? 0.36 : crawl ? 0.3 : stalk ? 0.05 : 0.2) * go * (1 - out) + shake * 0.22 + (screech ? pan * 0.3 * (1 - cry) : 0) + watch * (crawl ? 0 : stalk ? 0.12 : 0.18) * (1 - go) + pop * 0.6) * alive, roll = (brute ? wave * (giant ? 0.24 : 0.2) * go : crawl ? wave * 0.16 * go : screech ? -lame * 0.16 : 0) * alive + (pop * 0.8 + shake2 * 0.12) * alive;
+    const drop = (crawl ? own.hips.y - 0.63 * k - out * 0.16 + (bob * 0.012 - breath * 0.006) : stalk ? 0.15 + 0.08 * go + fast * 0.13 : screech ? 0.1 + go * 0.05 + bob * 0.035 - cry * 0.02 : 0.13 + go * 0.08 + bob * 0.05 + cut * out * 0.18 - breath * 0.01 + stoop * 0.34 + sink) * (crawl ? 1 : alive) + (crawl ? fall * 0.3 * k : v.crumple * 0.5 * k);
+    const hy = own.hips.y - drop, hz = own.hips.z + ((crawl ? -0.22 + out * 0.45 : (cut * out - held * 0.5) * (brute ? 0.34 : 0.3)) - fl * 0.14) * (crawl ? 1 : alive);
     b.hips.position.set(own.hips.x + shake2 * 0.012 + roll * 0.25, hy, hz); turn(b.hips, null, wHips, lean * (crawl ? 1 : 0.3), -twist * 0.5, roll);
     turn(b.spine, wHips, wSpine, lean * (crawl ? 1 : 0.75) + breath * 0.02, twist * 0.4, roll * 0.7); turn(b.chest, wSpine, wChest, lean * (crawl ? 0.95 : 1) + breath * 0.04 + shake * 0.07, twist, roll * 0.7);
     // Head: the stalker's only ever tilts, slowly; the screamer's twitches and goes right back to cry out
-    const nod = (crawl ? -0.12 - out * 0.3 : stalk ? 0.04 : screech ? mix(0.15, -1.05, cry) + shake2 * 0.14 : 0.2 + cut * out * 0.3) - v.pitch * 0.6 - fl * 0.6;
-    const cock = stalk ? Math.sin(t * 0.55) * 0.55 * (1 - open) : screech ? tilt * (1 - cry) + shake * 0.12 : brute ? roll : tilt * 0.6;
-    turn(b.head, wChest, wHead, nod * alive + fall * (screech ? -0.25 : 0.5), (stalk ? 0 : brute ? pan * 0.4 : pan) * (1 - cry) * alive, cock * alive + fall * 0.4);
+    const nod = (crawl ? -0.12 - out * 0.3 : stalk ? 0.04 : screech ? mix(0.15, -1.05, cry) + shake2 * 0.14 : 0.2 + cut * out * 0.3) - v.pitch * 0.6 - fl * 1.1 + jump + sink * 1.5;
+    // A crawler carries its head nearly upside down, a stalker's sinks slowly onto its shoulder while it looks at you
+    const cock = L.to(0, (stalk ? odd.cock * (1.1 + Math.sin(t * 0.4) * 0.7) * (1 - open) : screech ? tilt * 1.15 * (1 - cry) + shake * 0.3 : brute ? roll * 1.4 + odd.cock * 0.35 : (Math.abs(odd.cock) > 0.42 ? Math.sign(odd.cock) * 2.5 : odd.cock * 1.6) * (1 - out) + tilt * 0.3) * alive, stalk ? 5 : brute ? 9 : 34, stalk ? 0.9 : 0.3, dt);
+    turn(b.head, wChest, wHead, nod * alive + fall * (screech ? -0.25 : 0.5), watch * (1 - cry) * (crawl ? 0.8 : 1), cock + fall * 0.4);
     for (let i = 0; i < 2; i++) {
       const m = SIDES[i][1], l = line[i], swing = wave * m * go;
       // Legs. A crawler's hand and the other side's foot step together
-      const p = (step + i * 0.5) % 1, u = clamp((p - duty) / (1 - duty)), reach = stride * duty * go, z = (p < duty ? 0.5 - p / duty : soft(u) - 0.5) * reach;
-      const lift = p < duty ? 0 : Math.sin(u * Math.PI) * (crawl ? 0.1 : stalk ? mix(0.13, 0.3, fast) : brute ? 0.14 : 0.26) * go;
+      const bad = Math.sign(lame) === m ? Math.abs(lame) : 0, dutyI = duty * (1 - bad * 0.34); kickz = Math.sin(t * 27 + i * 2.6) * v.spasm * 0.7;
+      const p = (step + i * 0.5) % 1, u = clamp((p - dutyI) / (1 - dutyI)), reach = stride * dutyI * go, z = (p < dutyI ? 0.5 - p / dutyI : soft(u) - 0.5) * reach;
+      const lift = p < dutyI ? 0 : Math.sin(u * Math.PI) * (1 - bad * 0.75) * (crawl ? 0.16 : stalk ? mix(0.13, 0.3, fast) : brute ? 0.14 : 0.26) * go;
       F.set(own.hips.x + m * (crawl ? 0.4 : brute ? 0.3 : stalk ? 0.1 : 0.13) * k, own[i ? "footR" : "footL"].y + lift, (crawl ? -0.36 : -0.06) + z);
       H.copy(own[i ? "legR" : "legL"]).sub(own.hips).applyQuaternion(wHips).add(b.hips.position);
       if (fall) { F.lerp(V.set(own.hips.x + m * 0.16, own.footL.y, -0.05), fall); }
@@ -153,14 +171,14 @@ export function pawnBody(kind: PawnKind = "runner") {
       // Arms: the directions of upper arm, forearm and hand
       let ax: number, ay: number, az: number, fx: number, fy: number, fz: number, gx = 0, gy = -1, gz = 0.2;
       if (crawl) {
-        const q = (step + (1 - i) * 0.5) % 1, w = clamp((q - duty) / (1 - duty)), at = (q < duty ? 0.5 - q / duty : soft(w) - 0.5) * reach, high = q < duty ? 0 : Math.sin(w * Math.PI) * 0.13 * go;
+        const q = (step + (1 - i) * 0.5) % 1, w = clamp((q - duty) / (1 - duty)), at = (q < duty ? 0.5 - q / duty : soft(w) - 0.5) * reach, high = q < duty ? 0 : Math.sin(w * Math.PI) * 0.24 * go + near * (1 - go) * Math.max(0, Math.sin(t * 11 + i * 3.1)) * 0.3;
         H.copy(own.spine).sub(own.hips).applyQuaternion(wHips).add(b.hips.position); // the shoulder, down the trunk
         H.add(V.copy(own.chest).sub(own.spine).applyQuaternion(wSpine)).add(V.copy(own[i ? "armR" : "armL"]).sub(own.chest).applyQuaternion(wChest));
-        K.set(own.hips.x + m * 0.48 * k, 0.25 * k + high, H.z + 0.1 + at); bend(l[0].len, l[1].len, m, 0.95, -0.25);
+        K.set(own.hips.x + m * 0.48 * k, 0.25 * k + high, H.z + 0.1 + at); bend(l[0].len, l[1].len, m, 1.5, -0.35);
         ax = P.x - H.x; ay = P.y - H.y; az = P.z - H.z; fx = K.x - P.x; fy = K.y - P.y; fz = K.z - P.z; gx = m * 0.15; gy = -0.35 - high * 3; gz = 1;
         ax = mix(ax, m * 0.3, out); ay = mix(ay, mix(0.15, -0.15, cut), out); az = mix(az, 0.7, out); fx = mix(fx, -m * 0.15 * cut, out); fy = mix(fy, mix(0.35, -0.15, cut), out); fz = mix(fz, 0.8, out); gy = mix(gy, -0.35, out);
       } else if (stalk) {
-        ax = m * 0.17; ay = -1; az = 0.02 - swing * 0.16; fx = m * 0.03; fy = -1; fz = 0.12 - swing * 0.1; gz = 0.12;
+        ax = m * 0.17; ay = -1; az = 0.02 - swing * 0.16; fx = m * 0.03 + Math.sin(t * 17 + i) * 0.03 * near; fy = -1; fz = 0.12 - swing * 0.1; gz = 0.12;
         ax = mix(ax, m, open); ay = mix(ay, 0.12 - cut * 0.3, open); az = mix(az, 0.05 + cut * out * 0.8, open); fx = mix(fx, m * mix(0.8, -0.15, cut * out), open); fy = mix(fy, 0.15, open); fz = mix(fz, 0.6 + cut * out * 0.4, open); gx = m * 0.5 * open; gy = mix(gy, -0.15, open); gz = mix(gz, 0.85, open);
       } else if (screech) {
         // Loose and twitching standing still, hugged to the chest on the move, flung back to scream
@@ -169,7 +187,7 @@ export function pawnBody(kind: PawnKind = "runner") {
         ax = mix(ax, m * 0.75, cry); ay = mix(ay, -0.5, cry); az = mix(az, -0.6, cry) + shake * 0.12; fx = mix(fx, m * 0.85, cry); fy = mix(fy, -0.35, cry) + shake2 * 0.18; fz = mix(fz, -0.4, cry); gx = mix(gx, m * 0.8, cry); gy = mix(gy, -0.15, cry); gz = mix(gz, 0.25, cry);
         ax = mix(ax, m * 0.4, out); ay = mix(ay, mix(0.2, -0.5, cut), out); az = mix(az, 0.8, out); fx = mix(fx, -m * 0.4 * cut, out); fy = mix(fy, mix(0.6, -0.4, cut), out); fz = mix(fz, 0.8, out);
       } else {
-        ax = m * 0.55; ay = -0.85; az = -swing * 0.5 + breath * 0.02; fx = m * 0.12; fy = -1; fz = 0.3 - swing * 0.4; gz = 0.3;
+        const drag = odd.side === m ? 1 : 0; ax = m * (0.55 + drag * 0.12); ay = -0.85; az = -swing * 0.75 * (1 - drag * 0.7) - drag * 0.25 * go + breath * 0.02; fx = m * 0.12; fy = -1; fz = 0.3 - swing * 0.6 - drag * 0.45 * go; gz = 0.3 - drag * 0.7 * go; // one arm swings, the other drags behind
         // Both fists up over the head, then down together in front
         ax = mix(ax, m * mix(0.45, 0.2, cut), out); ay = mix(ay, mix(0.75, -0.45, cut), out); az = mix(az, mix(-0.05, 0.9, cut), out);
         fx = mix(fx, -m * mix(0.3, 0.25, cut), out); fy = mix(fy, mix(0.55, -0.75, cut), out); fz = mix(fz, mix(-0.8, 0.7, cut), out); gx = -m * 0.3 * out; gy = mix(gy, mix(-0.1, -0.9, cut), out); gz = mix(gz, mix(-1, 0.45, cut), out);
@@ -177,7 +195,9 @@ export function pawnBody(kind: PawnKind = "runner") {
       ax = mix(ax, m * 0.7, fl); az = mix(az, -0.3, fl); fy = mix(fy, 0.1, fl);
       ax = mix(ax, m * 0.8, fall); ay = mix(ay, -0.55, fall); az = mix(az, -0.1, fall); fx = mix(fx, m * 0.6, fall); fy = mix(fy, -0.75, fall); fz = mix(fz, 0.1, fall); gx = mix(gx, m * 0.4, fall); gy = mix(gy, -0.9, fall); gz = mix(gz, 0.15, fall);
       // Directions found against the floor (a crawler's) don't turn with the chest
-      const yaw = crawl ? 0 : twist;
+      const yaw = crawl ? 0 : twist; A[0] = ax; A[1] = ay; A[2] = az; A[3] = fx; A[4] = fy; A[5] = fz; A[6] = gx; A[7] = gy; A[8] = gz;
+      if (crawl && !out && !fall) for (let q = 0; q < 9; q++) L.to(6 + i * 9 + q, A[q], 60, 1, dt); else loose(i, fall ? 13 : out ? (brute ? 26 : 40) : cry ? 45 : brute ? 8.5 : 19, fall ? 0.3 : out ? 0.55 : 0.33, v.spasm, dt); // hands on the floor stay where they are
+      [ax, ay, az, fx, fy, fz, gx, gy, gz] = A as unknown as [number, number, number, number, number, number, number, number, number];
       aim(l[0], wChest, ax, ay, az, yaw); wUp.copy(wNow); aim(l[1], wUp, fx, fy, fz, yaw); wUp.copy(wNow); aim(l[2], wUp, gx, gy, gz, yaw); wUp.copy(wNow); aim(l[3], wUp, gx, gy - (crawl ? 0.05 : 0.3), gz, yaw);
     }
   };
@@ -188,36 +208,44 @@ export function pawnBody(kind: PawnKind = "runner") {
       const fall = v.fall, alive = 1 - fall, ease = Math.min(1, dt * 8); t += dt;
       fast += (clamp((v.speed - 2.2) / 2.4) - fast) * ease; go += (clamp(v.speed / 0.6) - go) * ease;
       // One cycle is a step with each foot. A foot on the ground goes back exactly as fast as he goes forward, so it stays put
-      const stride = mix(1.5, 3, fast) * Math.max(0.4, clamp(v.speed / 1.2)), duty = mix(0.56, 0.3, fast), back = v.fwd < -0.3 ? -1 : 1;
+      const near = v.near * alive, odd = v.odd, lame = odd.lame, stride = mix(1.5, 3, fast) * Math.max(0.4, clamp(v.speed / 1.2)), duty = mix(0.56, 0.32, fast), back = v.fwd < -0.3 ? -1 : 1;
       step = (((step + (v.speed * dt * back) / stride) % 1) + 1) % 1; // dt is long for one that was out of sight
-      if ((next -= dt) < 0) { next = 0.15 + Math.random() ** 2 * 3; tilt = (Math.random() - 0.5) * 0.9; pan = (Math.random() - 0.5) * 0.8; if (Math.random() < 0.55) tilt = pan = 0; }
+      nerves(v, dt, 1, 0, 1); const jump = L.to(5, 0, 24, 0.2, dt), pop = L.to(2, 0, 27, 0.2, dt), arch = L.to(3, 0, 22, 0.2, dt), watch = L.to(1, (Math.max(-1.35, Math.min(1.35, v.look)) + pan * 0.3) * alive, 26, 0.34, dt), cock = L.to(0, (tilt * 0.5 + odd.cock) * alive, 36, 0.28, dt);
       if (v.swing > was + 0.3) arm = -arm; was = v.swing;
-      const s = 1 - v.swing, on = v.swing > 0 ? 1 : 0, up = on * soft(clamp(s / 0.3)), cut = on * soft(clamp((s - 0.3) / 0.3)), out = up * (1 - soft(clamp((s - 0.7) / 0.3)));
+      // Rears back with both arms up, shaking, then throws itself at you. It lands six tenths of the way through, when the bite does
+      const s = 1 - v.swing, on = v.swing > 0 ? 1 : 0, up = on * soft(clamp(s / 0.34)), cut = on * soft(clamp((s - 0.46) / 0.12)), out = up * (1 - soft(clamp((s - 0.74) / 0.26))), held = up * (1 - cut), strain = held * Math.sin(t * 64) * 0.07;
+      const bad = Math.max(0, Math.cos(((step + (lame > 0 ? 0 : 0.5)) % 1 - duty / 2) * Math.PI * 2)) * Math.abs(lame) * go * alive; // on its bad leg now
       const bite = out * cut, fl = v.flinch * alive, breath = Math.sin(t * 2.1) * alive, wave = Math.sin(step * Math.PI * 2), bob = Math.cos(step * Math.PI * 4) * go;
       // Trunk: hunched standing, nearly flat out running
-      const lean = (mix(0.3 + go * 0.12, 0.95, fast) + bite * 0.2 - fl * 0.7) * alive, twist = (wave * 0.12 * go - arm * (up * 0.45 - cut * 0.95) * out) * alive;
-      const hy = rest.hips.y - (mix(0.1 + go * 0.04, 0.2, fast) + bob * mix(0.025, 0.05, fast) - breath * 0.008) * alive, hz = rest.hips.z - (fast * 0.08 + fl * 0.1) * alive;
-      b.hips.position.set(rest.hips.x, hy, hz); turn(b.hips, null, wHips, lean * 0.3, -twist * 0.5, wave * 0.05 * go);
-      turn(b.spine, wHips, wSpine, lean * 0.75 + breath * 0.02, twist * 0.4, 0); turn(b.chest, wSpine, wChest, lean + breath * 0.04, twist, 0);
+      const lean = (mix(0.34 + go * 0.12, 0.95, fast) - held * 0.95 + bite * 0.45 - fl * 0.9 + arch + strain + bad * 0.12) * alive, twist = (wave * 0.22 * go - arm * (up * 0.3 - cut * 0.7) * out + watch * 0.18 * (1 - go) + pop * 0.7) * alive, roll = ((lame > 0 ? 1 : -1) * -bad * 0.2 + pop * 0.8 + odd.side * 0.1 * (1 - fast)) * alive;
+      const hy = rest.hips.y - (mix(0.1 + go * 0.04, 0.2, fast) + bob * mix(0.025, 0.05, fast) - breath * 0.008 + bad * mix(0.1, 0.05, fast) + held * 0.12) * alive - v.crumple * 0.5, hz = rest.hips.z - (fast * 0.08 + fl * 0.16 + held * 0.14 - bite * 0.34) * alive;
+      b.hips.position.set(rest.hips.x, hy, hz); turn(b.hips, null, wHips, lean * 0.3, -twist * 0.5, wave * 0.05 * go + roll);
+      turn(b.spine, wHips, wSpine, lean * 0.75 + breath * 0.03, twist * 0.4, roll * 0.3); turn(b.chest, wSpine, wChest, lean + breath * 0.06, twist, -roll * 0.6);
       // The head stays up and looking ahead, twitches, and darts out to bite
-      turn(b.head, wChest, wHead, (lean * 0.15 - fast * 0.1 - v.pitch * 0.6 + bite * 0.25 - fl * 0.6) * alive + fall * 0.5, pan * alive, tilt * alive + fall * 0.4);
-      b.head.position.copy(rest.head).sub(rest.chest); b.head.position.z += bite * 0.09;
+      turn(b.head, wChest, wHead, (lean * 0.15 - fast * 0.1 - v.pitch * 0.6 + bite * 0.25 - fl * 1.2 - held * 0.5 + near * 0.12 + jump) * alive + fall * 0.5, watch, cock + fall * 0.4);
+      b.head.position.copy(rest.head).sub(rest.chest); b.head.position.z += (bite * 0.12 + near * 0.05) * alive;
       for (let i = 0; i < 2; i++) {
-        const m = SIDES[i][1], l = line[i], hit = arm === m ? out : 0, swing = wave * m * go;
+        const m = SIDES[i][1], l = line[i], late = arm === m ? cut : on * soft(clamp((s - 0.52) / 0.12)), hit = out, swing = wave * m * go; // one hand, then the other
         // Arm: the directions of upper arm, forearm and hand. Hanging, then reaching, then the rake, then limp
         let ax = m * 0.28, ay = -1, az = 0.05 - swing * 0.45 + breath * 0.02, fx = m * 0.08, fy = -0.85, fz = 0.45 - swing * 0.25, gy = -0.85, gz = 0.45, gx = 0;
+        // One arm hangs dead off its shoulder, the other is curled up against its chest
+        const still = 1 - fast; if (odd.side === m) { fx = mix(fx, -m * 0.75, still); fy = mix(fy, 0.45, still); fz = mix(fz, 0.75, still); gx = -m * 0.4 * still; gy = mix(gy, -0.9, still); gz = mix(gz, 0.5, still); } else { ax = mix(ax, m * 0.12, still); az -= 0.2 * go * still; fz = mix(fz, 0.05 - swing * 0.5, still); }
         const r = fast * alive; ax = mix(ax, m * 0.35, r); ay = mix(ay, -0.45, r); az = mix(az, 0.8 - swing * 0.35, r); fx = mix(fx, -m * 0.05, r); fy = mix(fy, -0.1 + swing * 0.2, r); fz = mix(fz, 1, r); gy = mix(gy, -0.3, r); gz = mix(gz, 1, r);
+        // Close to you: both arms out, clawing at the air
+        const g = near * (1 - out), paw = Math.sin(t * 14 + i * Math.PI); ax = mix(ax, m * 0.3, g); ay = mix(ay, -0.3 + paw * 0.28, g); az = mix(az, 0.95, g); fx = mix(fx, -m * 0.12, g); fy = mix(fy, 0.05 + paw * 0.45, g); fz = mix(fz, 1, g); gy = mix(gy, -0.35 - paw * 0.5, g); gz = mix(gz, 0.9, g);
         if (hit) {
-          ax = mix(ax, mix(m * 0.85, m * 0.05, cut), hit); ay = mix(ay, mix(0.3, -0.45, cut), hit); az = mix(az, mix(0.1, 0.9, cut), hit);
-          fx = mix(fx, mix(m * 0.15, -m * 0.75, cut), hit); fy = mix(fy, mix(0.9, -0.35, cut), hit); fz = mix(fz, mix(0.45, 0.65, cut), hit);
-          gx = mix(gx, -m * 0.6 * cut, hit); gy = mix(gy, mix(0.6, -0.7, cut), hit); gz = mix(gz, mix(0.8, 0.45, cut), hit);
+          ax = mix(ax, mix(m * 0.85, m * 0.05, late), hit); ay = mix(ay, mix(0.75, -0.45, late), hit); az = mix(az, mix(0.1, 0.9, late), hit);
+          fx = mix(fx, mix(m * 0.15, -m * 0.75, late), hit); fy = mix(fy, mix(0.9, -0.35, late), hit); fz = mix(fz, mix(0.45, 0.65, late), hit);
+          gx = mix(gx, -m * 0.6 * late, hit); gy = mix(gy, mix(0.6, -0.7, late), hit); gz = mix(gz, mix(0.8, 0.45, late), hit);
         }
         ax = mix(ax, m * 0.7, fl); az = mix(az, -0.4, fl); fy = mix(fy, 0.1, fl);
         ax = mix(ax, m * 0.9, fall); ay = mix(ay, -0.45, fall); az = mix(az, -0.1, fall); fx = mix(fx, m * 0.7, fall); fy = mix(fy, -0.7, fall); fz = mix(fz, 0.15, fall); gx = mix(gx, m * 0.4, fall); gy = mix(gy, -0.9, fall); gz = mix(gz, 0.2, fall);
+        A[0] = ax; A[1] = ay; A[2] = az; A[3] = fx; A[4] = fy; A[5] = fz; A[6] = gx; A[7] = gy; A[8] = gz; loose(i, fall ? 13 : out ? 42 : 19, fall ? 0.3 : out ? 0.55 : 0.32, v.spasm, dt); [ax, ay, az, fx, fy, fz, gx, gy, gz] = A as unknown as [number, number, number, number, number, number, number, number, number];
         aim(l[0], wChest, ax, ay, az, twist); wUp.copy(wNow); aim(l[1], wUp, fx, fy, fz, twist); wUp.copy(wNow); aim(l[2], wUp, gx, gy, gz, twist); wUp.copy(wNow); aim(l[3], wUp, gx, gy - 0.3, gz, twist);
         // Leg: where the ankle should be, then the joints that get it there
-        const p = (step + i * 0.5) % 1, u = clamp((p - duty) / (1 - duty)), reach = stride * duty * go;
-        const fz2 = (p < duty ? 0.5 - p / duty : soft(u) - 0.5) * reach, lift = p < duty ? 0 : Math.sin(u * Math.PI) * mix(0.14, 0.34, fast) * go;
+        const poor = Math.sign(lame) === m ? Math.abs(lame) : 0, dutyI = duty * (1 - poor * 0.36); kickz = Math.sin(t * 27 + i * 2.6) * v.spasm * 0.7; // the bad leg is only stood on for a moment, then dragged
+        const p = (step + i * 0.5) % 1, u = clamp((p - dutyI) / (1 - dutyI)), reach = stride * dutyI * go;
+        const fz2 = (p < dutyI ? 0.5 - p / dutyI : soft(u) - 0.5) * reach, lift = p < dutyI ? 0 : Math.sin(u * Math.PI) * mix(0.16 * (1 - poor * 0.85), 0.34, fast) * go;
         F.set(rest.hips.x + m * 0.13, rest[i ? "footR" : "footL"].y + lift, -0.06 + fz2 - fast * 0.1);
         H.copy(rest[i ? "legR" : "legL"]).sub(rest.hips).applyQuaternion(wHips).add(b.hips.position);
         // The long foot bone leans with the step, heel up at the back of it
