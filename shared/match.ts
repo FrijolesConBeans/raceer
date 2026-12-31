@@ -11,8 +11,8 @@ import { checkPuzzle, makeBreakers } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
-import { AMMO, AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon } from "./items.ts";
-import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level } from "./tuning.ts";
+import { AMMO, AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon, GEAR } from "./items.ts";
+import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level, CREW } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
@@ -63,7 +63,7 @@ export const shutDoors = (m: Match): Solid[] => envFor(m, { monster: false }).sh
 export const eyeOf = (p: { x: number; y: number; z: number; crouch: boolean; monster: boolean }): Point => ({ x: p.x, y: p.y + (p.monster ? MONSTER.standEye : p.crouch ? HUMAN.crouchEye : HUMAN.standEye), z: p.z });
 
 export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: number } | { kind: "sabotage"; what: "exits" | "vault" } | { kind: "save"; id: string }
-  | { kind: "repair"; spot: number } | { kind: "lift" } | { kind: "start" } | { kind: "look" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string };
+  | { kind: "repair"; spot: number } | { kind: "lift" } | { kind: "start" } | { kind: "look" } | { kind: "shop" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string };
 /** Still in the building: standing or down. */
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 
@@ -85,7 +85,7 @@ export function usable(m: Match, p: Player): Use | null {
   const hall = m.phase === "lobby" ? def.hall : undefined;
   if (hall) for (const kind of ["start", "map", "level"] as const) { const { at } = hall[kind]; if (Math.abs(p.x - at[0]) < 1.5 && Math.abs(p.z - at[2]) < 2.4 && near(at[0], at[2], 3) < Infinity) return m.players.get(m.host) === p ? { kind } : null; }
   if (m.stage === "escape" && !m.lift && atLift(toSolid(def.gates.exits[m.exit]), p)) return { kind: "lift" };
-  if (hall) { const { at } = hall.table; if (Math.hypot(p.x - at[0], p.z - at[2]) < ROUND.reach && near(at[0], at[2], ROUND.reach) < Infinity) return { kind: "look" }; }
+  if (hall) for (const [kind, { at }] of [["look", hall.table], ["shop", hall.shop]] as const) if (Math.hypot(p.x - at[0], p.z - at[2]) < ROUND.reach + (kind === "shop" ? 0.5 : 0) && near(at[0], at[2], ROUND.reach + 0.5) < Infinity) return { kind };
   let best: Use | null = null, far = Infinity;
   const eye = eyeOf(p), shut = shutDoors(m); // nothing is reached through a shut door
   m.items.forEach((i, id) => { const d = near(i.x, i.z, ROUND.reach); if (d < far && Math.abs(i.y - p.y) < 1.9 && !shut.some((s) => enters(s, eye, { x: i.x, y: i.y + 0.1, z: i.z }) >= 0)) { far = d; best = { kind: "item", id }; } });
@@ -107,6 +107,7 @@ export function usable(m: Match, p: Player): Use | null {
   });
   return best;
 }
+import { readShop, writeShop } from "./shop.ts";
 export { hasRoom } from "./bag.ts";
 
 /** Is there smoke between these two? */
@@ -153,8 +154,7 @@ export class Game {
   setMode(mode: string) { const m = this.state; if (m.phase !== "lobby" || (mode !== "heist" && mode !== "hunted")) return; if (mode === "hunted") this.setMap("bunker"); m.mode = mode; this.starting = false; this.fill(); }
   /** A saved gun someone wants to take into the next Hunted round. */
   bring(id: string, what: unknown) {
-    const s = this.seats.get(id); if (!s || this.state.phase !== "lobby" || typeof what !== "string" || what.length > 60) return; const [kind, parts = ""] = what.split("|"), on = parts.split(",");
-    s.bring = Object.hasOwn(WEAPONS, kind) && (!parts || (on.length === PART_SLOTS.length && on.every((x, i) => !x || (Object.hasOwn(PARTS, x) && PARTS[x].slot === PART_SLOTS[i])))) ? `${kind}|${parts}` : "";
+    const s = this.seats.get(id); if (s && this.state.phase === "lobby") s.bring = writeShop(readShop(what));
   }
   /** Changes the map while everyone is still waiting. */
   setMap(id: string) {
@@ -392,10 +392,11 @@ export class Game {
     Object.assign(m, { phase: "play", countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, monsterDead: false, roundLeft: ROUND.maxSeconds });
     this.emit({ e: "start" });
   }
-  /** Hunted starts everyone with a loaded pistol, and whatever saved gun they brought. */
+  /** Hunted starts everyone with what they took from the shop, or a loaded pistol. Bots shop too. */
   private outfit(p: Player, seat: Seat) {
-    const give = (kind: string, parts: string) => { const { slot, magazine, ammo } = WEAPONS[kind], i = AMMO_KINDS.indexOf(ammo); p[slot] = kind; p[partsKey(slot)] = parts; p.mags[gunSlot(slot)] = magazine; p.ammo[i] = Math.max(p.ammo[i], kind === "pistol" ? HUNTED.rounds : Math.min(AMMO[ammo].most, magazine * 3)); p.hands = slot; };
-    give("pistol", ""); const [kind, parts] = seat.bring.split("|"); if (kind) give(kind, parts); seat.bring = "";
+    const give = (kind: string, parts: string) => { const { slot, magazine, ammo } = WEAPONS[kind], i = AMMO_KINDS.indexOf(ammo); p[slot] = kind; p[partsKey(slot)] = parts; p.mags[gunSlot(slot)] = magazine; p.ammo[i] = Math.max(p.ammo[i], AMMO[ammo].most); p.hands = slot; };
+    const l = readShop(p.bot ? `${CREW.guns[Math.floor(this.rnd() * CREW.guns.length)]}|;;vest1;` : seat.bring);
+    give(l.secondary, l.parts2); if (l.primary) give(l.primary, l.parts1); if (l.vest) add(p, l.vest, fresh(l.vest)); for (const k of l.gear) add(p, k, GEAR[k].most); seat.bring = "";
   }
   seed = () => Math.floor(this.rnd() * 2 ** 31);
   lay(kind: string, at?: Spot, n = fresh(kind), parts = "") {
@@ -452,7 +453,7 @@ export class Game {
       else if (u?.kind === "door") this.useDoor(p, seat, u.door);
       else if (u?.kind === "hide") return this.hide(id, p, seat, u.hide);
       else if (u?.kind === "bench") this.begin(p, seat, `b${u.bench}`);
-      else if (u?.kind === "look") this.begin(p, seat, "look");
+      else if (u?.kind === "look" || u?.kind === "shop") this.begin(p, seat, u.kind);
       else if (u?.kind === "ask") { const q = m.players.get(u.id)!, off = q.follow === id, yes = this.seats.get(u.id)!.mate?.told(this, u.id, q, id) ?? false; this.emit({ e: "answer", id: u.id, to: id, yes, off }); }
     }
     if (m.phase === "lobby") return this.gun(id, p, seat, i, pressed);

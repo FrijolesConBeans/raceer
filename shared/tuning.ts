@@ -204,42 +204,44 @@ export type Level = keyof typeof LEVELS;
 
 /** Hunted: restore power, hack and defend four computers one after the other, then leave on the elevator before the bomb. Every number for that mode is here. */
 export const HUNTED = {
-  mission: 1080, quiet: 5, finale: 120, arrive: 30, board: 20, early: 5, // seconds. early: how soon the elevator goes once everyone alive is on it
-  sites: [{ seconds: 30, pawns: 6 }, { seconds: 45, pawns: 9 }, { seconds: 60, pawns: 13 }, { seconds: 75, pawns: 18 }], // pawns: for seven or more people
+  mission: 1200, quiet: 5, finale: 120, arrive: 30, board: 20, early: 5, // seconds. early: how soon the elevator goes once everyone alive is on it
+  sites: [{ seconds: 45, pawns: 7, rise: 0.12 }, { seconds: 60, pawns: 11, rise: 0.18 }, { seconds: 75, pawns: 15, rise: 0.25 }, { seconds: 90, pawns: 20, rise: 0.32 }], // pawns: for seven or more people. rise: how many of the dead get up once more
+  roomy: { area: 200, side: 12 }, // Gus: computers in large rooms, so nobody is boxed in. Square metres, and the shorter wall
   solo: 0.4, // share of those pawns one person faces
-  cap: [4, 8], roamers: [1, 2], // most pawns alive at once, and how many wander between computers: alone, and in a full group
-  bursts: [0.05, 0.4, 0.74], // how far along the upload each burst of pawns comes
+  cap: [4, 9], roamers: [1, 2], // most pawns alive at once, and how many wander between computers: alone, and in a full group
+  waves: [{ at: 0.07, share: 0.24, gap: 0.8 }, { at: 0.38, share: 0.32, gap: 0.6 }, { at: 0.69, share: 0.44, gap: 0.4 }], hush: 3, // three waves at each computer, each worse. at: how far along the upload; share: of that computer's pawns; gap: seconds between them; hush: seconds of dark and a far scream before each
+  ring: 2, // this many can be on one person at once, the rest circle
   repair: 5, repaired: 60, // seconds of holding, and how whole the panel is after
   locks: 6, slip: 1.2, slipNoise: 30, // pulses to catch in a hack; a miss costs this many seconds and is heard this far
   relayNoise: 45, callNoise: 90, rounds: 60, // metres; and the pistol rounds everyone starts with
-  finaleGap: [6.5, 2.6], // seconds between pawns during the escape: alone, and in a full group
-  levels: { easy: { pawns: 0.6, hit: 0.55, panel: 0.6, release: 9, rush: 0.4 }, normal: { pawns: 1, hit: 1, panel: 1, release: 4, rush: 1 }, hard: { pawns: 1.4, hit: 1.35, panel: 1.4, release: 4, rush: 1.25 } }, // how many pawns come and how hard they bite, seconds before the Alpha comes out, and how thick the escape gets, by the host's difficulty
+  finaleGap: [8, 2.6], // seconds between pawns during the escape: alone, and in a full group
+  levels: { easy: { pawns: 0.7, hit: 0.6, panel: 0.6, release: 9, rush: 0.4 }, normal: { pawns: 1, hit: 1, panel: 1, release: 4, rush: 1 }, hard: { pawns: 1.4, hit: 1.35, panel: 1.4, release: 4, rush: 1.25 } }, // how many pawns come and how hard they bite, seconds before the Alpha comes out, and how thick the escape gets, by the host's difficulty
 } as const;
 /** What every pawn shares. */
 export const PAWN = {
   wander: 1.7, radius: 0.3, cue: 1.7, near: 13, far: 36, clear: 11, // a vent rattles this many seconds first; how many steps from the computer it comes out, and metres from any person
-  gone: 4, // seconds a dead one lies there
+  gone: 4, up: [1.8, 3.2], stand: 0.9, half: 0.5, // seconds a dead one lies there; for one that gets up: seconds down, seconds standing up, and the share of its health it has left
 };
 /** The kinds. cost: how much of a wave one uses up. hit, panel, bar: damage to people, computers and barricades. windup, every: seconds before a bite lands, and between bites. see, bold: how far it spots someone, and how close someone must be to pull it off a computer. door: seconds to get through one. most: alive at once, alone and in a full group. */
 export const PAWNS = {
-  runner: { cost: 1, hp: 22, speed: 5.1, height: 2, wide: 0.36, hit: 9, windup: 0.38, every: 1.5, reach: 1.45, panel: 7, see: 13, bold: 3.5, door: 1.1, bar: 12, most: [8, 8] }, // Gus: a little bigger than a person (1.8), smaller than the Alpha
-  crawler: { cost: 0.8, hp: 13, speed: 6, height: 0.9, wide: 0.45, hit: 7, windup: 0.3, every: 1.2, reach: 1.35, panel: 5, see: 12, bold: 4, door: 1.6, bar: 8, most: [3, 5] }, // low and quick, out of the vents
-  stalker: { cost: 1.6, hp: 26, speed: 6.4, height: 2, wide: 0.34, hit: 17, windup: 0.34, every: 1.8, reach: 1.6, panel: 0, see: 20, bold: 99, door: 0.8, bar: 14, most: [1, 2] }, // follows whoever is alone, without a sound
-  screamer: { cost: 1.6, hp: 18, speed: 4.6, height: 1.8, wide: 0.36, hit: 5, windup: 0.4, every: 1.8, reach: 1.4, panel: 0, see: 15, bold: 99, door: 1.2, bar: 6, most: [1, 1] }, // keeps its distance and calls the others
-  brute: { cost: 4, hp: 90, speed: 2.9, height: 2.3, wide: 0.55, hit: 24, windup: 0.75, every: 2.3, reach: 1.9, panel: 20, see: 11, bold: 4, door: 0.35, bar: 60, most: [1, 2] }, // slow, and no door holds it
+  runner: { cost: 1, hp: 26, speed: 5.1, height: 2, wide: 0.36, hit: 9, windup: 0.38, every: 1.5, reach: 1.45, panel: 7, see: 13, bold: 3.5, door: 1.1, bar: 12, most: [8, 8] }, // Gus: a little bigger than a person (1.8), smaller than the Alpha
+  crawler: { cost: 0.8, hp: 16, speed: 6, height: 0.9, wide: 0.45, hit: 7, windup: 0.3, every: 1.2, reach: 1.35, panel: 5, see: 12, bold: 4, door: 1.6, bar: 8, most: [3, 5] }, // low and quick, out of the vents
+  stalker: { cost: 1.6, hp: 34, speed: 6.4, height: 2, wide: 0.34, hit: 17, windup: 0.34, every: 1.8, reach: 1.6, panel: 0, see: 20, bold: 99, door: 0.8, bar: 14, most: [1, 2] }, // follows whoever is alone, without a sound
+  screamer: { cost: 1.6, hp: 22, speed: 4.6, height: 1.8, wide: 0.36, hit: 5, windup: 0.4, every: 1.8, reach: 1.4, panel: 0, see: 15, bold: 99, door: 1.2, bar: 6, most: [1, 1] }, // keeps its distance and calls the others
+  brute: { cost: 4, hp: 130, speed: 2.9, height: 2.3, wide: 0.55, hit: 24, windup: 0.75, every: 2.3, reach: 1.9, panel: 20, see: 11, bold: 4, door: 0.35, bar: 60, most: [1, 2] }, // slow, and no door holds it
 } as const;
 export type PawnKind = keyof typeof PAWNS;
 /** How a stalker and a screamer behave. */
 export const STALK = { creep: 3, keep: 7.5, patience: [7, 14], stared: 1.4 }; // metres a second, metres it hangs back, seconds before it strikes anyway, seconds of being looked at before it charges
 export const SCREAM = { windup: 1, every: 14, shy: 7, calls: 45, brings: [1, 2], most: 3 }; // seconds, seconds, metres it keeps away, metres the others hear it from, how many more come, screams each
-/** Which kinds come at each computer, by weight, and which are there from its first burst. The last row is the escape. */
+/** Which kinds come at each computer, by weight. Its first wave is plain ones; `first` lists the special ones, one sure to lead the second wave and all of them the third. The last row is the escape. */
 export const WAVES: { mix: Partial<Record<PawnKind, number>>; first: PawnKind[] }[] = [
   { mix: { runner: 1 }, first: [] },
-  { mix: { runner: 3, crawler: 3 }, first: ["crawler"] },
+  { mix: { runner: 3, crawler: 3 }, first: ["crawler", "crawler"] },
   { mix: { runner: 3, crawler: 2, stalker: 1, screamer: 1 }, first: ["stalker", "screamer"] },
-  { mix: { runner: 3, crawler: 2, stalker: 1, screamer: 1, brute: 1 }, first: ["brute"] },
+  { mix: { runner: 3, crawler: 2, stalker: 1, screamer: 1, brute: 1 }, first: ["brute", "screamer"] },
   { mix: { runner: 4, crawler: 3, stalker: 1, screamer: 1, brute: 1 }, first: [] },
 ];
 /** Bots in Hunted. patience: seconds they leave a job to the people before doing it themselves. guard: metres round the computer. shoots: metres. */
-export const CREW = { patience: 9, polite: 30, // polite: the same when a person stands right there without doing it
-  near: 9, guard: [2, 5], shoots: 14, strength: 0.5 }; // near: a person this close is doing it. strength: how much of a person one counts for when waves are sized
+export const CREW = { guns: ["smg", "compact", "double"], patience: 9, polite: 30, // polite: the same when a person stands right there without doing it
+  near: 9, guard: [2, 5], shoots: 14, strength: 0.75 }; // near: a person this close is doing it. strength: how much of a person one counts for when waves are sized

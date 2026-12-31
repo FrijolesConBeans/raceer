@@ -99,6 +99,7 @@ export const Match = schema({
   resultsLeft: t.uint8(),
   // Hunted. stage: "power", "hack", "upload", "repair", "quiet", "escape". done counts the computers finished, 0 to 4
   stage: t.string(), upload: t.uint8(), panel: t.uint8(), // percent sent, and how whole the computer is
+  wave: t.uint8(), hush: t.boolean(), // which of the three waves at this computer, and the dark moment before one
   clock: t.uint16(), // seconds left: for the mission, then until the bomb
   lift: t.string(), liftLeft: t.uint8(), exit: t.uint8(), // "", "called", "here", "gone"; seconds until it comes or goes; which way out it is
   pawns: t.map(Pawn),
@@ -124,6 +125,7 @@ export type GameEvent =
   | { e: "sabotage"; what: "exits" | "vault" }
   // Hunted
   | { e: "vent"; at: [number, number, number] } // something is about to come out here
-  | { e: "bite" | "squeal" | "splat" | "scream"; pawn: string } // a pawn goes for something, is hit, dies, calls the others
+  | { e: "bite" | "squeal" | "splat" | "scream" | "rise"; pawn: string } // a pawn goes for something, is hit, dies, calls the others, gets up again
+  | { e: "wave"; n: number; at: [number, number, number] } // the next wave howls from where it will come
   | { e: "slip"; id: string; spot: number } // missed a pulse
   | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" };

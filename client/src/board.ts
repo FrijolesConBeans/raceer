@@ -1,7 +1,8 @@
 // The tag board. The page's real buttons decide where things hang; this paints them as metal on a steel board and lights it.
 // Drawn only when something changed, so an open menu costs a weak laptop nothing while nobody touches it.
 import { WEAPONS } from "../../shared/items.ts";
-import { bring, nextGun, stash } from "./stash.ts";
+import { picked } from "./shop.ts";
+import { stash } from "./stash.ts";
 import * as THREE from "three";
 import type { Match, Player } from "../../shared/state.ts";
 import { MAPS } from "../../shared/maps/index.ts";
@@ -272,19 +273,21 @@ $("mapbtn").onclick = () => {
   sendMap(next);
 };
 // ---- Heist or Hunted. Kept in this browser, and the room's once you are in one.
-const KEYM = "below.mode"; let mode = (() => { try { return localStorage.getItem(KEYM) === "hunted" ? "hunted" : "heist"; } catch { return "heist"; } })(), sendMode = (_m: string) => {}, sendGun = (_g: string) => {};
+const KEYM = "below.mode"; let mode = (() => { try { return localStorage.getItem(KEYM) === "hunted" ? "hunted" : "heist"; } catch { return "heist"; } })(), sendMode = (_m: string) => {}, openIt = () => {};
 export const chosenMode = () => mode;
 export const onModePick = (fn: (m: string) => void) => { sendMode = fn; };
-export const onGunPick = (fn: (gun: string) => void) => { sendGun = fn; };
+export const onShop = (fn: () => void) => { openIt = fn; };
+/** Something else was picked in the shop. */
+export const labelShop = () => { labelMode(inRoom ? roomNow!.m.mode : mode); repaint(); };
 const cash = (n: number) => `$${n.toLocaleString("en-US")}`;
 /** What Hunted adds to the signs. The ones that mean nothing there are hidden by style.css. */
 function labelMode(m: string) {
   $("menu").dataset.mode = m; $("modebtn").textContent = m === "hunted" ? "Mode: Hunted (test)" : "Mode: Heist"; $("modebtn").dataset.metal = m === "hunted" ? "red" : "brass";
-  const gun = bring().split("|")[0]; $("bringbtn").hidden = m !== "hunted" || !stash.guns.length; $("bringbtn").textContent = `Bring: ${gun ? WEAPONS[gun].name : "nothing"}`; $("bringbtn").dataset.metal = gun ? "brass" : "zinc";
+  const [main, side] = picked().split(";").map((g) => g.split("|")[0]); $("bringbtn").hidden = m !== "hunted"; $("bringbtn").textContent = `Shop: ${WEAPONS[main || side].name}`; $("bringbtn").dataset.metal = "brass";
 }
-export const savings = () => (stash.cash || stash.guns.length ? `Saved: ${cash(stash.cash)}${stash.guns.length ? ` and ${stash.guns.length} ${stash.guns.length === 1 ? "gun" : "guns"}` : ""}` : "");
+export const savings = () => (stash.cash ? `Saved: ${cash(stash.cash)}` : "");
 $("modebtn").onclick = () => { const next = (inRoom ? roomNow!.m.mode : mode) === "hunted" ? "heist" : "hunted"; mode = next; try { localStorage.setItem(KEYM, next); } catch {} if (!inRoom) { idleBots(); repaint(); } sendMode(next); };
-$("bringbtn").onclick = () => { sendGun(nextGun()); labelMode(inRoom ? roomNow!.m.mode : mode); repaint(); };
+$("bringbtn").onclick = () => openIt();
 // ---- How sharp the computer monster is. Kept in this browser, and the room's once you are in one.
 const KEY = "below.level"; let level = (() => { try { const l = localStorage.getItem(KEY); return l && Object.hasOwn(LEVELS, l) ? l : "normal"; } catch { return "normal"; } })(), sendLevel = (_l: string) => {};
 export const chosenLevel = () => level;
@@ -338,7 +341,7 @@ export function drawLobby(m: Match, id: string) {
   put("when", waiting(m, id));
   inRoom = m.map; roomLevel = m.level; $("mapbtn").hidden = false; $("levelbtn").hidden = !bot;
   $("powersbtn").hidden = bot || (who === "host" && m.host !== id); $("botsbtn").hidden = false; // only worth asking when one of the people here could be the monster
-  const key = JSON.stringify(["lobby", m.mode, bring(), m.map, m.level, who, m.bots, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
+  const key = JSON.stringify(["lobby", m.mode, picked(), m.map, m.level, who, m.bots, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
   const boss = m.host === id; put("ready", boss ? (m.countdown ? "Stop" : "Start round") : ""); $("ready").dataset.metal = "brass"; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = ($("botsbtn") as HTMLButtonElement).disabled = !boss; labelBots(Math.min(m.bots, NET.maxPlayers - people(m)));
   if (!bot) sendKit();
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose

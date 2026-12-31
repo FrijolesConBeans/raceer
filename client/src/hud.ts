@@ -91,7 +91,7 @@ function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; t
 function hunted(m: Match, me: Player, v: HudView, inside: number) {
   const over = me.status === "out" || me.status === "dead", clock = m.stage === "quiet" ? "" : minutes(m.clock), why = m.stage === "escape" ? "Until the bomb" : "To finish all four", at = v.place ? `: ${v.place}` : "", n = `Computer ${Math.min(4, m.done + 1)} of 4`;
   if (over) return { clock: me.status === "out" ? "" : clock, why: me.status === "out" ? "" : why, text: me.status === "out" ? "You got out" : "You're not coming back up", count: [v.watching && `Watching ${v.watching}`, `${inside} still inside`].filter(Boolean).join(". "), stays: true };
-  const [text, count] = m.stage === "power" ? [`Restore the power${at}`, n] : m.stage === "hack" ? [`Hack the computer${at}`, n] : m.stage === "upload" ? ["Defend the computer", `Sending ${m.upload}%. Computer health ${m.panel}%`] : m.stage === "repair" ? ["Repair the computer", `Stopped at ${m.upload}%`] : m.stage === "quiet" ? ["", ""]
+  const [text, count] = m.stage === "power" ? [`Restore the power${at}`, n] : m.stage === "hack" ? [`Hack the computer${at}`, n] : m.stage === "upload" ? ["Defend the computer", `Sending ${m.upload}%. ${m.wave ? `Wave ${m.wave} of 3. ` : ""}Computer health ${m.panel}%`] : m.stage === "repair" ? ["Repair the computer", `Stopped at ${m.upload}%`] : m.stage === "quiet" ? ["", ""]
     : m.lift === "" ? [`Call the elevator${at}`, ""] : m.lift === "called" ? [`Get to the elevator${at}`, `Here in ${m.liftLeft} s`] : m.lift === "here" ? ["Get on the elevator", `Leaves in ${m.liftLeft} s`] : ["The elevator is gone", ""];
   return { clock, why, text, count, stays: true };
 }

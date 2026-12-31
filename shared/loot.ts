@@ -177,11 +177,12 @@ export function reachable(w: World) {
 }
 
 /** Which computers a round needs: none locked away, none near the start, and spread over the floors and districts. */
-export function computers(w: World, rnd: () => number, n: number): number[] {
+export function computers(w: World, rnd: () => number, n: number, roomy?: { area: number; side: number }): number[] {
   const { at, open: all } = reachable(w), open = [...all], [sx, sy, sz] = w.def.spawns[0];
   const away = (i: number) => Math.hypot(at[i][0] - sx, at[i][1] - sy, at[i][2] - sz);
   const room = (i: number) => w.roomAt({ x: at[i][0], y: at[i][1] + 0.5, z: at[i][2] })?.name;
   let free = open.filter((i) => away(i) >= ROUND.firstComputer);
+  if (roomy) { const big = free.filter((i) => { const r = w.roomAt({ x: at[i][0], y: at[i][1] + 0.5, z: at[i][2] }), a = r ? r.area[1] - r.area[0] : 0, b = r ? r.area[3] - r.area[2] : 0; return a * b >= roomy.area && Math.min(a, b) >= roomy.side; }); if (big.length >= n) free = big; }
   if (free.length < n) free = open.sort((a, b) => away(b) - away(a)).slice(0, n); // a small map has nowhere far enough
   const chosen: number[] = [], level = (i: number) => Math.round(at[i][1]);
   while (chosen.length < n && free.length) {

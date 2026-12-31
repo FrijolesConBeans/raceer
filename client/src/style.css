@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 /* In a round: one face, one white, one quiet grey, and red only for danger. Everything sits on a 4px grid.
    There are no plates behind the readouts; a tight dark edge holds them on bright concrete and on black. */
 :root { --w: #f4f5f2; --q: #c3c8c4; --bad: #ff7366; --red-edge: #c4190bd9; --dim: #101211eb; --hair: #ffffff2e; --hud: B612, Verdana, "DejaVu Sans", sans-serif; --edge: 1px 0 1px #000, -1px 0 1px #000, 0 1px 1px #000, 0 -1px 1px #000, 0 0 3px #000, 0 0 4px #000, 0 1px 10px #000c; }
-#hud, #puzzle, #inv, #bench, #wardrobe, #touch, #settings, #monsterkit, #tape, #tape-rec, #tape-time { font-family: var(--hud); font-weight: 400; color: var(--w); }
+#hud, #puzzle, #inv, #bench, #wardrobe, #shop, #touch, #settings, #monsterkit, #tape, #tape-rec, #tape-time { font-family: var(--hud); font-weight: 400; color: var(--w); }
 #hud { position: fixed; inset: 0; pointer-events: none; text-align: center; text-shadow: var(--edge); font-variant-numeric: tabular-nums; font-size: 14px; }
 #hud p { margin: 0; }
 .ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
@@ -117,9 +117,9 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; 
 #hurt.heal { box-shadow: inset 0 0 8vmin 1vmin #e8ece870; }
 #low { box-shadow: inset 0 0 8vmin 0 #9c160a99; }
 
-body:has(#puzzle:not([hidden]), #inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden])) :is(#arms, #dot, #prompt, #event, #state, #heard, #touch) { display: none; }
+body:has(#puzzle:not([hidden]), #inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden]), #shop:not([hidden])) :is(#arms, #dot, #prompt, #event, #state, #heard, #touch) { display: none; }
 body:has(#puzzle:not([hidden])) :is(#cards, #bag) { display: none; }
-body:has(#inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden])) :is(#vital, #aim, #marks, #count, #prey) { visibility: hidden; }
+body:has(#inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden]), #shop:not([hidden])) :is(#vital, #aim, #marks, #count, #prey) { visibility: hidden; }
 
 /* The computer: one frame for all five puzzles */
 #puzzle { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; --s: min(72px, (100vw - 112px) / 5, (100dvh - 240px) / 4); }
@@ -127,8 +127,8 @@ body:has(#inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden])) :is(
 #how { grid-area: how; margin: 0; font-size: 14px; line-height: 1.45; text-wrap: pretty; }
 #left { grid-area: left; margin: 0; min-width: 4ch; text-align: right; font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; } #left.soon { color: var(--bad); }
 #tiles { grid-area: body; justify-self: stretch; min-width: 0; }
-#panel button, #inv button, #bench button, #wardrobe button, #settings button, #monsterkit button { font: inherit; color: var(--w); background: #ffffff14; border: 0; border-radius: 4px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-@media (hover: hover) { #panel button:hover, #inv button:hover, #bench button:hover, #wardrobe button:hover, #settings button:hover, #monsterkit button:hover { background: #ffffff29; } }
+#panel button, #inv button, #bench button, #wardrobe button, #shop button, #settings button, #monsterkit button { font: inherit; color: var(--w); background: #ffffff14; border: 0; border-radius: 4px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+@media (hover: hover) { #panel button:hover, #inv button:hover, #bench button:hover, #wardrobe button:hover, #shop button:hover, #settings button:hover, #monsterkit button:hover { background: #ffffff29; } }
 #quit { grid-area: quit; min-height: 44px; }
 #panel .on { outline: 2px solid var(--w); outline-offset: 2px; }
 
@@ -183,7 +183,7 @@ body:has(#inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden])) :is(
 #inv .sheet { pointer-events: auto; width: min(920px, 100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto; overscroll-behavior: contain; padding: 12px 16px 16px; display: grid; gap: 12px 24px; grid-template-columns: 260px minmax(0, 1fr) 216px; grid-template-areas: "head head head" "weapons bag kit" "acts acts acts"; align-content: start; background: var(--dim); border-radius: 8px; }
 #inv header { grid-area: head; display: flex; justify-content: space-between; align-items: center; }
 #inv h2 { margin: 0; font-size: 16px; } #inv h3 { margin: 0 0 8px; font-size: 12px; font-weight: 400; color: var(--q); display: flex; justify-content: space-between; }
-#inv .close, #bench .close, #wardrobe .close, #settings .close, #monsterkit .close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
+#inv .close, #bench .close, #wardrobe .close, #shop .close, #settings .close, #monsterkit .close { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
 #inv .thing { min-width: 44px; min-height: 44px; }
 #inv .thing[aria-pressed=true] { background: #ffffff38; box-shadow: inset 0 0 0 2px var(--w); }
 .weapons { grid-area: weapons; display: grid; gap: 8px; align-content: start; }
@@ -212,7 +212,7 @@ body:has(#inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden])) :is(
 .acts p { flex: 1 1 200px; margin: 0; color: var(--q); display: grid; gap: 4px; } .acts p b { color: var(--w); font-size: 14px; }
 #inv .act { min-height: 44px; min-width: 88px; padding: 0 16px; font-size: 14px; }
 #inv .act:disabled { background: none; box-shadow: inset 0 0 0 1px var(--hair); color: var(--q); cursor: default; }
-#inv .pick, #bench .pick, #settings .pick, #monsterkit .pick, #inv button:focus-visible, #bench button:focus-visible, #wardrobe button:focus-visible, #settings button:focus-visible, #monsterkit button:focus-visible { outline: 2px solid var(--w); outline-offset: 2px; box-shadow: 0 0 0 5px #000a; }
+#inv .pick, #bench .pick, #settings .pick, #monsterkit .pick, #inv button:focus-visible, #bench button:focus-visible, #wardrobe button:focus-visible, #shop button:focus-visible, #settings button:focus-visible, #monsterkit button:focus-visible { outline: 2px solid var(--w); outline-offset: 2px; box-shadow: 0 0 0 5px #000a; }
 #inv .thing[aria-pressed=true].pick { box-shadow: inset 0 0 0 2px var(--w), 0 0 0 5px #000a; }
 
 /* A card: the word, with its colour beside it */
@@ -499,3 +499,10 @@ body:has(#puzzle:not([hidden]), #inv:not([hidden]), #bench:not([hidden]), #hud[h
 #wardrobe footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; } #wardrobe footer button { min-height: 44px; } #wardrobe .done { background: #ffffff38 !important; }
 @media (max-height: 420px) { #wardrobe .sheet { gap: 3px; padding: 4px 10px 8px; } #wardrobe .row { padding: 0 2px; } }
 @media (max-aspect-ratio: 1/1) { #wardrobe .sheet { right: 50%; translate: 50% 0; top: auto; bottom: 8px; width: calc(100vw - 16px); } }
+/* The shop: three columns side by side, one on a phone held upright */
+#shop { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; font-size: 14px; background: #000a; } #shop[hidden] { display: none; }
+#shop .sheet { width: min(980px, 100vw - 16px); max-height: calc(100dvh - 12px); box-sizing: border-box; overflow: auto; overscroll-behavior: contain; padding: 10px 14px 14px; background: #0e0f0ef5; border-radius: 8px; }
+#shop header { position: sticky; top: -10px; z-index: 1; display: flex; align-items: center; gap: 14px; background: #0e0f0e; } #shop h2 { margin: 0; font-size: 16px; } #shop .what { flex: 1; color: var(--q); }
+#shop .rows { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 14px; align-items: start; } #shop section { display: grid; gap: 4px; } #shop h3 { margin: 4px; font-size: 14px; font-weight: 600; } #shop p { margin: 6px 4px; color: var(--q); font-size: 12px; }
+#shop .row { display: grid; grid-template-columns: 62px 40px 1fr 40px; align-items: center; gap: 4px; padding: 1px 2px; border-radius: 6px; } #shop .row.on { box-shadow: inset 0 0 0 1px #ffffff66; } #shop .row span { color: var(--q); padding-left: 4px; font-size: 13px; } #shop .row b { text-align: center; font-weight: 600; } #shop .row button { height: 44px; font-size: 24px; line-height: 1; }
+@media (max-width: 700px) { #shop .rows { grid-template-columns: 1fr; } }
