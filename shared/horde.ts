@@ -206,7 +206,7 @@ const rules = () => class Horde extends Hunted {
   private mend() {
     const { g } = this, m = g.state;
     for (const [id, p] of this.people()) {
-      if (p.secondary === "pistol" && p.ammo[0] < WEAPONS.pistol.magazine) p.ammo[0] = WEAPONS.pistol.magazine; // the 1911 never runs dry, so nobody is ever left with nothing
+      if (p.secondary === "pistol" && p.ammo[0] !== AMMO.light.most) p.ammo[0] = AMMO.light.most; // endless rounds for the 1911 (Gus), so nobody is ever left with nothing
       const s = g_(g, id); if (p.status === "up") { this.winds.delete(id); if (s.calm > Z.regen[0] && s.hp < p.maxHp) s.hp = Math.min(p.maxHp, s.hp + Z.regen[1] * DT); continue; }
       const has = list(m.perks.get(id) ?? ""); if (!has.includes("wind")) continue; const n = (this.winds.get(id) ?? 0) + DT; this.winds.set(id, n); if (n < Z.wind) continue;
       this.winds.delete(id); m.perks.set(id, has.filter((k) => k !== "wind").join()); Object.assign(p, { status: "up", bleed: 0 }); s.hp = p.hp = 60; s.calm = 0; s.saves = 0; for (const c of this.minds.values()) if (c.hp > 0 && c.kind !== "giant" && Math.hypot(c.b.x - p.x, c.b.z - p.z) < 6) { c.stand = 2.5; c.wind = 0; } /* everything near reels, so it is worth something */ g.emit({ e: "saved", id });

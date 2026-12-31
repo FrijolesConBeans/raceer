@@ -65,7 +65,7 @@ export function vrPanels() {
     if (s.powers) { font(g, 66); s.powers.split("\n").forEach((t, i) => { g.fillStyle = t.endsWith("ready") ? INK : QUIET; g.fillText(t, 36, 200 + i * 104, w - 60); }); return card.send(); }
     if (s.gun) {
       font(g, 168, true); const few = s.ammo >= 0 && s.ammo <= (WEAPONS[s.gun]?.magazine ?? 0) * 0.25; g.fillStyle = few || s.ammo < 0 ? BAD : INK; const n = s.ammo < 0 ? "–" : String(s.ammo); g.fillText(n, 36, 242); const x = 36 + g.measureText(n).width + 34;
-      font(g, 88); g.fillStyle = QUIET; g.fillText(`/ ${s.spare}`, x, 260);
+      font(g, 88); g.fillStyle = QUIET; g.fillText(`/ ${s.spare < 0 ? "∞" : s.spare}`, x, 260);
     }
     font(g, 76, true); let x = 28;
     for (const [name, n] of [["bandage", s.bandages], ["medkit", s.medkits], [s.gear, s.gearLeft]] as const) { if (name) { const c = n ? INK : "#5d5c56"; pic(g, name, x, 386, 88, c); g.fillStyle = c; g.fillText(String(n), x + 106, 434); } x += 244; }
@@ -149,7 +149,7 @@ export function readHud(s: VrHud, me: Player | null, live: boolean, threat: VrHu
   if (up && me) {
     s.hp = me.hp; s.maxHp = me.maxHp; s.armour = beast ? me.shield : me.vest; s.maxArmour = beast ? me.maxShield : me.vest ? me.vestMax : 0; s.low = me.hp <= (beast ? me.maxHp * 0.25 : MONSTER.lungeHit);
     const slot = beast ? -1 : me.hands === "primary" ? 0 : me.hands === "secondary" ? 1 : -1; s.gun = slot < 0 ? "" : slot ? me.secondary : me.primary;
-    if (s.gun) { s.ammo = reload ? (reload.magInGun ? reload.rounds : -1) : me.mags[slot] ?? 0; s.spare = me.ammo[AMMO_KINDS.indexOf(WEAPONS[s.gun].ammo)] ?? 0; }
+    if (s.gun) { s.ammo = reload ? (reload.magInGun ? reload.rounds : -1) : me.mags[slot] ?? 0; s.spare = text("spare") === "∞" ? -1 : me.ammo[AMMO_KINDS.indexOf(WEAPONS[s.gun].ammo)] ?? 0; }
     s.bandages = me.bandages; s.medkits = me.medkits;
   }
   const now = performance.now(); if (now - read < 90) return s; read = now; // ten times a second is plenty for words

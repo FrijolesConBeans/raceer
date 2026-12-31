@@ -58,13 +58,13 @@ function weapons(me: Player, v: HudView) {
   show("ammo", !!kind);
   if (kind) {
     const w = WEAPONS[kind], mag = me.mags[held] ?? 0, spare = me.ammo[AMMO_KINDS.indexOf(w.ammo)] ?? 0;
-    html("rounds", kind, () => gun(kind));
-    if (!same("mag", `${kind}/${mag}/${spare}/${me.reloading}`)) {
+    html("rounds", kind, () => gun(kind)); const endless = kind === "pistol" && v.m?.mode === "zombies" && v.m.phase === "play";
+    if (!same("mag", `${kind}/${mag}/${endless || spare}/${me.reloading}`)) {
       // Reloading is read off the number itself: it fills from the bottom as the reload goes
       const e = $("mag"); e.textContent = String(me.reloading ? w.magazine : mag); e.dataset.n = e.textContent;
       e.classList.toggle("busy", !!me.reloading); e.classList.toggle("low", !me.reloading && mag <= w.magazine * 0.25);
       e.style.setProperty("--p", `${me.reloading}%`); e.ariaLabel = me.reloading ? `Reloading ${w.name}` : `${w.name}, ${mag} loaded`;
-      $("spare").textContent = String(spare); $("spare").ariaLabel = `${spare} spare`;
+      $("spare").textContent = endless ? "∞" : String(spare); $("spare").ariaLabel = endless ? "Endless rounds" : `${spare} spare`;
     }
   }
   const gear = gearOf(me), on = chosenGear(me, v.gearChosen);

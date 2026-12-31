@@ -73,7 +73,7 @@ Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunt
 - **Map:** `shared/maps/clinic.ts`, id "clinic", not on the map sign (`MAPS`), but in `BUILT`, which light and nav are baked for. A door's `lock` is a card colour, a price, or "boards" for a doorway only monsters use, each with a dark room ("den") behind it. `def.horde` says where everything stands.
 - **Boards:** `Door.bar` 0 to 100, six planks. `envFor` leaves them out for people (you see and shoot through), `moveEnv` puts them back in (nobody walks through).
 - **On screen:** `client/src/stands.ts` (wall guns, machines, box, bench, planks, power-ups), money and perks in `purse` in hud.ts. Money and perks live in lists on `Match`, because a player record is full.
-- No round can stall: `stray` moves one that is stuck, `by` finds open floor near someone squeezed behind furniture, and the 1911 never runs dry.
+- No round can stall: `stray` moves one that is stuck, `by` finds open floor near someone squeezed behind furniture, and the 1911 has endless rounds, shown as ∞ (Gus, Dec 31).
 - Pretend players last about 8 rounds alone, 9 with 3 bots, on normal. No real person has played it.
 - Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors, sounds of its own.
 
