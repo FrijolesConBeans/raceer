@@ -80,6 +80,15 @@ function drawBar() {
   bar.classList.toggle("on", playing() && !toggles.fly && body.stamina < most && (!session || session.active));
 }
 
+// Putting the game on the home screen. Chrome hands over its own prompt; on an iPhone, and anywhere without one, the sign says where to tap
+type Install = Event & { prompt: () => Promise<unknown> }; let install: Install | null = null;
+const installed = () => matchMedia("(display-mode: fullscreen) and (not (pointer: none))").matches && !document.fullscreenElement || matchMedia("(display-mode: standalone)").matches || !!(navigator as { standalone?: boolean }).standalone;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); install = e as Install; show(); }); addEventListener("appinstalled", () => { install = null; $("homebtn").dataset.done = "1"; show(); });
+$("homebtn").onclick = async () => {
+  if (install) { const p = install; install = null; await p.prompt().catch(() => {}); return show(); }
+  fail(/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? "Tap your browser's Share button, then Add to Home Screen." : "Open your browser's menu, then tap Add to Home screen."); $("error").classList.add("wait"); board?.refresh();
+};
+
 // Menu
 $("keys").hidden = isTouch; $("thumbs").hidden = !isTouch;
 const label = (id: string, t: string, on = false) => { $(id).textContent = t; $(id).setAttribute("aria-pressed", String(on)); $(id).dataset.metal = on ? "brass" : "zinc"; };
@@ -89,7 +98,7 @@ const show = () => {
   $("menu").hidden = !menu; $("hud").hidden = menu; $("touch").hidden = menu || !isTouch;
   const idle = mode === "none", room = session instanceof Net, code = $<HTMLInputElement>("code");
   $("practice").hidden = $("solo").hidden = !idle; $("resume").hidden = idle; $("leave").hidden = idle; $("fly").hidden = $("sound").hidden = mode !== "look"; $("invite").hidden = !room;
-  $("host").hidden = !idle || SOLO_ONLY; $("go").hidden = !idle; $("join").hidden = (!idle && !room) || SOLO_ONLY;
+  $("homebtn").hidden = !idle || installed() || !!$("homebtn").dataset.done || !(install || isTouch); $("host").hidden = !idle || SOLO_ONLY; $("go").hidden = !idle; $("join").hidden = (!idle && !room) || SOLO_ONLY;
   // The plate you type a code into is the plate you read it off once you're in
   code.readOnly = room; if (room) code.value = session!.code; code.dataset.stamp = code.value.toUpperCase();
   $("invite").textContent = canShare ? "Send invite link" : "Copy invite link";

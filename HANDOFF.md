@@ -46,6 +46,8 @@ Render free web service `below` (workspace "cool's workspace"), built from this 
 - Sound measured: 4 m to one side is over twice as loud in that ear, swaps when you turn, one wall removes the sharp part.
 - 8 fake players: about 3% of one core on the workspace machine, 20 updates a second.
 
+- Home screen: `client/public/manifest.webmanifest` + `icon-*.png` (drawn from the monster model). The menu sign `#homebtn` in `main.ts` uses the browser's own prompt when offered, otherwise says where to tap; hidden once installed. Checked at iPhone sizes and with a pretend prompt, not on a real phone.
+
 ## Not tested
 - A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured. No full round played by people yet.
 
