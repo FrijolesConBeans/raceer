@@ -107,10 +107,10 @@ $("vrbtn").onclick = async () => {
     const { enterVR } = await import("./vr.ts");
     vr = await enterVR({
       world, frame: () => frame(performance.now()), ended: () => { const was = vr; vr = null; putting = false; if (was) { flat(); mirrored = null; openMenu(); } },
-      me, match: () => session?.state ?? null, map: () => map, host, mode: () => mode, menu: () => menu, dialog: () => (isPuzzleOpen() ? "puzzle" : isInventoryOpen() || isBenchOpen() || isWardrobeOpen() ? "card" : ""),
+      me, match: () => session?.state ?? null, map: () => map, host, mode: () => mode, menu: () => menu, dialog: () => (isPuzzleOpen() ? "puzzle" : ""),
       act, playing, resume, solo: () => $("practice").click(), start: () => $("ready").click(), quit: () => quit(), goal: needed, threat: () => (threat ? { angle: from(threat), text: threat.text } : null), own: (name, loud) => audio.own(name as "dry", loud),
     });
-    mirrored?.remove(); mirrored = null; climb = drift = 0; fail(""); if (mode !== "none" && menu) resume(); show(); vr.go();
+    mirrored?.remove(); mirrored = null; closeInventory(); closeBench(); closeWardrobe(); climb = drift = 0; fail(""); if (mode !== "none" && menu) resume(); show(); vr.go();
   } catch (e) { console.warn(e); fail("The headset didn't start VR. Try again."); }
   putting = false; if (!vr) flat();
 };
@@ -434,11 +434,13 @@ function follow() {
   if (isInventoryOpen()) drawInventory(s.state, p!);
   // The workbench opens when the rules say you are at one, and leaving it is the same nudge that leaves a computer
   const atBench = !!p?.using.startsWith("b") && p.status === "up" && !menu;
-  if (atBench && !isBenchOpen() && !leftBench) { clear(); openBench(s.state, p!, doAct, () => { leftBench = true; bail = 6; clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); }
+  if (atBench && vr && !leftBench) { leftBench = true; bail = 6; say("The workbench only works outside VR"); }
+  else if (atBench && !isBenchOpen() && !leftBench) { clear(); openBench(s.state, p!, doAct, () => { leftBench = true; bail = 6; clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); }
   else if (!atBench) { leftBench = false; if (isBenchOpen()) closeBench(); }
   if (isBenchOpen()) drawBench(s.state, p!);
   const atMirror = p?.using === "look" && phase() === "lobby" && !menu;
-  if (atMirror && !isWardrobeOpen() && !leftMirror) { clear(); openWardrobe(s.id, wears(s.id), (l) => s.ask("look", l), () => { leftMirror = true; bail = 6; clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); }
+  if (atMirror && vr && !leftMirror) { leftMirror = true; bail = 6; say("Change your look outside VR"); }
+  else if (atMirror && !isWardrobeOpen() && !leftMirror) { clear(); openWardrobe(s.id, wears(s.id), (l) => s.ask("look", l), () => { leftMirror = true; bail = 6; clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); }
   else if (!atMirror) { leftMirror = false; if (isWardrobeOpen()) closeWardrobe(); }
   if (spot && isPuzzleOpen()) puzzleTime(s.state.terminals[Number(spot.slice(1))].left);
 }

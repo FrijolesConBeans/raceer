@@ -63,6 +63,17 @@ Second mode beside Heist, picked with the Mode sign. Built: step 1 of the brief'
 - Bots in Hunted (`team`, `fight` in `mate.ts`, `CREW` in tuning.ts): guard, fight, save, repair, leave each job to a person for 9 s before doing it, call and board the elevator, never hold it up, take only bandages and rounds. No order wheel, by Gus's choice; asking one to follow still works.
 - Not built yet: player Alpha, his map and orders (Gus skipped step 2 on Dec 30), taking over a bot when dead, Alpha powers, the glass chamber, more ways out than one at a time, captions and shake settings.
 
+## VR (client/src/vr.ts, loaded only when Enter VR is pressed)
+The Enter VR sign shows where the browser has a headset (`immersive-vr`). Rooms, maps and difficulty are picked on the flat page first; inside, Y opens a small menu. Built for a Quest 2 and only ever run in an emulator (`iwer`, a dev dependency that never ships): no real headset, gunstock or frame rate has been tried.
+- **Gun hand (right):** hold grip to hold the gun, trigger fires, A uses and picks up, B switches guns, stick turns, stick up heals, stick down throws gear, stick click crouches.
+- **Other hand (left):** grip in front of the gun steadies it, trigger grabs the magazine and takes a fresh one at the belt, stick walks where the head looks, stick click sprints, X flashlight, Y menu. Settings swap the hands, and snap (45 degrees) or smooth turning. Really crouching crouches.
+- **Gunstock setup** (Y, Gunstock setup): stick up and down picks a line, left and right changes it by 0.5 cm or 0.5 degrees, held it repeats. The red dot is where the bullet lands. B leaves. Same six numbers in the settings card, saved in `below.settings` (`stockUp` and so on, `stock.ts`). One setup fits all six guns with a stock, because `grip.ts` puts every gun's sights at the same height over the hand.
+- **Aiming spread:** gun raised to the eye, or two hands on it and standing still. Raised also walks at aiming speed, as on the flat screen.
+- **Shots:** `Input.aim` is barrel yaw, pitch, and the gun's place from the eye. `cleanInput` checks it and keeps it within `GUN.reach`, `gunLine` in match.ts stops a hand put through a wall. Without `aim` nothing changed. An empty trigger in VR never starts a reload. The Player record and what others receive are untouched: they see the head's direction and the gun, like anyone.
+- **Reload:** `vrreload.ts`. The server's own reload starts when the old magazine comes out, so it is never faster. Magazines are part of the gun models, so `CUT` in vr.ts says where to slice them off.
+- **Panels:** `vrpanels.ts` reads its words off the flat HUD, which keeps running underneath. `vrpuzzle.ts` paints the open puzzle onto a card. `raf.ts` keeps puzzles moving, because a headset stops the page's own frames.
+- **Not in VR:** the bag, workbench and wardrobe, scope zoom (a scope shows as a holo sight), the monster's claws, watching others after you are out, the hall mirror.
+
 ## Not tested
 - A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured. No full round played by people yet.
 

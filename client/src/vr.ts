@@ -23,7 +23,7 @@ export type Host = {
   frame(): void; ended(): void;
   me(): Player | null; match(): Match | null; map(): World; host(): boolean;
   /** none: the main menu. look: walking round alone. play: in a room or a round. */
-  mode(): "none" | "look" | "play"; menu(): boolean; playing(): boolean; dialog(): "" | "puzzle" | "card";
+  mode(): "none" | "look" | "play"; menu(): boolean; playing(): boolean; dialog(): "" | "puzzle";
   act(a: Action): void; resume(): void; solo(): void; start(): void; quit(): void;
   goal(): { at: { x: number; y: number; z: number }; name: string } | null; threat(): VrHud["threat"]; own(sound: string, loud: number): void;
 };
@@ -87,7 +87,7 @@ export async function enterVR(o: Host) {
 
   // ---- the player's own space: everything the headset measures is in here
   const rig = new THREE.Group(), eye = new THREE.PerspectiveCamera(75, 1, world.camera.near, world.camera.far), glow: THREE.MeshStandardMaterial[] = []; rig.add(eye); scene.add(rig);
-  const hand = (side: "left" | "right"): Hand => { const f = glowing(fist(side === "right" ? 1 : -1, side === "left"), glow) as THREE.Group; rig.add(f); f.visible = false; return { side, at: new THREE.Vector3(), turn: new THREE.Quaternion(), seen: false, pad: null, now: [], was: [], x: 0, y: 0, spaces: null, fist: f }; };
+  const hand = (side: "left" | "right"): Hand => { const f = glowing(fist(side === "right" ? 1 : -1, side === "left"), glow) as THREE.Group; f.remove(f.children.at(-1)!); /* no sleeve: nobody knows where his elbow is */ rig.add(f); f.visible = false; return { side, at: new THREE.Vector3(), turn: new THREE.Quaternion(), seen: false, pad: null, now: [], was: [], x: 0, y: 0, spaces: null, fist: f }; };
   const hands = { left: hand("left"), right: hand("right") };
   for (const i of [0, 1]) { const ray = xr.getController(i), grip = xr.getControllerGrip(i);
     ray.addEventListener("connected", (e) => { const s = (e as unknown as { data: XRInputSource }).data, h = hands[s.handedness as "left"]; if (!h || s.hand) return; h.pad = s.gamepad ?? null; h.spaces = { ray, grip }; });
@@ -107,7 +107,7 @@ export async function enterVR(o: Host) {
   const way = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: 0xffd98a, fog: false, toneMapped: false, depthTest: false, transparent: true, opacity: 0.5 })); way.visible = false; way.renderOrder = 50; scene.add(way);
   const blast = new THREE.Mesh(new THREE.CircleGeometry(0.035, 7), new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); blast.visible = false;
 
-  const panels = vrPanels(), puzzle = puzzlePanel(); rig.add(panels.view, panels.setup, puzzle.root, panels.wrist);
+  const panels = vrPanels(), puzzle = puzzlePanel(`Press ${settings.vrHand === "right" ? "B" : "Y"} to step away`); rig.add(panels.view, panels.setup, puzzle.root, panels.wrist);
   eye.add(panels.warn); const hud = emptyHud();
   const hold = new Hold(), reloading = makeReload(), body = new THREE.Group(); body.add(blast); rig.add(body); let loose: THREE.Object3D | null = null, looseKind = "";
   const guns = new Map<string, Shown>(), mags = new Map<string, THREE.Object3D>(); let shown: Shown | null = null, key = "";
@@ -115,7 +115,7 @@ export async function enterVR(o: Host) {
   // ---- state
   const head = new THREE.Vector3(), headTurn = new THREE.Quaternion(), headWas = new THREE.Vector3(), lean = new THREE.Vector3(), F = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), Q = new THREE.Quaternion(), E = new THREE.Euler(0, 0, 0, "YXZ");
   const muzzle = new THREE.Vector3(), barrel = new THREE.Vector3(0, 0, -1), bore = new THREE.Vector3(), lamp = new THREE.Vector3(), ahead = new THREE.Vector3(0, 0, -1), magAt = new THREE.Vector3(), magOut = new THREE.Vector3(), offAt = new THREE.Vector3(), aim: Aim = [0, 0, 0, 0, 0];
-  let turn = 0, wrote = NaN, facing = 0, stand = 0, first = true, up = 0, stoop = false, held = false, joined = false, steadyPistol = false, aiming = false, sprint = false, pulse = 0, open = false, setup = false, at = 0, fire = false, moveX = 0, moveZ = 0, kick = 0, side = 0, back = 0, lit = 0, viewYaw = 0, setYaw = 0, asked = "", phase = "", reload: ReloadOut = reloading.step({ gun: "", magWorld: head, magDir: head, offHand: head, offTrigger: 0, belt: false, serverReloading: 0, mag: 0, spare: 0 }, 0);
+  let low = -0.55, turn = 0, wrote = NaN, facing = 0, stand = 0, first = true, up = 0, stoop = false, held = false, joined = false, steadyPistol = false, aiming = false, sprint = false, pulse = 0, open = false, setup = false, at = 0, fire = false, moveX = 0, moveZ = 0, kick = 0, side = 0, back = 0, lit = 0, viewYaw = 0, setYaw = 0, asked = "", phase = "", reload: ReloadOut = reloading.step({ gun: "", magWorld: head, magDir: head, offHand: head, offTrigger: 0, belt: false, serverReloading: 0, mag: 0, spare: 0 }, 0);
   const snap = flicker(), nod = flicker(0.8), rowsRepeat = repeater(0.4, 4, 8), dirs = repeater(0.35, 5, 10), tweak = repeater();
   const main = () => hands[settings.vrHand], off = () => hands[settings.vrHand === "right" ? "left" : "right"];
   const stale: boolean[] = [], live = (b: number) => !!main().now[b] && !stale[b];
@@ -225,7 +225,7 @@ export async function enterVR(o: Host) {
     else { ahead.set(0, 0, -1).applyQuaternion(M.turn).transformDirection(rig.matrixWorld); lamp.copy(M.seen ? M.at : head).applyMatrix4(rig.matrixWorld).addScaledVector(ahead, 0.12); }
     beam.position.copy(lamp); beam.target.position.copy(lamp).addScaledVector(ahead, 10);
     torch.visible = !held && M.seen && toggles.light && !h.hunter; torch.position.copy(M.at); torch.quaternion.copy(M.turn);
-    const level = 0.05 + world.shine * 0.45 + (beam.intensity ? 0.08 : 0) + Math.min(0.5, world.flash.intensity * 0.01); for (const s of glow) s.emissiveIntensity = level; if (shown) for (const s of shown.glow) s.emissiveIntensity = level;
+    const level = 0.05 + world.shine * 0.45 + (beam.intensity ? 0.13 : 0) + Math.min(0.5, world.flash.intensity * 0.01); for (const s of glow) s.emissiveIntensity = level; if (shown) for (const s of shown.glow) s.emissiveIntensity = level;
 
     // Setup: the bullet's own line, and where it lands
     ray.visible = spot.visible = setup && held; if (setup && held) { const t = map.firstHit(bore, A.copy(bore).addScaledVector(barrel, 40), shut) * 40, d = Math.max(0.05, t - bore.distanceTo(muzzle)); ray.position.copy(muzzle); ray.quaternion.copy(rig.quaternion).multiply(body.quaternion); ray.scale.z = d; spot.position.copy(bore).addScaledVector(barrel, t); spot.scale.setScalar(0.004 + spot.position.distanceTo(cam.position) * 0.004); }
@@ -249,9 +249,9 @@ export async function enterVR(o: Host) {
     // On the gun's left side, or over the back of the other hand
     const W = panels.wrist, left = M.side === "right" ? -1 : 1; if (held && shown) { W.position.set(left * 0.085, shown.gun.long ? 0.03 : 0.045, shown.gun.long ? -0.06 : 0.02).applyQuaternion(body.quaternion).add(body.position); W.quaternion.copy(body.quaternion).multiply(Q.setFromEuler(E.set(-0.35, -left * 0.25, 0))); } else { W.visible &&= O.seen && !h.hidden; W.position.set(0, 0.07, 0.05).applyQuaternion(O.turn).add(O.at); W.quaternion.copy(O.turn).multiply(Q.setFromEuler(E.set(-0.7, 0, 0))); }
     const near = (from: number, to: number, rate: number) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return Math.abs(d) > 1.6 ? to : from + d * k(rate); }, put = (g: THREE.Object3D, yaw: number, right: number, down: number, out: number) => { g.position.set(right, down, -out).applyAxisAngle(UP, yaw).add(head); g.lookAt(A.copy(head).applyMatrix4(rig.matrixWorld)); };
-    viewYaw = near(viewYaw, facing, 3); panels.view.visible = !menu && !setup && !dialog && !h.hidden; put(panels.view, viewYaw, 0, -0.55, 1.15);
+    if (dialog && !asked) { viewYaw = facing; put(puzzle.root, viewYaw, 0, -0.12, 1); } asked = dialog; puzzle.update(dt); // it stays where it opened, so he can look around it
+    viewYaw = near(viewYaw, facing, 3); panels.view.visible = !menu && !setup && !dialog && !h.hidden; low += ((aiming && held ? -0.78 : -0.55) - low) * k(6); put(panels.view, viewYaw, 0, low, 1.15); // out of the way of the sights
     setYaw = Number.isNaN(setYaw) ? facing : near(setYaw, facing, setup ? 2 : 1.2); panels.setup.visible = setup || menu; put(panels.setup, setYaw, setup ? left * 0.48 : 0, setup ? 0.05 : -0.08, 1);
-    puzzle.root.visible = dialog === "puzzle"; if (dialog && asked !== dialog) viewYaw = facing; asked = dialog; if (dialog) { put(puzzle.root, viewYaw, 0, -0.1, 1); puzzle.update(dt); }
   }
 
   cleanUp.push(() => {
@@ -260,7 +260,8 @@ export async function enterVR(o: Host) {
   });
 
   renderer.setAnimationLoop(() => { if (ready && !done && xr.isPresenting) { const now = performance.now(); flush(now); o.frame(); } });
-  await xr.setSession(session); xr.setFoveation(1); try { await session.updateTargetFrameRate?.(72); } catch {}
+  try { await xr.setSession(session); } catch (e) { await session.end().catch(() => {}); throw e; }
+  xr.setFoveation(1); try { await session.updateTargetFrameRate?.(72); } catch {}
   if (done) throw new Error("The headset closed again");
   return {
     eye, rig, session, muzzle, barrel, lamp, ahead,
@@ -281,7 +282,7 @@ export async function enterVR(o: Host) {
     /** Something hit you. angle: clockwise from where you look, if known. */
     hurt(angle?: number) { panels.hurt(angle); buzz(hands.left, 0.9, 160); buzz(hands.right, 0.9, 160); },
     /** For the tests. */
-    get peek() { return { held, joined, steadyPistol, aiming, setup, open, at, stand, up, stoop, turn, aim: [...aim], hold, reload: { ...reload }, lean: lean.toArray(), hud, hands, body, shown, panels }; },
+    get peek() { return { held, joined, steadyPistol, aiming, setup, open, at, stand, up, stoop, turn, aim: [...aim], hold, reload: { ...reload }, magAt: rig.worldToLocal(magAt.clone()).toArray(), lean: lean.toArray(), hud, hands, body, shown, panels }; },
   };
   function dry() { if (dryAt > performance.now()) return; dryAt = performance.now() + 250; o.own("dry", 0.7); buzz(main(), 0.35, 20); }
 }
