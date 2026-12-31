@@ -46,6 +46,8 @@ export class Hold {
 
 /** Which way something points, the way the rules write it. */
 export const yawOf = (d: Vector3) => Math.atan2(-d.x, -d.z);
+/** The way a head faces. Looking straight up or down that is the way its crown points, or the walk would spin round. */
+export function facingOf(turn: Quaternion) { V.set(0, 0, -1).applyQuaternion(turn); if (Math.abs(V.y) > 0.95) { const s = -Math.sign(V.y); V.set(0, s, 0).applyQuaternion(turn); } return yawOf(V); }
 export const pitchOf = (d: Vector3) => Math.asin(Math.max(-1, Math.min(1, d.y / (d.length() || 1))));
 
 /** Where a shot starts, seen from the eye: on the bore above the hand. A hand further off than the rules allow slides back along the barrel, so the line the bullet flies on never changes. */

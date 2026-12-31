@@ -8,7 +8,7 @@ import { GUN, HUMAN, MONSTER } from "../../shared/tuning.ts";
 import { shutDoors } from "../../shared/match.ts";
 import type { World } from "../../shared/world.ts";
 import { fist, gun as gunModel, gunCopy, gunsIn, type Gun } from "./guns.ts";
-import { boreFrom, flicker, Hold, leaning, lift, pitchOf, raised, repeater, stooped, yawOf } from "./grip.ts";
+import { boreFrom, facingOf, flicker, Hold, leaning, lift, pitchOf, raised, repeater, stooped, yawOf } from "./grip.ts";
 import { look, toggles, type Action } from "./input.ts";
 import { flush, ride } from "./raf.ts";
 import type { build } from "./scene.ts";
@@ -172,7 +172,7 @@ export async function enterVR(o: Host) {
   /** The head and hands, as the headset has them this very frame. */
   function poses() {
     const c = xr.getCamera().cameras; if (c.length) { headWas.copy(head); head.copy(c[0].position); if (c[1]) head.add(c[1].position).multiplyScalar(0.5); headTurn.copy(c[0].quaternion); }
-    F.set(0, 0, -1).applyQuaternion(headTurn); if (Math.abs(F.y) > 0.95) F.copy(UP).applyQuaternion(headTurn).multiplyScalar(-Math.sign(F.y)); /* looking straight up or down */ facing = yawOf(F);
+    facing = facingOf(headTurn);
     if (first && c.length) { first = false; stand = head.y; headWas.copy(head); lean.set(0, 0, 0); wrote = NaN; }
     stand = Math.max(stand, Math.min(head.y, 2.1)); stoop = stooped(stoop, head.y, stand);
     read(hands.left); read(hands.right);

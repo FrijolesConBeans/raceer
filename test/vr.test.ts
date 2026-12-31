@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Euler, Quaternion, Vector3 } from "three";
-import { alongHands, boreFrom, flicker, Hold, leaning, lift, pitchOf, raised, repeater, SIGHTS, stooped, yawOf } from "../client/src/grip.ts";
+import { alongHands, boreFrom, facingOf, flicker, Hold, leaning, lift, pitchOf, raised, repeater, SIGHTS, stooped, yawOf } from "../client/src/grip.ts";
 import { nudge, STOCK, stockWords, type Stock } from "../client/src/stock.ts";
 import { cleanInput, FIRE, AIM } from "../shared/sim.ts";
 import { eyeOf, gunLine } from "../shared/match.ts";
@@ -50,6 +50,7 @@ test("a far-off gun slides back along its own barrel, so the bullet's line stays
   const eye = new Vector3(0, 1.65, 0), bore = new Vector3(0.2, 1.4, -1.1), dir = new Vector3(0.1, 0.05, -1).normalize(), out = boreFrom(eye, bore, dir, 0.89, new Vector3());
   assert.ok(Math.abs(out.length() - 0.89) < 1e-6); assert.ok(out.clone().add(eye).sub(bore).cross(dir).length() < 1e-9); assert.deepEqual(boreFrom(eye, new Vector3(0.1, 1.5, -0.3), dir, 0.89, new Vector3()).toArray().map((n) => +n.toFixed(6)), [0.1, -0.15, -0.3]);
 });
+test("facing holds while looking straight up or down", () => { for (const pitch of [-89, -75, -40, 0, 40, 75, 89]) assert.ok(Math.abs(facingOf(turned(pitch, 30)) - 30 * RAD) < 1e-6, String(pitch)); });
 test("raised to the eye", () => { const eye = new Vector3(0, 1.6, 0), f = new Vector3(0, 0, -1); assert.ok(raised(eye, f, new Vector3(0.03, 1.57, -0.3), f)); assert.ok(!raised(eye, f, new Vector3(0.15, 1.3, -0.3), f)); assert.ok(!raised(eye, f, new Vector3(0, 1.6, -0.3), new Vector3(1, 0, -1).normalize())); });
 test("sticks: one snap a flick, a step then a run when held", () => {
   const f = flicker(); assert.deepEqual([0.2, 0.8, 1, 0.6, 0.3, -0.9].map(f), [0, 1, 0, 0, 0, -1]);
