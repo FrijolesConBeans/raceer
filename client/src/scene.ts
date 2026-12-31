@@ -67,8 +67,8 @@ export function build(canvas: HTMLCanvasElement) {
   const lit: { d: number; x: number; y: number; z: number; yaw: number; pitch: number }[] = [];
 
   /** Someone else, by who they are. Plain figures stand in until the models have arrived. */
-  function avatar(id: string, name: string, monster: boolean) {
-    const real = haveBody(monster) ? (monster ? creature() : person(id)) : null;
+  function avatar(id: string, name: string, monster: boolean, look = "", self = false) {
+    const real = haveBody(monster) ? (monster ? creature() : person(id, look)) : null;
     const root = new THREE.Group(), body = new THREE.Group(), top = new THREE.Group();
     const cloth = new THREE.MeshStandardMaterial({ color: monster ? 0x8c8272 : 0x5d6f6b, roughness: 1 }), dark = monster ? cloth : new THREE.MeshStandardMaterial({ color: 0x2b2a28, roughness: 1 }), face = monster ? cloth : skin.clone();
     const part = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = body) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
@@ -93,18 +93,19 @@ export function build(canvas: HTMLCanvasElement) {
       part(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), cloth, -0.2, -0.16, -0.2, grips).rotation.set(1.2, 0, 0.25); holds.position.set(-0.08, -0.12, -0.36); grips.add(holds); top.add(grips);
     }
     const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d")!; g.font = "600 30px sans-serif"; g.textAlign = "center"; g.fillStyle = "#e9e4d8"; g.fillText(name, 128, 34);
-    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.8 })); tag.scale.set(0.9, 0.17, 1); tag.visible = !monster;
-    body.add(top); root.add(body, tag); scene.add(root);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.8 })); tag.scale.set(0.9, 0.17, 1); tag.visible = !monster && !self;
+    body.add(top); root.add(body, tag); scene.add(root); const mirrored = () => { if (self) root.traverse((o) => o.layers.set(1)); }; mirrored(); // your own body: only the mirror sees it
     const v: Moving = { fwd: 0, side: 0, speed: 0, pitch: 0, swing: 0, flinch: 0, fall: 0 }; let first = true;
     let phase = 0, swing = 0, fall = 0, low = 1, glow = 0, wait = 0, flinch = 0, held = "", build = "|";
     return {
-      root, monster, plain: !real,
+      root, monster, look, plain: !real,
       swing() { swing = 1; },
       /** A hit has to look like a hit: the body jerks back and lights up for an instant. */
       hurt() { flinch = 1; },
       /** Where a shot from this person seems to come from. */
       muzzle() { const g = gunModel(held || "pistol"); return holds.localToWorld(new THREE.Vector3(0, g.muzzle[1] * 0.01, -g.muzzle[0] * 0.01)); },
       set(p: { x: number; y: number; z: number; yaw: number; pitch: number }, o: { crouch: boolean; light: boolean; gun: string; parts: string; dead: boolean; down: boolean; leap: boolean; stunned: boolean; busy: boolean }, dt: number) {
+        if (Math.hypot(p.x - root.position.x, p.z - root.position.z) > 1.5) { first = true; v.speed = 0; } // put somewhere else, not walked there
         const dx = first ? 0 : p.x - root.position.x, dz = first ? 0 : p.z - root.position.z; first = false;
         const raw = Math.min(11, Math.hypot(dx, dz) / Math.max(dt, 0.001)); v.speed += (raw - v.speed) * Math.min(1, dt * 12);
         if (raw > 0.3) { const f = (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / Math.hypot(dx, dz), r = (Math.cos(p.yaw) * dx - Math.sin(p.yaw) * dz) / Math.hypot(dx, dz); v.fwd += (f - v.fwd) * Math.min(1, dt * 10); v.side += (r - v.side) * Math.min(1, dt * 10); }
@@ -116,13 +117,13 @@ export function build(canvas: HTMLCanvasElement) {
         fall += ((o.dead || o.down ? 1 : 0) - fall) * Math.min(1, dt * 7);
         if (!real || monster) body.rotation.x = -fall * 1.5 * (o.down ? -1 : 1) + flinch * (monster ? 0.22 : 0.15); if (!real || monster) body.position.y = fall * (real ? 0.3 : 0.22); tag.material.opacity = o.down ? 1 : 0.8;
         low += ((o.crouch ? 0.56 : 1) - low) * Math.min(1, dt * 12); if (!real) body.scale.y = low; tag.position.y = (real ? 2.1 - (1 - low) * 0.95 : 2.02 * low) - fall * 1.4;
-        top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (`${o.gun}|${o.parts}` !== build) { build = `${o.gun}|${o.parts}`; held = o.gun; holds.clear(); if (held) holds.add(gunCopy(held, o.parts)); } const armed = !!held && !o.dead && !o.down; grips.visible = armed;
+        top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (`${o.gun}|${o.parts}` !== build) { build = `${o.gun}|${o.parts}`; held = o.gun; holds.clear(); if (held) holds.add(gunCopy(held, o.parts)); mirrored(); } const armed = !!held && !o.dead && !o.down; grips.visible = armed;
         if (real) { holds.visible = armed && !o.busy; lamp.visible = !armed && !o.dead && !o.down && !o.busy; Object.assign(v, { pitch: p.pitch, swing, flinch, fall }); real.pose(body, holds, lamp, { ...o, gun: armed ? held : "", long: armed && gunModel(held).long }, v, dt); }
         // Baked light doesn't reach moving things, so they pick up the brightness of the spot they stand on
         if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(place!, p.x, p.y + 1.2, p.z); }
         if (real) real.material.emissiveIntensity += (0.04 + glow * 0.42 + flinch * 0.9 - real.material.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6));
         else for (const m of [cloth, dark, face]) { m.emissive.copy(m.color); m.emissiveIntensity += (glow * 0.3 + flinch * 0.9 - m.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6)); }
-        if (o.light && !o.dead) lit.push({ d: camera.position.distanceToSquared(root.position), x: p.x + Math.cos(p.yaw) * 0.24, y: p.y + 1.42 * low, z: p.z - Math.sin(p.yaw) * 0.24, yaw: p.yaw, pitch: p.pitch });
+        if (o.light && !o.dead && !self) lit.push({ d: camera.position.distanceToSquared(root.position), x: p.x + Math.cos(p.yaw) * 0.24, y: p.y + 1.42 * low, z: p.z - Math.sin(p.yaw) * 0.24, yaw: p.yaw, pitch: p.pitch });
       },
       remove() { scene.remove(root); real?.free(); },
     };
@@ -151,7 +152,7 @@ export function build(canvas: HTMLCanvasElement) {
 
   const flash = new THREE.PointLight(0xffd9a0, 0, 14, 1.6); scene.add(flash);
   const alarm = new THREE.PointLight(0xff2a1a, 0, 22, 1.2); scene.add(alarm);
-  const things = props(scene, { metal });
+  const things = props(scene, { metal }, () => (cuts > 1 ? 3 : cuts > 0 ? 2 : 1));
   const fog = scene.fog as THREE.FogExp2; let shine = 0, gloom = 1;
   /** Flying turns the work lights on and takes the ceilings off once you're above them. The monster sees in the dark. */
   const draw = (view: "human" | "monster" | "fly", hands = true) => {

@@ -71,7 +71,8 @@ export const Match = schema({
   map: t.string(),
   level: t.string(), // "easy", "normal" or "hard", for the computer monster
   host: t.string(), // who starts the round and picks the map
-  players: t.map(Player),
+  players: t.map(Player), // a player record is full at 63 fields, so anything new about people goes in a list of its own, like the next one
+  looks: t.map("string"), // what each person picked to wear, by id: see look.ts
   doors: t.array(Door),
   phase: t.string(), // "lobby", "play", "results"
   vsBot: t.boolean(), // the computer plays the monster

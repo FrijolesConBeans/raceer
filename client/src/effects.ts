@@ -1,4 +1,4 @@
-// What fights leave behind: streaks, sparks, dust, marks on the walls, spent cases, smoke and flashbangs.
+// What fights leave behind: sparks, dust, marks on the walls, spent cases, smoke and flashbangs.
 import * as THREE from "three";
 import type { Match } from "../../shared/state.ts";
 import type { Point, World } from "../../shared/world.ts";
@@ -43,9 +43,7 @@ export function effects(scene: THREE.Scene, shapes: Record<string, () => THREE.O
   const holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: holeTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, roughness: 1 }), 90); holes.count = 0; holes.frustumCulled = false; scene.add(holes); let hole = 0;
   const cases = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 6), new THREE.MeshStandardMaterial({ color: 0xc79a4a, roughness: 0.3, metalness: 0.5 }), 40); cases.count = 0; cases.frustumCulled = false; scene.add(cases);
   const spent: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; floor: number; rest: boolean }[] = []; let next = 0;
-  // Streaks are thin crossed strips, because lines are one dot wide on every screen
-  const streaks = Array.from({ length: 24 }, () => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xffdf9e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; m.visible = false; scene.add(m); return m; }); let streak = 0;
-  const X = v(0, 0, 0), Y = v(0, 0, 0), Z = v(0, 0, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = v(1, 1, 1), up = v(0, 0, 1);
+  const X = v(0, 0, 0), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), S = v(1, 1, 1), up = v(0, 0, 1);
   const flying = new Map<string, { o: THREE.Object3D; puff: number }>(), flare = new THREE.PointLight(0xf4f8ff, 0, 30, 1.2); scene.add(flare);
 
   // Where the monster's echo found someone: rings seen through walls
@@ -56,9 +54,8 @@ export function effects(scene: THREE.Scene, shapes: Record<string, () => THREE.O
     ping(at: [number, number, number][], seconds: number) { ringLeft = seconds; rings.forEach((r, i) => { r.visible = !!at[i]; if (at[i]) r.position.set(at[i][0], at[i][1] + 1.1, at[i][2]); }); },
     clear() { sparks.clear(); dust.clear(); holes.count = cases.count = 0; hole = next = 0; spent.length = 0; for (const f of flying.values()) scene.remove(f.o); flying.clear(); },
     shot(w: World, from: Point, to: Point, hit: boolean, loud: number) {
-      const m = streaks[streak++ % streaks.length], a = v(from.x, from.y, from.z), b = v(to.x, to.y, to.z), len = a.distanceTo(b); if (len < 0.05) return;
-      X.subVectors(b, a).normalize(); Y.set(-X.z, 0, X.x).normalize(); if (!Y.lengthSq()) Y.set(1, 0, 0); Z.crossVectors(X, Y);
-      M.makeBasis(X, Z, Y); m.quaternion.setFromRotationMatrix(M); m.position.copy(a).add(b).multiplyScalar(0.5); m.scale.set(len, 0.011, 1); m.visible = true; (m.material as THREE.MeshBasicMaterial).opacity = 0.5;
+      const a = v(from.x, from.y, from.z), b = v(to.x, to.y, to.z); if (a.distanceTo(b) < 0.05) return;
+      X.subVectors(b, a).normalize();
       if (hit) { for (let i = 0; i < 7; i++) dust.add({ p: b.clone(), v: v(-X.x + rnd(1.3), rnd(1.2) + 0.5, -X.z + rnd(1.3)), life: 0.35 + Math.random() * 0.3, size: 0.05 + Math.random() * 0.07, grow: 0.35, fall: 6, color: blood, fade: 0.85 }); return; }
       const n = faceAt(w, to); if (!n) return; const N = v(...n);
       for (let i = 0; i < 4 + loud * 3; i++) sparks.add({ p: b.clone().addScaledVector(N, 0.02), v: N.clone().multiplyScalar(1.5 + Math.random() * 3.5).add(v(rnd(2.4), rnd(2.4), rnd(2.4))), life: 0.12 + Math.random() * 0.22, size: 0.022, grow: -0.03, fall: 9, color: hot, fade: 1 });
@@ -71,7 +68,6 @@ export function effects(scene: THREE.Scene, shapes: Record<string, () => THREE.O
     puff(at: THREE.Vector3, dir: THREE.Vector3) { for (let i = 0; i < 2; i++) dust.add({ p: at.clone(), v: dir.clone().multiplyScalar(0.9 + Math.random()).add(v(rnd(0.15), 0.2, rnd(0.15))), life: 0.5 + Math.random() * 0.4, size: 0.05, grow: 0.32, fall: -0.2, color: grey, fade: 0.14 }); },
     bang(kind: string, p: Point) { if (kind === "flash") { flare.position.set(p.x, p.y + 0.4, p.z); flare.intensity = 900; for (let i = 0; i < 30; i++) sparks.add({ p: v(p.x, p.y + 0.1, p.z), v: v(rnd(6), Math.random() * 6, rnd(6)), life: 0.2 + Math.random() * 0.4, size: 0.05, grow: -0.04, fall: 9, color: C(0xffffff), fade: 1 }); } },
     update(m: Match | null, dt: number, now: number, cam: THREE.Vector3) {
-      for (const s of streaks) { const k = s.material as THREE.MeshBasicMaterial; if (s.visible) { k.opacity -= dt * 6; s.visible = k.opacity > 0; } }
       spent.forEach((c, i) => { if (!c.rest) { c.v.y -= 12 * dt; c.p.addScaledVector(c.v, dt); c.r.x += dt * 14; c.r.z += dt * 9; if (c.p.y < c.floor + 0.006) { c.p.y = c.floor + 0.006; if (Math.abs(c.v.y) < 0.9) { c.rest = true; c.r.set(Math.PI / 2, c.r.y, 0); } c.v.multiplyScalar(0.4); c.v.y = Math.abs(c.v.y); } M.compose(c.p, Q.setFromEuler(c.r), S.set(1, 1, 1)); cases.setMatrixAt(i, M); } }); if (spent.length) { cases.count = spent.length; cases.instanceMatrix.needsUpdate = true; }
       flare.intensity *= Math.exp(-dt * 9);
       if (ringLeft > 0) { ringLeft -= dt; for (const r of rings) { r.scale.setScalar(0.05 + 0.02 * Math.sin(now / 90)); r.material.opacity = Math.min(1, ringLeft); if (ringLeft <= 0) r.visible = false; } }

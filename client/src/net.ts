@@ -18,7 +18,7 @@ export type Hooks = {
   closed: () => void;
 };
 
-export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots";
+export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots" | "look";
 export abstract class Session {
   others = new Map<string, Other>();
   offline = false;

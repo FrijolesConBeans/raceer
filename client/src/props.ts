@@ -7,12 +7,14 @@ import type { Point } from "../../shared/world.ts";
 import { MAPS } from "../../shared/maps/index.ts";
 import { lampAt } from "./building.ts";
 import { gunCopy } from "./guns.ts";
+import { Reflector } from "three/addons/objects/Reflector.js";
+import { THINGS } from "../../shared/maps/things.ts";
 import { flatten } from "./flatten.ts";
 import { effects } from "./effects.ts";
 
 type Mats = { metal: THREE.Material };
 
-export function props(scene: THREE.Scene, { metal }: Mats) {
+export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = () => 1) {
   const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
   const paint = (c: number, rough = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: rough });
 
@@ -82,10 +84,19 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
   let w: World, fixed = new THREE.Group(), slabs: { o: THREE.Group; y: number; tall: number }[] = [], signs: ((open: boolean) => void)[] = [], gens: Record<string, THREE.MeshBasicMaterial> = {}, swings: { o: THREE.Group; k: number; strip: THREE.Mesh; bar: THREE.Group; jam: THREE.Object3D }[] = [];
   let notes: ((m: Match, code: string, host: boolean) => void)[] = [];
   /** A chalkboard on the wall of the hall. */
-  const chalk = (at: readonly number[], yaw: number, lines: (m: Match, code: string, host: boolean) => string[]) => {
+  const chalk = (at: readonly number[], yaw: number, lines: (m: Match, code: string, host: boolean) => string[], size = 1) => {
     const c = document.createElement("canvas"); c.width = 768; c.height = 512; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; let was = "";
-    const o = new THREE.Group(); o.position.set(at[0], at[1], at[2]); o.rotation.y = yaw; o.add(box(2.72, 1.88, 0.05, wood, 0, 0, 0)); const f = new THREE.Mesh(new THREE.PlaneGeometry(2.58, 1.72), new THREE.MeshBasicMaterial({ map: t, color: 0xb9b9b9 })); f.position.z = 0.03; o.add(f); fixed.add(o);
+    const o = new THREE.Group(); o.position.set(at[0], at[1], at[2]); o.rotation.y = yaw; o.scale.setScalar(size); o.add(box(2.72, 1.88, 0.05, wood, 0, 0, 0)); const f = new THREE.Mesh(new THREE.PlaneGeometry(2.58, 1.72), new THREE.MeshBasicMaterial({ map: t, color: 0xb9b9b9 })); f.position.z = 0.03; o.add(f); fixed.add(o);
     return (m: Match, code: string, host: boolean) => { const l = lines(m, code, host), k = l.join("|"); if (k === was) return; was = k; const g = c.getContext("2d")!; g.fillStyle = "#1f2b26"; g.fillRect(0, 0, 768, 512); g.fillStyle = "#e6e4da"; g.textAlign = "left"; l.forEach((s, i) => { g.font = i ? "500 44px sans-serif" : "700 76px sans-serif"; g.globalAlpha = i ? 0.88 : 1; g.fillText(s, 44, i ? 122 + i * 47 : 96, 690); }); g.globalAlpha = 1; t.needsUpdate = true; };
+  };
+  // The mirror in the hall. It draws the room a second time, so only close by, and less often on a slow machine
+  let pane: Reflector | null = null, turn = 0;
+  const mirror = (at: readonly number[], yaw: number) => {
+    if (!pane) {
+      pane = new Reflector(new THREE.PlaneGeometry(2.3, 2.3), { textureWidth: 1024, textureHeight: 576, color: 0x74797a, multisample: 2 }); const paintIt = pane.onBeforeRender;
+      pane.onBeforeRender = (r, s, c, ...rest) => { const g = pane!, far = c.position.distanceTo(g.getWorldPosition(new THREE.Vector3())); if (far > 12 || turn++ % pace()) return; g.getReflectionCamera(c).layers.enable(1); paintIt.call(g, r, s, c, ...rest); };
+    }
+    const o = new THREE.Group(); o.position.set(at[0], at[1], at[2]); o.rotation.y = yaw; pane.position.z = 0.03; o.add(pane, box(2.42, 2.42, 0.03, metal, 0, 0, 0)); for (const s of [-1, 1]) o.add(box(0.09, 2.5, 0.09, wood, s * 1.2, 0, 0.03), box(2.5, 0.09, 0.09, wood, 0, s * 1.2, 0.03)); fixed.add(o);
   };
   function load(next: World) {
     scene.remove(fixed); fixed = new THREE.Group(); scene.add(fixed); w = next; const d = w.def;
@@ -95,6 +106,11 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
       chalk(d.hall.level.at, d.hall.level.yaw, (m, _c, host) => [`Difficulty: ${m.level}`, ...({ easy: ["It misses things and tires fast"], hard: ["It notices everything", "and rarely lets go"] }[m.level as "easy"] ?? ["It learns from what you do"]), "For the computer monster only", "", host ? "Use this board to change it" : "The host picks"]),
       chalk(d.hall.start.at, d.hall.start.yaw, (m, code, host) => [m.countdown ? `Starting in ${m.countdown}` : `Room ${code}`, ...[...m.players].filter(([, p]) => !p.bot).map(([id, p]) => p.name + (id === m.host ? ", host" : "") + (p.connected ? "" : ", lost connection")).slice(0, 7), ...((n) => (n ? [n === 1 ? "1 bot" : `${n} bots`] : []))([...m.players.values()].filter((p) => p.bot).length), host ? "Use this board to start" : "The host starts the round"]),
     ] : [];
+    if (d.hall) {
+      const { mirror: m, table: t } = d.hall; mirror(m.at, m.yaw); chalk([m.at[0], 1.95, t.at[2]], t.yaw, () => ["Your look", "", "Use the table to", "change what you wear"], 0.52)(null as never, "", false);
+      // Folded clothes
+      const o = new THREE.Group(); o.position.set(t.at[0], THINGS.desk.s[1], t.at[2]); o.rotation.y = t.yaw; [[-0.42, 0x3f2c55], [-0.42, 0x8d8a7c], [-0.42, 0x2c3c48], [0.02, 0xb4521f], [0.02, 0x4a4a35], [0.45, 0x7a1f26]].forEach(([x, c], i, l) => { const n = l.slice(0, i).filter((q) => q[0] === x).length; const b = box(0.34, 0.055, 0.25, paint(c, 1), x, 0.03 + n * 0.058, 0); b.rotation.y = (i % 3) * 0.07 - 0.07; o.add(b); }); fixed.add(o);
+    }
     slabs = [d.gates.vault, ...d.gates.exits].map((g) => {
       const o = new THREE.Group(); o.position.set(...g.c); o.add(box(...g.s, doorMat)); const wide = g.s[0] > g.s[2];
       for (const y of [-0.3, 0, 0.3]) o.add(wide ? box(g.s[0] * 0.94, 0.07, g.s[2] + 0.06, metal, 0, y * g.s[1], 0) : box(g.s[0] + 0.06, 0.07, g.s[2] * 0.94, metal, 0, y * g.s[1], 0));
@@ -128,7 +144,7 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
     fx,
     /** The two boards in the waiting hall, redrawn only when something on them changes. */
     boards(m: Match, code: string, host: boolean) { for (const b of notes) b(m, code, host); },
-    /** One pellet or bullet: a streak, then a mark on the wall or a spray off whoever it hit. */
+    /** One pellet or bullet: a mark on the wall or a spray off whoever it hit. */
     shot: (from: Point, to: Point, hit: boolean, loud = 1) => fx.shot(w, from, to, hit, loud),
     update(m: Match | null, dt: number, now: number, cam: THREE.Vector3) {
       const count = m?.phase !== "lobby" && m ? m.terminals.length : 0;

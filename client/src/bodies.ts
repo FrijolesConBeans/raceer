@@ -1,6 +1,7 @@
 // The people and the monster: their models, and every move they make. People mix a real walk and run with hands and knees
 // that are worked out each frame, so any gun fits any hand. The monster is moved entirely from here.
 import * as THREE from "three";
+import { lookOf } from "../../shared/look.ts";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { deinterleaveGeometry, mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
@@ -9,7 +10,7 @@ export type Stance = { crouch: boolean; light: boolean; gun: string; long: boole
 export type Moving = { fwd: number; side: number; speed: number; pitch: number; swing: number; flinch: number; fall: number };
 type Bones = Record<string, THREE.Bone>;
 const OUTFITS = ["Casual_2", "Casual_Hoodie", "Worker", "Swat", "Adventurer", "Punk", "Suit", "Farmer"], PARTS = ["head", "body", "legs", "feet"];
-const SKIN = [[1, 1, 1], [1.2, 1.25, 1.4], [0.74, 0.68, 0.64], [0.56, 0.49, 0.48], [0.4, 0.33, 0.33]];
+const SKIN = [[1.2, 1.25, 1.4], [1, 1, 1], [0.74, 0.68, 0.64], [0.56, 0.49, 0.48], [0.4, 0.33, 0.33]];
 const STRIDE = { walk: 1.6, run: 3.3, monster: 2.5 }; // metres covered by one left and right step
 
 let people: { root: THREE.Object3D; parts: Map<string, THREE.SkinnedMesh>; clips: THREE.AnimationClip[] } | null = null, monster: THREE.SkinnedMesh | null = null, beast: THREE.Object3D | null = null;
@@ -29,12 +30,9 @@ export async function loadBodies() {
 }
 export const haveBody = (isMonster: boolean) => !!(isMonster ? monster : people);
 
-const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822519); return (h ^ (h >>> 13)) >>> 0; };
-/** The same person looks the same on every screen, because their look comes from who they are. */
-export const lookOf = (id: string) => { const n = hash(id); return { parts: PARTS.map((p, i) => `${OUTFITS[(n >>> (i * 3)) % OUTFITS.length]}:${p}`), skin: (n >>> 13) % SKIN.length }; };
 const dressed = new Map<string, THREE.BufferGeometry>();
-function dress(id: string) {
-  const look = lookOf(id), key = look.parts.join() + look.skin, have = dressed.get(key); if (have) return have;
+function dress(id: string, worn: string) {
+  const n = lookOf(id, worn), look = { parts: PARTS.map((p, i) => `${OUTFITS[n[i]]}:${p}`), skin: n[4] }, key = look.parts.join() + look.skin, have = dressed.get(key); if (have) return have;
   const g = mergeGeometries(look.parts.map((p) => {
     const m = people!.parts.get(p)!, c = m.geometry.clone(), col = c.getAttribute("color"), tone = SKIN[look.skin];
     for (let i = 0; i < (m.userData.skin ?? m.geometry.userData.skin ?? 0); i++) col.setXYZ(i, Math.min(1, col.getX(i) * tone[0]), Math.min(1, col.getY(i) * tone[1]), Math.min(1, col.getZ(i) * tone[2]));
@@ -61,9 +59,9 @@ function reach(upper: THREE.Object3D, lower: THREE.Object3D, low: number, to: TH
   lower.getWorldPosition(B); E.set(0, 1, 0).transformDirection(lower.matrixWorld); C.copy(A).addScaledVector(D, far).sub(B).normalize(); turn(lower, Q.setFromUnitVectors(E, C));
 }
 
-export function person(id: string) {
+export function person(id: string, look = "") {
   const inner = new THREE.Group(), rig = clone(people!.root), first = people!.parts.values().next().value!, bones: Bones = {}; rig.traverse((o) => { bones[o.name] = o as THREE.Bone; });
-  const material = cloth(0xf2ece0), mesh = new THREE.SkinnedMesh(dress(id), material); mesh.castShadow = mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
+  const material = cloth(0xf2ece0), mesh = new THREE.SkinnedMesh(dress(id, look), material); mesh.castShadow = mesh.receiveShadow = true; mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 1.7);
   mesh.bind(new THREE.Skeleton(first.skeleton.bones.map((b) => bones[b.name]), first.skeleton.boneInverses), new THREE.Matrix4()); inner.add(rig, mesh); inner.rotation.y = Math.PI; inner.scale.setScalar(0.97);
   const mixer = new THREE.AnimationMixer(rig), acts = Object.fromEntries(people!.clips.map((c) => { const a = mixer.clipAction(c); a.setEffectiveWeight(0); if (c.name === "Death") { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } return [c.name, a]; })), weight: Record<string, number> = { Idle: 1 };
   const x = new THREE.Vector3(), ahead = new THREE.Vector3(), chest = new THREE.Vector3(), to = new THREE.Vector3(), pole = new THREE.Vector3(), foot = [new THREE.Vector3(), new THREE.Vector3()];

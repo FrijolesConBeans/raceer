@@ -3,6 +3,7 @@ import { add, everything, fresh, gear, gunSlot, list, partsKey, remove, setGear,
 import { Bot } from "./bot.ts";
 import { Mate } from "./mate.ts";
 import { random } from "./circuit.ts";
+import { readLook } from "./look.ts";
 import { computers, lootRound } from "./loot.ts";
 import { MAPS, placeOf, world } from "./maps/index.ts";
 import { checkPuzzle } from "./puzzles.ts";
@@ -60,7 +61,7 @@ export const shutDoors = (m: Match): Solid[] => envFor(m, { monster: false }).sh
 export const eyeOf = (p: { x: number; y: number; z: number; crouch: boolean; monster: boolean }): Point => ({ x: p.x, y: p.y + (p.monster ? MONSTER.standEye : p.crouch ? HUMAN.crouchEye : HUMAN.standEye), z: p.z });
 
 export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: number } | { kind: "sabotage"; what: "exits" | "vault" } | { kind: "save"; id: string }
-  | { kind: "start" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string };
+  | { kind: "start" } | { kind: "look" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string };
 /** Still in the building: standing or down. */
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 
@@ -81,6 +82,7 @@ export function usable(m: Match, p: Player): Use | null {
   }
   const hall = m.phase === "lobby" ? def.hall : undefined;
   if (hall) for (const kind of ["start", "map", "level"] as const) { const { at } = hall[kind]; if (Math.abs(p.x - at[0]) < 1.5 && Math.abs(p.z - at[2]) < 2.4 && near(at[0], at[2], 3) < Infinity) return m.players.get(m.host) === p ? { kind } : null; }
+  if (hall) { const { at } = hall.table; if (Math.hypot(p.x - at[0], p.z - at[2]) < ROUND.reach && near(at[0], at[2], ROUND.reach) < Infinity) return { kind: "look" }; }
   let best: Use | null = null, far = Infinity;
   const eye = eyeOf(p), shut = shutDoors(m); // nothing is reached through a shut door
   m.items.forEach((i, id) => { const d = near(i.x, i.z, ROUND.reach); if (d < far && Math.abs(i.y - p.y) < 1.9 && !shut.some((s) => enters(s, eye, { x: i.x, y: i.y + 0.1, z: i.z }) >= 0)) { far = d; best = { kind: "item", id }; } });
@@ -200,7 +202,7 @@ export class Game {
     }
     if (alive(p) && this.state.phase === "play") this.drop(p);
     this.stopUsing(p, id);
-    this.state.players.delete(id); this.seats.delete(id); this.pickHost(); this.fill();
+    this.state.looks.delete(id); this.state.players.delete(id); this.seats.delete(id); this.pickHost(); this.fill();
   }
 
   ready(id: string, yes: boolean) { const p = this.state.players.get(id); if (p && this.state.phase === "lobby") p.ready = yes; }
@@ -238,6 +240,9 @@ export class Game {
     p.using = ""; t.user = ""; t.state = "jammed"; t.left = ROUND.jam; t.seed = this.seed(); this.jams.set(spot, ROUND.jam);
     this.emit({ e: "fail", id, spot }); this.noise(p, 200);
   }
+
+  /** What someone wears. Only before a round, and only things that exist. */
+  dress(id: string, look: unknown) { if (this.state.players.has(id) && this.state.phase === "lobby" && readLook(look)) this.state.looks.set(id, look as string); }
 
   /** The monster picks its powers before the round. */
   kit(id: string, kit: unknown) {
@@ -400,7 +405,7 @@ export class Game {
     if (!p.monster) { seat.strode += Math.hypot(p.x - x, p.z - z); if (seat.strode > SOUND.stride) { seat.strode = 0; if (!p.crouch) this.noise(p, p.sprint ? 15 : 7); } }
 
     // Walking off breaks off anything but a bandage; so does pressing a button for something else
-    const off = p.using && ((p.using !== "h:bandage" && Math.hypot(i.mx, i.mz) > 0.3) || (p.using[0] === "t" && pressed & USE) || (p.using[0] === "h" && pressed & (FIRE | USE | SWAP)) || (p.using[0] === "r" && !(i.buttons & USE)) || ((p.using[0] === "d" || p.using[0] === "b") && pressed & USE));
+    const off = p.using && ((p.using !== "h:bandage" && Math.hypot(i.mx, i.mz) > 0.3) || (p.using[0] === "t" && pressed & USE) || (p.using[0] === "h" && pressed & (FIRE | USE | SWAP)) || (p.using[0] === "r" && !(i.buttons & USE)) || ((p.using[0] === "d" || p.using[0] === "b" || p.using[0] === "l") && pressed & USE));
     if (off) { this.stopUsing(p, id); if (pressed & (USE | FIRE)) return; }
     if (p.monster) this.hunt(id, p, seat, i, pressed, leaping); else this.survive(id, p, seat, i, pressed);
   }
@@ -420,6 +425,7 @@ export class Game {
       else if (u?.kind === "door") this.useDoor(p, seat, u.door);
       else if (u?.kind === "hide") return this.hide(id, p, seat, u.hide);
       else if (u?.kind === "bench") this.begin(p, seat, `b${u.bench}`);
+      else if (u?.kind === "look") this.begin(p, seat, "look");
       else if (u?.kind === "ask") { const q = m.players.get(u.id)!, off = q.follow === id, yes = this.seats.get(u.id)!.mate?.told(this, u.id, q, id) ?? false; this.emit({ e: "answer", id: u.id, to: id, yes, off }); }
     }
     if (m.phase === "lobby") return this.gun(id, p, seat, i, pressed);

@@ -4,6 +4,7 @@ import { Game } from "../shared/match.ts";
 import { world } from "../shared/maps/index.ts";
 import { FIRE, USE, RELOAD, type Input } from "../shared/sim.ts";
 import { WEAPONS } from "../shared/items.ts";
+import { LOOK, givenLook, lookOf, readLook } from "../shared/look.ts";
 import type { GameEvent } from "../shared/state.ts";
 
 const def = world("lobby").def;
@@ -33,4 +34,14 @@ test("hall: only the host starts the round or changes the map, and the next pers
   const s = def.hall!.map.at; r.stand("b", s[0], s[2] + 1.2, 0); r.run(1, { yaw: 0 }, "b"); r.run(1, { yaw: 0, buttons: USE }, "b"); assert.equal(r.m.map, "bunker");
   r.stand("a", s[0], s[2] + 1.2, 0); r.run(1, { yaw: 0 }); r.run(1, { yaw: 0, buttons: USE }); assert.equal(r.m.map, "hospital");
   r.g.leave("a"); assert.equal(r.m.host, "b"); r.g.go("b"); r.run(1, {}, "b"); assert.equal(r.m.countdown, 3); r.g.join("c", ""); r.run(200, {}, "b"); assert.equal(r.m.phase, "play");
+});
+test("hall: anyone can change their look at the table, everyone keeps it into the round, and nonsense is ignored", () => {
+  const r = room(), t = def.hall!.table; r.stand("b", t.at[0] + 0.9, t.at[2], Math.PI / 2); r.run(2, {}, "b"); r.run(1, { buttons: USE }, "b"); assert.equal(r.m.players.get("b")!.using, "look");
+  for (const bad of ["9,0,0,0,0", "1,2,3", "1,1,1,1,1.5", "", null, 7, "a,b,c,d,e", "-1,0,0,0,0"]) r.g.dress("b", bad); assert.equal(r.m.looks.get("b"), undefined);
+  r.g.dress("b", "5,1,0,2,4"); assert.equal(r.m.looks.get("b"), "5,1,0,2,4"); r.run(1, {}, "b"); r.run(1, { buttons: USE }, "b"); assert.equal(r.m.players.get("b")!.using, "");
+  r.g.go("a"); r.run(60 * 4); assert.equal(r.m.phase, "play"); const b = r.m.players.get("b")!; assert.equal(r.m.looks.get("b"), "5,1,0,2,4"); assert.equal(b.using, ""); r.g.dress("b", "0,0,0,0,0"); assert.equal(r.m.looks.get("b"), "5,1,0,2,4");
+  assert.deepEqual(lookOf("x", "nope"), givenLook("x")); for (let i = 0; i < 200; i++) assert.ok(readLook(givenLook(`id${i}`).join())); assert.equal(LOOK.length, 5);
+});
+test("hall: the mirror and table can be walked up to, clear of furniture", () => {
+  const w = world("lobby"), { mirror, table } = def.hall!; for (const [a, d] of [[mirror, 1], [mirror, 2.7], [table, 0.9]] as const) assert.ok(w.fits({ x: a.at[0] + Math.sin(a.yaw) * d, y: 0, z: a.at[2] + Math.cos(a.yaw) * d }), String(d));
 });
