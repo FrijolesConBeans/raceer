@@ -124,6 +124,8 @@ export function start() {
 }
 // Any real tap, click or key unlocks sound. A controller button doesn't count for browsers, and joining a room is too late.
 for (const e of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(e, start, { capture: true, passive: true });
+/** Where music.ts plugs in, once sound is allowed. It goes through the volume and limiter like everything else. */
+export const output = () => (ctx?.state === "running" ? master : null);
 /** "off" until the first tap, "blocked" if the browser still refuses. */
 export const status = () => (!ctx ? "off" : ctx.state === "running" ? "on" : "blocked");
 

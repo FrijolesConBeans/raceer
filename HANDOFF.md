@@ -75,7 +75,8 @@ Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunt
 - **On screen:** `client/src/stands.ts` (wall guns, machines, box, bench, planks, power-ups), money and perks in `purse` in hud.ts. Money and perks live in lists on `Match`, because a player record is full.
 - No round can stall: `stray` moves one that is stuck, `by` finds open floor near someone squeezed behind furniture, and the 1911 has endless rounds, shown as ∞ (Gus, Dec 31).
 - Pretend players last about 8 rounds alone, 9 with 3 bots, on normal. No real person has played it.
-- Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors, sounds of its own.
+- **Music** (`client/src/music.ts`, `client/public/audio/music/`): Gus's two ChatGPT packs, Zombies only. Quiet tracks until something is within 13 m of you, then combat tracks; a stalker doesn't set it off. Each kind carries on where it left off. Eleanor's Answer plays when the game is over and is meant for the quest ending too. Its own Music row in the settings, on top of Volume.
+- Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors.
 
 ## Wall maps
 `plans()` in kit.ts hangs "plan" boards in halls and lobbies on its own dice, so nothing else in a map moves. `client/src/plans.ts` draws one sheet per floor and a red arrow per board that points the way the reader faces.

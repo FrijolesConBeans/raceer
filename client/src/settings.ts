@@ -10,10 +10,11 @@ export type Settings = Stock & {
   quality: "auto" | "sharp" | "fast";
   calm: boolean; // less motion
   volume: number; // 0 to 1
+  music: number; // 0 to 1, on top of the volume
   vrTurn: "snap" | "smooth"; vrHand: "right" | "left"; // the hand that holds the gun
 };
 const KEY = "below.settings";
-export const settings: Settings = { sensitivity: 1, assist: true, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9, vrTurn: "snap", vrHand: "right", stockUp: 0, stockSide: 0, stockOut: 0, stockTilt: 0, stockAngle: 0, stockRoll: 0 };
+export const settings: Settings = { sensitivity: 1, assist: true, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9, music: 0.8, vrTurn: "snap", vrHand: "right", stockUp: 0, stockSide: 0, stockOut: 0, stockTilt: 0, stockAngle: 0, stockRoll: 0 };
 // Storage can be blocked (private windows, school machines); the defaults still work
 try { const old = JSON.parse(localStorage.getItem(KEY) ?? "{}"); for (const k of Object.keys(settings) as (keyof Settings)[]) if (typeof old[k] === typeof settings[k]) (settings as Record<string, unknown>)[k] = old[k]; } catch {}
 
@@ -31,7 +32,7 @@ function save() {
 const box = document.getElementById("settings")!, volume = document.getElementById("volume") as HTMLInputElement | null;
 type Choice = [label: string, on: () => boolean, apply: () => void];
 type Row = [name: string, choices: Choice[], value?: () => string, vr?: boolean];
-const step = (k: "sensitivity" | "volume", by: number, lo: number, hi: number) => () => { settings[k] = Math.round(Math.max(lo, Math.min(hi, settings[k] + by)) * 100) / 100; };
+const step = (k: "sensitivity" | "volume" | "music", by: number, lo: number, hi: number) => () => { settings[k] = Math.round(Math.max(lo, Math.min(hi, settings[k] + by)) * 100) / 100; };
 const pick = <K extends "assist" | "invert" | "camera" | "quality" | "calm" | "vrTurn" | "vrHand">(k: K, label: string, v: Settings[K]): Choice => [label, () => settings[k] === v, () => { settings[k] = v; }];
 const ROWS: Row[] = [
   ["Look sensitivity", [["minus", () => false, step("sensitivity", -0.25, 0.25, 3)], ["plus", () => false, step("sensitivity", 0.25, 0.25, 3)]], () => `${Math.round(settings.sensitivity * 100)}%`],
@@ -41,6 +42,7 @@ const ROWS: Row[] = [
   ["Picture quality", [pick("quality", "Auto", "auto"), pick("quality", "Sharp", "sharp"), pick("quality", "Fast", "fast")]],
   ["Reduce motion", [pick("calm", "Off", false), pick("calm", "On", true)]],
   ["Volume", [["minus", () => false, step("volume", -0.1, 0, 1)], ["plus", () => false, step("volume", 0.1, 0, 1)]], () => `${Math.round(settings.volume * 100)}%`],
+  ["Music", [["minus", () => false, step("music", -0.1, 0, 1)], ["plus", () => false, step("music", 0.1, 0, 1)]], () => `${Math.round(settings.music * 100)}%`],
   // Only shown where there is a headset. The same numbers can be set inside it, with the gun in your hands
   ["VR turning", [pick("vrTurn", "Snap", "snap"), pick("vrTurn", "Smooth", "smooth")], undefined, true],
   ["VR gun hand", [pick("vrHand", "Right", "right"), pick("vrHand", "Left", "left")], undefined, true],

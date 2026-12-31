@@ -7,6 +7,7 @@ import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/i
 import { price } from "../../shared/horde.ts";
 import { BOOSTS, PERKS, DT, HUD, HUMAN, HUNTED, PAWNS, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
+import { music, nowPlaying } from "./music.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawHud, flash, nextGear, say } from "./hud.ts";
@@ -571,6 +572,7 @@ function frame(now: number) {
     if (on) { world.zoom(1.3); const wide = Math.tan((cam.fov * Math.PI) / 360) * cam.aspect; cam.position.set(at.at[0] + nx * 0.3, 1.02, at.at[2] + nz * 0.3); cam.rotation.set(-0.03, at.yaw + Math.PI - (cam.aspect > 1 ? Math.atan(wide * 0.42) : 0), 0); }
     if (on !== !!fitting) { fitting = on ? 1 : 0; if (on) cam.layers.enable(1); else cam.layers.disable(1); }
   }
+  music(session?.state ?? null, cam.position, dt);
   audio.listen(map, cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x, session ? shutDoors(session.state) : undefined);
   if (walker && playing()) walker.update(dt);
   world.marker.visible = !!walker && toggles.fly; if (walker) world.marker.position.set(walker.at.x, walker.at.y + 1, walker.at.z);
@@ -665,4 +667,4 @@ const said = new Map<string, string>();
 function put(id: string, t: string) { if (said.get(id) === t) return; said.set(id, t); $(id).textContent = t; }
 show();
 flat();
-if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio } });
+if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio, nowPlaying } });
