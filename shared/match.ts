@@ -734,6 +734,8 @@ export class Game {
       const pitch = pitch0 + off * Math.sin(turn), yaw = yaw0 + (off * Math.cos(turn)) / Math.cos(pitch0), c = Math.cos(pitch);
       const b = { x: a.x - Math.sin(yaw) * c * range, y: a.y + Math.sin(pitch) * range, z: a.z - Math.cos(yaw) * c * range };
       let t = this.world.firstHit(a, b, shut), who: (typeof targets)[number] | null = null;
+      // A line that long skips its own first few centimetres, and a hand can be closer to a wall than any eye
+      if (i.aim) { const near = this.world.firstHit(a, { x: a.x + (b.x - a.x) / range, y: a.y + (b.y - a.y) / range, z: a.z + (b.z - a.z) / range }, shut); if (near < 1) t = Math.min(t, near / range); }
       for (const q of targets) { const at = enters(q.box, a, b); if (at >= 0 && at < t) { t = at; who = q; } }
       for (const s of boards) { const at = enters(s, a, b); if (at >= 0 && at < t) { t = at; struck = true; } }
       to.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t]);

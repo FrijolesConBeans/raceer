@@ -61,11 +61,11 @@ function show(kind: string, parts: string): Shown {
 // ---- the two hands
 
 const TRIGGER = 0, SQUEEZE = 1, STICK = 3, LOW = 4, HIGH = 5; // LOW is A or X, HIGH is B or Y
-type Hand = { side: "left" | "right"; at: THREE.Vector3; turn: THREE.Quaternion; seen: boolean; pad: Gamepad | null; now: boolean[]; was: boolean[]; x: number; y: number; spaces: { ray: THREE.Group; grip: THREE.Group } | null; fist: THREE.Group };
+type Hand = { side: "left" | "right"; at: THREE.Vector3; turn: THREE.Quaternion; seen: boolean; lost: number; pad: Gamepad | null; now: boolean[]; was: boolean[]; x: number; y: number; spaces: { ray: THREE.Group; grip: THREE.Group } | null; fist: THREE.Group };
 const hit = (h: Hand, b: number) => h.now[b] && !h.was[b];
-function read(h: Hand) {
-  h.was = h.now; h.now = []; h.x = h.y = 0; h.seen = !!h.spaces?.ray.visible && h.spaces.grip.visible; const b = h.pad?.buttons;
-  if (h.seen) { h.at.copy(h.spaces!.grip.position); h.turn.copy(h.spaces!.ray.quaternion); } // held at the palm, pointing where the controller points
+function read(h: Hand, dt: number) {
+  h.was = h.now; h.now = []; h.x = h.y = 0; const see = !!h.spaces?.ray.visible && h.spaces.grip.visible; h.lost = see ? 0 : h.lost + dt; h.seen = !!h.spaces && h.lost < 0.4; /* on a gunstock the controllers hide each other for a moment: they stay where they were last seen */ const b = h.pad?.buttons;
+  if (see) { h.at.copy(h.spaces!.grip.position); h.turn.copy(h.spaces!.ray.quaternion); } // held at the palm, pointing where the controller points
   if (!b) return;
   // Firm to press and easy to keep, so a squeeze that wavers doesn't drop the gun
   h.now[TRIGGER] = (b[0]?.value ?? 0) > (h.was[TRIGGER] ? 0.35 : 0.6); h.now[SQUEEZE] = (b[1]?.value ?? 0) > (h.was[SQUEEZE] ? 0.25 : 0.5);
@@ -83,14 +83,14 @@ export async function enterVR(o: Host) {
   const session = await navigator.xr!.requestSession("immersive-vr", { requiredFeatures: ["local-floor"], optionalFeatures: ["layers"] });
   let ready = false, done = false;
   xr.enabled = true; xr.setFramebufferScaleFactor(settings.quality === "fast" ? 0.7 : settings.quality === "sharp" ? 1 : 0.85);
-  const cleanUp: (() => void)[] = []; session.addEventListener("end", () => { done = true; renderer.setAnimationLoop(null); xr.enabled = false; ride(false); cleanUp.forEach((f) => f()); o.ended(); dispatchEvent(new Event("resize")); });
+  const cleanUp: (() => void)[] = []; session.addEventListener("end", () => { done = true; renderer.setAnimationLoop(null); xr.enabled = false; ride(false); cleanUp.forEach((f) => f()); o.ended(); setTimeout(() => dispatchEvent(new Event("resize"))); });
 
   // ---- the player's own space: everything the headset measures is in here
   const rig = new THREE.Group(), eye = new THREE.PerspectiveCamera(75, 1, world.camera.near, world.camera.far), glow: THREE.MeshStandardMaterial[] = []; rig.add(eye); scene.add(rig);
-  const hand = (side: "left" | "right"): Hand => { const f = glowing(fist(side === "right" ? 1 : -1, side === "left"), glow) as THREE.Group; f.remove(f.children.at(-1)!); /* no sleeve: nobody knows where his elbow is */ rig.add(f); f.visible = false; return { side, at: new THREE.Vector3(), turn: new THREE.Quaternion(), seen: false, pad: null, now: [], was: [], x: 0, y: 0, spaces: null, fist: f }; };
+  const hand = (side: "left" | "right"): Hand => { const f = glowing(fist(side === "right" ? 1 : -1, side === "left"), glow) as THREE.Group; f.remove(f.children.at(-1)!); /* no sleeve: nobody knows where his elbow is */ rig.add(f); f.visible = false; return { side, at: new THREE.Vector3(), turn: new THREE.Quaternion(), seen: false, lost: 9, pad: null, now: [], was: [], x: 0, y: 0, spaces: null, fist: f }; };
   const hands = { left: hand("left"), right: hand("right") };
   for (const i of [0, 1]) { const ray = xr.getController(i), grip = xr.getControllerGrip(i);
-    ray.addEventListener("connected", (e) => { const s = (e as unknown as { data: XRInputSource }).data, h = hands[s.handedness as "left"]; if (!h || s.hand) return; h.pad = s.gamepad ?? null; h.spaces = { ray, grip }; });
+    ray.addEventListener("connected", (e) => { const s = (e as unknown as { data: XRInputSource }).data, h = hands[s.handedness as "left"]; if (!h || s.hand) return; h.pad = s.gamepad ?? null; h.spaces = { ray, grip }; h.lost = 9; });
     ray.addEventListener("disconnected", () => { for (const h of Object.values(hands)) if (h.spaces?.ray === ray) { h.spaces = null; h.pad = null; } }); }
 
   // Lighter work for a headset: one torch without a shadow, one light for a friend's
@@ -170,12 +170,12 @@ export async function enterVR(o: Host) {
   }
 
   /** The head and hands, as the headset has them this very frame. */
-  function poses() {
+  function poses(dt: number) {
     const c = xr.getCamera().cameras; if (c.length) { headWas.copy(head); head.copy(c[0].position); if (c[1]) head.add(c[1].position).multiplyScalar(0.5); headTurn.copy(c[0].quaternion); }
     facing = facingOf(headTurn);
     if (first && c.length) { first = false; stand = head.y; headWas.copy(head); lean.set(0, 0, 0); wrote = NaN; }
     stand = Math.max(stand, Math.min(head.y, 2.1)); stoop = stooped(stoop, head.y, stand);
-    read(hands.left); read(hands.right);
+    read(hands.left, dt); read(hands.right, dt);
   }
 
   /** Puts the player's space where the rules say the body is, then everything he holds. */
@@ -267,7 +267,7 @@ export async function enterVR(o: Host) {
     eye, rig, session, muzzle, barrel, lamp, ahead,
     go() { ready = true; ride(true); }, end: () => session.end(),
     /** Start of the frame: where the head and hands are and what is pressed. Sets the view. */
-    read(dt: number) { poses(); input(dt); },
+    read(dt: number) { poses(dt); input(dt); },
     place,
     /** This tick's input, the same as everyone's, with the barrel added while a gun is held. */
     sample(seq: number): Input {
