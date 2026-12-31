@@ -8,6 +8,7 @@ const LOOKS: Record<string, Partial<Look>> = {
 };
 export function lobby(): MapDef {
   const k = new Kit(-11, -7, 11, LOOKS), guns: Spot[] = [], map_: [number, number][] = []; let wall: Spot = [0, 0, 0], glass: Spot = [0, 0, 0], table: Spot = [0, 0, 0], shop: Spot = [0, 0, 0];
+  k.bright = true;
   k.room("hall", 0, "Preparation hall", "prep", [[0, 0, 11, 7]]); k.room("guns", 0, "Gun room", "gunroom", [[11, 3, 5, 4]]); k.room("range", 0, "Shooting range", "range", [[16, -5, 5, 12]]);
   k.link("hall", "guns", "wide", 0.5); k.link("guns", "range", "wide", 0.5);
   const map = k.finish("lobby", "The hall", { spawn: "hall", marks: [], custom: (kit) => {
@@ -17,9 +18,9 @@ export function lobby(): MapDef {
     // A mirror on the left wall as you arrive, with the dressing table beside it and clear floor in front of both
     const x = kit.X(0) + 0.17, z1 = kit.Z(0) + 4.3; glass = [x, 1.28, z1]; table = [x + 0.02 + THINGS.desk.s[2] / 2, 0, z1 + 2.3];
     kit.put(hall, "desk", table[0], table[2], Math.PI / 2); hall.taken.push({ x0: x - 0.3, x1: x + 3.4, z0: z1 - 1.7, z1: table[2] + 1.1, soft: false, h: 3 });
-    // The shop: a counter on the right wall, with its sign over it and shelves of kit either side
-    const sx = kit.X(11) - 0.16, sz = kit.Z(0) + 3.1; shop = [sx - d / 2 - 0.02, 0, sz]; for (const o of [-w / 2, w / 2]) kit.put(hall, "counter", shop[0], sz + o, -Math.PI / 2); map_.push([sx - 0.02, sz]);
-    hall.taken.push({ x0: sx - 2.6, x1: sx + 0.3, z0: sz - w - 0.2, z1: sz + w + 0.2, soft: false, h: 3 });
+    // The shop: a gun rack on the right wall under its sign, vests to one side and ammunition to the other
+    const sx = kit.X(11) - 0.16, sz = kit.Z(0) + 3.1; shop = [sx - 0.25, 0, sz]; kit.put(hall, "gunrack", shop[0], sz, -Math.PI / 2); kit.put(hall, "vest", shop[0], sz - 1.35, -Math.PI / 2); kit.put(hall, "vest", shop[0], sz - 2.05, -Math.PI / 2); kit.put(hall, "ammocrates", sx - 0.42, sz + 1.7, -Math.PI / 2); map_.push([sx - 0.02, sz]);
+    hall.taken.push({ x0: sx - 2.6, x1: sx + 0.3, z0: sz - 2.5, z1: sz + 2.5, soft: false, h: 3 });
     // Every gun lies on one long counter
     const n = Math.floor(8.6 / w), x0 = kit.X(11) + 5 - (n * w) / 2, z = kit.Z(3) + 0.16 + d / 2;
     for (let i = 0; i < n; i++) kit.put(g, "counter", x0 + (i + 0.5) * w, z, 0);

@@ -29,6 +29,7 @@ export class Kit {
   rooms: R[] = []; private byId = new Map<string, R>(); private grid = new Map<number, Map<number, R>>();
   private holes = new Map<string, Hole[]>(); private cuts = new Map<number, Way>(); private locks = new Set<number>();
   private links: { a: string; b: string; way: Way; at: number; lock?: Clearance }[] = [];
+  bright = false; // every lamp works, for the hall where people wait
   boxes: Box[] = []; props: Prop[] = []; lamps: KitLamp[] = []; doors: DoorDef[] = []; hides: Facing[] = []; terminals: Facing[] = []; benches: Facing[] = [];
   private gates: Record<string, Box> = {}; private signs: Record<string, Facing> = {}; private tops: { at: Spot; room: R }[] = [];
   private seed: number;
@@ -324,7 +325,7 @@ export class Kit {
     const tired = (from: number, hall: boolean, light: string) => { // a pool of light, a weak service lamp, or nothing. Never more than two dark ones in a row down a passage, and never a room without any
       const out = this.lamps.splice(from); let dark = 0, lit = 0;
       out.forEach((l, i) => {
-        if (l.red) { this.lamps.push(l); lit++; return; } const p = chance(l.at, 1), last = i === out.length - 1 && !lit, most = hall ? 2 : 1, off = hall ? 0.42 : light === "lit" ? 0.1 : 0.28, weak = off + (hall ? 0.24 : 0.2);
+        if (l.red) { this.lamps.push(l); lit++; return; } const p = chance(l.at, 1), last = i === out.length - 1 && !lit, most = hall ? 2 : 1, off = this.bright ? -1 : hall ? 0.42 : light === "lit" ? 0.1 : 0.28, weak = off + (hall ? 0.24 : 0.2);
         if (p < off && dark < most && !last) { dark++; this.props.push({ kind: l.cold ? "deadtube" : "deadbulb", at: [l.at[0], l.at[1] + 0.3, l.at[2]], yaw: 0 }); return; }
         dark = 0; lit++; this.lamps.push(p < weak ? { ...l, cold: hall ? undefined : l.cold, power: (l.power ?? 1) * 0.4 } : l);
       });
