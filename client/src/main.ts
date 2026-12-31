@@ -23,6 +23,7 @@ import { Net, Practice, where, type Hooks, type Session, type Snap } from "./net
 import { closePuzzle, isPuzzleOpen, openPuzzle, puzzleAct, puzzleTime } from "./puzzle.ts";
 import { tapeMarks } from "./camcorder.ts";
 import { build } from "./scene.ts";
+import { GLOOM } from "./power.ts";
 import { Walker } from "./walker.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -454,6 +455,7 @@ function tickOnce() {
 /** Who to watch after you're out: humans still inside. */
 function next() { const l = [...(session?.others ?? [])].filter(([, o]) => !o.p.monster && o.p.status === "up").map(([id]) => id); return l.length ? l[(l.indexOf(watch) + 1) % l.length] : ""; }
 
+const crowd: { x: number; y: number; z: number }[] = [];
 let last = performance.now(), seen = 0; // behind the board the building is drawn every third frame, which is plenty for its edges
 function frame(now: number) {
   requestAnimationFrame(frame);
@@ -524,14 +526,15 @@ function frame(now: number) {
   const reach = p?.lunge ? 1 : Math.sin(clawed * Math.PI) - windup * 0.45;
   world.claws.forEach((c, i) => { const s = i ? 1 : -1; c.visible = hunter && !out; c.position.set(s * (r * 1.1 - reach * 0.12) + sx, -0.34 - sy + reach * 0.17, -0.5 - reach * 0.18); c.rotation.set(reach * 0.35, s * (0.15 - reach * 0.4), 0); });
   // The camera's exposure: a wall right in front of you doesn't bleach the picture
-  { const f = cam.getWorldDirection(cam.position.clone()), a = cam.position, far = map.firstHit(a, { x: a.x + f.x * 7, y: a.y + f.y * 7, z: a.z + f.z * 7 }, session ? shutDoors(session.state) : undefined) * 7; glare += (Math.min(1, 0.12 + far / 6) - glare) * Math.min(1, dt * 7); }
-  world.beam.intensity = (toggles.light && !hunter && !out && !(p && p.hidden >= 0)) || mode === "none" ? 95 * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) : 0;
-  gloom += ((now < darkUntil && !hunter ? 0 : session?.state.stage === "escape" ? 0.3 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom); if (now < staticUntil) tear = Math.max(tear, 0.35);
+  { const f = cam.getWorldDirection(cam.position.clone()), a = cam.position, far = map.firstHit(a, { x: a.x + f.x * 10, y: a.y + f.y * 10, z: a.z + f.z * 10 }, session ? shutDoors(session.state) : undefined) * 10; glare += (Math.min(1, 0.05 + (Math.min(far, 10) / 10) ** 1.15) - glare) * Math.min(1, dt * 7); }
+  world.beam.intensity = (toggles.light && !hunter && !out && !(p && p.hidden >= 0)) || mode === "none" ? GLOOM.beam * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) : 0;
+  gloom += ((now < darkUntil && !hunter ? 0 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom); if (now < staticUntil) tear = Math.max(tear, 0.35);
   world.flash.intensity *= Math.exp(-dt * 26);
   { const u = world.tape, hp = p && !hunter && p.maxHp ? p.hp / p.maxHp : 1; const shut = p && p.hidden >= 0 && !out ? 1 : 0; u.slats.value += (shut - u.slats.value) * Math.min(1, dt * 10); u.glitch.value = calm.matches ? 0 : tear; u.white.value = Math.min(1, dazzle); u.low.value += ((p && !out && hp < 0.4 ? (0.4 - hp) * 1.6 : p?.status === "down" ? 0.8 : 0) - u.low.value) * Math.min(1, dt * 3); }
 
   const m = session?.state ?? null;
-  things.update(m, dt, now, cam.position);
+  things.update(m, dt, now, cam.position); crowd.length = 0; for (const l of [people, swarm]) for (const a of l.values()) if (a.root.visible) crowd.push(a.root.position); if (mode !== "none") crowd.push({ x: body.x, y: body.y, z: body.z });
+  world.mood(m, dt, now, calm.matches, things.swung, crowd, m ? shutDoors(m) : []);
   if (m && phase() === "lobby") things.boards(m, session!.code, host());
   let near = 99, swarmNear = 99;
   if (session) {
@@ -576,8 +579,8 @@ function frame(now: number) {
   drawBubbles(cam, (id) => { const o = session?.others.get(id), a = people.get(id); return !hunter && !menu && o?.p.status === "up" && a?.root.visible ? a.root.position.clone().setY(a.root.position.y + 2.5) : null; }, (q) => map.firstHit(cam.position, { x: q.x, y: q.y - 0.9, z: q.z }, m ? shutDoors(m) : undefined) === 1, (id) => session?.others.get(id)?.p.asks === session!.id);
   world.alarm.position.set(map.def.gates.vault.c[0], 3.2, map.def.gates.vault.c[2]); world.alarm.intensity = m?.vault === "closing" ? 30 + 26 * Math.sin(now / 160) : m?.lockLeft ? 9 + 7 * Math.sin(now / 420) : 0;
 
-  // Emergency lighting: a red beacon turning over your head, wherever you are
-  if (m?.stage === "escape" && phase() === "play") { world.alarm.position.set(cam.position.x + Math.sin(now / 420) * 2.2, cam.position.y + 1, cam.position.z + Math.cos(now / 420) * 2.2); world.alarm.intensity = calm.matches ? 3.5 : 3.6 + 2 * Math.sin(now / 420); }
+  // Emergency lighting: the nearest red lamp turns, so its light sweeps along the walls
+  if (m?.stage === "escape" && phase() === "play") { const at = world.beacon(cam.position.x, cam.position.y, cam.position.z); world.alarm.intensity = at ? (calm.matches ? 2.5 : 4) : 0; if (at) world.alarm.position.set(at[0] + (calm.matches ? 0 : Math.sin(now / 420) * 0.9), at[1] - 0.25, at[2] + (calm.matches ? 0 : Math.cos(now / 420) * 0.9)); }
   const goal = out ? null : needed(); drawMarker(map, m!, cam, body, goal?.at ?? null, dt);
   tape(mode === "play" && phase() === "play" && !menu ? (ROUND.maxSeconds - m!.roundLeft) : null);
   // Words on screen

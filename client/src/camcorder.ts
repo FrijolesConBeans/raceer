@@ -14,7 +14,7 @@ const SHADER = {
       // Tape trouble: a few bands jump sideways when you are hurt
       float band = floor(at.y * 26.0 + time * 9.0), jump = step(1.0 - glitch * 0.75, rnd(vec2(band, floor(time * 24.0)))) * glitch;
       p.x += jump * (rnd(vec2(band, 3.1)) - 0.5) * 0.09;
-      float split = (0.0004 + r * 0.0042) * amount + jump * 0.012; vec2 out1 = normalize(c + 1e-5) * split;
+      float split = (0.0002 + r * 0.0021) * amount + jump * 0.012; vec2 out1 = normalize(c + 1e-5) * split;
       vec3 col = vec3(texture2D(shot, p + out1).r, texture2D(shot, p).g, texture2D(shot, p - out1).b);
       gl_FragColor = vec4(col, 1.0);
       #include <tonemapping_fragment>
@@ -24,7 +24,7 @@ const SHADER = {
       col = mix(col, vec3(grey) * vec3(1.02, 0.98, 0.94), night * 0.55);
       col = col * vec3(1.0, 0.985, 0.955) + vec3(0.0045, 0.006, 0.0075) * amount; // blacks on tape are never quite black
       float dark = 1.0 - smoothstep(0.0, 0.5, grey), grain = rnd(at * size * 0.5 + fract(time * 7.13) * 91.7) - 0.5;
-      col += grain * (0.010 + 0.021 * dark * sqrt(grey + 0.004)) * amount * 1.6;
+      col += grain * (0.010 + 0.021 * dark * sqrt(grey + 0.004)) * amount * 0.8; // half of what it was: it was hiding the walls it was meant to sit on
       col *= 1.0 - 0.025 * amount * (0.5 + 0.5 * sin(at.y * size.y * 1.5707));
       col *= 1.0 - smoothstep(0.18, 0.95, r) * (0.55 * amount + low * 0.3);
       // Looking through a rifle scope: a round window with a thin cross

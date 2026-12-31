@@ -1,22 +1,26 @@
 // Turns a map into something to look at: walls with baked light, trim, stains, signs, furniture and lamps. Knows nothing about rounds or players.
 import * as THREE from "three";
 import { along, layout, pointOn, RANGE, WIDTH, type Face } from "../../shared/lightmap.ts";
+import { GLOOM, wiring, type Wiring } from "./power.ts";
 import type { KitLamp } from "../../shared/maps/kit.ts";
 import { World } from "../../shared/world.ts";
 import { COLOURS, furnish, litAt, propMaterial } from "./propmesh.ts";
 import { decals, dirt, surface } from "./surfaces.ts";
 
 /** Rough brightness from the lamps at a point, for things that move. */
-export function lampAt(w: World, x: number, y: number, z: number) {
-  let e = 0.12;
-  for (const l of w.def.lamps) { const d = Math.hypot(l.at[0] - x, l.at[1] - y, l.at[2] - z); if (d < 13 && w.firstHit({ x, y, z }, { x: l.at[0], y: l.at[1], z: l.at[2] }) === 1) e += ((l.power ?? 1) * 5 * (1 - (d / 13) ** 4) ** 2) / Math.max(1, d * d); }
+export function lampAt(w: World, x: number, y: number, z: number, live?: (n: number) => number) {
+  let e = 0.045, n = -1;
+  for (const l of w.def.lamps) { n++; const d = Math.hypot(l.at[0] - x, l.at[1] - y, l.at[2] - z); if (d < 13 && w.firstHit({ x, y, z }, { x: l.at[0], y: l.at[1], z: l.at[2] }) === 1) e += ((live ? live(n) : 1) * (l.power ?? 1) * 3 * (1 - (d / 13) ** 4) ** 2) / Math.max(1, d * d); }
   return Math.min(1.6, e);
 }
 
 export type Building = {
   root: THREE.Group;
+  power: Wiring;
   /** Called every frame. `above`: flying over the building, so lift the ceilings off. */
   update(cam: THREE.Vector3, above: boolean, dt: number, now: number): void;
+  /** How open each door is, 0 to 1, and how much something real standing on the far side blocks the light under it. */
+  doors(open: (n: number) => number, shade: (n: number, side: number) => number): void;
   /** 1 is normal, 0 is every lamp out. */
   dim(k: number): void;
   /** Could this spot be in sight from where the camera last was? For skipping doors and loot behind walls. */
@@ -33,18 +37,33 @@ const buf = (): Buf => ({ pos: [], nor: [], uv: [], uv1: [], tint: [], rise: [],
 
 export function raise(world: World): Building {
   const root = new THREE.Group(), { boxes } = world.def, lamps = world.def.lamps as KitLamp[], { faces, height } = layout(world), kit = boxes.some((b) => b.mat);
-  const power = { value: 1 }, bad = { value: new THREE.Vector4(0, 0, 0, 0) }, shine = { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0)) }, shineHue = { value: [0, 1, 2].map(() => new THREE.Vector3()) };
+  const power = { value: 1 }, wires = wiring(world), table = new THREE.DataTexture(new Float32Array(256 * 4).fill(1), 256, 1, THREE.RGBAFormat, THREE.FloatType), shine = { value: [0, 1, 2].map(() => new THREE.Vector4(0, -99, 0, 0)) }, shineHue = { value: [0, 1, 2].map(() => new THREE.Vector3()) };
   const baked = new THREE.TextureLoader().load(`./light-${world.def.id}.png`); baked.colorSpace = THREE.SRGBColorSpace; baked.channel = 1; baked.generateMipmaps = false; baked.minFilter = THREE.LinearFilter;
 
+  // Which circuits light each spot and how much of it is theirs, so a room can go dark without touching the one next door
+  const two = (filter: THREE.MagnificationTextureFilter, fill: number) => { const t = new THREE.DataTexture(new Uint8Array(4 * 1).fill(fill), 1, 2, THREE.RGFormat, THREE.UnsignedByteType); t.magFilter = filter; t.minFilter = filter; t.flipY = true; t.unpackAlignment = 1; t.needsUpdate = true; return { value: t }; };
+  const whose = two(THREE.NearestFilter, 255), share = two(THREE.LinearFilter, 0), live = { value: table }; table.needsUpdate = true; let gone = false;
+  fetch(`./light-${world.def.id}.pack`).then(async (r) => {
+    if (!r.ok || !r.body) throw new Error(String(r.status)); const d = new Uint8Array(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()), n = WIDTH * height; if (gone) return; if (d.length !== n * 4) throw new Error("wrong size");
+    for (const [u, a] of [[whose, 0], [share, n * 2]] as const) { const o = new Uint8Array(n * 2); for (let i = 0; i < n; i++) { o[i * 2] = d[a + i]; o[i * 2 + 1] = d[a + n + i]; } u.value.dispose(); const t = new THREE.DataTexture(o, WIDTH, height, THREE.RGFormat, THREE.UnsignedByteType); t.magFilter = u.value.magFilter; t.minFilter = u.value.minFilter; t.flipY = true; t.unpackAlignment = 1; t.needsUpdate = true; u.value = t; }
+  }).catch((e) => console.warn("Lamps stay on everywhere:", e));
+  /** Baked light, with each circuit's own power. */
+  const wired = (p: THREE.WebGLProgramParametersWithUniforms) => {
+    Object.assign(p.uniforms, { power, whose, share, live, trace: { value: GLOOM.trace } });
+    p.fragmentShader = p.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D whose; uniform sampler2D share; uniform sampler2D live; uniform float power; uniform float trace;")
+      .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
+          vec2 id = texture2D(whose, vLightMapUv).rg * 255.0, part = texture2D(share, vLightMapUv).rg * 1.028; float both = part.r + part.g; vec3 on = both > 0.02 ? (part.r * texture2D(live, vec2((id.r + 0.5) / 256.0, 0.5)).rgb + part.g * texture2D(live, vec2((id.g + 0.5) / 256.0, 0.5)).rgb) / both : texture2D(live, vec2(0.998, 0.5)).rgb;
+          irradiance *= on * mix(0.05, 1.0, power); irradiance += vec3(0.030, 0.036, 0.046) * trace * mix(0.45, 1.0, power); // a trace, so a wall is never a hole`);
+  };
   // ---- one surface for each kind of wall and floor
   const mats = new Map<string, THREE.MeshStandardMaterial>(), blot = dirt();
   const matFor = (name: string) => {
     let m = mats.get(name); if (m) return m; const s = surface(name), band = BANDS[name], floor = ["floortile", "terrazzo", "lino", "wet", "steel"].includes(name);
     m = new THREE.MeshStandardMaterial({ map: s.colour, normalMap: s.relief, normalScale: new THREE.Vector2(1, 1), roughness: 1, metalness: name === "steel" ? 0.25 : 0, lightMap: baked, lightMapIntensity: RANGE }); for (const t of [s.colour, s.relief]) t.repeat.set(1 / s.metres, 1 / s.metres);
     m.onBeforeCompile = (p) => {
-      Object.assign(p.uniforms, { dirt: { value: blot }, power, bad, shine, shineHue });
+      wired(p); Object.assign(p.uniforms, { dirt: { value: blot }, shine, shineHue });
       p.vertexShader = p.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 tint; attribute float rise; varying vec3 vTint; varying float vRise; varying vec3 vAt;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTint = tint; vRise = rise; vAt = position;");
-      p.fragmentShader = p.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D dirt; uniform float power; uniform vec4 bad; uniform vec4 shine[3]; uniform vec3 shineHue[3]; varying vec3 vTint; varying float vRise; varying vec3 vAt; float worn;")
+      p.fragmentShader = p.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D dirt; uniform vec4 shine[3]; uniform vec3 shineHue[3]; varying vec3 vTint; varying float vRise; varying vec3 vAt; float worn;")
         .replace("#include <map_fragment>", `#include <map_fragment>
           { vec2 g = vMapUv; vec4 big = texture2D(dirt, g * 0.31), mid = texture2D(dirt, g * 1.13 + 0.4); worn = big.b * 0.6 + big.r * 0.4;
           diffuseColor.rgb *= 0.62 + 0.72 * worn; diffuseColor.rgb *= 0.9 + 0.2 * mid.g; vec4 close = texture2D(dirt, g * 6.7); diffuseColor.rgb *= 0.9 + 0.2 * close.g; // still something to see with your nose against it
@@ -52,15 +71,13 @@ export function raise(world: World): Building {
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vTint * 1.55, inside * chip * ${band[2].toFixed(2)});
           diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.0, 0.35, vRise)) * (0.4 + big.g); if (vRise < -5.0) diffuseColor.rgb = vTint * (0.5 + 0.7 * worn);` : "diffuseColor.rgb *= vTint;"} }`)
         .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(texture2D(normalMap, vNormalMapUv).a * (0.8 + 0.45 * worn), 0.04, 1.0);")
-        .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
-          float weak = 1.0 - bad.w * max(0.0, 1.0 - distance(vAt, bad.xyz) / 9.0); irradiance *= weak * mix(0.05, 1.0, power);`)
         .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>
           ${floor ? `{ vec3 toEye = normalize(cameraPosition - vAt), n = inverseTransformDirection(normal, viewMatrix); float gloss = 1.0 - roughnessFactor, lit = smoothstep(0.02, 0.5, dot(irradiance, vec3(0.33))), a = max(0.02, roughnessFactor * roughnessFactor);
-          for (int i = 0; i < 3; i++) { vec3 d = shine[i].xyz - vAt; float r2 = dot(d, d); vec3 l = d / sqrt(r2), h = normalize(l + toEye); float nh = max(dot(n, h), 0.0), k = nh * nh * (a * a - 1.0) + 1.0, f = 0.04 + 0.96 * pow(1.0 - max(dot(toEye, h), 0.0), 5.0); reflectedLight.directSpecular += shineHue[i] * shine[i].w * power * weak * lit * gloss * f * min(60.0, a * a / (3.14159 * k * k)) * 1.6 / max(1.0, r2) * max(dot(n, l), 0.0); } }` : ""}`);
+          for (int i = 0; i < 3; i++) { vec3 d = shine[i].xyz - vAt; float r2 = dot(d, d); vec3 l = d / sqrt(r2), h = normalize(l + toEye); float nh = max(dot(n, h), 0.0), k = nh * nh * (a * a - 1.0) + 1.0, f = 0.04 + 0.96 * pow(1.0 - max(dot(toEye, h), 0.0), 5.0); reflectedLight.directSpecular += shineHue[i] * shine[i].w * power * lit * gloss * f * min(60.0, a * a / (3.14159 * k * k)) * 1.6 / max(1.0, r2) * max(dot(n, l), 0.0); } }` : ""}`);
     };
     m.customProgramCacheKey = () => name; mats.set(name, m); return m;
   };
-  const stain = new THREE.MeshStandardMaterial({ map: decals(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.8, lightMap: baked, lightMapIntensity: RANGE });
+  const stain = new THREE.MeshStandardMaterial({ map: decals(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, roughness: 0.8, lightMap: baked, lightMapIntensity: RANGE }); stain.onBeforeCompile = wired; stain.customProgramCacheKey = () => "stain";
 
   // ---- walls, cut into patches so whatever is out of sight can be skipped
   type Patch = { x: number; z: number; lv: number; bufs: Map<string, Buf>; meshes: THREE.Mesh[] };
@@ -116,11 +133,13 @@ export function raise(world: World): Building {
 
   // ---- furniture, signs, lamp glow
   const bare = new World({ ...world.def, doors: [], boxes: boxes.filter((b) => !b.unseen && !b.roof) }); // the map without furniture or ceilings, for quick sight lines
-  const propMat = propMaterial(blot, power, bad), stuff = furnish(world, bare, propMat); root.add(stuff.root);
-  const plates = signs(world, bare, blot, power, bad); if (plates) root.add(plates);
+  const propMat = propMaterial(blot, power, live), stuff = furnish(world, bare, propMat, wires.wire); root.add(stuff.root);
+  const plates = signs(world, bare, blot, power, live, wires.wire); if (plates) root.add(plates);
   const halo = document.createElement("canvas"); halo.width = halo.height = 64; { const g = halo.getContext("2d")!, q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, "rgba(255,255,255,0.9)"); q.addColorStop(0.12, "rgba(255,255,255,0.34)"); q.addColorStop(0.4, "rgba(255,255,255,0.09)"); q.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
   const HUE = [[1, 0.72, 0.4], [0.7, 0.88, 1], [1, 0.16, 0.08]], hueOf = (l: KitLamp) => HUE[l.red ? 2 : l.cold ? 1 : 0], glowGeo = new THREE.BufferGeometry(); glowGeo.setAttribute("position", new THREE.Float32BufferAttribute(lamps.flatMap((l) => [l.at[0], l.at[1] - 0.05, l.at[2]]), 3)); glowGeo.setAttribute("color", new THREE.Float32BufferAttribute(lamps.flatMap((l) => hueOf(l).map((v) => v * Math.min(1, l.power ?? 1))), 3));
-  const glowMat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(halo), size: 1.9, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.55 }), glow = new THREE.Points(glowGeo, glowMat); glow.renderOrder = 2; glow.name = "glow"; root.add(glow);
+  const glowMat = new THREE.PointsMaterial({ map: new THREE.CanvasTexture(halo), size: 1.9, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.42 }); glowGeo.setAttribute("wire", new THREE.Float32BufferAttribute(wires.wire, 1));
+  // Halos go out with their lamp
+  glowMat.onBeforeCompile = (p) => { p.uniforms.live = live; p.vertexShader = p.vertexShader.replace("#include <common>", "#include <common>\nattribute float wire; uniform sampler2D live;").replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= min(vec3(1.0), 5.4 * texture2D(live, vec2((wire + 0.5) / 256.0, 0.5)).rgb);"); }; const glow = new THREE.Points(glowGeo, glowMat); glow.renderOrder = 2; glow.name = "glow"; root.add(glow);
 
   // ---- what can be seen from here: rays all round, twice: at eye height and near the floor
   // The floor is counted in 2 m squares that line up with the rooms, so a square is never on both sides of a wall.
@@ -137,10 +156,12 @@ export function raise(world: World): Building {
   const was = new THREE.Vector3(1e9, 0, 0), tall = world.def.rooms.filter((q) => q.h > STOREY && q.h < 7.2); let up = false;
   const level = (x: number, y: number, z: number) => { const lv = floorOf(y - 0.05), t = tall.find(({ area: [a, b, e, f], y: g, h }) => x > a && x < b && z > e && z < f && y >= g && y < g + h + 0.1); return t ? floorOf(t.y) : lv; };
   const ok = (x: number, y: number, z: number) => up || seen.has(key(x, z, level(x, y, z)));
-  const worst = lamps.filter((l) => l.flicker); let lampTime = 0;
+  let lampTime = 0; const want: (KitLamp | null)[] = [null, null, null], have: (KitLamp | null)[] = [null, null, null], strong = [0, 0, 0], sill = sills(world, wires, live, power); if (sill) root.add(sill.mesh);
   return {
     root,
-    update(cam, above, _dt, now) {
+    power: wires,
+    update(cam, above, dt, now) {
+      const T = table.image.data as Float32Array; for (let i = 0; i < 256; i++) { T[i * 4] = wires.now[i * 3]; T[i * 4 + 1] = wires.now[i * 3 + 1]; T[i * 4 + 2] = wires.now[i * 3 + 2]; } table.needsUpdate = true; sill?.update(cam);
       if (was.distanceToSquared(cam) > 0.8 || above !== up) {
         was.copy(cam); up = above; if (!above) look(cam); stuff.see(cam, ok);
         for (const p of patches.values()) {
@@ -150,20 +171,48 @@ export function raise(world: World): Building {
       }
       if (now - lampTime > 250) { // the three lamps whose shine on the floor matters most, and the nearest bad one
         lampTime = now; const l = lamps.map((q) => ({ q, d: Math.hypot(q.at[0] - cam.x, q.at[2] - cam.z) + Math.abs(q.at[1] - cam.y) * 0.5 })).filter((n) => n.d < 26 && Math.abs(n.q.at[1] - cam.y) < 4.5).sort((p, q) => p.d - q.d).slice(0, 12).filter((n) => bare.firstHit(cam, { x: n.q.at[0], y: n.q.at[1], z: n.q.at[2] }) === 1);
-        for (let i = 0; i < 3; i++) { const q = l[i]?.q; if (q) { shine.value[i].set(q.at[0], q.at[1], q.at[2], (q.power ?? 1) * 24); shineHue.value[i].fromArray(hueOf(q)); } else shine.value[i].w = 0; }
-        const b = worst.map((q) => ({ q, d: Math.hypot(q.at[0] - cam.x, q.at[1] - cam.y, q.at[2] - cam.z) })).filter((n) => n.d < 24).sort((p, q) => p.d - q.d)[0]; if (b) bad.value.set(...b.q.at, bad.value.w); else bad.value.w = 0; bad.value.y = b ? b.q.at[1] : -999;
+        const three = l.slice(0, 3).map((n) => n.q); for (let i = 0; i < 3; i++) if (want[i] && !three.includes(want[i]!)) want[i] = null; for (const q of three) if (!want.includes(q)) want[want.indexOf(null)] = q; // a lamp keeps its place while it matters
       }
-      // A tired tube: mostly steady, then a few quick dips
-      if (bad.value.y > -900) { const t = now / 1000, dip = Math.sin(t * 1.3) + Math.sin(t * 0.47 + 2) > 0.7 ? Math.max(0, Math.sin(t * 31) * Math.sin(t * 17.3 + 1)) : 0; bad.value.w += (dip * 0.9 - bad.value.w) * 0.5; }
+      // One fades out before the next fades in, so nothing on the floor ever pops
+      for (let i = 0; i < 3; i++) {
+        if (have[i] !== want[i]) { strong[i] = Math.max(0, strong[i] - dt * 5); if (!strong[i]) have[i] = want[i]; } else strong[i] = Math.min(1, strong[i] + dt * 5);
+        const q = have[i]; if (!q) { shine.value[i].w = 0; continue; } const c = wires.wire[lamps.indexOf(q)], h = hueOf(q); shine.value[i].set(q.at[0], q.at[1], q.at[2], (q.power ?? 1) * 13 * strong[i]); shineHue.value[i].set(h[0] * wires.now[c * 3], h[1] * wires.now[c * 3 + 1], h[2] * wires.now[c * 3 + 2]);
+      }
     },
     sees: (x, y, z) => ok(x + 0.6, y, z) || ok(x - 0.6, y, z) || ok(x, y, z + 0.6) || ok(x, y, z - 0.6), // doors stand between two rooms
-    dim(k) { power.value = k; glowMat.opacity = 0.55 * k; },
-    dispose() { root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); stuff.dispose(); baked.dispose(); for (const m of [...mats.values(), stain, ghostMat, propMat, glowMat]) m.dispose(); (plates?.material as THREE.MeshStandardMaterial | undefined)?.map?.dispose(); },
+    dim(k) { power.value = k; glowMat.opacity = 0.42 * k; },
+    doors: (open, shade) => sill?.doors(open, shade),
+    dispose() { gone = true; for (const t of [whose.value, share.value, table]) t.dispose(); root.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); stuff.dispose(); baked.dispose(); for (const m of [...mats.values(), stain, ghostMat, propMat, glowMat]) m.dispose(); (plates?.material as THREE.MeshStandardMaterial | undefined)?.map?.dispose(); },
+  };
+}
+
+/** Light under shut doors, and the strip that falls through open ones. The bake has every door shut; this is what gets past. */
+function sills(world: World, wires: Wiring, live: { value: THREE.Texture }, power: { value: number }) {
+  const doors = world.def.doors; if (!doors.length) return null; const n = doors.length * 2, g = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), hue = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3), wire = new THREE.InstancedBufferAttribute(new Float32Array(n), 1), wide = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); // each strip starts at the door and runs into the room, along +z
+  const HUE = [[1, 0.72, 0.4], [0.72, 0.9, 1], [1, 0.14, 0.07]], lamps = world.def.lamps as KitLamp[], list = doors.flatMap((d, k) => [1, -1].map((s) => {
+    // Lit from the other side by whatever lamp is strongest there
+    const o = (q: number) => ({ x: d.at[0] + (d.along === "z" ? q : 0), y: d.at[1] + 0.4, z: d.at[2] + (d.along === "x" ? q : 0) }), from = o(-s * 0.7); let best = -1, e = 0;
+    lamps.forEach((l, i) => { const far = Math.hypot(l.at[0] - from.x, l.at[1] - from.y, l.at[2] - from.z); if (far > 11 || Math.abs(l.at[1] - from.y) > 5 || world.firstHit(from, { x: l.at[0], y: l.at[1], z: l.at[2] }) < 1) return; const v = (l.power ?? 1) / Math.max(4, far * far); if (v > e) { e = v; best = i; } });
+    return { d, k, s, at: o(s * 0.05), yaw: (d.along === "x" ? 0 : Math.PI / 2) + (s < 0 ? Math.PI : 0), e: Math.min(1, e * 13), lamp: best };
+  }));
+  const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+  mat.onBeforeCompile = (p) => { Object.assign(p.uniforms, { live, power }); p.vertexShader = p.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 hue; attribute float wire; attribute float wide; varying vec2 vAt; varying vec3 vHue; varying float vWide; uniform sampler2D live;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvAt = vec2(position.x * 2.0, position.z); vHue = hue * 4.2 * texture2D(live, vec2((wire + 0.5) / 256.0, 0.5)).rgb; vWide = wide; transformed.x *= 1.0 + wide * position.z * 0.7;"); p.fragmentShader = p.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vAt; varying vec3 vHue; varying float vWide; uniform float power;").replace("#include <color_fragment>", "float edge = smoothstep(1.0, mix(0.9, 0.5, vWide), abs(vAt.x)); diffuseColor.rgb = vHue * edge * pow(1.0 - vAt.y, mix(2.6, 1.5, vWide)) * power;"); };
+  const mesh = new THREE.InstancedMesh(g, mat, n); g.setAttribute("hue", hue); g.setAttribute("wire", wire); g.setAttribute("wide", wide); mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.name = "sills";
+  let opened = (_n: number) => 0, shaded = (_n: number, _s: number) => 0; const o = new THREE.Object3D(); list.forEach((q, i) => { wire.setX(i, q.lamp < 0 ? 255 : wires.wire[q.lamp]); });
+  return {
+    mesh, doors(open: (n: number) => number, shade: (n: number, side: number) => number) { opened = open; shaded = shade; },
+    update(cam: THREE.Vector3) {
+      let c = 0; list.forEach((q, i) => {
+        const near = q.e > 0.02 && Math.abs(cam.x - q.at.x) < 30 && Math.abs(cam.z - q.at.z) < 30 && Math.abs(cam.y - q.at.y) < 3.5; if (!near) return; const k = opened(q.k), h = HUE[lamps[q.lamp].red ? 2 : lamps[q.lamp].cold ? 1 : 0], v = q.e * (0.5 - 0.27 * k) * (1 - shaded(q.k, -q.s));
+        o.position.set(q.at.x, q.d.at[1] + 0.008, q.at.z); o.rotation.y = q.yaw; o.scale.set((q.d.w - 0.14) * 1, 1, 0.42 + k * 2.6); o.updateMatrix(); mesh.setMatrixAt(c, o.matrix); hue.setXYZ(c, h[0] * v, h[1] * v, h[2] * v); wire.setX(c, wires.wire[list[i].lamp]); wide.setX(c, k); c++;
+      });
+      mesh.count = c; mesh.visible = c > 0; if (c) for (const a of [mesh.instanceMatrix, hue, wire, wide]) a.needsUpdate = true;
+    },
   };
 }
 
 /** Enamel plates with room names and arrows. All the words sit on one picture. */
-function signs(world: World, bare: World, blot: THREE.Texture, power: { value: number }, bad: { value: THREE.Vector4 }) {
+function signs(world: World, bare: World, blot: THREE.Texture, power: { value: number }, live: { value: THREE.Texture }, wire: number[]) {
   const list = world.def.props.filter((p) => p.kind.startsWith("sign:")); if (!list.length) return null;
   const kinds = [...new Set(list.map((p) => p.kind))].map((k) => { const [, tint, ...rest] = k.split(":"), text = rest.join(":"), lines = text.split("|"); return { k, tint, text, lines, guide: /[<>]/.test(text), h: /[<>]/.test(text) ? 26 + lines.length * 46 : 84, x: 0, y: 0 }; }).sort((a, b) => b.h - a.h);
   const W = 2048, w = 512; let x = 0, y = 0, row = 0; for (const s of kinds) { if (x + w > W) { x = 0; y += row; row = 0; } s.x = x; s.y = y; x += w; row = Math.max(row, s.h); }
@@ -177,10 +226,10 @@ function signs(world: World, bare: World, blot: THREE.Texture, power: { value: n
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const pos: number[] = [], nor: number[] = [], uv: number[] = [], data: Record<string, number[]> = { color: [], mat: [], lampA: [], lampB: [], fill: [], hue: [], tint: [] }, idx: number[] = [], find = new Map(kinds.map((s) => [s.k, s]));
   for (const p of list) {
-    const s = find.get(p.kind)!, wide = s.guide ? 1.5 : 1.35, tall = (wide * s.h) / w, sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), k = pos.length / 3, y0 = s.guide ? p.at[1] : p.at[1] - tall / 2, l = litAt(bare, p.at[0] + sin * 0.5, y0, p.at[2] + cos * 0.5);
+    const s = find.get(p.kind)!, wide = s.guide ? 1.5 : 1.35, tall = (wide * s.h) / w, sin = Math.sin(p.yaw), cos = Math.cos(p.yaw), k = pos.length / 3, y0 = s.guide ? p.at[1] : p.at[1] - tall / 2, l = litAt(bare, p.at[0] + sin * 0.5, y0, p.at[2] + cos * 0.5, wire, world.doors);
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const o = (u - 0.5) * wide; pos.push(p.at[0] + o * cos + sin * 0.012, y0 + v * tall, p.at[2] - o * sin + cos * 0.012); nor.push(sin, 0, cos); uv.push((s.x + u * w) / W, 1 - (s.y + (1 - v) * s.h) / c.height); data.color.push(1, 1, 1); data.mat.push(0.4, 0, 0.1, 0); data.lampA.push(...l.a); data.lampB.push(...l.b); data.fill.push(...l.fill); data.hue.push(...l.hue); data.tint.push(1, 1, 1); }
     idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
   const geo = new THREE.BufferGeometry(); geo.setIndex(idx); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); for (const [k, v] of Object.entries(data)) geo.setAttribute(k, new THREE.Float32BufferAttribute(v, v.length / (pos.length / 3)));
-  const mesh = new THREE.Mesh(geo, propMaterial(blot, power, bad, { map })); mesh.receiveShadow = true; mesh.name = "signs"; return mesh;
+  const mesh = new THREE.Mesh(geo, propMaterial(blot, power, live, { map })); mesh.receiveShadow = true; mesh.name = "signs"; return mesh;
 }

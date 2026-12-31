@@ -319,7 +319,17 @@ export class Kit {
     }
   }
   private lights() {
-    for (const r of this.rooms) {
+    // Which lamps still work is decided by where they hang, not by the running dice: every desk, crate and gun stays where it was
+    const chance = (at: Spot, n: number) => { const v = Math.sin(at[0] * 12.9898 + at[1] * 4.1414 + at[2] * 78.233 + n * 37.719) * 43758.5453; return v - Math.floor(v); };
+    const tired = (from: number, hall: boolean, light: string) => { // a pool of light, a weak service lamp, or nothing. Never more than two dark ones in a row down a passage, and never a room without any
+      const out = this.lamps.splice(from); let dark = 0, lit = 0;
+      out.forEach((l, i) => {
+        if (l.red) { this.lamps.push(l); lit++; return; } const p = chance(l.at, 1), last = i === out.length - 1 && !lit, most = hall ? 2 : 1, off = hall ? 0.42 : light === "lit" ? 0.1 : 0.28, weak = off + (hall ? 0.24 : 0.2);
+        if (p < off && dark < most && !last) { dark++; this.props.push({ kind: l.cold ? "deadtube" : "deadbulb", at: [l.at[0], l.at[1] + 0.3, l.at[2]], yaw: 0 }); return; }
+        dark = 0; lit++; this.lamps.push(p < weak ? { ...l, cold: hall ? undefined : l.cold, power: (l.power ?? 1) * 0.4 } : l);
+      });
+    };
+    for (const r of this.rooms) { const from = this.lamps.length;
       const { h, cold, light } = r.look, y = (r.lv + (r.tall ?? 0)) * STOREY + h, hall = HALLS.has(r.kind); if (r.kind === "crawl") continue;
       for (const [x, z, w, d] of this.blocks(r.cells)) {
         const nx = Math.max(1, Math.round((w * 2) / (hall ? 9 : 7.5))), nz = Math.max(1, Math.round((d * 2) / (hall ? 9 : 7.5)));
@@ -332,6 +342,7 @@ export class Kit {
           this.lamps.push({ at, ...(cold ? { cold } : {}), power: (h > 4 ? 1.7 : 1) * (0.75 + this.rnd() * 0.45) * (light === "dark" ? 0.6 : 1), ...(this.rnd() < 0.1 ? { flicker: true } : {}) });
         }
       }
+      if (this.rooms.some((q) => q.opts.pc)) tired(from, hall, light);
     }
   }
   /** Pipes, cable trays and ducts under the ceiling, following the walls. */

@@ -29,6 +29,10 @@ Phase 1 and the first playable round (Phase 3) are finished. Next: the rest of P
 Phone preview with no server: `VITE_SOLO=1 npx vite build`, then publish everything in `dist/` to the private page.
 Set `VITE_SERVER=wss://...` when building against a hosted server.
 
+## Lighting (client/src/power.ts)
+Gus's rule: barely see without a flashlight, but enough to move around. Four numbers at the top of `power.ts` (`GLOOM`): `trace` how much of the shapes shows in the dark, `lamps` the ceiling lights, `beam` the flashlight, `emergency` the red escape lights. The lobby stays bright.
+Every room has its own circuit. `tools/bake.ts` writes `light-<map>.png` and `light-<map>.pack` (which two circuits light each spot), and `power.ts` works out each circuit from the round: Hunted rooms are dark until the breaker, halls fail as computers finish, escape is red, vault and exits glow only when open. Light under a shut door dims when something visible to the client really stands there.
+
 ## Online
 Render free web service `below` (workspace "cool's workspace"), built from this branch on every push. Settings are in `render.yaml`. It sleeps after 15 idle minutes and takes about a minute to wake. Restarts end any match in progress, so don't push while people are playing.
 

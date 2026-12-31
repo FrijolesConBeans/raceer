@@ -1,7 +1,7 @@
 // Draws every thing named in shared/maps/things.ts out of simple parts: boxes with worn edges, tubes, plates. No files to download.
 // Each kind becomes one shape, drawn many times at once. Only the ones you could possibly see are sent to the graphics chip.
 import * as THREE from "three";
-import type { World } from "../../shared/world.ts";
+import type { Solid, World } from "../../shared/world.ts";
 import type { KitLamp } from "../../shared/maps/kit.ts";
 
 type Ink = [colour: number, rough: number, metal: number, glow?: number, tinted?: number];
@@ -188,39 +188,39 @@ export const COLOURS: Record<string, number> = { grey: 0x6d6f6c, green: 0x4f7d56
 /** Light from the two strongest lamps in view of a spot, plus a faint share of everything around. Worked out once when a map loads. */
 export type Lit = { a: number[]; b: number[]; hue: [number, number]; fill: [number, number, number] };
 const HUES = [[1, 0.72, 0.44], [0.74, 0.92, 1], [1, 0.1, 0.05]];
-export function litAt(w: World, x: number, y: number, z: number): Lit {
-  const near = (w.def.lamps as KitLamp[]).map((l) => ({ l, d: Math.hypot(l.at[0] - x, l.at[1] - y, l.at[2] - z) })).filter((n) => n.d < 13).filter(({ l }) => w.firstHit({ x, y, z }, { x: l.at[0], y: l.at[1], z: l.at[2] }) === 1).map(({ l, d }) => ({ l, e: ((l.power ?? 1) * (1 - (d / 13) ** 4) ** 2) / Math.max(0.3, d * d) })).sort((p, q) => q.e - p.e);
-  const out: Lit = { a: [0, 0, 0, 0], b: [0, 0, 0, 0], hue: [0, 0], fill: [0.09, 0.097, 0.108] };
-  near.forEach(({ l, e }, i) => { const hue = l.red ? 2 : l.cold ? 1 : 0; for (let k = 0; k < 3; k++) out.fill[k] += Math.min(1.2, e * (i > 1 ? 8 : 4.6)) * HUES[hue][k]; if (i < 2) { out[i ? "b" : "a"] = [...l.at, l.power ?? 1]; out.hue[i] = hue; } });
+export function litAt(w: World, x: number, y: number, z: number, wire: number[] = [], shut: Solid[] = []): Lit {
+  const near = (w.def.lamps as KitLamp[]).map((l, i) => ({ l, i, d: Math.hypot(l.at[0] - x, l.at[1] - y, l.at[2] - z) })).filter((n) => n.d < 11).filter(({ l }) => w.firstHit({ x, y, z }, { x: l.at[0], y: l.at[1], z: l.at[2] }, shut) === 1).map(({ l, i, d }) => ({ l, i, e: ((l.power ?? 1) * (1 - (d / 11) ** 4) ** 2) / Math.max(0.3, d * d) })).sort((p, q) => q.e - p.e);
+  const out: Lit = { a: [0, 0, 0, 0], b: [0, 0, 0, 0], hue: [1020, 1020], fill: [0.036, 0.04, 0.046] };
+  near.forEach(({ l, e, i: lamp }, i) => { const hue = l.red ? 2 : l.cold ? 1 : 0; for (let k = 0; k < 3; k++) out.fill[k] += Math.min(1.2, e * (i > 1 ? 5 : 2.6)) * HUES[hue][k]; if (i < 2) { out[i ? "b" : "a"] = [...l.at, l.power ?? 1]; out.hue[i] = hue + (wire[lamp] ?? 255) * 4; } });
   return out;
 }
 
 /** The shared surface for props and signs: painted part by part, lit by the lamps found above, worn by a dirt picture. power: 1 with the lamps on, 0 in a blackout. */
-export function propMaterial(dirt: THREE.Texture, power: { value: number }, bad: { value: THREE.Vector4 }, more: THREE.MeshStandardMaterialParameters = {}) {
+export function propMaterial(dirt: THREE.Texture, power: { value: number }, live: { value: THREE.Texture }, more: THREE.MeshStandardMaterialParameters = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...more });
   m.onBeforeCompile = (s) => {
-    s.uniforms.dirt = { value: dirt }; s.uniforms.power = power; s.uniforms.bad = bad;
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 mat; attribute vec4 lampA; attribute vec4 lampB; attribute vec3 fill; attribute vec3 tint; attribute vec2 hue; varying vec4 vMat; varying vec4 vA; varying vec4 vB; varying vec3 vFill; varying vec3 vAt; varying vec3 vUp; varying vec2 vHue;")
-      .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= mix(vec3(1.0), tint, mat.w); vMat = mat; vA = lampA; vB = lampB; vFill = fill; vHue = hue;")
+    s.uniforms.dirt = { value: dirt }; s.uniforms.power = power; s.uniforms.live = live;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 mat; attribute vec4 lampA; attribute vec4 lampB; attribute vec3 fill; attribute vec3 tint; attribute vec2 hue; varying vec4 vMat; varying vec4 vA; varying vec4 vB; varying vec3 vFill; varying vec3 vAt; varying vec3 vUp; varying vec2 vHue; varying vec3 vOnA; varying vec3 vOnB; uniform sampler2D live;")
+      .replace("#include <color_vertex>", "#include <color_vertex>\nvColor.rgb *= mix(vec3(1.0), tint, mat.w); vMat = mat; vA = lampA; vB = lampB; vHue = mod(hue + 0.5, 4.0) - 0.5; vOnA = texture2D(live, vec2((floor((hue.x + 0.5) / 4.0) + 0.5) / 256.0, 0.5)).rgb; vOnB = texture2D(live, vec2((floor((hue.y + 0.5) / 4.0) + 0.5) / 256.0, 0.5)).rgb; vFill = vec3(0.052, 0.061, 0.078) + (fill - vec3(0.036, 0.04, 0.046)) * vOnA;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\n{ vec4 at = vec4(position, 1.0); vec3 up = normal;\n#ifdef USE_INSTANCING\nat = instanceMatrix * at; up = mat3(instanceMatrix) * up;\n#endif\nvAt = (modelMatrix * at).xyz; vUp = normalize(up); }");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
-      uniform sampler2D dirt; uniform float power; uniform vec4 bad; varying vec4 vMat; varying vec4 vA; varying vec4 vB; varying vec3 vFill; varying vec3 vAt; varying vec3 vUp; varying vec2 vHue;
+      uniform sampler2D dirt; uniform float power; varying vec3 vOnA; varying vec3 vOnB; varying vec4 vMat; varying vec4 vA; varying vec4 vB; varying vec3 vFill; varying vec3 vAt; varying vec3 vUp; varying vec2 vHue;
       vec3 hueOf(float h) { return h < 0.5 ? vec3(1.0, 0.72, 0.44) : h < 1.5 ? vec3(0.74, 0.92, 1.0) : vec3(1.0, 0.1, 0.05); }
-      vec3 fromLamp(vec4 l, float h, vec3 n) { vec3 d = l.xyz - vAt; float r = length(d), f = 1.0 - pow(min(r / 13.0, 1.0), 4.0); return hueOf(h) * 24.0 * l.w * max(dot(n, d / r), 0.0) * f * f / max(0.3, r * r); }`)
+      vec3 fromLamp(vec4 l, float h, vec3 n) { vec3 d = l.xyz - vAt; float r = length(d), f = 1.0 - pow(min(r / 11.0, 1.0), 4.0); return hueOf(h) * 13.0 * l.w * max(dot(n, d / r), 0.0) * f * f / max(0.3, r * r); }`)
       .replace("#include <color_fragment>", `#include <color_fragment>
       vec3 side = abs(vUp); vec2 grain = side.y > 0.6 ? vAt.xz : side.x > 0.6 ? vAt.zy : vAt.xy; vec4 worn = texture2D(dirt, grain * 0.55), fine = texture2D(dirt, grain * 2.3 + 0.37);
       float wear = worn.r * 0.62 + fine.g * 0.38; diffuseColor.rgb *= 0.55 + 0.8 * wear; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.075, 0.045), smoothstep(0.62, 0.85, worn.b) * 0.55 * (1.0 - min(1.0, vMat.z)));`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = clamp(vMat.x + (0.5 - wear) * 0.35, 0.08, 1.0);")
       .replace("#include <metalnessmap_fragment>", "float metalnessFactor = 0.5 * vMat.y * smoothstep(0.9, 0.5, worn.b);")
-      .replace("#include <lights_fragment_maps>", "vec3 plain = normalize(vUp); float weak = 1.0 - bad.w * max(0.0, 1.0 - distance(vAt, bad.xyz) / 9.0); irradiance += weak * power * (fromLamp(vA, vHue.x, plain) + fromLamp(vB, vHue.y, plain)) + mix(vec3(0.02), vFill, power) * (0.75 + 0.25 * plain.y);\n#include <lights_fragment_maps>")
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += (vMat.z > 0.5 ? vColor.rgb : diffuseColor.rgb) * vMat.z * (0.03 + 0.97 * power);");
+      .replace("#include <lights_fragment_maps>", "vec3 plain = normalize(vUp); irradiance += power * (vOnA * fromLamp(vA, vHue.x, plain) + vOnB * fromLamp(vB, vHue.y, plain)) + mix(vec3(0.02), vFill, power) * (0.75 + 0.25 * plain.y);\n#include <lights_fragment_maps>")
+      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += (vMat.z > 0.5 ? vColor.rgb : diffuseColor.rgb) * vMat.z * (0.03 + 0.97 * power * min(vec3(1.2), vOnA * 4.8));");
   };
   return m;
 }
 
 type Placed = { m: Float32Array; lit: Float32Array; tx: number; tz: number; ux: number; uz: number; x: number; y: number; z: number; far: number };
 /** All the furniture of one map. see(): draws only the things that are in patches of the map you could see. */
-export function furnish(world: World, bare: World, material: THREE.Material) {
+export function furnish(world: World, bare: World, material: THREE.Material, wire: number[]) {
   const root = new THREE.Group(), kinds: { mesh: THREE.InstancedMesh; list: Placed[]; light: THREE.InstancedBufferAttribute[]; casts: boolean; size: number }[] = [], o = new THREE.Object3D(), c = new THREE.Color();
   const lamps = (world.def.lamps as KitLamp[]).map((l) => ({ kind: l.red ? "redlamp" : l.cold ? "tube" : "bulb", at: [l.at[0], l.at[1] + 0.3, l.at[2]] as [number, number, number], yaw: 0 })), all = new Map<string, { at: readonly [number, number, number]; yaw: number; tint: string }[]>();
   for (const p of [...world.def.props, ...lamps]) { const [kind, tint = "steel"] = p.kind.split(":"); if (kind === "sign") continue; if (!SHAPES[kind]) { console.warn("nothing draws", kind); continue; } const l = all.get(kind), q = { at: p.at, yaw: p.yaw, tint }; if (l) l.push(q); else all.set(kind, [q]); }
@@ -231,7 +231,7 @@ export function furnish(world: World, bare: World, material: THREE.Material) {
     const mesh = new THREE.InstancedMesh(g, material, n); mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.boundingSphere = new THREE.Sphere(); mesh.receiveShadow = true; mesh.name = kind; const casts = !SMALL.has(kind) && !HUNG.has(kind) && !kind.startsWith("frame"); g.computeBoundingSphere(); const size = g.boundingSphere!.radius + g.boundingSphere!.center.length();
     const list = spots.map(({ at, yaw, tint }) => {
       o.position.set(...at); o.rotation.y = yaw; o.updateMatrix(); const s = Math.sin(yaw), k = Math.cos(yaw), out = WALL.has(kind) ? 0.5 : HUNG.has(kind) ? 0 : kind.startsWith("frame") ? 0.45 : 0.55, up = HUNG.has(kind) ? -0.45 : Math.min(g.boundingBox!.max.y + 0.15, 1.6);
-      const q = litAt(bare, at[0] + s * out, at[1] + up, at[2] + k * out), t = c.setHex(COLOURS[tint] ?? 0x5a5d5e), v = 0.86 + (((at[0] * 7.3 + at[2] * 3.1) % 1) + 1) % 1 * 0.24;
+      const q = litAt(bare, at[0] + s * out, at[1] + up, at[2] + k * out, wire, world.doors), t = c.setHex(COLOURS[tint] ?? 0x5a5d5e), v = 0.86 + (((at[0] * 7.3 + at[2] * 3.1) % 1) + 1) % 1 * 0.24;
       return { m: new Float32Array(o.matrix.elements), lit: new Float32Array([...q.a, ...q.b, ...q.fill, ...q.hue, t.r * v, t.g * v, t.b * v]), x: at[0], y: at[1], z: at[2], tx: at[0] + s * (kind.startsWith("frame") ? 0.6 : HUNG.has(kind) && !WALL.has(kind) ? 0 : 0.3), tz: at[2] + k * (kind.startsWith("frame") ? 0.6 : HUNG.has(kind) && !WALL.has(kind) ? 0 : 0.3), ux: kind.startsWith("frame") ? at[0] - s * 0.6 : 1e6, uz: at[2] - k * 0.6, far: SMALL.has(kind) ? 22 : 48 };
     });
     kinds.push({ mesh, list, light, casts, size }); root.add(mesh);

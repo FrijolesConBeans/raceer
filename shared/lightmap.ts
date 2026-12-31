@@ -10,6 +10,12 @@ const lo = (w: World, i: number, k: number) => { const s = w.solids[i]; return k
 /** Light samples per metre: floors and walls get more than ceilings, which nobody looks at closely. */
 const density = (axis: number, roof: boolean) => (roof ? 2 : axis === 1 ? 4 : 3.5);
 
+/** Every lamp belongs to the power of its room; a tired one has a circuit to itself. Circuit n is room n of the map, tired lamps come after the rooms. */
+export const CIRCUITS = 256, REST = 255; // REST: light that belongs to nobody in particular
+export function circuits(world: World): number[] {
+  let extra = world.def.rooms.length; return world.def.lamps.map((l) => { const at = { x: l.at[0], y: l.at[1] - 0.6, z: l.at[2] }, r = world.roomAt(at); return (l as { flicker?: boolean }).flicker ? extra++ : r ? world.def.rooms.indexOf(r) : REST; });
+}
+
 /** Two directions along a face, as axis numbers: across (u) and up (v). */
 export const along = (axis: 0 | 1 | 2): [number, number] => (axis === 0 ? [2, 1] : axis === 1 ? [0, 2] : [0, 1]);
 /** The point on a face at u, v (0 to 1), lifted off the surface a little. */

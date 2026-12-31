@@ -77,7 +77,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
   const shape = (kind: string, parts = "") => { const k = `${kind}|${parts}`; let o = once.get(k); if (!o) { o = flatten(parts ? laid(kind, parts) : (shapes[kind] ?? shapes.phone)()); once.set(k, o); } return o.clone(); };
   // A small glint, so a phone on a desk can be found with a flashlight
   const dot = document.createElement("canvas"); dot.width = dot.height = 32; { const g = dot.getContext("2d")!, r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, "#fff"); r.addColorStop(0.25, "#fff9"); r.addColorStop(1, "#fff0"); g.fillStyle = r; g.fillRect(0, 0, 32, 32); }
-  const glintMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(dot), color: 0xffe9bd, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+  const glintMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(dot), color: 0xffe9bd, opacity: 0.5, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
 
   const shell = (() => {
     const root = new THREE.Group(), hood = new THREE.Mesh(tubeCase, casing), lip = new THREE.Mesh(tubeLip, keysMat); hood.castShadow = lip.castShadow = true; hood.position.z = -0.06; lip.position.z = 0.27; root.add(hood, lip, box(0.5, 0.36, 0.16, casing, 0, 0, -0.1));
@@ -156,6 +156,8 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     boards(m: Match, code: string, host: boolean) { for (const b of notes) b(m, code, host); },
     /** One pellet or bullet: a mark on the wall or a spray off whoever it hit. */
     shot: (from: Point, to: Point, hit: boolean, loud = 1) => fx.shot(w, from, to, hit, loud),
+    /** How open door n is drawn, 0 to 1. */
+    swung: (n: number) => Math.min(1, swings[n]?.o.visible === false ? 1 : swings[n]?.k ?? 0),
     update(m: Match | null, dt: number, now: number, cam: THREE.Vector3) {
       const count = m?.phase !== "lobby" && m ? m.terminals.length : 0;
       while (pc.length < count) {
@@ -169,14 +171,14 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
         const power = t.kind === "power"; p.fuse.visible = power; p.desk.visible = p.face.visible = !power; if (power) { p.lamp.material = t.state === "done" ? lamps.done : t.state === "off" || now % 700 < 350 ? lamps.off : lamps.on; p.arm.rotation.x = t.state === "done" ? 0.35 : 2.6; }
         const d = cam.distanceToSquared(p.root.position); if (d < near) { near = d; glow.color.set(t.state === "off" ? 0x120a06 : t.state === "upload" ? 0x8fd0ff : t.state === "done" ? 0x7be08a : t.state === "busy" ? 0xffca74 : 0xff9a7a); glow.position.set(s.at[0] + Math.sin(s.yaw) * 0.75, s.at[1], s.at[2] + Math.cos(s.yaw) * 0.75); }
       });
-      glow.intensity = near < 400 ? 1.1 : 0;
+      glow.intensity = near < 400 ? 1.7 : 0;
 
       if (had !== gunsIn) { had = gunsIn; once.clear(); for (const o of loot.values()) scene.remove(o); loot.clear(); } // the real guns have arrived
       const seen = new Set<string>();
       if (m) m.items.forEach((it, id) => {
         seen.add(id); let o = loot.get(id);
         if (!o) { o = new THREE.Group(); const s = shape(it.kind, WEAPONS[it.kind] ? it.parts : ""); if (["watch", "chain", "ring"].includes(it.kind)) { s.rotation.x = -Math.PI / 2 + 0.2; } o.add(s); const g = new THREE.Sprite(glintMat); g.scale.setScalar(0.3); g.position.y = 0.09; g.name = "glint"; o.add(g); o.position.set(it.x, it.y + 0.04, it.z); o.rotation.y = it.x * 7; loot.set(id, o); scene.add(o); const e = lampAt(w, it.x, it.y + 0.3, it.z); o.traverse((n) => { const q = n as THREE.Mesh; let k = q.material as THREE.MeshStandardMaterial; if (k?.emissive && e > 0) { q.material = k = k.clone(); k.emissive.copy(k.color); k.emissiveIntensity = Math.min(0.2, e * 0.2); } }); }
-        const g = o.getObjectByName("glint")!, d = cam.distanceTo(o.position); g.visible = d < 11; o.visible = d < 28; g.scale.setScalar(0.16 + 0.2 * Math.max(0, Math.sin(now / 420 + it.x * 3)) ** 6);
+        const g = o.getObjectByName("glint")!, d = cam.distanceTo(o.position); g.visible = d < 11; o.visible = d < 28; g.scale.setScalar(Math.min(1, d / 5) * (0.12 + 0.16 * Math.max(0, Math.sin(now / 420 + it.x * 3)) ** 6));
       });
       for (const [id, o] of loot) if (!seen.has(id)) { scene.remove(o); loot.delete(id); }
 

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import type { World } from "../../shared/world.ts";
+import type { Solid, World } from "../../shared/world.ts";
+import type { Match } from "../../shared/state.ts";
 import { lampAt, raise, type Building } from "./building.ts";
 import { camcorder } from "./camcorder.ts";
 import { arms, gun as gunModel, gunCopy, gunsIn, loadGuns } from "./guns.ts";
@@ -40,9 +41,9 @@ export function build(canvas: HTMLCanvasElement) {
 
   // Your own flashlight, held low on the right
   // A real torch throws a hot middle, a ring and a soft spill, never an even disc
-  const glass = document.createElement("canvas"); glass.width = glass.height = 256; { const g = glass.getContext("2d")!, r = g.createRadialGradient(128, 128, 0, 128, 128, 128); for (const [a, v] of [[0, 255], [0.16, 235], [0.3, 150], [0.42, 118], [0.5, 128], [0.58, 92], [0.8, 44], [1, 0]]) r.addColorStop(a, `rgb(${v},${v},${v})`); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }
+  const glass = document.createElement("canvas"); glass.width = glass.height = 256; { const g = glass.getContext("2d")!, r = g.createRadialGradient(128, 128, 0, 128, 128, 128); for (const [a, v] of [[0, 235], [0.14, 214], [0.3, 158], [0.44, 122], [0.52, 118], [0.62, 86], [0.82, 40], [1, 0]]) r.addColorStop(a, `rgb(${v},${v},${v})`); g.fillStyle = r; g.fillRect(0, 0, 256, 256); }
   const cookie = new THREE.CanvasTexture(glass);
-  const beam = torch(true); beam.map = cookie; beam.angle = 0.56; beam.penumbra = 0.5; beam.position.set(0.22, -0.2, 0); beam.target.position.set(0, -0.03, -10);
+  const beam = torch(true); beam.map = cookie; beam.angle = 0.6; beam.penumbra = 0.5; beam.position.set(0.22, -0.2, 0); beam.target.position.set(0, -0.03, -10);
   const hand = new THREE.Group();
   const grip = new THREE.MeshStandardMaterial({ color: 0x3a3b3a, roughness: 0.45, metalness: 0.6 }), skin = new THREE.MeshStandardMaterial({ color: 0x9b7259, roughness: 0.8 });
   const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.2, 14), grip); barrel.rotation.x = Math.PI / 2;
@@ -71,6 +72,9 @@ export function build(canvas: HTMLCanvasElement) {
   // The three nearest lit players throw real light. Making the lights once avoids a stutter when someone joins
   const beams = [0, 1, 2].map(() => { const l = torch(false); l.intensity = 0; scene.add(l, l.target); return l; });
   const lit: { d: number; x: number; y: number; z: number; yaw: number; pitch: number }[] = [];
+
+  // A soft dark patch under everybody, so they stand on the floor instead of over it
+  const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, alphaMap: cookie });
 
   /** Someone else, by who they are. Plain figures stand in until the models have arrived. */
   function avatar(id: string, name: string, monster: boolean, look = "", self = false, kind: "" | "pawn" | "alpha" = "", breed: PawnKind = "runner") {
@@ -101,7 +105,7 @@ export function build(canvas: HTMLCanvasElement) {
     }
     const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d")!; g.font = "600 30px sans-serif"; g.textAlign = "center"; g.fillStyle = "#e9e4d8"; g.fillText(name, 128, 34);
     const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.8 })); tag.scale.set(0.9, 0.17, 1); tag.visible = !monster && !self;
-    body.add(top); root.add(body, tag); if (kind === "pawn" && !own) root.scale.setScalar(0.87); // until its own model is in, a smaller copy of the monster
+    body.add(top); root.add(body, tag); const under = new THREE.Mesh(blobGeo, blobMat); under.position.y = 0.012; under.scale.setScalar(kind === "alpha" ? 2.4 : breed === "brute" ? 2 : breed === "crawler" ? 1.7 : 1.15); under.renderOrder = 2; root.add(under);  if (kind === "pawn" && !own) root.scale.setScalar(0.87); // until its own model is in, a smaller copy of the monster
     scene.add(root); const mirrored = () => { if (self) root.traverse((o) => o.layers.set(1)); }; mirrored(); // your own body: only the mirror sees it
     const v: Moving = { fwd: 0, side: 0, speed: 0, pitch: 0, swing: 0, flinch: 0, fall: 0 }; let first = true;
     let phase = 0, swing = 0, fall = 0, low = 1, glow = 0, wait = 0, flinch = 0, held = "", build = "|";
@@ -130,7 +134,7 @@ export function build(canvas: HTMLCanvasElement) {
         if (giant) { const to = headroom(place!, p.x, p.y, p.z, p.yaw, 0.9 + v.speed * 0.17); room += (to - room) * Math.min(1, dt * (to < room ? 11 : 3.5)); }
         if (real) { holds.visible = armed && !o.busy; lamp.visible = !armed && !o.dead && !o.down && !o.busy; Object.assign(v, { pitch: p.pitch, swing, flinch, fall }); real.pose(body, holds, lamp, { ...o, gun: armed ? held : "", long: armed && gunModel(held).long, front: armed ? gunModel(held).front : null }, v, dt, giant ? room : howl > 0 ? Math.min(1, (1 - howl) * 6, howl * 4) : 0); }
         // Baked light doesn't reach moving things, so they pick up the brightness of the spot they stand on
-        if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(place!, p.x, p.y + 1.2, p.z); }
+        if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(place!, p.x, p.y + 1.2, p.z, building?.power.lamp) * gloom; }
         if (real) real.material.emissiveIntensity += (0.04 + glow * 0.42 + flinch * 0.9 - real.material.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6));
         else for (const m of [cloth, dark, face]) { m.emissive.copy(m.color); m.emissiveIntensity += (glow * 0.3 + flinch * 0.9 - m.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6)); }
         if (o.light && !o.dead && !self) lit.push({ d: camera.position.distanceToSquared(root.position), x: p.x + Math.cos(p.yaw) * 0.24, y: p.y + 1.42 * low, z: p.z - Math.sin(p.yaw) * 0.24, yaw: p.yaw, pitch: p.pitch });
@@ -140,6 +144,7 @@ export function build(canvas: HTMLCanvasElement) {
   }
 
   // Sharpness: a phone packs two or three real dots into each page dot, so 1.5 looked blocky. Slow machines lose edge samples and shadows first and sharpness last.
+  let shut: Solid[] = [];
   const film = camcorder(renderer);
   type Quality = "auto" | "sharp" | "fast"; let quality: Quality = "auto", effect = 1, zoom = 1;
   const most = () => (quality === "fast" ? 1 : quality === "sharp" ? Math.min(devicePixelRatio, 2.5) : Math.min(devicePixelRatio, 2)), least = () => Math.min(most(), quality === "fast" ? 0.75 : devicePixelRatio > 1.5 ? 1.25 : 0.85);
@@ -163,16 +168,17 @@ export function build(canvas: HTMLCanvasElement) {
   const flash = new THREE.PointLight(0xffd9a0, 0, 14, 1.6); scene.add(flash);
   const alarm = new THREE.PointLight(0xff2a1a, 0, 22, 1.2); scene.add(alarm);
   const things = props(scene, { metal }, () => (cuts > 1 ? 3 : cuts > 0 ? 2 : 1));
-  const fog = scene.fog as THREE.FogExp2; let shine = 0, gloom = 1;
+  const fog = scene.fog as THREE.FogExp2; let shine = 0, gloom = 1, spill = 1, tick = 0;
   /** Flying turns the work lights on and takes the ceilings off once you're above them. The monster sees in the dark. */
   const draw = (view: "human" | "monster" | "fly", hands = true) => {
-    ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.2; fog.density = view === "fly" ? 0 : view === "monster" ? 0.02 : 0.03;
-    building?.update(camera.position, view === "fly", 0, performance.now());
+    ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.07; fog.density = view === "fly" ? 0 : view === "monster" ? 0.02 : 0.03;
+    building?.update(camera.position, view === "fly", tick, performance.now());
     lit.sort((a, b) => a.d - b.d);
-    beams.forEach((l, i) => { const o = lit[i]; l.intensity = o ? 60 : 0; if (!o) return; const c = Math.cos(o.pitch); l.position.set(o.x, o.y, o.z); l.target.position.set(o.x - Math.sin(o.yaw) * c * 5, o.y + Math.sin(o.pitch) * 5, o.z - Math.cos(o.yaw) * c * 5); });
+    beams.forEach((l, i) => { const o = lit[i]; l.intensity = o ? 46 : 0; if (!o) return; const c = Math.cos(o.pitch), ray = { x: o.x - Math.sin(o.yaw) * c * 24, y: o.y + Math.sin(o.pitch) * 24, z: o.z - Math.cos(o.yaw) * c * 24 }; l.distance = Math.max(2, place!.firstHit(o, ray, shut) * 24 + 2.2); /* a friend's beam stops at the wall it hits */ l.position.set(o.x, o.y, o.z); l.target.position.set(o.x - Math.sin(o.yaw) * c * 5, o.y + Math.sin(o.pitch) * 5, o.z - Math.cos(o.yaw) * c * 5); });
     lit.length = 0;
-    const lum = view === "human" && place ? lampAt(place, camera.position.x, camera.position.y, camera.position.z) * gloom : 0.6; shine += (lum - shine) * 0.08;
-    front.environmentIntensity = 0.1 + shine * 0.55; key.intensity = 0.22 + shine * 0.9; fill.intensity = 0.12 + shine * 0.35; blink.intensity = flash.intensity * 0.06;
+    const lum = view === "human" && place ? lampAt(place, camera.position.x, camera.position.y, camera.position.z, building?.power.lamp) * gloom : 0.6; shine += (lum - shine) * 0.08;
+    const held = view === "human" ? Math.min(1, beam.intensity / 50) : 1; spill += (held - spill) * 0.15; // your own hands only show by the room's light and what your flashlight throws back
+    front.environmentIntensity = 0.015 + spill * 0.085 + shine * 0.5; key.intensity = 0.03 + spill * 0.2 + shine * 0.85; fill.intensity = 0.02 + spill * 0.1 + shine * 0.32; blink.intensity = flash.intensity * 0.06;
     const paint = () => { renderer.autoClear = true; renderer.render(scene, camera); if (hands) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(front, eye); } };
     const u = film.uniforms; u.amount.value = effect; u.night.value = view === "monster" ? 1 : 0;
     film.film(paint);
@@ -191,8 +197,15 @@ export function build(canvas: HTMLCanvasElement) {
     fetchHunted: () => { if (!asked) { asked = true; loadPawn().then(() => { for (const k of Object.keys(PAWNS) as PawnKind[]) pawnBody(k).free(); /* shapes each kind now, not mid-fight */ }).catch((e) => console.warn("Pawns stay plain:", e)); loadAlpha().catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */
     setEffect: (n: number) => { effect = n; },
+    /** What the lamps do this frame. doorway: how open a door is drawn. bodies: everyone and everything that could stand in the light. */
+    mood(m: Match | null, dt: number, now: number, calm: boolean, doorway: (n: number) => number, bodies: { x: number; y: number; z: number }[], closed: Solid[]) {
+      tick = dt; shut = closed; if (!building || !place) return; building.power.update(m, dt, now / 1000, calm); const { doors } = place.def;
+      building.doors(doorway, (n, side) => { const d = doors[n]; let dark = 0; for (const b of bodies) { if (Math.abs(b.y - d.at[1]) > 2) continue; const off = d.along === "x" ? b.z - d.at[2] : b.x - d.at[0], beside = Math.abs(d.along === "x" ? b.x - d.at[0] : b.z - d.at[2]); if (off * side > 0 && Math.abs(off) < 1.5 && beside < d.w / 2 + 0.2) dark = Math.max(dark, 0.92 * (1 - Math.max(0, Math.abs(off) - 0.6) / 0.9)); } return dark; });
+    },
+    /** The nearest lamp burning red, for the beacon. */
+    beacon(x: number, y: number, z: number) { let best: readonly number[] | null = null, far = 16; place?.def.lamps.forEach((l, n) => { const d = Math.hypot(l.at[0] - x, l.at[2] - z); if (d < far && Math.abs(l.at[1] - y) < 4 && building?.power.red(n)) { far = d; best = l.at; } }); return best as readonly number[] | null; },
     /** 1 is normal, 0 is every lamp nearby out. */
-    dim: (k: number) => { gloom = k; (building as (Building & { dim?: (k: number) => void }) | null)?.dim?.(k); },
+    dim: (k: number) => { gloom = k; building?.dim(k); },
     zoom: (z: number) => { if (Math.abs(z - zoom) > 0.002) { zoom = z; lens(); } },
   };
 }
