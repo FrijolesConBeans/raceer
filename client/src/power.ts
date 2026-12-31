@@ -6,7 +6,7 @@ import type { World } from "../../shared/world.ts";
 
 type Colour = [number, number, number];
 /** The three to turn when it is too dark or too bright. beam: the flashlight. emergency: the red lamps of the escape. lamps: every ordinary lamp in a round. */
-export const GLOOM = { lamps: 0.16, beam: 125, emergency: 0.26, trace: 1.75 }; // trace: how much of the shapes shows with no light at all. Gus: barely see without a flashlight, but enough to move around
+export const GLOOM = { lamps: 0.16, beam: 125, emergency: 0.26, trace: 1.75, ward: 0.45 }; // trace: how much of the shapes shows with no light at all. Gus: barely see without a flashlight, but enough to move around. ward: the blue tubes in Zombies, which light the room hard (Gus)
 const HALL = ["corridor", "hall", "tunnel", "stairs", "lobby"], WHITE: Colour = [1, 1, 1], OFF: Colour = [0, 0, 0];
 const chance = (n: number, k: number) => { const v = Math.sin(n * 91.7 + k * 47.3) * 43758.5; return v - Math.floor(v); };
 
@@ -33,7 +33,7 @@ export function wiring(w: World) {
         const vaultOn = on.vault === "open" ? 1 : on.vault === "closing" ? 0.25 + 0.75 * Math.min(1, on.vaultLeft / 10) : 0; for (const i of vault) set(i, [1.5, 1.05, 0.6], vaultOn);
         exits.forEach((l, n) => { for (const i of l) set(i, WHITE, on.exits === "open" ? 0.9 : on.lift === "here" && n === on.exit ? 1.5 : 0); });
         if (on.mode === "zombies") rooms.forEach((r, i) => { // dim until someone turns the power on; what is behind the boards stays black
-          const one = on.stage === "fight" && on.round % 4 === 0 && on.round % 5 !== 0; if (r.kind === "den") set(i, OFF); else if (one) set(i, [1.1, 0.35, 0.22], GLOOM.lamps * (on.power ? 1.3 : 0.9)); else set(i, on.power ? WHITE : [0.92, 0.96, 1.08], GLOOM.lamps * (on.power ? 1.9 : chance(i, 5) < 0.3 ? 0.35 : 0.95));
+          const one = on.stage === "fight" && on.round % 4 === 0 && on.round % 5 !== 0; if (r.kind === "den") set(i, OFF); else if (one) set(i, [1.5, 0.3, 0.18], GLOOM.ward * (on.power ? 1.2 : 0.8)); else set(i, [0.6, 0.88, 1.36], GLOOM.ward * (r.area[1] - r.area[0] > 5 && r.area[3] - r.area[2] > 5 ? 1.7 : 1) * (on.power ? 1.4 : chance(i, 5) < 0.3 && r.kind !== "reception" ? 0.5 : 1)); // a big room has fewer tubes for its size than a hall
         });
         if (on.mode === "hunted" && on.terminals.length === 8) {
           const late = on.stage === "escape", done = on.done;

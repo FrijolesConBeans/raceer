@@ -10,7 +10,7 @@ const PENS: [string, number, number, string][] = [
   ["p20", 20, 27, "pharmacy"], ["p21", 30, 16, "center"], ["p22", 34, 17, "waiting"], ["p23", 46, 23, "minor"], ["p24", 41, 19, "minor"], ["p25", 39, 29, "scan"],
 ];
 export function clinic(): MapDef {
-  const k = new Kit(-58, -46, 23, { ...LOOKS, den: { floor: "concrete", wall: "brick", ceil: "concrete", light: "dark" } });
+  const k = new Kit(-58, -46, 23, { ...Object.fromEntries(Object.entries(LOOKS).map(([k, l]) => [k, { ...l, cold: true }])), den: { floor: "concrete", wall: "brick", ceil: "concrete", light: "dark" } });
   const T = { tint: "teal" }, Y = { tint: "yellow" }, R = { tint: "red" }, W = { tint: "green" };
   k.room("reception", 0, "Reception", "reception", [[24, 34, 12, 9]], T); k.room("exitF", 0, "Front doors", "exit", [[29, 43, 2, 4]]); k.room("cafe", 0, "Coffee shop", "canteen", [[36, 34, 6, 5]], T); k.room("chapel", 0, "Chapel", "chapel", [[36, 39, 6, 9]], T);
   k.room("street", 0, "Main street", "hall", [[18, 32, 24, 2]], T); k.room("admin", 0, "Admissions", "office", [[18, 34, 6, 5]], T); k.room("pharmacy", 0, "Pharmacy", "pharmacy", [[22, 25, 8, 7]], T);

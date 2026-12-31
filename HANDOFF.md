@@ -30,7 +30,7 @@ Phone preview with no server: `VITE_SOLO=1 npx vite build`, then publish everyth
 Set `VITE_SERVER=wss://...` when building against a hosted server.
 
 ## Lighting (client/src/power.ts)
-Gus's rule: barely see without a flashlight, but enough to move around. Four numbers at the top of `power.ts` (`GLOOM`): `trace` how much of the shapes shows in the dark, `lamps` the ceiling lights, `beam` the flashlight, `emergency` the red escape lights. The lobby stays bright.
+Gus's rule: barely see without a flashlight, but enough to move around. Four numbers at the top of `power.ts` (`GLOOM`): `trace` how much of the shapes shows in the dark, `lamps` the ceiling lights, `beam` the flashlight, `emergency` the red escape lights. The lobby stays bright. Zombies has its own number, `ward`: blue tubes that light the floor and walls under them hard and leave the rest dark (`harsh` in building.ts, only on a map with `def.horde`). Gus, Dec 31: harsh blue light, but too dark to make out a face across the room.
 Mist (`client/src/mist.ts`, Gus: thin, everywhere, both modes) replaces three.js's fog inside every material: `MIST.thick`, `look` (how pale in the dark), `beam` (how much flashlights show in it).
 Every room has its own circuit. `tools/bake.ts` writes `light-<map>.png` and `light-<map>.pack` (which two circuits light each spot), and `power.ts` works out each circuit from the round: Hunted rooms are dark until the breaker, halls fail as computers finish, escape is red, vault and exits glow only when open. Light under a shut door dims when something visible to the client really stands there.
 

@@ -49,10 +49,11 @@ export function raise(world: World): Building {
   }).catch((e) => console.warn("Lamps stay on everywhere:", e));
   /** Baked light, with each circuit's own power. */
   const wired = (p: THREE.WebGLProgramParametersWithUniforms) => {
-    Object.assign(p.uniforms, { power, whose, share, live, trace: { value: GLOOM.trace } });
-    p.fragmentShader = p.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D whose; uniform sampler2D share; uniform sampler2D live; uniform float power; uniform float trace;")
+    Object.assign(p.uniforms, { power, whose, share, live, trace: { value: GLOOM.trace }, harsh: { value: world.def.horde ? 1 : 0 } });
+    p.fragmentShader = p.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D whose; uniform sampler2D share; uniform sampler2D live; uniform float power; uniform float trace; uniform float harsh;")
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
           vec2 id = texture2D(whose, vLightMapUv).rg * 255.0, part = texture2D(share, vLightMapUv).rg * 1.028; float both = part.r + part.g; vec3 on = both > 0.02 ? (part.r * texture2D(live, vec2((id.r + 0.5) / 256.0, 0.5)).rgb + part.g * texture2D(live, vec2((id.g + 0.5) / 256.0, 0.5)).rgb) / both : texture2D(live, vec2(0.998, 0.5)).rgb;
+          float e = max(irradiance.r, max(irradiance.g, irradiance.b)); irradiance *= mix(1.0, 1.35 * e / (e + 0.45), harsh); // Zombies: hard pools under the tubes, less light creeping into the corners
           irradiance *= on * mix(0.05, 1.0, power); irradiance += vec3(0.030, 0.036, 0.046) * trace * mix(0.45, 1.0, power); // a trace, so a wall is never a hole`);
   };
   // ---- one surface for each kind of wall and floor
