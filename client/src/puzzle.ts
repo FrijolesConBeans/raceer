@@ -1,6 +1,7 @@
 // The five computer puzzles in one plain frame. Big targets, shape as well as brightness, and leaving is instant.
 import { COLS, powered } from "../../shared/circuit.ts";
 import { icon } from "./icons.ts";
+import { caf, raf } from "./raf.ts";
 import { laneAt, laneHit, type Puzzle as Made } from "../../shared/puzzles.ts";
 import { HUNTED } from "../../shared/tuning.ts";
 
@@ -156,10 +157,10 @@ function firewall(p: Puzzle & { kind: "firewall" }, send: (a: number[]) => void,
       status.textContent = hit ? `Hit wall ${passed.length}` : over ? "Through" : `Wall ${passed.length + 1} of ${p.gaps.length}`;
       if (over) { while (passed.length < p.gaps.length) passed.push(at); send(passed); }
     }
-    if (!over) frame = requestAnimationFrame(tick);
+    if (!over) frame = raf(tick);
   };
-  frame = requestAnimationFrame(tick);
-  return { how: "Steer the dot through the gap in each wall. Tap the field or use up and down.", act: (a) => { if (a === "up") steer(to - 1); else if (a === "down") steer(to + 1); }, stop: () => cancelAnimationFrame(frame) };
+  frame = raf(tick);
+  return { how: "Steer the dot through the gap in each wall. Tap the field or use up and down.", act: (a) => { if (a === "up") steer(to - 1); else if (a === "down") steer(to + 1); }, stop: () => caf(frame) };
 }
 
 /** Hunted's breaker: throw the switches in the order on the panel. A wrong one starts it over. */
@@ -188,11 +189,11 @@ function lanes(p: Puzzle & { kind: "lanes" } & { step: () => number }, send: (a:
     send([at, ms]);
   }
   const tick = (now: number) => {
-    frame = requestAnimationFrame(tick); const s = p.step(); if (s !== at) { at = s; since = now; sent = 0; draw(); } else if (stuck && now > stuck) { stuck = 0; draw(); }
+    frame = raf(tick); const s = p.step(); if (s !== at) { at = s; since = now; sent = 0; draw(); } else if (stuck && now > stuck) { stuck = 0; draw(); }
     const l = laneAt(p.seed, at, now - since), { dot } = rows[at % 3]; if (!sent) dot.style.left = `${l.at * 100}%`;
   };
-  draw(); frame = requestAnimationFrame(tick);
-  return { how: "Catch each pulse when it is inside the window. Tap, or press Use.", act: (a) => { if (a === "accept") press(); }, stop: () => cancelAnimationFrame(frame) };
+  draw(); frame = raf(tick);
+  return { how: "Catch each pulse when it is inside the window. Tap, or press Use.", act: (a) => { if (a === "accept") press(); }, stop: () => caf(frame) };
 }
 
 const GAMES = { breakers, lanes, circuit, signal, memory, code, balance, firewall } as Record<Puzzle["kind"], (p: any, send: (a: number[]) => void, body: HTMLElement) => Game>;

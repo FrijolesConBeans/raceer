@@ -20,6 +20,8 @@ import { closeKit, isKitOpen, kit, onKit } from "./kit.ts";
 import { closeSettings, isSettingsOpen, onSettings, settings } from "./settings.ts";
 import { assist, clear, lockMouse, look, lower, padSeen, pollPad, role, sample, setup, toggles, type Action } from "./input.ts";
 import { Net, Practice, where, type Hooks, type Session, type Snap } from "./net.ts";
+import { raf } from "./raf.ts";
+import type { VR } from "./vr.ts";
 import { closePuzzle, isPuzzleOpen, openPuzzle, puzzleAct, puzzleTime } from "./puzzle.ts";
 import { tapeMarks } from "./camcorder.ts";
 import { build } from "./scene.ts";
@@ -50,7 +52,7 @@ function soon(id: string, then: () => void, ahead = false) {
   if (!id || id === map.def.id) return then();
   if (world.ready(loadMap(id))) { goTo(id); return then(); }
   if (loading) return; loading = true; $("loading").textContent = `Loading ${MAPS.find((x) => x.id === id)?.name.toLowerCase() ?? "the map"}`; $("loading").hidden = false;
-  requestAnimationFrame(() => setTimeout(() => { if (ahead) world.prepare(loadMap(id)); else goTo(id); loading = false; $("loading").hidden = true; then(); }, 60));
+  raf(() => setTimeout(() => { if (ahead) world.prepare(loadMap(id)); else goTo(id); loading = false; $("loading").hidden = true; then(); }, 60));
 }
 const body = newBody(spawns()[0]), before = newBody(spawns()[0]);
 const slip = { x: 0, y: 0, z: 0 }; // leftover server correction, eased away
@@ -64,6 +66,8 @@ const scatter = () => { for (const l of [people, swarm]) { for (const a of l.val
 const isHunted = () => session?.state.mode === "hunted";
 // Without a second drawing surface the menu is still a plain painted board made of page elements
 const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("menu")); $("menu").classList.add("lit"); return b; } catch { return null; } })();
+/** Set while the game is in a headset. `putting`: the headset is being put on, so the flat picture waits. */
+let vr: VR | null = null, putting = false, canVR = false;
 const playing = () => mode !== "none" && !menu && !isPuzzleOpen() && !isInventoryOpen() && !isBenchOpen() && !isWardrobeOpen();
 const me = () => session?.me ?? null;
 const phase = () => session?.state.phase ?? "";
@@ -95,6 +99,22 @@ $("homebtn").onclick = async () => {
   fail(/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) ? "Tap your browser's Share button, then Add to Home Screen." : "Open your browser's menu, then tap Add to Home screen."); $("error").classList.add("wait"); board?.refresh();
 };
 
+// A headset. Its code is only fetched when someone presses the sign
+navigator.xr?.isSessionSupported("immersive-vr").then((yes) => { canVR = yes; document.body.classList.toggle("headset", yes); if (yes) show(); }).catch(() => {});
+$("vrbtn").onclick = async () => {
+  if (vr || putting) return; putting = true; audio.start(); fail("Starting VR...");
+  try {
+    const { enterVR } = await import("./vr.ts");
+    vr = await enterVR({
+      world, frame: () => frame(performance.now()), ended: () => { const was = vr; vr = null; putting = false; if (was) { flat(); mirrored = null; openMenu(); } },
+      me, match: () => session?.state ?? null, map: () => map, host, mode: () => mode, menu: () => menu, dialog: () => (isPuzzleOpen() ? "puzzle" : isInventoryOpen() || isBenchOpen() || isWardrobeOpen() ? "card" : ""),
+      act, playing, resume, solo: () => $("practice").click(), start: () => $("ready").click(), quit: () => quit(), goal: needed, threat: () => (threat ? { angle: from(threat), text: threat.text } : null), own: (name, loud) => audio.own(name as "dry", loud),
+    });
+    mirrored?.remove(); mirrored = null; climb = drift = 0; fail(""); if (mode !== "none" && menu) resume(); show(); vr.go();
+  } catch (e) { console.warn(e); fail("The headset didn't start VR. Try again."); }
+  putting = false; if (!vr) flat();
+};
+
 // Menu
 $("keys").hidden = isTouch; $("thumbs").hidden = !isTouch;
 const label = (id: string, t: string, on = false) => { $(id).textContent = t; $(id).setAttribute("aria-pressed", String(on)); $(id).dataset.metal = on ? "brass" : "zinc"; };
@@ -104,7 +124,7 @@ const show = () => {
   $("menu").hidden = !menu; $("hud").hidden = menu; $("touch").hidden = menu || !isTouch;
   const idle = mode === "none", room = session instanceof Net, code = $<HTMLInputElement>("code");
   $("practice").hidden = $("solo").hidden = !idle; $("resume").hidden = idle; $("leave").hidden = idle; $("fly").hidden = $("sound").hidden = mode !== "look"; $("invite").hidden = !room;
-  $("homebtn").hidden = !idle || installed() || !!$("homebtn").dataset.done || !(install || isTouch); $("host").hidden = !idle || SOLO_ONLY; $("go").hidden = !idle; $("join").hidden = (!idle && !room) || SOLO_ONLY;
+  $("vrbtn").hidden = !canVR || !!vr; $("homebtn").hidden = !idle || installed() || !!$("homebtn").dataset.done || !(install || isTouch); $("host").hidden = !idle || SOLO_ONLY; $("go").hidden = !idle; $("join").hidden = (!idle && !room) || SOLO_ONLY;
   // The plate you type a code into is the plate you read it off once you're in
   code.readOnly = room; if (room) code.value = session!.code; code.dataset.stamp = code.value.toUpperCase();
   $("invite").textContent = canShare ? "Send invite link" : "Copy invite link";
@@ -113,8 +133,8 @@ const show = () => {
 };
 const openMenu = () => { menu = true; clear(); if (document.pointerLockElement) document.exitPointerLock(); show(); };
 /** Where a phone allows it, go full screen and hold it sideways. iPhones don't, so they get a message instead. */
-const sideways = () => { if (!isTouch) return; const o = screen.orientation as ScreenOrientation & { lock?: (w: string) => Promise<void> }; document.documentElement.requestFullscreen?.().then(() => o.lock?.("landscape")).catch(() => {}); };
-const resume = () => { menu = false; sideways(); (document.activeElement as HTMLElement | null)?.blur(); show(); lockMouse(canvas); };
+const sideways = () => { if (!isTouch || vr) return; const o = screen.orientation as ScreenOrientation & { lock?: (w: string) => Promise<void> }; document.documentElement.requestFullscreen?.().then(() => o.lock?.("landscape")).catch(() => {}); };
+const resume = () => { menu = false; sideways(); (document.activeElement as HTMLElement | null)?.blur(); show(); if (!vr) lockMouse(canvas); };
 const fail = (t: string) => { $("error").textContent = t; $("error").classList.toggle("wait", t.endsWith("...")); board?.refresh(); };
 const settle = () => { slip.x = slip.y = slip.z = 0; copyBody(before, body); camY = body.y; };
 
@@ -172,7 +192,7 @@ $("invite").onclick = async () => {
 };
 $<HTMLInputElement>("code").value = (new URLSearchParams(location.search).get("room") ?? "").toUpperCase().slice(0, NET.codeLength);
 $("code").oninput = () => { $("code").dataset.stamp = $<HTMLInputElement>("code").value.toUpperCase(); board?.refresh(); };
-document.addEventListener("visibilitychange", () => audio.pause(document.hidden));
+document.addEventListener("visibilitychange", () => audio.pause(document.hidden && !vr));
 $("t-menu").onclick = openMenu;
 $("t-crouch").onclick = () => { toggles.crouch = !toggles.crouch; };
 $("t-light").onclick = () => { toggles.light = !toggles.light; };
@@ -216,7 +236,7 @@ function aim(dx: number, dy: number) {
   const el = board.spot(); if (el !== pick) setPick(el);
 }
 addEventListener("resize", () => board?.refresh());
-setup(canvas, playing, act, () => isInventoryOpen());
+setup(canvas, () => playing() && !vr, act, () => isInventoryOpen());
 
 onSettings((o) => { look.speed = o.sensitivity; look.invert = o.invert; world.setEffect(o.camera === "off" ? 0 : o.camera === "light" ? 0.45 : 1); world.setQuality(o.quality); });
 onKit((k) => { if (mode === "play") session?.ask("kit", k); });
@@ -249,7 +269,7 @@ let leftBench = false, leftMirror = false, mirrored: ReturnType<typeof world.ava
 const from = (o: { x: number; z: number }) => { const a = look.yaw - Math.atan2(world.camera.position.x - o.x, world.camera.position.z - o.z); return Math.atan2(Math.sin(a), Math.cos(a)); };
 const shake = (n: number) => { trauma = Math.min(1, trauma + n); };
 /** Where your own shots leave the gun, in the building. */
-const muzzle = () => { const c = world.camera, m = world.mine.muzzle(); return m.applyMatrix4(c.matrixWorld); };
+const muzzle = () => { if (vr) return vr.muzzle.clone(); const c = world.camera, m = world.mine.muzzle(); return m.applyMatrix4(c.matrixWorld); };
 let threat: { x: number; z: number; text: string; until: number } | null = null, siren = 0, chirp = 2;
 const things = world.things, dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
 const nameOf = (id: string) => session?.state.players.get(id)?.name ?? "Someone";
@@ -268,7 +288,7 @@ function happened(e: GameEvent) {
       if (e.hit && phase() === "play" && !isHunted()) for (const [id, a] of people) if (a.monster || id !== e.id) { const q = a.root.position, t = e.to[0]; if (Math.hypot(q.x - t[0], q.z - t[2]) < 1) a.hurt(); }
       break;
     }
-    case "say": if (!hunter) sayOver(e.id, e.text); break;
+    case "say": if (!hunter) { sayOver(e.id, e.text); if (vr) say(`${short(e.id)}: ${e.text}`); } break;
     case "answer": if (e.to === s.id) say(e.off ? `${short(e.id)} stopped following you` : e.yes ? `${short(e.id)} is coming with you` : `${short(e.id)} would rather go alone`); break;
     // Hunted
     case "vent": { const p = { x: e.at[0], y: e.at[1] + 1.6, z: e.at[2] }; audio.play("knock", p, 1.3, 34); setTimeout(() => audio.play("creak", p, 0.9, 30), 420); if (Math.hypot(p.x - body.x, p.z - body.z) < 32 && Math.abs(e.at[1] - body.y) < 3) threat = { ...p, text: "Something is coming", until: performance.now() + 2400 }; break; }
@@ -301,7 +321,7 @@ function happened(e: GameEvent) {
     case "swing": if (!mine) { people.get(e.id)?.swing(); audio.play("swing", at(e.id), 1, 14); } if (mine && e.hit) flash("hit"); break;
     case "lunge": if (!mine) { people.get(e.id)?.swing(); audio.play("growl", at(e.id, 1.8), 1.6, SOUND.stepRange); } else audio.own("growl", 0.5); break;
     case "sneak": audio.silent(); if (mine) say("Nobody can hear you for now"); break;
-    case "hurt": if (mine) { const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play(s.state.players.get(e.id)?.monster ? "grunt" : "hurt", at(e.id), .86, 20); people.get(e.id)?.hurt(); } if ("by" in e && e.by === s.id) flash("hit"); break;
+    case "hurt": if (mine) { const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); vr?.hurt(by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play(s.state.players.get(e.id)?.monster ? "grunt" : "hurt", at(e.id), .86, 20); people.get(e.id)?.hurt(); } if ("by" in e && e.by === s.id) flash("hit"); break;
     case "hack": if (!mine) audio.play("beep", at(e.id), 0.5, 10); break;
     case "fail": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
     case "solved": { if (isHunted()) { if (mine) audio.own("solved", 0.6); break; } const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
@@ -425,7 +445,7 @@ function follow() {
 
 function tickOnce() {
   copyBody(before, body);
-  const i: Input = sample(++seq), p = me();
+  const i: Input = vr ? vr.sample(++seq) : sample(++seq), p = me();
   if (menu || isPuzzleOpen() || isInventoryOpen() || isBenchOpen() || isWardrobeOpen()) { i.mx = i.mz = 0; i.buttons &= ~(1 | FIRE | USE | HEAL | SWAP | THROW | RELOAD | AIM); }
   if (bail > 0) { bail--; i.buttons = bail > 2 ? i.buttons & ~USE : i.buttons | USE; } // step away from the computer
   if (mode === "look") { if (!menu) step(body, i, { world: map, fly: true }); return; }
@@ -443,9 +463,9 @@ function tickOnce() {
       wait = gun.interval; const k = gun.kick * (p.aiming ? 0.75 : 1);
       world.mine.shoot(gun.kick); audio.own(`shot:${kind}`, gun.noise < WEAPONS[kind].noise * 0.6 ? 0.4 : 0.95); shake(Math.min(0.4, gun.kick * 3.5)); world.flash.position.copy(muzzle()); world.flash.intensity = (26 + WEAPONS[kind].kick * 260) * (gun.flash ?? 1);
       // The view really climbs, then settles most of the way back, so long bursts have to be held down
-      look.pitch = Math.min(1.5, look.pitch + k); climb += k * 0.65; const side = (Math.random() - 0.5) * 2 * gun.side * (p.aiming ? 0.75 : 1); look.yaw += side; drift += side * 0.5;
+      const side = (Math.random() - 0.5) * 2 * gun.side * (p.aiming ? 0.75 : 1); if (vr) vr.shoot(k, side); else { look.pitch = Math.min(1.5, look.pitch + k); climb += k * 0.65; look.yaw += side; drift += side * 0.5; }
       const c = world.camera, X = c.position.clone().setFromMatrixColumn(c.matrixWorld, 0), F = c.getWorldDirection(c.position.clone());
-      things.fx.puff(muzzle(), F); if (kind !== "revolver" && kind !== "double") things.fx.casing(c.position.clone().addScaledVector(X, 0.12).addScaledVector(F, 0.3).add({ x: 0, y: -0.1, z: 0 } as any), X, body.y);
+      if (vr) F.copy(vr.barrel); things.fx.puff(muzzle(), F); if (kind !== "revolver" && kind !== "double") things.fx.casing((vr ? vr.muzzle.clone().addScaledVector(F, -0.6) : c.position.clone()).addScaledVector(X, 0.12).addScaledVector(F, 0.3).add({ x: 0, y: -0.1, z: 0 } as any), X, body.y);
     }
   }
   if (p && p.status !== "up" && i.buttons & FIRE && !heldFire) watch = next();
@@ -457,11 +477,13 @@ function next() { const l = [...(session?.others ?? [])].filter(([, o]) => !o.p.
 
 const crowd: { x: number; y: number; z: number }[] = [];
 let last = performance.now(), seen = 0; // behind the board the building is drawn every third frame, which is plenty for its edges
+/** The page's own frames. A headset brings its own instead. */
+let loop = 0;
+const flat = () => { cancelAnimationFrame(loop); loop = requestAnimationFrame((now) => { if (vr || putting) return; flat(); frame(now); }); };
 function frame(now: number) {
-  requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); world.pace((now - last) / 1000); last = now;
   if (isHunted() || (mode === "none" && chosenMode() === "hunted")) world.fetchHunted();
-  steady(now); pollPad(dt, playing(), act, aim);
+  if (vr) vr.read(dt); else { steady(now); pollPad(dt, playing(), act, aim); }
   follow();
   if (mode !== "none") { left += dt; while (left >= DT) { left -= DT; tickOnce(); } }
 
@@ -481,7 +503,8 @@ function frame(now: number) {
   { const back = 1 - Math.exp(-dt * 7), d = climb * back, y = drift * back; look.pitch -= d; climb -= d; look.yaw -= y; drift -= y; }
   if (body.vy < -4) fell = Math.max(fell, -body.vy); else if (fell) { landed = Math.min(1, fell / 9); if (playing()) audio.ownStep(0.5); fell = 0; } landed *= Math.exp(-dt * 9);
   lean += ((v ? (body.vx * Math.cos(look.yaw) - body.vz * Math.sin(look.yaw)) / HUMAN.sprint : 0) - lean) * Math.min(1, dt * 7);
-  if (mode === "none") {
+  if (vr) vr.place(mode === "none" ? { x: -1.4, y: 0, z: 5.6 } : { x, y: camY, z }, { kind: !out && !hunter && armed() && p?.hidden === -1 ? held(p) : "", parts: partsOf(p), out, hunter, hidden: !!p && p.hidden >= 0, crouch: body.crouch, speed: v }, dt);
+  else if (mode === "none") {
     const t = calm.matches ? 0 : now / 1000; cam.position.set(-1.4 + Math.sin(t * 0.13) * 0.5, 1.6, 5.6); cam.rotation.set(-0.02, 0.3 + Math.sin(t * 0.17) * 0.12, 0);
   } else {
     cam.position.set(x, camY + eye + Math.abs(Math.sin(bob)) * 0.045 * sway, z);
@@ -491,7 +514,7 @@ function frame(now: number) {
     cam.rotation.set(look.pitch + pitchKick * still + (wob(1.1, 1.73) * 0.0022 + Math.abs(Math.cos(bob)) * 0.006 * sway) * still - landed * 0.05 + q * wob(41, 57) * 0.035, look.yaw + wob(0.83, 1.31) * 0.0018 * still + q * wob(47, 38) * 0.03, Math.sin(bob) * 0.006 * sway * still - lean * 0.018 * still + (calm.matches ? 0 : kick) + q * wob(35, 51) * 0.04);
   }
   let watching = "";
-  if (out && now - died > 2200) {
+  if (out && !vr && now - died > 2200) {
     if (!session!.others.has(watch) || session!.others.get(watch)!.p.status !== "up") watch = next();
     const o = session!.others.get(watch);
     if (o?.snaps.length) {
@@ -501,7 +524,7 @@ function frame(now: number) {
   }
   // You, for the mirror. At the dressing table the camera is where the mirror is, looking back at you
   const hall = map.def.hall; if (mirrored && (!hall || !p || phase() !== "lobby" || mirrored.look !== wears(session!.id) || (mirrored.plain && world.haveBody(false)))) { mirrored.remove(); mirrored = null; }
-  if (hall && p && session && phase() === "lobby") {
+  if (hall && p && session && phase() === "lobby" && !vr) { // in a headset one eye would see it
     mirrored ??= world.avatar(session.id, "", false, wears(session.id), true); const at = hall.mirror, on = isWardrobeOpen(), nx = Math.sin(at.yaw), nz = Math.cos(at.yaw), here = on ? { x: at.at[0] + nx * 2.75, y: 0, z: at.at[2] + nz * 2.75, yaw: at.yaw + spin, pitch: 0 } : { x, y: camY, z, yaw: look.yaw, pitch: look.pitch };
     mirrored.set(here, { crouch: !on && body.crouch, light: toggles.light, gun: held(p), parts: partsOf(p), dead: false, down: false, leap: false, stunned: false, busy: false }, dt);
     if (on) { world.zoom(1.3); const wide = Math.tan((cam.fov * Math.PI) / 360) * cam.aspect; cam.position.set(at.at[0] + nx * 0.3, 1.02, at.at[2] + nz * 0.3); cam.rotation.set(-0.03, at.yaw + Math.PI - (cam.aspect > 1 ? Math.atan(wide * 0.42) : 0), 0); }
@@ -520,13 +543,13 @@ function frame(now: number) {
   world.mine.pose({ kind, parts, aiming: !!p?.aiming, sprint: body.sprint && v > 5, reload: p?.reloading ?? 0, each: !!gun?.each, dt, bobX: sx, bobY: sy, turnX, turnY, narrow: Math.min(1, Math.max(0.55, cam.aspect)), fall: landed, busy: !!p?.using });
   const optic = parts.split(",")[0], scoped = optic === "scope" ? Math.max(0, (world.mine.aim - 0.8) * 5) : 0; world.tape.scope.value = scoped; if (scoped > 0.5) world.mine.root.visible = false;
   const zoom = isWardrobeOpen() ? 1.3 : gun ? 1 + (gun.zoom - 1) * world.mine.aim : 1; world.zoom(zoom); look.slow = zoom ** 1.2;
-  if (p?.reloading && gun) { const part = gun.each ? 1 : p.reloading < 15 ? 0 : p.reloading < 50 ? 1 : p.reloading < 82 ? 2 : 3; if (gun.each ? p.reloading < clicks : part > clicks) audio.own(gun.each ? "shell" : (["dry", "magout", "magin", "rack"] as const)[part], 0.6); clicks = gun.each ? p.reloading : part; } else clicks = 0;
+  if (p?.reloading && gun && !vr) { const part = gun.each ? 1 : p.reloading < 15 ? 0 : p.reloading < 50 ? 1 : p.reloading < 82 ? 2 : 3; if (gun.each ? p.reloading < clicks : part > clicks) audio.own(gun.each ? "shell" : (["dry", "magout", "magin", "rack"] as const)[part], 0.6); clicks = gun.each ? p.reloading : part; } else clicks = 0;
   world.hand.position.set((gun && !gun.auto ? -r * 0.95 : r) + sx, -0.25 - sy - landed * 0.03, -0.55);
   world.hand.visible = !(p && p.hidden >= 0) && mode !== "none" && !toggles.fly && !hunter && !out && !(gun && WEAPONS[kind].slot === "primary") && !(gun && p!.reloading) && !(gun && world.mine.aim > 0.5);
   const reach = p?.lunge ? 1 : Math.sin(clawed * Math.PI) - windup * 0.45;
   world.claws.forEach((c, i) => { const s = i ? 1 : -1; c.visible = hunter && !out; c.position.set(s * (r * 1.1 - reach * 0.12) + sx, -0.34 - sy + reach * 0.17, -0.5 - reach * 0.18); c.rotation.set(reach * 0.35, s * (0.15 - reach * 0.4), 0); });
   // The camera's exposure: a wall right in front of you doesn't bleach the picture
-  { const f = cam.getWorldDirection(cam.position.clone()), a = cam.position, far = map.firstHit(a, { x: a.x + f.x * 10, y: a.y + f.y * 10, z: a.z + f.z * 10 }, session ? shutDoors(session.state) : undefined) * 10; glare += (Math.min(1, 0.05 + (Math.min(far, 10) / 10) ** 1.15) - glare) * Math.min(1, dt * 7); }
+  { const f = vr ? vr.ahead : cam.getWorldDirection(cam.position.clone()), a = vr ? vr.lamp : cam.position, far = map.firstHit(a, { x: a.x + f.x * 10, y: a.y + f.y * 10, z: a.z + f.z * 10 }, session ? shutDoors(session.state) : undefined) * 10; glare += (Math.min(1, 0.05 + (Math.min(far, 10) / 10) ** 1.15) - glare) * Math.min(1, dt * 7); }
   world.beam.intensity = (toggles.light && !hunter && !out && !(p && p.hidden >= 0)) || mode === "none" ? GLOOM.beam * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) : 0;
   gloom += ((now < darkUntil && !hunter ? 0 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom); if (now < staticUntil) tear = Math.max(tear, 0.35);
   world.flash.intensity *= Math.exp(-dt * 26);
@@ -581,7 +604,7 @@ function frame(now: number) {
 
   // Emergency lighting: the nearest red lamp turns, so its light sweeps along the walls
   if (m?.stage === "escape" && phase() === "play") { const at = world.beacon(cam.position.x, cam.position.y, cam.position.z); world.alarm.intensity = at ? (calm.matches ? 2.5 : 4) : 0; if (at) world.alarm.position.set(at[0] + (calm.matches ? 0 : Math.sin(now / 420) * 0.9), at[1] - 0.25, at[2] + (calm.matches ? 0 : Math.cos(now / 420) * 0.9)); }
-  const goal = out ? null : needed(); drawMarker(map, m!, cam, body, goal?.at ?? null, dt);
+  const goal = out || vr ? null : needed(); drawMarker(map, m!, cam, body, goal?.at ?? null, dt);
   tape(mode === "play" && phase() === "play" && !menu ? (ROUND.maxSeconds - m!.roundLeft) : null);
   // Words on screen
   const n = session && phase() === "lobby" && session instanceof Net ? [...session.others.values()].filter((o) => !o.p.bot).length + 1 : 0, robots = n ? session!.others.size + 1 - n : 0, e = cam.position, q = walker?.at;
@@ -594,11 +617,11 @@ function frame(now: number) {
   $("t-sneak").classList.toggle("on", !!walker?.sneaking);
   for (const [id, on] of [["t-crouch", toggles.crouch], ["t-light", toggles.light], ["t-fly", toggles.fly]] as const) $(id).classList.toggle("on", on);
   drawBar();
-  if (menu) { if (session) tally(); board?.frame(dt); }
-  if (!menu || seen++ % 3 === 0) world.draw(toggles.fly && mode === "look" ? "fly" : hunter ? "monster" : "human", mode !== "none" && !out && !isWardrobeOpen());
+  if (menu && !vr) { if (session) tally(); board?.frame(dt); }
+  if (vr || !menu || seen++ % 3 === 0) world.draw(toggles.fly && mode === "look" ? "fly" : hunter ? "monster" : "human", mode !== "none" && !out && !isWardrobeOpen(), vr?.eye);
 }
 const said = new Map<string, string>();
 function put(id: string, t: string) { if (said.get(id) === t) return; said.set(id, t); $(id).textContent = t; }
 show();
-requestAnimationFrame(frame);
-if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, world, audio } });
+flat();
+if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio } });
