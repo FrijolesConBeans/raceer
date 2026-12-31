@@ -121,8 +121,10 @@ async function online(code: string | null) {
     const n: Net = await Net.open(code, body, hooks(() => session === n));
     session = n; if (!code) { n.ask("map", chosenMap()); n.ask("level", chosenLevel()); } n.ask("kit", kit()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
   } catch (e) {
-    const status = (e as { code?: number })?.code; // 1006: the page loads but live connections are cut, common on school networks
-    fail(status === 1006 ? "This network is blocking live connections. Try mobile data or another Wi-Fi." : code ? `Couldn't join ${code}. Check the code and that the room is still open.` : "Couldn't reach the game server. Wait a minute and try again.");
+    const status = Number((e as { code?: number })?.code ?? 0); // 1006: the page loads but live connections are cut. 520 to 529: the server answered, and said no
+    fail(status === 1006 ? "This network is blocking live connections, so online play won't work on it. Play alone still does."
+      : status >= 520 && status < 530 ? (code ? `There's no open room called ${code}. Rooms close when everyone leaves or the game updates.` : "The game server couldn't open a room. Try again.")
+      : "Couldn't reach the game server. It may be waking up, so try again in a minute. If it keeps happening, this network is blocking it.");
   }
   busy = false;
 }
