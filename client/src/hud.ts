@@ -160,11 +160,11 @@ function powers(me: Player, v: HudView) {
 }
 
 let spread = -1, rounds = 0;
-/** Four short ticks that open with the gun's hip spread and kick wider on each shot. Gone while aiming. */
+/** Four short ticks that open with the gun's hip spread and kick wider on each shot. While aiming, one small dot. */
 function crosshair(v: HudView, live: boolean) {
   const me = v.me, held = !live || me!.monster ? -1 : me!.hands === "primary" ? 0 : me!.hands === "secondary" ? 1 : -1;
   const kind = held < 0 ? "" : held ? me!.secondary : me!.primary;
-  show("dot", live && !v.aiming);
+  show("dot", live); if (!same("aimed", v.aiming)) $("dot").classList.toggle("aimed", v.aiming);
   if (!same("cross", kind)) { spread = WEAPONS[kind] ? Math.round(4 + WEAPONS[kind].hip * 400) : 0; $("dot").classList.toggle("bare", !spread); $("dot").style.setProperty("--g", `${spread}px`); rounds = 0; }
   const n = held < 0 ? 0 : me!.mags[held] ?? 0;
   if (n < rounds && !calm.matches && !document.body.classList.contains("calm")) for (const t of $("dot").children) t.animate([{ translate: "0 -8px" }, { translate: "0 0" }], { duration: 180, easing: "ease-out" });

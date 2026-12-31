@@ -26,7 +26,7 @@ const STATS: [name: string, of: (k: string) => number, most: number, show: (n: n
   ["Damage", (k) => WEAPONS[k].damage * WEAPONS[k].pellets, 32, String],
   ["Fire rate", (k) => 1 / WEAPONS[k].interval, 14, (n) => `${n.toFixed(1)}/s`],
   ["Range", (k) => WEAPONS[k].far, 120, (n) => `${n} m`],
-  ["Magazine", (k) => WEAPONS[k].magazine, 25, String],
+  ["Magazine", (k) => WEAPONS[k].magazine, 75, String],
 ];
 
 /** A button for one thing you carry, registered so the actions row knows what it can do. */

@@ -15,7 +15,7 @@ const doors = [door(16, -9, "blue"), door(16, -1, "blue"), door(21, 8, "blue", "
 w.def.doors.splice(0, w.def.doors.length, ...doors); w.doors.splice(0, w.doors.length, ...doors.map(doorSolid));
 
 const rounds = (humans: number, n = 60) => Array.from({ length: n }, (_, s) => lootRound(w, random(s + 1), humans));
-const long = (k: string) => WEAPONS[k]?.slot === "primary" && k !== "smg";
+const long = (k: string) => WEAPONS[k]?.slot === "primary" && WEAPONS[k].ammo !== "smg";
 
 test("walking distance knows what a locked door shuts off", () => {
   const none = walking(w, new Set()), blue = walking(w, new Set(["blue"]));
@@ -38,7 +38,7 @@ test("better things lie behind locked doors", () => {
 });
 test("guns to spare, a pistol by the start, few big guns, ammo for what is there", () => {
   for (const humans of [1, 2, 4, 7]) for (const loot of rounds(humans)) {
-    const guns = loot.filter(([k]) => WEAPONS[k]), shut = walking(w, new Set()), outside = guns.filter(([, at]) => shut(at) < Infinity).map(([k]) => k), n = (k: string) => outside.filter((x) => x === k).length;
+    const guns = loot.filter(([k]) => WEAPONS[k]), shut = walking(w, new Set()), outside = guns.filter(([, at]) => shut(at) < Infinity).map(([k]) => k), n = (k: string) => outside.filter((x) => x === k || (k === "smg" && x === "compact")).length;
     assert.ok(n("pistol") >= 2 && n("pistol") <= 4 && n("smg") >= 1 && n("smg") <= 3 && n("rifle") <= 1, outside.join()); assert.equal(outside.length, n("pistol") + n("smg") + n("rifle"), `strong gun in the open: ${outside}`);
     if (humans >= 4) assert.deepEqual([n("pistol"), n("smg"), n("rifle")], [4, 3, 1]);
     assert.ok(loot.filter(([k]) => k.startsWith("part:")).length >= 4);

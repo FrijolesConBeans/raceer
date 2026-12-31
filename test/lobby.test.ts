@@ -16,7 +16,7 @@ function room() {
   return { g, m: g.state, a: g.state.players.get("a")!, events, run, stand, grab };
 }
 test("hall: one long gun and one pistol, and they stay on the counter for the next person", () => {
-  const r = room(); r.grab("rifle"); r.grab("revolver"); assert.equal(r.a.primary, "rifle"); assert.equal(r.a.secondary, "revolver"); r.grab("pump"); assert.equal(r.a.primary, "pump"); assert.equal(r.a.secondary, "revolver"); assert.equal(r.m.items.size, 8);
+  const r = room(); r.grab("rifle"); r.grab("revolver"); assert.equal(r.a.primary, "rifle"); assert.equal(r.a.secondary, "revolver"); r.grab("double"); assert.equal(r.a.primary, "double"); assert.equal(r.a.secondary, "revolver"); assert.equal(r.m.items.size, 8);
 });
 test("hall: shooting hits targets, never people, and rounds never run out", () => {
   const r = room(); r.grab("rifle"); const t = def.props.filter((p) => p.kind === "target")[2].at; r.stand("a", t[0], t[2] + 6, 0); r.stand("b", t[0], t[2] + 4, 0);

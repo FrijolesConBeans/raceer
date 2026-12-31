@@ -1,5 +1,5 @@
 // Every gun, box and thing in the game. Plain tables, so they can be copied straight into Roblox later.
-export type AmmoKind = "light" | "heavy" | "magnum" | "smg" | "shell" | "rifle" | "long";
+export type AmmoKind = "light" | "magnum" | "smg" | "shell" | "rifle";
 export type Weapon = {
   name: string; slot: "primary" | "secondary"; ammo: AmmoKind; rarity: 1 | 2 | 3 | 4; // 1 common to 4 very rare
   damage: number; pellets: number; // damage is per pellet
@@ -9,21 +9,21 @@ export type Weapon = {
   kick: number; zoom: number; noise: number; // recoil in radians, aiming zoom, how far the shot is heard in metres
   side: number; draw: number; flash: number; // sideways recoil in radians, how slow it is to bring up (1 normal), muzzle flash size (1 normal)
 };
-const w = (name: string, slot: Weapon["slot"], ammo: AmmoKind, rarity: Weapon["rarity"], o: Omit<Weapon, "name" | "slot" | "ammo" | "rarity" | "pellets" | "side" | "draw" | "flash"> & { pellets?: number }): Weapon => ({ name, slot, ammo, rarity, pellets: 1, side: o.kick * 0.4, draw: 1, flash: 1, ...o });
-// Damage, magazines and rarity come from Gus's plan. Fire rates, spread, falloff and recoil are Claude's first picks.
+const w = (name: string, slot: Weapon["slot"], ammo: AmmoKind, rarity: Weapon["rarity"], o: Omit<Weapon, "name" | "slot" | "ammo" | "rarity" | "pellets" | "side" | "draw" | "flash"> & { pellets?: number; draw?: number }): Weapon => ({ name, slot, ammo, rarity, pellets: 1, side: o.kick * 0.4, draw: 1, flash: 1, ...o });
+// The guns are Gus's own models. 1911, revolver, SMG, double-barrel and battle rifle keep the damage, magazines and rarity of his plan; the compact and the two LMGs are Claude's numbers. The heavy pistol, pump, assault and hunting rifle were taken out on Dec 30, 2026 (last in commit 321abed). Fire rates, spread, falloff and recoil are Claude's first picks.
 export const WEAPONS: Record<string, Weapon> = {
-  pistol: w("Small pistol", "secondary", "light", 1, { damage: 5, magazine: 12, interval: 0.18, auto: false, reload: 1.4, hip: 0.03, aim: 0.006, near: 14, far: 40, least: 0.6, kick: 0.018, zoom: 1.15, noise: 38 }),
-  heavy: w("Heavy pistol", "secondary", "heavy", 2, { damage: 9, magazine: 8, interval: 0.26, auto: false, reload: 1.6, hip: 0.035, aim: 0.006, near: 16, far: 45, least: 0.6, kick: 0.034, zoom: 1.2, noise: 44 }),
+  pistol: w("1911", "secondary", "light", 1, { damage: 5, magazine: 12, interval: 0.18, auto: false, reload: 1.4, hip: 0.03, aim: 0.006, near: 14, far: 40, least: 0.6, kick: 0.018, zoom: 1.15, noise: 38 }),
   revolver: w("Revolver", "secondary", "magnum", 3, { damage: 15, magazine: 6, interval: 0.5, auto: false, reload: 2.6, hip: 0.03, aim: 0.004, near: 20, far: 55, least: 0.65, kick: 0.06, zoom: 1.25, noise: 52 }),
   smg: w("Submachine gun", "primary", "smg", 2, { damage: 3, magazine: 25, interval: 0.075, auto: true, reload: 2, hip: 0.05, aim: 0.018, near: 10, far: 30, least: 0.45, kick: 0.01, zoom: 1.2, noise: 42 }),
-  pump: w("Pump shotgun", "primary", "shell", 3, { damage: 3, pellets: 8, magazine: 5, interval: 0.85, auto: false, reload: 0.55, each: true, hip: 0.075, aim: 0.055, near: 6, far: 20, least: 0.15, kick: 0.075, zoom: 1.1, noise: 56 }),
+  compact: w("Compact SMG", "primary", "smg", 2, { damage: 3, magazine: 20, interval: 0.065, auto: true, reload: 1.7, hip: 0.042, aim: 0.02, near: 8, far: 26, least: 0.4, kick: 0.011, zoom: 1.15, noise: 40, draw: 0.75 }),
   double: w("Double-barrel", "primary", "shell", 3, { damage: 4, pellets: 8, magazine: 2, interval: 0.3, auto: false, reload: 2.3, hip: 0.095, aim: 0.075, near: 5, far: 16, least: 0.12, kick: 0.1, zoom: 1.1, noise: 58 }),
-  rifle: w("Assault rifle", "primary", "rifle", 3, { damage: 6, magazine: 20, interval: 0.11, auto: true, reload: 2.2, hip: 0.045, aim: 0.008, near: 25, far: 70, least: 0.7, kick: 0.017, zoom: 1.35, noise: 54 }),
-  hunting: w("Hunting rifle", "primary", "long", 4, { damage: 22, magazine: 5, interval: 1.2, auto: false, reload: 2.8, hip: 0.06, aim: 0.0015, near: 60, far: 120, least: 0.9, kick: 0.08, zoom: 2.2, noise: 62 }),
+  rifle: w("Battle rifle", "primary", "rifle", 3, { damage: 6, magazine: 20, interval: 0.11, auto: true, reload: 2.2, hip: 0.045, aim: 0.008, near: 25, far: 70, least: 0.7, kick: 0.017, zoom: 1.35, noise: 54 }),
+  drum: w("Drum LMG", "primary", "rifle", 4, { damage: 5, magazine: 50, interval: 0.09, auto: true, reload: 3.6, hip: 0.065, aim: 0.013, near: 22, far: 65, least: 0.65, kick: 0.016, zoom: 1.3, noise: 58, draw: 1.5 }),
+  lmg: w("Heavy LMG", "primary", "rifle", 4, { damage: 6, magazine: 75, interval: 0.105, auto: true, reload: 5, hip: 0.08, aim: 0.015, near: 25, far: 70, least: 0.7, kick: 0.019, zoom: 1.25, noise: 62, draw: 1.8 }),
 };
 export const AMMO: Record<AmmoKind, { name: string; most: number; box: number }> = {
-  light: { name: "Pistol rounds", most: 94, box: 24 }, heavy: { name: "Heavy rounds", most: 47, box: 12 }, magnum: { name: "Magnum rounds", most: 31, box: 6 }, smg: { name: "SMG rounds", most: 130, box: 40 },
-  shell: { name: "Shells", most: 31, box: 6 }, rifle: { name: "Rifle rounds", most: 104, box: 25 }, long: { name: "Hunting rounds", most: 26, box: 5 },
+  light: { name: "Pistol rounds", most: 94, box: 24 }, magnum: { name: "Magnum rounds", most: 31, box: 6 }, smg: { name: "SMG rounds", most: 130, box: 40 },
+  shell: { name: "Shells", most: 31, box: 6 }, rifle: { name: "Rifle rounds", most: 150, box: 30 },
 };
 /** The order ammo is stored in Player.ammo. */
 export const AMMO_KINDS = Object.keys(AMMO) as AmmoKind[];

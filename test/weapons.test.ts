@@ -38,14 +38,15 @@ test("single press fires once however long it is held; auto keeps firing at its 
 test("reload takes its time and moves rounds; shotguns load one shell at a time and firing interrupts", () => {
   const { r, id, p } = range(); arm(p, "pistol", 5); p.mags[1] = 2; r.tap(id, RELOAD); r.run(WEAPONS.pistol.reload - 0.1); assert.equal(p.mags[1], 2); assert.ok(p.reloading > 80);
   r.run(0.2); assert.equal(p.mags[1], 7); assert.equal(ammo(p, "light"), 0); assert.equal(p.reloading, 0);
+  WEAPONS.pump = { ...WEAPONS.double, magazine: 5, reload: 0.55, interval: 0.85, each: true }; // no gun loads one shell at a time right now, but the rule stays for when one does
   arm(p, "pump", 10); p.mags[0] = 1; r.tap(id, RELOAD); r.run(WEAPONS.pump.reload * 2 + 0.1); assert.equal(p.mags[0], 3); assert.equal(ammo(p, "shell"), 8);
-  r.tap(id, FIRE); assert.equal(p.mags[0], 2); assert.equal(p.reloading, 0); r.run(2); assert.equal(p.mags[0], 2);
+  r.tap(id, FIRE); assert.equal(p.mags[0], 2); assert.equal(p.reloading, 0); r.run(2); assert.equal(p.mags[0], 2); delete WEAPONS.pump;
 });
 test("the shot event carries the weapon and one end point per pellet, all inside the spread", () => {
-  const { r, id, p } = range(); arm(p, "pump"); r.tap(id, FIRE);
-  const s = r.log.find((e) => e.e === "shot") as any; assert.equal(s.weapon, "pump"); assert.equal(s.to.length, 8);
+  const { r, id, p } = range(); arm(p, "double"); r.tap(id, FIRE);
+  const s = r.log.find((e) => e.e === "shot") as any; assert.equal(s.weapon, "double"); assert.equal(s.to.length, 8);
   assert.ok(new Set(s.to.map((q: number[]) => q.join())).size > 4, "pellets spread");
-  for (const [x, y, z] of s.to) assert.ok(Math.hypot(x, y - HUMAN.standEye) <= Math.abs(z) * WEAPONS.pump.hip * 1.2 + 0.01, `${x},${y},${z}`);
+  for (const [x, y, z] of s.to) assert.ok(Math.hypot(x, y - HUMAN.standEye) <= Math.abs(z) * WEAPONS.double.hip * 1.2 + 0.01, `${x},${y},${z}`);
 });
 test("aiming tightens the spread and slows the walk", () => {
   const spread = (buttons: number) => { const { r, id, p } = range(); let worst = 0; for (let i = 0; i < 12; i++) { arm(p, "pistol"); r.put(p, 0, 0); r.tap(id, FIRE | buttons); r.run(0.3); const [x, y, z] = (r.log.at(-1) as any).to[0]; worst = Math.max(worst, Math.hypot(x, y - HUMAN.standEye) / Math.abs(z)); } return worst; };
@@ -60,8 +61,8 @@ test("damage falls with distance, headshots 1.25x, friends take half", () => {
   assert.equal(shot("pistol", 8), 5); assert.equal(shot("pistol", 27), 4); // half way from 14 to 40: 1 to 0.6
   const hit = shot("smg", 20, -0.015); assert.ok(Math.abs(hit - 2.175) < 0.02, `${hit}`); // half way from 10 to 30: 1 to 0.45
   assert.equal(shot("pistol", 8, 0.046), 6.25);
-  const t = rig(3), [[a, A], [b, B]] = t.humans(); t.put(t.monster()[1], 36, -13.1); arm(A, "heavy"); t.put(A, 0, 0); t.put(B, 0, -5); t.run(0.5, () => t.send(a, {}));
-  t.tap(a, FIRE | AIM, { pitch: -0.1 }); assert.equal(t.g.seats.get(b)!.hp, 95.5);
+  const t = rig(3), [[a, A], [b, B]] = t.humans(); t.put(t.monster()[1], 36, -13.1); arm(A, "revolver"); t.put(A, 0, 0); t.put(B, 0, -5); t.run(0.5, () => t.send(a, {}));
+  t.tap(a, FIRE | AIM, { pitch: -0.1 }); assert.equal(t.g.seats.get(b)!.hp, 92.5);
 });
 test("rounds are limited per kind and leftover stays on the floor", () => {
   const { r, id, p } = range(); p.ammo[0] = AMMO.light.most - 10; r.lay("ammo:light", 0, -1); r.tap(id, USE);

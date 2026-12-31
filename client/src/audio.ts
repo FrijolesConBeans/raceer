@@ -53,7 +53,7 @@ export function makeBank(c: BaseAudioContext): Bank {
     boot: [0, 1, 2, 3, 4].map((n) => step(c, n, 82, 430, 0.5, 0.75)),
     claw: [0, 1, 2, 3].map((n) => step(c, n, 50, 420, 0.8, 1.5)),
     // weight: low thump, crack: sharp edge, tail: how long it rolls on
-    ...Object.fromEntries(Object.entries({ pistol: [0.7, 1, 16], heavy: [1, 1.1, 13], revolver: [1.35, 1.25, 9.5], smg: [0.6, 0.85, 20], pump: [1.7, 0.9, 7.5], double: [1.9, 1, 7], rifle: [1.05, 1.3, 11], hunting: [1.5, 1.6, 6] }).map(([k, [w, crack, tail]]) => {
+    ...Object.fromEntries(Object.entries({ pistol: [0.7, 1, 16], revolver: [1.35, 1.25, 9.5], smg: [0.6, 0.85, 20], double: [1.9, 1, 7], compact: [0.55, 0.8, 22], rifle: [1.05, 1.3, 11], drum: [1.15, 1.2, 10], lmg: [1.35, 1.2, 8.5] }).map(([k, [w, crack, tail]]) => {
       const body = low(0.2), roll = low(0.05), snap = low(0.75);
       return [`shot:${k}`, render(c, 1.1, (t) => Math.tanh((snap() * D(t, 75) * 1.7 * crack + body() * D(t, tail * 1.6) * 2.5 + roll() * D(t, tail * 0.55) * 2.6 * w + S(118 - 60 * Math.min(1, t * 9), t) * D(t, 19) * w * 0.8) * 1.15) * 0.85)];
     })),

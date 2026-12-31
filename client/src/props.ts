@@ -6,7 +6,7 @@ import { AMMO, CARDS, PARTS, WEAPONS } from "../../shared/items.ts";
 import type { Point } from "../../shared/world.ts";
 import { MAPS } from "../../shared/maps/index.ts";
 import { lampAt } from "./building.ts";
-import { gunCopy } from "./guns.ts";
+import { gunCopy, gunsIn } from "./guns.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import { THINGS } from "../../shared/maps/things.ts";
 import { flatten } from "./flatten.ts";
@@ -62,9 +62,9 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     ...Object.fromEntries(Object.keys(WEAPONS).map((k) => [k, () => laid(k)])),
     ...Object.fromEntries([["vest1", 0x3f4a3a], ["vest2", 0x2f3b4a], ["vest3", 0x26282b]].map(([k, c], i) => [k, () => { const g = new THREE.Group(), m = paint(c as number, 0.95); g.add(box(0.4, 0.09 + i * 0.02, 0.44, m, 0, 0.05), box(0.09, 0.06, 0.14, m, -0.13, 0.05, -0.27), box(0.09, 0.06, 0.14, m, 0.13, 0.05, -0.27)); for (const x of [-0.12, 0, 0.12]) g.add(box(0.1, 0.05, 0.13, m, x, 0.115 + i * 0.015, 0.1)); return g; }])),
     ...Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [`card:${k}`, () => { const g = new THREE.Group(); g.add(box(0.12, 0.006, 0.18, new THREE.MeshStandardMaterial({ color: c.colour, roughness: 0.4 }), 0, 0.004), box(0.1, 0.002, 0.03, M.linen, 0, 0.008, 0.05), box(0.12, 0.002, 0.024, M.dark, 0, 0.008, -0.06)); return g; }])),
-    ...Object.fromEntries(Object.keys(AMMO).map((k, i) => [`ammo:${k}`, () => { const g = new THREE.Group(), long = k === "rifle" || k === "long", d = long ? 0.18 : 0.13; g.add(box(0.13 + (i % 2) * 0.03, 0.08, d, k === "shell" ? M.red : i % 2 ? M.green : M.card, 0, 0.04), box(0.1, 0.004, d * 0.5, M.paper, 0, 0.082)); for (let n = 0; n < 3; n++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, long ? 0.07 : 0.035, 8), k === "shell" ? M.red : M.brass); c.rotation.z = Math.PI / 2; c.position.set(0.12, 0.008, (n - 1) * 0.03); g.add(c); } return g; }])),
+    ...Object.fromEntries(Object.keys(AMMO).map((k, i) => [`ammo:${k}`, () => { const g = new THREE.Group(), long = k === "rifle", d = long ? 0.18 : 0.13; g.add(box(0.13 + (i % 2) * 0.03, 0.08, d, k === "shell" ? M.red : i % 2 ? M.green : M.card, 0, 0.04), box(0.1, 0.004, d * 0.5, M.paper, 0, 0.082)); for (let n = 0; n < 3; n++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, long ? 0.07 : 0.035, 8), k === "shell" ? M.red : M.brass); c.rotation.z = Math.PI / 2; c.position.set(0.12, 0.008, (n - 1) * 0.03); g.add(c); } return g; }])),
   };
-  const once = new Map<string, THREE.Object3D>();
+  const once = new Map<string, THREE.Object3D>(); let had = 0;
   /** A copy of the thing, joined up the first time it is needed. */
   const shape = (kind: string, parts = "") => { const k = `${kind}|${parts}`; let o = once.get(k); if (!o) { o = flatten(parts ? laid(kind, parts) : (shapes[kind] ?? shapes.phone)()); once.set(k, o); } return o.clone(); };
   // A small glint, so a phone on a desk can be found with a flashlight
@@ -160,6 +160,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
       });
       glow.intensity = near < 400 ? 1.1 : 0;
 
+      if (had !== gunsIn) { had = gunsIn; once.clear(); for (const o of loot.values()) scene.remove(o); loot.clear(); } // the real guns have arrived
       const seen = new Set<string>();
       if (m) m.items.forEach((it, id) => {
         seen.add(id); let o = loot.get(id);

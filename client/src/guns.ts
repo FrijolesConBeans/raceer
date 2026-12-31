@@ -1,6 +1,8 @@
-// Every gun, drawn once from its side profile and used three ways: in your hands, in other people's, and lying on a desk.
+// Every gun, used three ways: in your hands, in other people's, and lying on a desk.
 // Profiles are in centimetres: x runs toward the muzzle, y is up, and 0,0 is where the right hand closes on the grip.
 import * as THREE from "three";
+import { deinterleaveGeometry } from "three/addons/utils/BufferGeometryUtils.js";
+import { fetchModel } from "./model.ts";
 import { flatten } from "./flatten.ts";
 
 type P = [number, number][];
@@ -41,19 +43,13 @@ const guard = (x: number, y = 0.6) => { const o = new THREE.Mesh(new THREE.Torus
 const trigger = (x: number, y = 0.3) => plate([[x, y + 1], [x + 0.6, y + 1], [x + 0.9, y - 1.2], [x + 0.4, y - 1.3]], 0.6, worn, 0.08);
 
 const scopeParts = (y: number) => [tube(-2, 17, y, 1.25, black), tube(15, 20, y, 1.3, black, 0, 2.1), tube(-5.6, -1, y, 1.9, black, 0, 1.3), plate(rect(1.6, y - 2.6, 3, y - 0.6), 1.4, black, 0.1), plate(rect(11, y - 2.6, 12.4, y - 0.6), 1.4, black, 0.1)];
-const kitted = (parts: THREE.Object3D[]) => { const g = kit(parts); g.name = "scope"; return g; };
 
-/** Longer guns are built from a stock, a receiver and a barrel; the numbers are what make each one its own shape. */
+/** Plain stand-ins, drawn from their side view, for the moment before the real models arrive (or if they never do). */
 const MAKE: Record<string, () => Gun> = {
   pistol() {
     const slide = kit([plate([[-3.2, 2], [12.4, 2], [12.4, 4.2], [11.8, 4.7], [-2.9, 4.7], [-3.4, 4]], 2.5, steel), ...ribs(-2.4, 0.4, 6, 2.3, 4.4, 2.62, black), plate(rect(11, 4.7, 11.7, 5.2), 0.4, worn, 0.05), plate(rect(-2.6, 4.7, -1.8, 5.25), 1.3, black, 0.05), T(bore(12.4, 3.4, 0.5)), B(tube(8, 12.3, 3.4, 0.85, black), 8)]);
     const mag = plate([[-1.7, 0], [1.8, 0], [0.6, -8.6], [-2.9, -8.6]], 1.7, black);
     return { root: kit([slide, mag, plate([[-3, 0.8], [11.4, 0.8], [11.4, 2], [-3.4, 2]], 2.2, black), grip(8.4, 1.2, 2.7, rubber), guard(3.8), trigger(3)]), slide, mag, muzzle: [13, 3.4], sight: 5.3, front: null, long: false };
-  },
-  heavy() {
-    const slide = kit([plate([[-3.6, 2], [15.6, 2], [15.6, 3.9], [14.6, 5.1], [-3.2, 5.1], [-3.9, 4.2]], 2.9, nickel), ...ribs(-2.8, 0.6, 7, 2.4, 4.7, 3, steel), plate(rect(14, 5.1, 14.9, 5.7), 0.45, black, 0.05), plate(rect(-2.8, 5.1, -1.9, 5.7), 1.5, black, 0.05), T(bore(15.6, 3.6, 0.7)), B(tube(10, 15.5, 3.6, 1, black), 10)]);
-    const mag = plate([[-1.9, 0], [2, 0], [0.7, -9.4], [-3.2, -9.4]], 1.8, steel);
-    return { root: kit([slide, mag, plate([[-3.4, 0.6], [14.4, 0.6], [14.4, 2], [-3.8, 2]], 2.6, black), grip(9, 1.3, 3, wood, 4.8), plate(rect(-5, 3.6, -3.6, 5), 0.8, black, 0.1), guard(4.2), trigger(3.3)]), slide, mag, muzzle: [16.4, 3.6], sight: 5.8, front: null, long: false };
   },
   revolver() {
     const cyl = new THREE.Group(), y = 3; cyl.position.set(0, y * 0.01, -0.045);
@@ -65,10 +61,6 @@ const MAKE: Record<string, () => Gun> = {
     const mag = plate([[11.5, 1], [14.7, 1], [14.7, -14.5], [11.9, -14.5]], 1.7, black), slide = plate(rect(3, 5.6, 5, 6.5), 1.2, worn, 0.1); slide.position.x = 0.016;
     return { root: kit([plate([[-6, 1], [17, 1], [17, 6], [15.6, 6.8], [-5, 6.8], [-6, 5.6]], 3.4, steel), B(tube(17, 26.5, 4, 1.5, black), 17), T(tube(26.5, 28.5, 4, 1.8, black)), ...ribs(18.4, 24.6, 5, 2.4, 5.6, 3.3, rubber), mag, slide, plate([[-6, 5], [-24, 4.4], [-24, 5.4], [-6, 6.2]], 0.8, steel, 0.12), plate([[-22.6, 5.6], [-24.6, 5.6], [-25, -5], [-23, -5]], 2.2, steel, 0.2), grip(8.6, 1.4, 2.8, rubber), guard(4.2), trigger(3.4), plate([[15, 6.6], [16.2, 6.6], [15.9, 8.6], [15.3, 8.6]], 0.5, black, 0.05), plate(rect(-3.6, 6.8, -2.6, 8.4), 1.6, black, 0.08), T(bore(28.5, 4, 0.7))]), rail: [5, 6.8], mag, slide, muzzle: [29.4, 4], sight: 8.5, front: [18, 0], long: true };
   },
-  pump() {
-    const pump = kit([tube(24, 40, 1.8, 2.3, wood), ...[26, 29, 32, 35, 38].map((x) => tube(x, x + 0.7, 1.8, 2.42, black))]);
-    return { root: kit([plate([[-3.4, 0.4], [15, 0.4], [15, 6], [-1, 6], [-3.4, 4.6]], 3.4, steel), B(tube(15, 58, 4.6, 1.25, steel), 15), tube(15, 42, 1.8, 1.2, black), plate(rect(41, 1, 42.6, 5.4), 1.2, black, 0.1), pump, plate([[-3.2, 4.4], [-3.2, 0.4], [-12, -3.6], [-34, -7.4], [-35, 3.4], [-16, 2.8]], 3.6, wood, 0.6), plate([[-34.4, 3.5], [-35.8, 3.5], [-35, -7.5], [-33.6, -7.4]], 3.7, rubber, 0.2), guard(3.4), trigger(2.8), T(tube(56.6, 57.3, 6.1, 0.35, brass)), T(bore(58, 4.6, 0.85))]), rail: [5, 6], pump, muzzle: [59, 4.6], sight: 6.6, front: [32, 0], long: true };
-  },
   double() {
     const barrels = kit([B(tube(0, 40, 0, 1.25, steel, -1.25), 0), B(tube(0, 40, 0, 1.25, steel, 1.25), 0), plate(rect(0, 0.6, 28, 1.3), 0.7, black, 0.06), T(tube(39, 39.5, 1.6, 0.3, brass)), plate([[2, -1], [22, -1], [20, -3.6], [2, -3.2]], 3.6, wood, 0.5), T(bore(40, 0, 0.92, -1.25)), T(bore(40, 0, 0.92, 1.25)), ...[-1.25, 1.25].map((s) => tube(-0.2, 0.2, 0, 0.95, brass, s))]);
     const hinge = new THREE.Group(); hinge.add(barrels); hinge.position.set(0, 0.044, -0.08);
@@ -77,10 +69,6 @@ const MAKE: Record<string, () => Gun> = {
   rifle() {
     const mag = plate([[10, 0.5], [15.6, 0.5], [17.6, -7], [20.4, -13.6], [15, -15.4], [12, -8]], 2.1, black, 0.25), slide = plate(rect(9, 4.4, 11.4, 5.2), 1.4, worn, 0.1); slide.position.x = 0.017;
     return { root: kit([plate([[-4, 0.6], [18.6, 0.6], [18.6, 6.2], [15, 6.8], [-3, 6.8], [-4.4, 5]], 3.3, steel), mag, slide, plate([[18.6, 1], [37, 1.8], [37, 5.8], [18.6, 6]], 3.8, wood, 0.5), tube(22, 38, 6.6, 0.9, black), B(tube(37, 56, 4, 0.8, black), 37), T(tube(54, 58.4, 4, 1.2, black)), T(plate([[48, 4.6], [50.2, 4.6], [49.4, 8.8], [48.8, 8.8]], 0.6, black, 0.06)), plate([[14, 6.8], [17.6, 6.8], [16.4, 8.4], [14.4, 8]], 1.4, black, 0.1), plate([[-4, 5], [-4, 0.8], [-12, -1], [-29, -6], [-30, 4.4], [-14, 4.4]], 3.2, wood, 0.55), grip(8.4, 2.2, 2.8, wood), guard(4.6), trigger(3.8), T(bore(58.4, 4, 0.55))]), rail: [6, 6.8], mag, slide, muzzle: [59.6, 4], sight: 8.8, front: [28, 0.4], long: true };
-  },
-  hunting() {
-    const slide = kit([tube(-2.4, 2, 4.8, 0.7, worn)]); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.008, 10, 8), black), arm = tube(-0.4, 0.4, 0, 0.35, worn); arm.rotation.set(0, 0, 1.1); arm.scale.set(1, 4, 1); arm.position.set(0.02, 0.04, 0.012); knob.position.set(0.036, 0.031, 0.012); slide.add(arm, knob);
-    return { root: kit([plate([[-3, 1], [16, 1], [34, 1.6], [35, 3.6], [-3, 4]], 3.8, wood, 0.6), plate([[-3, 4], [-3, 0.8], [-9, -4.6], [-13, -4.2], [-32, -7.4], [-33, 3.6], [-15, 3.4]], 3.6, wood, 0.6), plate([[-32.4, 3.7], [-33.8, 3.7], [-33, -7.5], [-31.6, -7.4]], 3.7, rubber, 0.2), tube(2, 14, 4.8, 1.5, steel), B(tube(14, 64, 4.8, 0.95, steel, 0, 0.75), 14), slide, kitted(scopeParts(8.6)), guard(3.4), trigger(2.8), T(bore(64, 4.8, 0.45))]), rail: [6, 6.3], slide, muzzle: [65, 4.8], sight: 8.6, front: [22, 0.6], long: true };
   },
 };
 const RED = new THREE.MeshBasicMaterial({ color: 0xff3a22, toneMapped: false }), pane = new THREE.MeshStandardMaterial({ color: 0x9fc3c8, transparent: true, opacity: 0.12, roughness: 0.05, depthWrite: false });
@@ -91,6 +79,7 @@ function dress(kind: string, g: Gun, parts: string) {
   const [optic, hold, barrel, tip] = parts.split(","), at = (x: number, y: number, z = 0) => [z * 0.01, y * 0.01, -x * 0.01] as const;
   const stretch = barrel === "short" ? 0.72 : barrel === "long" ? 1.2 : 1; let end = 0, tall = 0;
   g.root.traverse((o) => { const x0 = o.userData.barrel; if (x0 === undefined) return; const len = (o as THREE.Mesh<THREE.CylinderGeometry>).geometry.parameters.height * 100, d = len * (stretch - 1); end = d; tall = Math.max(tall, 1); o.scale.set(barrel === "heavy" ? 1.32 : 1, stretch, barrel === "heavy" ? 1.32 : 1); o.position.z -= (d / 2) * 0.01; });
+  if (real.has(kind) && barrel === "long") { const [mx, my] = g.muzzle; end = 9; g.root.add(tube(mx - 1, mx + 9, my, kind === "double" ? 1.9 : 0.85, black)); }
   if (end) { g.root.traverse((o) => { if (o.userData.tip) o.position.z -= end * 0.01; }); g.muzzle = [g.muzzle[0] + end, g.muzzle[1]]; }
   const [rx, ry] = g.rail ?? [1.5, g.sight - 0.4], base = plate(rect(rx - 1.6, ry - 0.3, rx + 3.4, ry + 0.5), 1.6, black, 0.1);
   if (optic) { g.root.traverse((o) => { if (o.name === "scope") o.visible = false; }); }
@@ -108,14 +97,37 @@ function dress(kind: string, g: Gun, parts: string) {
   if (tip) g.muzzle = [mx + (tip === "quiet" ? 12.5 : 4.2), my];
   return g;
 }
+// ---- the real models. Where things are on each, in the same centimetres from the grip
+const SPOTS: Record<string, Pick<Gun, "muzzle" | "sight" | "front" | "long" | "rail">> = {
+  pistol: { muzzle: [16.5, 2.8], sight: 5.2, front: null, long: false, rail: [4, 4.4] }, revolver: { muzzle: [22.6, 3.7], sight: 6.1, front: null, long: false, rail: [8, 5.2] },
+  compact: { muzzle: [37.9, 6.3], sight: 12.2, front: [20, 2.9], long: true, rail: [10, 10.6] }, smg: { muzzle: [43, 6.4], sight: 14.6, front: [23, 4], long: true, rail: [12, 14] },
+  double: { muzzle: [81, 6.2], sight: 8.4, front: [28, 1.5], long: true, rail: [6, 7.2] }, rifle: { muzzle: [81.5, 7.9], sight: 15.4, front: [31, 4.6], long: true, rail: [6, 10.8] },
+  drum: { muzzle: [70.6, 7.1], sight: 16.8, front: [35, 2.1], long: true, rail: [6, 16.4] }, lmg: { muzzle: [68.8, 9.5], sight: 16, front: [44, 4.6], long: true, rail: [22, 14.4] },
+};
+const real = new Map<string, { near: THREE.Object3D; far: THREE.Object3D }>();
+/** Goes up when the models arrive, so whoever is showing a stand-in knows to swap it. */
+export let gunsIn = 0;
+export async function loadGuns() {
+  const g = await fetchModel("guns"), names = (g.parser.json.nodes as { name: string }[]).map((n) => n.name), dull = new Map<THREE.Material, THREE.Material>();
+  await Promise.all(names.map(async (name, i) => {
+    const o = (await g.parser.getDependency("node", i)) as THREE.Object3D, [key, far] = name.split(":"); o.position.set(0, 0, 0);
+    o.traverse((q) => { const m = q as THREE.Mesh; if (!m.isMesh) return; deinterleaveGeometry(m.geometry); if (!far) return;
+      // Nothing in the building is mirrored in metal out there, so it would look black: the copies are painted rather than polished
+      let d = dull.get(m.material as THREE.Material); if (!d) { const c = (m.material as THREE.MeshStandardMaterial).clone(); c.metalness *= 0.3; dull.set(m.material as THREE.Material, (d = c)); } m.material = d; });
+    const e = real.get(key) ?? { near: o, far: o }; e[far ? "far" : "near"] = o; real.set(key, e);
+  }));
+  drawn.clear(); flat.clear(); gunsIn++;
+}
+const make = (kind: string, far: boolean): Gun => { const r = real.get(kind), s = SPOTS[kind]; if (!r || !s) return (MAKE[kind] ?? (kind === "compact" ? MAKE.smg : MAKE.rifle))(); const root = new THREE.Group(); root.add((far ? r.far : r.near).clone()); return { ...s, root }; };
 /** A gun with its parts. The same one is kept and reused, since only one place holds the original at a time. */
 const drawn = new Map<string, Gun>();
-export function gun(kind: string, parts = ""): Gun {
-  const k = `${kind}|${parts}`; let g = drawn.get(k); if (!g) { g = (MAKE[kind] ?? MAKE.pistol)(); if (parts.replace(/,/g, "")) dress(kind, g, parts); drawn.set(k, g); }
+export function gun(kind: string, parts = "", far = false): Gun {
+  const k = `${kind}|${parts}|${far}`; let g = drawn.get(k); if (!g) { g = make(kind, far); if (parts.replace(/,/g, "")) dress(kind, g, parts); drawn.set(k, g); }
   return g;
 }
 const flat = new Map<string, THREE.Group>();
-export const gunCopy = (kind: string, parts = "") => { const k = `${kind}|${parts}`; let g = flat.get(k); if (!g) { const c = gun(kind, parts).root.clone(); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); g = flatten(c); flat.set(k, g); } return g.clone(); };
+/** A light copy for tables, floors and other people. fine: the detailed one, for looking at closely. */
+export const gunCopy = (kind: string, parts = "", fine = false) => { const k = `${kind}|${parts}|${fine}`; let g = flat.get(k); if (!g) { const c = gun(kind, parts, !fine).root.clone(); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); g = flatten(c); flat.set(k, g); } return g.clone(); };
 
 // ---- hands and how a gun behaves in them
 
@@ -146,7 +158,7 @@ export function arms(front: THREE.Object3D) {
     shoot(kick: number) { backV += 1.1 + kick * 14; upV += 1.6 + kick * 42; twistV += (Math.random() - 0.5) * (2 + kick * 40); lit = 0.05; cycle = 1; drum += Math.PI / 3; blast.rotation.z = Math.random() * 3; blast.scale.setScalar(0.8 + kick * 7 + Math.random() * 0.3); },
     dry() { upV -= 0.5; },
     pose(p: Pose) {
-      const dt = Math.min(p.dt, 0.033); const want = `${p.kind}|${p.parts}`; if (want !== key) { swap = Math.max(0, swap - dt * 7); if (swap === 0 || !shown) { hold.clear(); key = want; shown = p.kind; build = p.parts; if (shown) hold.add(gun(shown, build).root); } } else swap = Math.min(1, swap + dt * 5);
+      const dt = Math.min(p.dt, 0.033); const want = `${p.kind}|${p.parts}|${gunsIn}`; if (want !== key) { swap = Math.max(0, swap - dt * 7); if (swap === 0 || !shown) { hold.clear(); key = want; shown = p.kind; build = p.parts; if (shown) hold.add(gun(shown, build).root); } } else swap = Math.min(1, swap + dt * 5);
       root.visible = !!shown; if (!shown) return; const g = gun(shown, build), w = g.long;
       const ease = (a: number, b: number, k: number) => a + (b - a) * (1 - Math.exp(-dt * k));
       aim = ease(aim, p.aiming && !p.reload && swap > 0.9 ? 1 : 0, 14); run = ease(run, p.sprint && !p.aiming && !p.reload ? 1 : 0, 9);
@@ -157,8 +169,8 @@ export function arms(front: THREE.Object3D) {
       root.position.set(hx * (1 - aim) + (p.bobX + lagX) * still, (hy * (1 - aim) - g.sight * 0.01 * aim) - (p.bobY - p.fall * 0.05) * still - down - dip * 0.03 + lagY * still, hz * (1 - aim) + (w ? -0.13 : -0.31) * aim + Math.max(-0.01, back * 0.06));
       root.rotation.set(up * 0.12 * (1 - aim * 0.55) - (1 - swap) * 0.7 - run * (w ? 0.28 : 0.4) + dip * (w ? 0.12 : 0.3), 0.045 * (1 - aim) + run * (w ? 0.75 : 0.2) + lagX * 1.6 * still, twist * 0.06 + dip * (w ? 0.35 : 0.42) + lagX * 1.5 * still, "YXZ");
       // Moving parts
-      cycle = Math.max(0, cycle - dt * (g.pump ? 1.9 : g.slide && shown === "hunting" ? 1.3 : 11)); const rack = Math.sin(Math.min(1, cycle) * Math.PI);
-      if (g.slide) g.slide.position.z = (shown === "hunting" ? 0.055 : 0.03) * rack;
+      cycle = Math.max(0, cycle - dt * (g.pump ? 1.9 : 11)); const rack = Math.sin(Math.min(1, cycle) * Math.PI);
+      if (g.slide) g.slide.position.z = 0.03 * rack;
       if (g.pump) g.pump.position.z = 0.085 * Math.max(0, Math.sin(Math.min(1, Math.max(0, 1.15 - cycle)) * Math.PI)) * (cycle > 0 ? 1 : 0) + (p.reload && p.each ? 0.004 * Math.sin(r * 6.28) : 0);
       if (g.drum) { g.drum.rotation.z += (drum - g.drum.rotation.z) * Math.min(1, dt * 22); g.drum.position.x = -0.032 * dip * (p.reload ? 1 : 0); }
       if (g.hinge) g.hinge.rotation.x = -0.75 * (p.reload ? dip : 0);

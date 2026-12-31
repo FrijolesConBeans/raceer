@@ -80,10 +80,11 @@ export function loadSounds(c: BaseAudioContext, bank: Library) {
 // Retain the weight and timing of each weapon. A shorter, brighter report
 // reads differently from the low pressure wave of a shotgun.
 const shots: Record<string, [string, number, number]> = {
-  pistol: ["report", 1.04, .88], heavy: ["report", .87, 1],
+  pistol: ["report", 1.04, .88],
   revolver: ["blast", 1.19, .97], smg: ["report", 1.32, .69],
-  pump: ["blast", .91, 1], double: ["blast", .76, 1.04],
-  rifle: ["report", .94, 1], hunting: ["blast", 1.03, 1.02],
+  double: ["blast", .76, 1.04],
+  compact: ["report", 1.42, .64], rifle: ["report", .94, 1],
+  drum: ["report", .88, 1], lmg: ["report", .78, 1.04],
 };
 const previous = new WeakMap<AudioBuffer[], number>();
 export function choose(bank: Library, key: string, room = "") {

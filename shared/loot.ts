@@ -110,9 +110,9 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   const near = free.filter((q) => !q.locked && !q.colour && Math.hypot(q.at[0] - sx, q.at[2] - sz) < 16);
   out.push(["pistol", claim(near.length ? pick(near) : free[0]).at]);
   const upTo = (low: number, high: number) => (humans >= 4 ? high : low + Math.floor(rnd() * (high - low + 1)));
-  const loose = [...Array<string>(upTo(1, 3)).fill("pistol"), ...Array<string>(upTo(1, 3)).fill("smg"), ...Array<string>(upTo(0, 1)).fill("rifle")]; // cheap to dear, so the rifle is a long way off
+  const loose = [...Array<string>(upTo(1, 3)).fill("pistol"), ...Array<string>(upTo(1, 3)).fill("").map(() => pick(["smg", "compact"])), ...Array<string>(upTo(0, 1)).fill("rifle")]; // cheap to dear, so the rifle is a long way off. Small guns of either kind count as SMGs
   // The strong ones stay in the armory
-  const guns: string[] = [], most = 1 + Math.ceil(humans / 2), strong = Object.keys(WEAPONS).filter((k) => k !== "pistol" && k !== "smg"); let big = 0;
+  const guns: string[] = [], most = 1 + Math.ceil(humans / 2), strong = Object.keys(WEAPONS).filter((k) => k !== "pistol" && WEAPONS[k].ammo !== "smg"); let big = 0;
   while (guns.length < humans + 2) { const k = pick(strong.filter((x) => big < most || WEAPONS[x].slot === "secondary").flatMap((x) => Array<string>(5 - WEAPONS[x].rarity).fill(x))); if (WEAPONS[k].slot === "primary") big++; guns.push(k); }
   const mix = <T>(list: T[]) => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
   const some = <T>(n: number, from: () => T) => Array.from({ length: n }, from);

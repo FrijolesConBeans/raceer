@@ -27,7 +27,7 @@ async function run() {
 
   const player = (o: Partial<Record<keyof Player, unknown>> = {}) => ({
     name: "You", x: 0, y: 0, z: 0, monster: false, status: "up", connected: true, ready: true, hp: 100, maxHp: 100, shield: 0, maxShield: 0,
-    primary: "pump", secondary: "revolver", hands: "secondary", mags: [3, 4], ammo: [0, 0, 18, 0, 11, 0, 0], reloading: 0, vest: 22, vestMax: 30, bandages: 3, medkits: 1,
+    primary: "double", secondary: "revolver", hands: "secondary", mags: [3, 4], ammo: [0, 18, 0, 11, 0], reloading: 0, vest: 22, vestMax: 30, bandages: 3, medkits: 1,
     gear: "flash:2,lockpick:1,barricade:1", cards: "green,blue,red", parts1: "dot,,,quiet", parts2: ",,,", spare: "scope,vertical,holo,long", kit: "charge,echo,roar", powers: [7, 0, 22], chosen: "", stunned: 0, cooldown: 0, sneak: 0, sneakWait: 0, lungeWait: 0, bag: "artifact,bar,watch,phone", bagSlots: 8, bagValue: 5695, banked: 0, using: "", progress: 0, bleed: 0, ...o,
   }) as unknown as Player;
   const terminals = ["done", "done", "locked", "jammed", "locked"].map((state) => ({ state }));

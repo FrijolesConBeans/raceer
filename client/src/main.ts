@@ -219,6 +219,8 @@ $("t-bag").onclick = bag;
 
 // ---- what happens in a round
 
+/** For the middle of a sentence: small letters, except in SMG and the like. */
+const small = (name: string) => name.replace(/\b[A-Z][a-z]+/g, (w) => w.toLowerCase());
 /** What a thing is called when you pick it up. */
 function nameItem(kind: string) {
   const [k, sub] = kind.split(":"), v = VALUABLES[kind];
@@ -309,8 +311,8 @@ function prompt() {
   if (u.kind === "unhide") return "Climb out";
   if (u.kind === "search") return "Search this hiding place";
   const kind = s.state.items.get(u.id)!.kind, v = VALUABLES[kind], gun = WEAPONS[kind];
-  if (gun) { const have = p[gun.slot]; return have === kind ? `Take the rounds from this ${gun.name.toLowerCase()}` : have ? `Swap your ${WEAPONS[have].name.toLowerCase()} for the ${gun.name.toLowerCase()}` : `Take the ${gun.name.toLowerCase()}`; }
-  if (!v) return `Take the ${nameItem(kind).toLowerCase()}`;
+  if (gun) { const have = p[gun.slot]; return have === kind ? `Take the rounds from this ${small(gun.name)}` : have ? `Swap your ${small(WEAPONS[have].name)} for the ${small(gun.name)}` : `Take the ${small(gun.name)}`; }
+  if (!v) return `Take the ${small(nameItem(kind))}`;
   const slots = `${v.slots} ${v.slots === 1 ? "slot" : "slots"}`;
   return hasRoom(p, kind) ? `Pick up ${v.name.toLowerCase()}, ${slots}` : `No room for the ${v.name.toLowerCase()}, it needs ${slots}`;
 }
@@ -389,7 +391,7 @@ function tickOnce() {
       // The view really climbs, then settles most of the way back, so long bursts have to be held down
       look.pitch = Math.min(1.5, look.pitch + k); climb += k * 0.65; const side = (Math.random() - 0.5) * 2 * gun.side * (p.aiming ? 0.75 : 1); look.yaw += side; drift += side * 0.5;
       const c = world.camera, X = c.position.clone().setFromMatrixColumn(c.matrixWorld, 0), F = c.getWorldDirection(c.position.clone());
-      things.fx.puff(muzzle(), F); if (kind !== "revolver" && kind !== "double" && kind !== "hunting") things.fx.casing(c.position.clone().addScaledVector(X, 0.12).addScaledVector(F, 0.3).add({ x: 0, y: -0.1, z: 0 } as any), X, body.y);
+      things.fx.puff(muzzle(), F); if (kind !== "revolver" && kind !== "double") things.fx.casing(c.position.clone().addScaledVector(X, 0.12).addScaledVector(F, 0.3).add({ x: 0, y: -0.1, z: 0 } as any), X, body.y);
     }
   }
   if (p && p.status !== "up" && i.buttons & FIRE && !heldFire) watch = next();
@@ -460,7 +462,7 @@ function frame(now: number) {
   const turnX = Math.atan2(Math.sin(look.yaw - yawWas), Math.cos(look.yaw - yawWas)), turnY = look.pitch - pitchWas; yawWas = look.yaw; pitchWas = look.pitch;
   clawed = Math.max(0, clawed - dt * 2.4);
   world.mine.pose({ kind, parts, aiming: !!p?.aiming, sprint: body.sprint && v > 5, reload: p?.reloading ?? 0, each: !!gun?.each, dt, bobX: sx, bobY: sy, turnX, turnY, narrow: Math.min(1, Math.max(0.55, cam.aspect)), fall: landed, busy: !!p?.using });
-  const optic = parts.split(",")[0], scoped = optic === "scope" || (kind === "hunting" && !optic) ? Math.max(0, (world.mine.aim - 0.8) * 5) : 0; world.tape.scope.value = scoped; if (scoped > 0.5) world.mine.root.visible = false;
+  const optic = parts.split(",")[0], scoped = optic === "scope" ? Math.max(0, (world.mine.aim - 0.8) * 5) : 0; world.tape.scope.value = scoped; if (scoped > 0.5) world.mine.root.visible = false;
   const zoom = isWardrobeOpen() ? 1.3 : gun ? 1 + (gun.zoom - 1) * world.mine.aim : 1; world.zoom(zoom); look.slow = zoom ** 1.2;
   if (p?.reloading && gun) { const part = gun.each ? 1 : p.reloading < 15 ? 0 : p.reloading < 50 ? 1 : p.reloading < 82 ? 2 : 3; if (gun.each ? p.reloading < clicks : part > clicks) audio.own(gun.each ? "shell" : (["dry", "magout", "magin", "rack"] as const)[part], 0.6); clicks = gun.each ? p.reloading : part; } else clicks = 0;
   world.hand.position.set((gun && !gun.auto ? -r * 0.95 : r) + sx, -0.25 - sy - landed * 0.03, -0.55);

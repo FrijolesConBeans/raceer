@@ -2,11 +2,11 @@
 // that are worked out each frame, so any gun fits any hand. The monster is moved entirely from here.
 import * as THREE from "three";
 import { lookOf } from "../../shared/look.ts";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { deinterleaveGeometry, mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
+import { fetchModel } from "./model.ts";
 
-export type Stance = { crouch: boolean; light: boolean; gun: string; long: boolean; dead: boolean; down: boolean; leap: boolean; stunned: boolean; busy: boolean };
+export type Stance = { crouch: boolean; light: boolean; gun: string; long: boolean; front?: [number, number] | null; dead: boolean; down: boolean; leap: boolean; stunned: boolean; busy: boolean };
 export type Moving = { fwd: number; side: number; speed: number; pitch: number; swing: number; flinch: number; fall: number };
 type Bones = Record<string, THREE.Bone>;
 const OUTFITS = ["Casual_2", "Casual_Hoodie", "Worker", "Swat", "Adventurer", "Punk", "Suit", "Farmer"], PARTS = ["head", "body", "legs", "feet"];
@@ -14,10 +14,6 @@ const SKIN = [[1.2, 1.25, 1.4], [1, 1, 1], [0.74, 0.68, 0.64], [0.56, 0.49, 0.48
 const STRIDE = { walk: 1.6, run: 3.3, monster: 2.5 }; // metres covered by one left and right step
 
 let people: { root: THREE.Object3D; parts: Map<string, THREE.SkinnedMesh>; clips: THREE.AnimationClip[] } | null = null, monster: THREE.SkinnedMesh | null = null, beast: THREE.Object3D | null = null;
-async function fetchModel(name: string) {
-  const r = await fetch(`${import.meta.env.BASE_URL}models/${name}.pack`); if (!r.ok || !r.body) throw new Error(`${name}: ${r.status}`);
-  return new GLTFLoader().parseAsync(await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer(), "");
-}
 /** Fetches both models once. Until they are in, or if they never arrive, the plain figures stand in. */
 export async function loadBodies() {
   await Promise.allSettled([
@@ -97,7 +93,7 @@ export function person(id: string, look = "") {
       put(hands, 0.09, o.long ? 0.02 : 0.06 - run2, o.long ? -0.26 : -0.36); put(torch, 0.19, -0.1 - run2, -0.3);
       if (hold > 0.3 && lie < 0.5) {
         const armed = !!o.gun; pole.copy(x).multiplyScalar(0.55); pole.y = -1; (armed ? hands : torch).localToWorld(to.set(0.01, -0.03, 0.05)); reach(b.UpperArmR, b.LowerArmR, 0.235, to, pole);
-        if (armed) { pole.copy(x).multiplyScalar(-0.55); pole.y = -1; hands.localToWorld(o.long ? to.set(-0.03, -0.02, -0.17) : to.set(-0.035, -0.05, 0.03)); reach(b.UpperArmL, b.LowerArmL, 0.235, to, pole); }
+        if (armed) { pole.copy(x).multiplyScalar(-0.55); pole.y = -1; const f = o.front; hands.localToWorld(f ? to.set(-0.02, f[1] * 0.01 - 0.03, -Math.min(0.3, f[0] * 0.01)) : to.set(-0.035, -0.05, 0.03)); reach(b.UpperArmL, b.LowerArmL, 0.235, to, pole); }
       }
     },
     free() { mixer.stopAllAction(); material.dispose(); mesh.skeleton.dispose(); },
