@@ -84,3 +84,9 @@ test("the 1911 has endless rounds", () => { const { p, run, calm } = start(); ru
 test("back to Heist or Hunted afterwards with the right map", () => { const g = new Game(() => {}, 2); g.join("p0", ""); g.setMode("zombies"); assert.equal(g.state.map, "clinic"); g.setMap("hospital"); assert.equal(g.state.map, "clinic"); g.setMode("heist"); assert.equal(g.state.map, "bunker"); g.setMap("hospital"); g.setMode("hunted"); assert.equal(g.state.map, "bunker"); });
 test("a whole game can be played, alone and with bots, and always ends", () => { const a = play(1, "normal", 0.6, 0, 21); assert.equal(a.g.state.phase, "results"); assert.ok(a.round >= 2); const b = play(1, "normal", 0.6, 2, 22, undefined, 25); assert.ok(b.round >= 2); assert.ok(b.g.state.players.size === 3 || b.g.state.players.has("computer")); });
 void price;
+test("late on they stop queueing: they surround someone standing still, and cut off someone on the run", () => {
+  const { g, m, h, p, run } = start(); m.round = 2; assert.equal(h.wild, 0); m.round = 11; assert.equal(h.wild, 1); m.doors.forEach((d) => { if (Number(d.lock) > 0) { d.lock = ""; d.open = true; } });
+  Object.assign(p, { x: 20.6, y: 0, z: 41 }); let gap = 0, n = 0; for (let t = 0; t < TICK * 40; t++) { g.seats.get("p0")!.hp = p.hp = 100; run(1 / TICK); if (t < TICK * 15 || t % 10) continue;
+    const l = [...h.minds.values()].filter((c: any) => c.hp > 0 && Math.hypot(c.b.x - p.x, c.b.z - p.z) < 7).map((c: any) => Math.atan2(c.b.x - p.x, c.b.z - p.z)).sort((a, b) => a - b); if (l.length < 4) continue; gap += Math.max(...l.map((a, i) => (i ? a - l[i - 1] : a + Math.PI * 2 - l[l.length - 1]))); n++; }
+  assert.ok(n > 20); assert.ok(gap / n < 2.9, `widest empty side ${((gap / n) * 57.3).toFixed(0)} degrees`); assert.ok(h.ways.some(Boolean));
+});

@@ -9,13 +9,14 @@ import { envFor, eyeOf, smoky, type Game } from "./match.ts";
 import { laneHit } from "./puzzles.ts";
 import { newBody, step, type Body } from "./sim.ts";
 import { Pawn, Terminal, type GameEvent, type Match, type Player } from "./state.ts";
-import { DT, HUMAN, CREW, GIANT, HUNTED, MONSTER, PAWN, PAWNS, SCREAM, STALK, WAVES, type Level, type PawnKind } from "./tuning.ts";
+import { DT, HUMAN, CREW, GIANT, HUNTED, MONSTER, PAWN, PAWNS, SCREAM, STALK, SWARM, WAVES, type Level, type PawnKind } from "./tuning.ts";
 import { toSolid, type Point, type Solid, type World } from "./world.ts";
 
 const flat = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 export type Mode = "panel" | "hunt" | "roam"; // makes for the computer, for the nearest person, or wanders
 export type Mind = {
+  way: number; side: number; turn: number; dart: number; aim: Point | null; // in a wild horde: which way round it is going (-1: the shortest), which hand it swings to, seconds until it changes its mind, seconds it breaks off for after a bite, and where it is swinging to
   kind: PawnKind; nerve: number; stared: number; howl: number; hush: number; screams: number; // seconds until a stalker strikes, and that it has been looked at; a screamer's scream under way, the wait for the next, and how many so far
   b: Body; hp: number; mode: Mode; prey: string; lost: number; angry: number; straight: boolean;
   node: number; to: number; path: Point[]; rest: number; // rest: seconds a wanderer stands still
@@ -65,14 +66,14 @@ export class Hunted {
   protected aim() { this.toPanel = this.steps([this.g.world.beside(this.front)]); }
 
   /** Steps to the nearest of these grid points from everywhere, -1 where there is no way. Pawns just walk downhill, however many there are. */
-  protected steps(goals: number[]) {
+  protected steps(goals: number[], round?: Point) {
     const w = this.g.world, m = this.g.state, { p, next } = w.nav(), { gates } = w.def; let key = ""; m.doors.forEach((d) => { key += d.lock ? 1 : d.jam ? 2 : 0; });
     if (key !== this.walls || this.closed.length !== p.length) {
       this.walls = key; this.no.clear(); this.closed = new Uint8Array(p.length); const no = [gates.vault, ...gates.exits].map(toSolid); m.doors.forEach((d, n) => { if (d.lock || d.jam) no.push(w.doors[n]); });
       p.forEach((q, i) => { if (no.some((s) => q.x > s.x0 - 0.5 && q.x < s.x1 + 0.5 && q.z > s.z0 - 0.5 && q.z < s.z1 + 0.5 && q.y > s.y0 - 1 && q.y < s.y1)) { this.closed[i] = 1; this.no.add(q); } });
     }
     const far = new Int16Array(p.length).fill(-1), todo = goals.filter((i) => i >= 0); for (const i of todo) far[i] = 0;
-    for (let n = 0; n < todo.length; n++) { const i = todo[n]; for (let k = 0; k < 4; k++) { const j = next[i * 8 + k]; if (j >= 0 && far[j] < 0 && !this.closed[j]) { far[j] = far[i] + 1; todo.push(j); } } }
+    for (let n = 0; n < todo.length; n++) { const i = todo[n]; for (let k = 0; k < 4; k++) { const j = next[i * 8 + k]; if (j >= 0 && far[j] < 0 && !this.closed[j] && !(round && flat(p[j], round) < 3.2)) { far[j] = far[i] + 1; todo.push(j); } } }
     return far;
   }
 
@@ -223,13 +224,26 @@ export class Hunted {
   }
   add(at: Point, mode: Mode, kind: PawnKind = "runner") {
     const id = `w${this.next++}`, p = new Pawn(); Object.assign(p, { x: at.x, y: at.y, z: at.z, yaw: 0, hp: PAWNS[kind].hp, kind }); this.g.state.pawns.set(id, p);
-    this.minds.set(id, { kind, nerve: STALK.patience[0] + this.g.rnd() * (STALK.patience[1] - STALK.patience[0]), stared: 0, howl: 0, hush: 1.5, screams: 0, b: newBody([at.x, at.y, at.z]), hp: PAWNS[kind].hp, mode, prey: "", lost: 9, angry: 0, straight: false, node: -1, to: -1, path: [], rest: 0, rise: 0, rose: false, stand: 0, wait: 0.6, wind: 0, push: 0, still: 0, was: { ...at }, dead: 0, age: 0, past: [] }); return id;
+    this.minds.set(id, { way: -1, side: this.g.rnd() < 0.5 ? -1 : 1, turn: 0, dart: 0, aim: null, kind, nerve: STALK.patience[0] + this.g.rnd() * (STALK.patience[1] - STALK.patience[0]), stared: 0, howl: 0, hush: 1.5, screams: 0, b: newBody([at.x, at.y, at.z]), hp: PAWNS[kind].hp, mode, prey: "", lost: 9, angry: 0, straight: false, node: -1, to: -1, path: [], rest: 0, rise: 0, rose: false, stand: 0, wait: 0.6, wind: 0, push: 0, still: 0, was: { ...at }, dead: 0, age: 0, past: [] }); return id;
   }
 
   // ---- the pawns themselves
 
   // What Zombies changes about them
   protected pace(_c: Mind) { return 1; }
+  /** 0: they come the shortest way, straight at you. 1: they spread out, go round by other doors, swing in from the sides and circle until there is room. */
+  protected get wild(): number { return 0; }
+  private ways: (Int16Array | null)[] = SWARM.from.map(() => null); private scouted = 0;
+  /** Ways round: maps that lead to a spot behind or beside someone without going past them. One is worked out afresh at a time, so they keep up as people move. */
+  private findWays() {
+    if (this.g.state.tick % SWARM.every) return; const k = this.scouted++ % this.ways.length, l = this.people().filter(([, q]) => q.status === "up" && q.hidden < 0), q = l[Math.floor(this.scouted / this.ways.length) % l.length]?.[1], near = this.toPeople; this.ways[k] = null; if (!q || !near) return;
+    const { p } = this.g.world.nav(), run = Math.hypot(q.vx, q.vz) > 1.5, a = (run ? Math.atan2(-q.vx, -q.vz) : q.yaw) + SWARM.from[k], [lo, hi] = run ? SWARM.ahead : SWARM.spot; let at = -1, best = 0.2; for (let i = 0; i < p.length; i++) { const d = flat(p[i], q); if (d < lo || d > hi || near[i] < 0 || near[i] > 30 || Math.abs(p[i].y - q.y) > 1) continue; const s = ((p[i].x - q.x) * -Math.sin(a) + (p[i].z - q.z) * -Math.cos(a)) / d - near[i] / 60; if (s > best) { best = s; at = i; } }
+    if (at >= 0) this.ways[k] = this.steps([at], q);
+  }
+  /** Somewhere to swing to: round someone by `turn`, `far` from them, on whichever hand there is room. */
+  private swing(c: Mind, q: Point, far: number, turn: number, shut: Solid[]) {
+    const { b } = c, a = Math.atan2(b.x - q.x, b.z - q.z); for (const s of [c.side, -c.side]) { const t = { x: q.x + Math.sin(a + s * turn) * far, y: b.y, z: q.z + Math.cos(a + s * turn) * far }; if (this.g.world.canWalk(b, t, shut) !== null) { c.side = s; return t; } } return null;
+  }
   protected get bite(): number { return this.level.hit; }
   protected get ring(): number { return HUNTED.ring; }
   /** The grid point to come to for this person. */
@@ -274,6 +288,7 @@ export class Hunted {
     const { g } = this, m = g.state, w = g.world, env = envFor(m, { monster: true }), shut = env.shut!, { p: grid, next } = w.nav(); let n = 0, hunting = false;
     for (const c of this.minds.values()) if (c.hp > 0 && (c.mode === "hunt" || c.prey)) hunting = true;
     if ((this.fresh -= DT) <= 0 && (hunting || m.stage === "escape")) { this.fresh = 1.1; this.toPeople = this.steps(this.people().filter(([, q]) => q.hidden < 0).map(([, q]) => this.by(q))); }
+    const wild = this.wild; if (wild) this.findWays();
     for (const [id, c] of this.minds) {
       const s = m.pawns.get(id)!, b = c.b, K = PAWNS[c.kind]; n++;
       if (c.hp <= 0 && c.rise > 0) { if ((c.rise -= DT) <= 0) { c.rise = 0; c.rose = true; c.stand = PAWN.stand; c.hp = Math.ceil(K.hp * PAWN.half); s.hp = c.hp; c.angry = 4; c.node = c.to = -1; c.path = []; g.emit({ e: "rise", pawn: id }); } continue; }
@@ -291,13 +306,19 @@ export class Hunted {
         const q = m.players.get(c.prey); if (q && q.status !== "up") c.prey = ""; c.straight = !!q && c.lost === 0 && ((flat(b, q) < 2.6 && Math.abs(q.y - b.y) < 0.6) || w.canWalk(b, q, shut) !== null);
       }
       const prey = c.prey ? m.players.get(c.prey) ?? null : null; let to: Point | null = null, face: Point | null = null, speed: number = K.speed * this.pace(c);
-      if (prey && c.straight) { to = face = prey; c.node = -1; if (flat(b, prey) < 0.95) to = null; }
+      const sly = wild > 0 && c.kind !== "giant" && c.kind !== "brute"; // the heavy ones just come
+      if (sly) {
+        c.dart -= DT; if ((c.turn -= DT) <= 0) { const [a, z] = SWARM.turn[c.kind === "crawler" ? 1 : 0]; c.turn = a + g.rnd() * (z - a); if (g.rnd() < 0.6) c.side = -c.side; if (c.way >= 0) c.way = -1; else if (g.rnd() < wild * SWARM.round && !(prey && flat(b, prey) < SWARM.close)) { c.way = Math.floor(g.rnd() * this.ways.length); c.turn = SWARM.long; } }
+        if (c.way >= 0 && (!this.ways[c.way] || (prey && c.straight && flat(b, prey) < SWARM.close) || c.angry > 3.5)) c.way = -1;
+      }
+      if (c.way >= 0) speed *= 1 + SWARM.rush * wild;
+      if (prey && c.straight && c.way < 0) { to = face = prey; c.node = -1; if (flat(b, prey) < 0.95) to = null; }
       else {
-        const field = prey && prey.hidden >= 0 ? null : prey || c.mode === "hunt" ? this.toPeople : c.mode === "panel" ? this.toPanel : null, front = this.front;
+        const field = prey && prey.hidden >= 0 ? null : prey || c.mode === "hunt" ? this.round(c) ?? this.toPeople : c.mode === "panel" ? this.toPanel : null, front = this.front;
         if (c.mode === "panel" && !prey && flat(b, front) < 1.6 && Math.abs(b.y - front.y) < 1) { const t = w.def.terminals[m.terminals[this.spot].spot].at; face = this.point(t); to = flat(b, front) > 0.7 ? front : null; }
         else if (field) {
           if (c.node < 0 || (c.to >= 0 && flat(b, grid[c.to]) > 2.6)) { c.node = w.beside(b); c.to = -1; }
-          if (c.to < 0 || flat(b, grid[c.to]) < 0.45) { if (c.to >= 0) c.node = c.to; let best = field[c.node] < 0 ? 1e9 : field[c.node], j = -1; for (let k = 0; k < 8; k++) { const i = next[c.node * 8 + k]; if (i >= 0 && field[i] >= 0 && field[i] < best) { best = field[i]; j = i; } } c.to = j; }
+          if (c.to < 0 || flat(b, grid[c.to]) < 0.45) { if (c.to >= 0) c.node = c.to; let best = field[c.node] < 0 ? 1e9 : field[c.node], j = -1; for (let k = 0; k < 8; k++) { const i = next[c.node * 8 + k]; if (i >= 0 && field[i] >= 0 && field[i] < best) { best = field[i]; j = i; } } c.to = sly ? this.apart(c, field, next, j) : j; }
           if (c.to >= 0) to = grid[c.to];
         } else {
           speed = c.kind === "giant" ? K.speed * 0.8 : PAWN.wander; if (c.kind === "giant" && !c.prey && (this.prowl -= DT) <= 0) { this.prowl = GIANT.prowl[0] + g.rnd() * (GIANT.prowl[1] - GIANT.prowl[0]); this.hunting(c); } if (c.path.length > (c.kind === "giant" ? 400 : 40)) c.path.length = c.kind === "giant" ? 400 : 40;
@@ -318,12 +339,24 @@ export class Hunted {
           else if (d < 11) { to = null; face = prey; }
         }
       }
+      // A wild one never comes in a line: it swings in from the side, and with no room it runs round them until there is
+      if (sly && prey && face === prey && to === prey && c.wind <= 0) {
+        // Each one keeps to a side of its own: whoever is beside it, seen from the person, pushes it round the other way
+        const d = flat(b, prey), at = Math.atan2(b.x - prey.x, b.z - prey.z); let on = 0, shove = 0, taken = false;
+        for (const o of this.minds.values()) {
+          if (o === c || o.hp <= 0 || o.prey !== c.prey) continue; const e = flat(o.b, prey), t = Math.atan2(o.b.x - prey.x, o.b.z - prey.z) - at, off = Math.atan2(Math.sin(t), Math.cos(t)), side = Math.abs(off);
+          if (e < SWARM.crowd && side < SWARM.apart) shove -= (off || c.side) / (side || 1) * (1 - side / SWARM.apart); if (o.kind !== "giant" && o.straight && (o.dart > 0 || e < d)) { on++; if (side < 0.6 && e < d) taken = true; }
+        }
+        const wait = d < SWARM.close && (on >= this.ring || c.dart > 0 || taken); if (Math.abs(shove) > 0.25) c.side = Math.sign(shove);
+        if ((m.tick + n) % 4 === 0 || (c.aim && flat(b, c.aim) < 0.4)) { const soon = SWARM.lead * (wait ? 2 : 1), lead = { x: prey.x + prey.vx * soon, y: prey.y, z: prey.z + prey.vz * soon }; c.aim = wait ? this.swing(c, lead, SWARM.ring + (n % 3) * 0.6, 1.6, shut) ?? this.swing(c, lead, SWARM.ring, 0.5, shut) : d > SWARM.lunge ? this.swing(c, lead, Math.max(1.6, d - 3), wild * Math.min(SWARM.wide[1], SWARM.wide[0] + Math.abs(shove) * 0.7), shut) : null; }
+        if (wait) speed *= 1 + SWARM.rush * wild; if (c.aim) to = c.aim; else if (wait) to = d < 2.4 ? { x: b.x * 2 - prey.x, y: b.y, z: b.z * 2 - prey.z } : null;
+      }
       // Two on someone is a fight, five is a wall: the rest hang back until there is room
-      if (prey && face === prey && to && c.wind <= 0 && c.kind !== "giant") { const d = flat(b, prey); if (d < 3.4) { let on = 0; for (const o of this.minds.values()) if (o !== c && o.hp > 0 && o.kind !== "giant" && o.prey === c.prey && o.straight && flat(o.b, prey) < d) on++; if (on >= this.ring) to = d < 2.4 ? { x: b.x * 2 - prey.x, y: b.y, z: b.z * 2 - prey.z } : null; } }
+      if (prey && face === prey && to && c.wind <= 0 && c.kind !== "giant") { const d = flat(b, prey); if (d < 3.4) { let on = 0; for (const o of this.minds.values()) if (o !== c && o.hp > 0 && o.kind !== "giant" && o.prey === c.prey && o.straight && flat(o.b, prey) < d) on++; if (on >= this.ring && !sly) to = d < 2.4 ? { x: b.x * 2 - prey.x, y: b.y, z: b.z * 2 - prey.z } : null; } }
       // Biting: a wind-up you can see, then it lands if you are still there
       const aimed = prey && c.straight ? prey : face, close = !!aimed && flat(b, aimed) < K.reach + (aimed === prey ? 0 : 0.5) && Math.abs(aimed.y - b.y) < 1.7;
       if (c.wind > 0) {
-        if ((c.wind -= DT) <= 0) { c.wait = K.every; if (c.kind === "giant" && prey && close) c.stand = GIANT.gloat; if (c.kind === "stalker") c.nerve = 3 + g.rnd() * 4; if (prey && c.straight && close) g.hurt(c.prey, Math.round(K.hit * this.bite), `pawn:${id}`); else if (attack && aimed && close) this.gnaw(K.panel); }
+        if ((c.wind -= DT) <= 0) { c.wait = K.every * (sly ? 1 + wild * SWARM.slack : 1); if (sly && g.rnd() < wild * SWARM.off) c.dart = K.every; if (c.kind === "giant" && prey && close) c.stand = GIANT.gloat; if (c.kind === "stalker") c.nerve = 3 + g.rnd() * 4; if (prey && c.straight && close) g.hurt(c.prey, Math.round(K.hit * this.bite), `pawn:${id}`); else if (attack && aimed && close) this.gnaw(K.panel); }
         to = null;
       } else if (close && c.wait <= 0 && c.howl <= 0 && (c.kind !== "stalker" || c.nerve <= 0 || c.angry > 0) && ((prey && c.straight) || attack)) { c.wind = K.windup; g.emit({ e: "bite", pawn: id }); }
       // Shut doors: it scratches at them until they give
@@ -331,9 +364,15 @@ export class Hunted {
       if (to) this.door(c, id, yaw);
       let side = 0; if (to) for (const [k, o] of this.minds) if (k !== id && o.hp > 0) { const d = flat(o.b, b); if (d < 0.8 && Math.abs(o.b.y - b.y) < 1) side += ((o.b.x - b.x) * Math.cos(yaw) - (o.b.z - b.z) * Math.sin(yaw) > 0 ? -0.6 : 0.6) * (1 - d / 0.8); }
       step(b, { seq: 0, mx: Math.max(-0.7, Math.min(0.7, side)), mz: to ? 1 : 0, yaw, pitch: 0, buttons: 0 }, { world: w, shut, slow: speed / HUMAN.walk });
-      if (to && c.push <= 0 && (c.still += DT) > 0.7) { if (flat(b, c.was) < 0.35) { c.node = -1; c.to = next[w.beside(b) * 8 + Math.floor(g.rnd() * 8)]; if (c.to < 0) c.to = -1; c.straight = false; if (c.mode === "roam") c.path = []; } c.was = { x: b.x, y: b.y, z: b.z }; c.still = 0; }
+      if (to && c.push <= 0 && (c.still += DT) > 0.7) { if (flat(b, c.was) < 0.35) { c.way = -1; c.aim = null; c.side = -c.side; c.node = -1; c.to = next[w.beside(b) * 8 + Math.floor(g.rnd() * 8)]; if (c.to < 0) c.to = -1; c.straight = false; if (c.mode === "roam") c.path = []; } c.was = { x: b.x, y: b.y, z: b.z }; c.still = 0; }
       Object.assign(s, { x: b.x, y: b.y, z: b.z, yaw: b.yaw }); c.past.push({ tick: m.tick, x: b.x, y: b.y, z: b.z }); if (c.past.length > 24) c.past.shift();
     }
+  }
+  /** The way round it has picked, until it gets there. */
+  private round(c: Mind) { const f = c.way < 0 ? null : this.ways[c.way], i = c.node < 0 ? this.g.world.beside(c.b) : c.node; if (!f) return null; if (f[i] < 3) { c.way = -1; c.turn = 1 + this.g.rnd() * 2; return null; } return f; }
+  /** Of the steps that lead there, one nobody else is taking, so a crowd fills the hall instead of walking in file. */
+  private apart(c: Mind, field: Int16Array, next: Int32Array, j: number) {
+    let best = 1e9; const here = field[c.node]; if (here < 0) return j; for (let k = 0; k < 8; k++) { const i = next[c.node * 8 + k]; if (i < 0 || field[i] < 0 || field[i] >= here) continue; let s = field[i] + this.g.rnd(); for (const o of this.minds.values()) if (o !== c && o.hp > 0 && (o.to === i || o.node === i)) s += 2; if (s < best) { best = s; j = i; } } return j;
   }
   /** How many friends someone has close by. */
   protected company(q: Player) { let n = 0; for (const [, o] of this.people()) if (o !== q && flat(o, q) < 7 && Math.abs(o.y - q.y) < 2) n++; return n; }

@@ -228,8 +228,7 @@ export function drawHud(v: HudView) {
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** hurt: you took damage, from `angle` if known (clockwise from ahead). hit: yours landed. heal: health went up. */
-export function flash(kind: "hurt" | "hit" | "heal", angle?: number) {
-  if (kind === "hit") { const d = document.createElement("i"); d.className = "hit"; $("hud").append(d); setTimeout(() => d.remove(), 160); return; }
+export function flash(kind: "hurt" | "heal", angle?: number) {
   const e = $("hurt"); e.className = kind; e.getAnimations().forEach((a) => a.cancel());
   e.style.boxShadow = angle === undefined || kind !== "hurt" ? "" : `inset ${-Math.sin(angle) * 9}vmin ${Math.cos(angle) * 9}vmin 7vmin -3vmin var(--red-edge)`;
   e.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: kind === "hurt" ? 700 : 400, easing: "ease-out" });

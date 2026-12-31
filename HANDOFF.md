@@ -78,6 +78,10 @@ Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunt
 - **Music** (`client/src/music.ts`, `client/public/audio/music/`): Gus's two ChatGPT packs, Zombies only. Quiet tracks until something is within 13 m of you, then combat tracks; a stalker doesn't set it off. Each kind carries on where it left off. Eleanor's Answer plays when the game is over and is meant for the quest ending too. Its own Music row in the settings, on top of Volume.
 - Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors.
 
+## Late rounds: no more queueing
+`SWARM` in shared/tuning.ts, used by `creatures()` in shared/hunted.ts. `wild` is 0 in Hunted and in rounds 1 and 2 of Zombies, and grows to 1 by round 10. Three parts: `findWays` (maps that lead to a spot behind, beside or ahead of someone without passing them), `swing` and the `shove` sum (each one moves away from the side its neighbours are on, circles while three are already biting), and `apart` (a crowd fills a hall instead of walking in file). `pen()` in horde.ts lets some climb out ahead of a runner. Brutes and the giant still just walk at you.
+There is no hit marker and no ding for hitting a monster (Gus asked). The ding is only for the targets on the range.
+
 ## How the monsters move
 Gus, Dec 31: stiff and lame before; he picked all four of broken and twitchy, fast and feral, slow and creepy, heavy and brutal. `client/src/jolt.ts` has the loose joints (springs that overshoot), what makes each one different (`oddOne`: bad leg, crooked head, dead arm), dying and getting up. `pawnbody.ts` and `alphabody.ts` do the poses.
 - A bite event is the start of the windup, so the swing is paced to land at 0.6 of it, just when the damage does (`slam` in scene.ts).

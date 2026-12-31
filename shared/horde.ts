@@ -7,7 +7,7 @@ import type { Facing } from "./maps/types.ts";
 import type { Game, Seat } from "./match.ts";
 import { readShop } from "./shop.ts";
 import type { Match, Player } from "./state.ts";
-import { BOOSTS, DT, GIANT, HUMAN, PAWNS, PERKS, ZOMBIES as Z, type Level, type PawnKind } from "./tuning.ts";
+import { BOOSTS, DT, GIANT, HUMAN, PAWNS, PERKS, SWARM, ZOMBIES as Z, type Level, type PawnKind } from "./tuning.ts";
 import type { Point, Solid, World } from "./world.ts";
 import { world } from "./maps/index.ts";
 
@@ -59,6 +59,7 @@ const rules = () => class Horde extends Hunted {
   protected override pace(c: Mind) { return c.kind === "giant" ? 1 : c.kind === "brute" ? 1.1 : up(Z.pace, this.g.state.round - 1); }
   protected override get bite() { return up(Z.bite, this.g.state.round) * this.level.hit; }
   protected override get ring() { return Z.ring; }
+  protected override get wild() { const [a, z] = SWARM.wild; return Math.max(0, Math.min(1, (this.g.state.round - a + 1) / (z - a + 1))); }
   private area: Int16Array | null = null; private areaFor = "";
   /** Everywhere that can be walked to now. */
   private get open_() { const key = this.g.state.doors.map((d) => (d.lock ? 1 : d.jam ? 2 : 0)).join(""); if (key !== this.areaFor || !this.area) { this.areaFor = key; this.area = this.steps([this.g.world.nearest(this.front)]); } return this.area; }
@@ -119,6 +120,8 @@ const rules = () => class Horde extends Hunted {
   private pen(): Point | null {
     const { g } = this, w = g.world, field = this.steps(this.people().filter(([, p]) => p.status === "up").map(([, p]) => this.by(p))), open = this.open_;
     const l = this.h.pens.map((s) => { const at = this.point(s); return { at, d: open[w.nearest(at)] < 0 ? -1 : field[w.nearest(at)] }; }).filter((x) => x.d >= 0).sort((a, b) => a.d - b.d); if (!l.length) return null;
+    // Late on, some climb out in front of someone on the run, not all behind them
+    const q = this.people()[0]?.[1], v = q ? Math.hypot(q.vx, q.vz) : 0; if (q && v > 1.5 && g.rnd() < this.wild * SWARM.front) { const f = l.filter(({ at, d }) => d < 45 && (at.x - q.x) * q.vx + (at.z - q.z) * q.vz > 0.4 * v * Math.hypot(at.x - q.x, at.z - q.z)); if (f.length) l.splice(0, l.length, ...f); }
     const { at } = l[Math.floor(g.rnd() ** 1.6 * Math.min(l.length, 7))]; return { x: at.x + (g.rnd() - 0.5) * 1.2, y: at.y, z: at.z + (g.rnd() - 0.5) * 1.2 };
   }
 

@@ -216,7 +216,7 @@ export const HUNTED = {
   locks: 6, slip: 1.2, slipNoise: 30, // pulses to catch in a hack; a miss costs this many seconds and is heard this far
   relayNoise: 45, callNoise: 90, rounds: 60, // metres; and the pistol rounds everyone starts with
   finaleGap: [8, 2.6], // seconds between pawns during the escape: alone, and in a full group
-  levels: { easy: { pawns: 0.7, hit: 0.6, panel: 0.6, release: 9, rush: 0.4 }, normal: { pawns: 1, hit: 1, panel: 1, release: 4, rush: 1 }, hard: { pawns: 1.4, hit: 1.35, panel: 1.4, release: 4, rush: 1.25 } }, // how many pawns come and how hard they bite, seconds before the Alpha comes out, and how thick the escape gets, by the host's difficulty
+  levels: { easy: { pawns: 0.7, hit: 0.6, panel: 0.6, release: 9, rush: 0.6 }, normal: { pawns: 1, hit: 1, panel: 1, release: 4, rush: 1 }, hard: { pawns: 1.4, hit: 1.35, panel: 1.4, release: 4, rush: 1.25 } }, // how many pawns come and how hard they bite, seconds before the Alpha comes out, and how thick the escape gets, by the host's difficulty
 } as const;
 /** What every pawn shares. */
 export const PAWN = {
@@ -260,6 +260,9 @@ export const ZOMBIES = {
   drop: 0.035, drops: 4, dropStay: 25, boost: 30, clear: 400, boards: 200, // chance a kill leaves a power-up, most a round, seconds it lies there and lasts, points for the two that pay
   boss: 1500, quiet: 100, // points for everyone when a big one dies. seconds of only bots standing before the game is over
 } as const;
+/** Late rounds of Zombies: they stop queueing up. wild: from this round, fully by that one. every: ticks between working out one way round. from: where the ways round lead, turned from where the person looks, or runs. spot: metres from them, and ahead: the same when they are running, to cut them off. turn: seconds before one changes its mind, walkers and crawlers; long: seconds it gives a way round; round: chance it takes one.
+ * close: metres at which it stops going round. ring: metres it circles at, some a little further out. lunge: metres from which it comes straight. wide: how far to the side it swings, radians, alone and in a crowd. crowd: metres, and apart: radians between two of them, within which they push each other round. slack: how much longer they wait between bites, since there is no backing away from all sides. off: chance it breaks away after a bite and lets another in. front: chance one climbs out ahead of someone running. lead: seconds ahead of someone moving it aims. rush: how much faster it runs while going round. */
+export const SWARM = { wild: [3, 10], every: 8, from: [0, Math.PI, 1.4, -1.4, 0.7, -0.7], spot: [5, 10], ahead: [9, 18], turn: [[1.6, 4], [0.5, 1.1]], long: 9, round: 0.7, close: 5, ring: 3.2, lunge: 2.6, wide: [0.3, 1.1], crowd: 10, apart: 1.3, slack: 0.7, off: 0.6, front: 0.6, lead: 0.5, rush: 0.6 } as const;
 /** Perks, bought at the machines once the power is on. Everyone starts with one of their choice. */
 export const PERKS: Record<string, { name: string; what: string; cost: number; tint: string }> = {
   blood: { name: "Iron blood", what: "Half as much health again", cost: 2500, tint: "#b8413a" }, hands: { name: "Quick hands", what: "Reload much faster", cost: 3000, tint: "#4f9a5c" }, feet: { name: "Fast feet", what: "Walk and run faster", cost: 2000, tint: "#d2a53c" },
