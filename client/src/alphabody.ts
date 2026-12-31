@@ -69,7 +69,7 @@ export function alphaBody() {
       leap += ((o.leap ? 1 : 0) - leap) * Math.min(1, dt * 12); stun += ((o.stunned ? 1 : 0) - stun) * Math.min(1, dt * 10);
       // One cycle is a step with each foot. A foot on the ground goes back exactly as fast as he goes forward, so it stays put
       const stride = mix(3.4, 5.2, fast) * Math.max(0.35, clamp(v.speed / 3.5)), duty = mix(0.5, 0.3, fast), back = v.fwd < -0.3 ? -1 : 1;
-      step = (step + (v.speed * dt * back) / stride + 1) % 1;
+      step = (((step + (v.speed * dt * back) / stride) % 1) + 1) % 1; // dt is long for one that was out of sight
       if (v.swing > was + 0.3) arm = -arm; was = v.swing;
       const s = 1 - v.swing, on = v.swing > 0 ? 1 : 0, up = on * soft(clamp(s / 0.35)), cut = on * soft(clamp((s - 0.35) / 0.25)), out = up * (1 - soft(clamp((s - 0.72) / 0.28)));
       const fl = v.flinch * alive, breath = Math.sin(t * 1.5) * alive, wave = Math.sin(step * Math.PI * 2), bob = Math.cos(step * Math.PI * 4) * go, reel = stun * alive, idle = (1 - go) * alive * (1 - stun);
@@ -128,6 +128,6 @@ export function alphaBody() {
         Q.setFromEuler(E.set(Math.min(1, lift * 4 + air * 0.6), m * 0.12, 0)); l[6].bone.quaternion.copy(wUp).invert().multiply(Q);
       }
     },
-    free() { material.dispose(); },
+    free() { material.dispose(); mesh.skeleton.dispose(); },
   };
 }

@@ -60,6 +60,9 @@ let mode: "none" | "look" | "play" = "none", session: Session | null = null, men
 let seq = 0, left = 0, eye = HUMAN.standEye, camY = 0, bob = 0;
 let walker: Walker | null = null;
 const strides = new Map<string, { x: number; z: number; d: number }>();
+// Kept, not made again for every pawn every frame. Steps: metres a stride, how loud, how far it carries (a stalker's only when it runs)
+const PAWN_STANCE = { crouch: false, light: false, gun: "", parts: "", dead: false, down: false, leap: false, stunned: false, busy: false };
+const PAWN_STEPS: Record<string, [number, number, number]> = { runner: [1.25, 0.7, 20], screamer: [1.25, 0.7, 20], crawler: [0.6, 0.4, 14], brute: [1.5, 1.5, 34], stalker: [1.3, 0.7, 16] };
 const people = new Map<string, ReturnType<typeof world.avatar>>(), swarm = new Map<string, ReturnType<typeof world.avatar>>();
 const scatter = () => { for (const l of [people, swarm]) { for (const a of l.values()) a.remove(); l.clear(); } };
 const isHunted = () => session?.state.mode === "hunted";
@@ -566,10 +569,10 @@ function frame(now: number) {
     }
     for (const [id, snaps] of session.pawns) {
       const w = m!.pawns.get(id); let a = swarm.get(id); if (!w || !snaps.length) continue; if (a?.plain && world.haveBody(true, "pawn")) { a.remove(); a = undefined; } if (!a) swarm.set(id, (a = world.avatar(id, "", true, "", false, "pawn", w.kind as "runner")));
-      const q = where({ snaps }, now), dead = w.hp <= 0; a.set(q, { crouch: false, light: false, gun: "", parts: "", dead, down: false, leap: false, stunned: false, busy: false }, dt); if (dead) continue;
+      const q = where({ snaps }, now), dead = w.hp <= 0; PAWN_STANCE.dead = dead; a.set(q, PAWN_STANCE, dt); if (dead) continue;
       swarmNear = Math.min(swarmNear, Math.hypot(q.x - cam.position.x, (q.y + 1.5 - cam.position.y) * 2, q.z - cam.position.z));
-      const s = strides.get(`pawn:${id}`) ?? { x: q.x, z: q.z, d: 0 }; strides.set(`pawn:${id}`, s); const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved; const [stride, loud, heard] = { crawler: [0.6, 0.4, 14], brute: [1.5, 1.5, 34], stalker: [1.3, a.root.userData.fast ? 0.7 : 0, 16] }[w.kind] ?? [1.25, 0.7, 20]; a.root.userData.fast = moved / Math.max(dt, 0.001) > 4.4;
-      if (s.d > stride) { s.d = 0; if (loud) audio.play(w.kind === "brute" ? "boot" : "claw", { x: q.x, y: q.y + 0.1, z: q.z }, loud, heard); if (w.kind === "brute") shake(0.12 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, q.z - cam.position.z) / 9)); }
+      const s = strides.get(`pawn:${id}`) ?? { x: q.x, z: q.z, d: 0 }; strides.set(`pawn:${id}`, s); const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved; const [stride, loud, heard] = PAWN_STEPS[w.kind] ?? PAWN_STEPS.runner; const quiet = w.kind === "stalker" && !a.root.userData.fast; a.root.userData.fast = moved / Math.max(dt, 0.001) > 4.4;
+      if (s.d > stride) { s.d = 0; if (!quiet) audio.play(w.kind === "brute" ? "boot" : "claw", { x: q.x, y: q.y + 0.1, z: q.z }, loud, heard); if (w.kind === "brute") shake(0.12 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, q.z - cam.position.z) / 9)); }
       // All you get from a stalker is its breath
       if (w.kind === "stalker" && (a.root.userData.breath = (a.root.userData.breath ?? 2) - dt) < 0) { a.root.userData.breath = 3.4; audio.play("breath", { x: q.x, y: q.y + 1.7, z: q.z }, 0.7, 10); }
     }
