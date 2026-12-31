@@ -1,9 +1,11 @@
 // Sound with a place in the world: left/right/behind, fading with distance, dulled by walls, echoing off concrete.
 import type { Point, Solid, World } from "../../shared/world.ts";
+import { choose, loadSounds } from "./foley.ts";
 import { SOUND } from "../../shared/tuning.ts";
 
-type Sound = "bang" | "wood" | "crack" | "locked" | "sense" | "wrap" | "tock" | "magout" | "magin" | "rack" | "shell" | "latch" | "saved" | "ding" | `shot:${string}` | "drip" | "knock" | "relay" | "creak" | "splash" | "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
-type Bank = Partial<Record<string, AudioBuffer | AudioBuffer[]>> & { boot: AudioBuffer[]; hall: AudioBuffer; air: AudioBuffer };
+type Sound = "snarl" | "jaw" | "grunt" | "breath" | "charge" | "bang" | "wood" | "crack" | "locked" | "sense" | "wrap" | "tock" | "magout" | "magin" | "rack" | "shell" | "latch" | "saved" | "ding" | `shot:${string}` | "drip" | "knock" | "relay" | "creak" | "splash" | "boot" | "claw" | "stalker" | "shot" | "dry" | "reload" | "take" | "beep" | "fail" | "solved" | "door" | "swing" | "hurt" | "growl" | "alarm" | "heart";
+type Bank = Partial<Record<string, AudioBuffer | AudioBuffer[]>> & { hall: AudioBuffer; air: AudioBuffer };
+let ambience: GainNode, reflections: GainNode;
 let ctx: AudioContext | null = null, bank: Bank, master: GainNode, echo: ConvolverNode, volume = 0.9, live = 0;
 
 function render(c: BaseAudioContext, seconds: number, f: (t: number, i: number) => number) {
@@ -32,8 +34,22 @@ export function makeBank(c: BaseAudioContext): Bank {
   const boom = low(0.22), grit = low(0.5), rasp = low(0.3), whoosh = low(0.12), slab = low(0.06);
   const tick = (t: number, at: number, f: number) => (t > at ? (S(f, t - at) * 0.5 + N() * 0.5) * D(t - at, 90) : 0);
   const hall = c.createBuffer(2, Math.ceil(c.sampleRate * SOUND.echoSeconds), c.sampleRate);
-  for (let ch = 0; ch < 2; ch++) { const d = hall.getChannelData(ch); let s = 0; for (let i = 0; i < d.length; i++) { const k = i / d.length; s += (Math.random() * 2 - 1 - s) * (0.75 - k * 0.6); d[i] = s * (1 - k) ** 3.2; } }
+  // A short gap before the first wall reflection preserves the direct impact.
+  // Separate left/right taps, followed by a diffuse tail that loses treble first.
+  for (let ch = 0; ch < 2; ch++) {
+    const d = hall.getChannelData(ch);
+    let lp = 0;
+    for (let i = Math.ceil(.031 * c.sampleRate); i < d.length; i++) {
+      const t = i / c.sampleRate;
+      lp += (N() - lp) * (.36 * D(t, 2) + .06);
+      d[i] = lp * D(t, 4.8) * Math.min(1, (t - .031) * 50);
+    }
+    for (const [i, ms] of [14, 25, 39, 62, 91].entries()) {
+      d[Math.round((ms + ch * (i % 2 ? -4 : 3)) * c.sampleRate / 1000)] = (i % 2 ? -1 : 1) * 4 / (1 + i);
+    }
+  }
   return {
+    charge: render(c, .49, t => (S(170 + t * 82, t) + .45 * S(338 + t * 162, t)) * .2 * Math.sin(6.283 * t) ** 2),
     boot: [0, 1, 2, 3, 4].map((n) => step(c, n, 82, 430, 0.5, 0.75)),
     claw: [0, 1, 2, 3].map((n) => step(c, n, 50, 420, 0.8, 1.5)),
     // weight: low thump, crack: sharp edge, tail: how long it rolls on
@@ -73,8 +89,9 @@ export function voice(w: World, c: BaseAudioContext, out: AudioNode, echoes: Aud
   const pan = c.createPanner(); pan.panningModel = "HRTF"; pan.distanceModel = "linear"; pan.rolloffFactor = 0;
   pan.positionX.value = at.x; pan.positionY.value = at.y; pan.positionZ.value = at.z;
   dull.connect(loud); loud.connect(pan); pan.connect(out);
-  if (echoes) { const wet = c.createGain(); wet.gain.value = SOUND.echo * (0.5 + Math.min(1, d / 14)); loud.connect(wet); wet.connect(echoes); }
-  return { input: dull as AudioNode, walls, distance: d, stop() { dull.disconnect(); loud.disconnect(); pan.disconnect(); } };
+  const wet = c.createGain();
+  if (echoes) { wet.gain.value = SOUND.echo * (0.5 + Math.min(1, d / 14)); loud.connect(wet); wet.connect(echoes); }
+  return { input: dull as AudioNode, walls, distance: d, stop() { dull.disconnect(); loud.disconnect(); pan.disconnect(); wet.disconnect(); } };
 }
 
 /** Browsers only allow sound after a tap or key press, so this runs from the play buttons. */
@@ -85,14 +102,25 @@ export function start() {
   try { ctx = new AudioContext(); } catch { return; }
   ctx.resume().catch(() => {});
   const c = ctx; bank = makeBank(c);
+  const slider = document.getElementById("volume") as HTMLInputElement | null;
+  if (slider) volume = Number(slider.value);
   master = c.createGain(); master.gain.value = volume;
-  const limit = c.createDynamicsCompressor(); limit.threshold.value = -12; limit.ratio.value = 8; const boost = c.createGain(); boost.gain.value = 1.7;
-  echo = c.createConvolver(); echo.buffer = bank.hall; echo.connect(master);
-  master.connect(boost); boost.connect(limit); limit.connect(c.destination);
-  const air = c.createBufferSource(), low = c.createBiquadFilter(), g = c.createGain();
-  air.buffer = bank.air; air.loop = true; low.type = "lowpass"; low.frequency.value = 620; g.gain.value = SOUND.air;
-  air.connect(low); low.connect(g); g.connect(master); air.start();
-  fetch("./audio/stalker.mp3").then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b)).then((b) => { bank.stalker = b; }).catch(() => {});
+  const limit = c.createDynamicsCompressor();
+  limit.threshold.value = -14; limit.knee.value = 12; limit.ratio.value = 9;
+  limit.attack.value = .003; limit.release.value = .18;
+  const bus = c.createGain(); bus.gain.value = 1.32;
+  reflections = c.createGain();
+  echo = c.createConvolver(); echo.buffer = bank.hall;
+  echo.connect(reflections); reflections.connect(master);
+  ambience = c.createGain(); ambience.connect(master);
+  // Catch overlapping gun and door transients that pass through the compressor's attack.
+  const ceiling = c.createWaveShaper();
+  ceiling.curve = Float32Array.from({ length: 2049 }, (_, i) => {
+    const x = i / 1024 - 1;
+    return Math.abs(x) <= .58 ? x : Math.sign(x) * (.58 + .34 * Math.tanh((Math.abs(x) - .58) / .34));
+  });
+  master.connect(bus); bus.connect(limit); limit.connect(ceiling); ceiling.connect(c.destination);
+  void loadSounds(c, bank);
 }
 // Any real tap, click or key unlocks sound. A controller button doesn't count for browsers, and joining a room is too late.
 for (const e of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) addEventListener(e, start, { capture: true, passive: true });
@@ -123,43 +151,144 @@ export function listen(w: World, x: number, y: number, z: number, yaw: number, p
 
 /** What each kind of room sounds like: a bed under everything, and now and then something small from a spot nearby. */
 const ROOMS: [RegExp, string, number, Sound[]][] = [
-  [/generator|plant|boiler|power/, "engine", 0.5, ["knock", "creak"]], [/tunnel|cistern|pump|laundry|washroom|decon/, "water", 0.55, ["drip", "drip", "splash"]], [/armoury|magazine|workshop|garage|kitchen|vault|cold|ambulance|assembly|lifts|morgue/, "fans", 0.5, ["creak", "knock"]],
-  [/office|infirmary|ward|lab|guard|theatre|reception|pharmacy|records|radio|war|xray|specimen|autopsy|consult|nurse|waiting|clean/, "hum", 0.6, ["relay", "relay", "creak"]], [/./, "hum", 0.22, ["drip", "knock", "creak"]],
+  [/generator|plant|boiler|power/, "engine", 0.5, ["knock", "creak"]], [/tunnel|cistern|pump|laundry|washroom|decon/, "water", 0.55, ["drip", "drip", "splash"]], [/armou?ry|magazine|workshop|garage|kitchen|vault|cold|ambulance|assembly|lifts|morgue/, "fans", 0.5, ["creak", "knock"]],
+  [/office|infirmary|ward|lab|guard|theatre|reception|pharmacy|records|radio|war|xray|specimen|autopsy|consult|nurse|waiting|clean/, "hum", 0.6, ["relay", "relay", "creak"]], [/.*/, "hum", 0.22, ["drip", "knock", "creak"]],
 ];
-let bed = "", bedGain: GainNode | null = null, bedNode: AudioBufferSourceNode | null = null, detail = 9;
-/** Call every frame with the kind of room the listener is in. */
-export function room(kind: string, dt: number) {
+type Loop = { source: AudioBufferSourceNode; gain: GainNode; key: string };
+let tone: Loop | null = null, bed: Loop | null = null;
+let kindHere = "", lastDetail = "", detail = 10, quiet = false, blackout = false;
+function fade(loop: Loop | null) {
+  if (!loop || !ctx) return;
+  loop.gain.gain.setTargetAtTime(0, ctx.currentTime, .23);
+  loop.source.stop(ctx.currentTime + 1.5);
+}
+function loop(c: AudioContext, old: Loop | null, key: string, level: number): Loop {
+  if (old?.key === key) return old;
+  fade(old);
+  const source = c.createBufferSource(), gain = c.createGain();
+  source.buffer = bank[key.split(":")[0]] as AudioBuffer;
+  source.loop = true; gain.gain.value = 0;
+  gain.gain.setTargetAtTime(level, c.currentTime, .57);
+  source.connect(gain); gain.connect(ambience);
+  source.onended = () => { source.disconnect(); gain.disconnect(); };
+  source.start(0, Math.random() * source.buffer.duration);
+  return { source, gain, key };
+}
+
+/** Machinery loses power during a blackout. The environmental bed ducks,
+ * but footsteps, weapons, alarms and teammates keep their full range. */
+export function room(kind: string, dt: number, busy = false, dark = false) {
   if (!ctx || ctx.state !== "running" || !place) return;
-  const [, name, loud, bits] = ROOMS.find(([r]) => r.test(kind))!, key = `${name}${loud}`;
-  if (key !== bed) {
-    bed = key; const t = ctx.currentTime; if (bedGain) { bedGain.gain.setTargetAtTime(0, t, 0.6); bedNode!.stop(t + 4); }
-    bedNode = ctx.createBufferSource(); bedNode.buffer = bank[name as Sound] as unknown as AudioBuffer; bedNode.loop = true; bedGain = ctx.createGain(); bedGain.gain.value = 0; bedGain.gain.setTargetAtTime(loud * 0.4, t, 0.9); bedNode.connect(bedGain); bedGain.connect(master); bedNode.start();
+  const map = place.def.id;
+  const air = map === "hospital" ? "hospital" : "bunker";
+  tone = loop(ctx, tone, bank[air] ? air + (map === "lobby" ? ":lobby" : "") : "air", map === "lobby" ? .046 : .094);
+  const [, name, loud, bits] = ROOMS.find(([r]) => r.test(kind))!;
+  const old = bed;
+  bed = loop(ctx, bed, name + ":" + loud, loud * (name === "water" || name === "fans" ? .075 : .125));
+  if (kind !== kindHere) {
+    kindHere = kind;
+    const wet = /tunnel|vault|garage|shaft|chapel|stairs|hall|assembly/.test(kind) ? 1.24 :
+      /office|dorm|records|quarters|crawl|ward/.test(kind) ? .36 : .76;
+    reflections.gain.setTargetAtTime(wet, ctx.currentTime, .24);
   }
-  if ((detail -= dt) < 0) { detail = 7 + Math.random() * 16; const a = Math.random() * 6.28, d = 6 + Math.random() * 9; play(bits[Math.floor(Math.random() * bits.length)], { x: ear.x + Math.cos(a) * d, y: ear.y + 0.8, z: ear.z + Math.sin(a) * d }, 0.7, 22); }
+  if (old !== bed || dark !== blackout) {
+    bed.source.playbackRate.setTargetAtTime(dark ? .32 : 1, ctx.currentTime, .6);
+  }
+  if (quiet !== busy || blackout !== dark) {
+    quiet = busy; blackout = dark;
+    ambience.gain.setTargetAtTime(dark ? .12 : busy ? .44 : 1, ctx.currentTime, dark ? .45 : busy ? .18 : .82);
+  }
+  if (busy || dark || map === "lobby" || (detail -= dt) > 0) return;
+  detail = 12 + Math.random() * 22;
+  const choices = bits.filter(x => x !== lastDetail);
+  const cue = choices[Math.floor(Math.random() * choices.length)] ?? bits[0];
+  lastDetail = cue;
+  // Anchor a pipe or relay to the building, rather than to the player's head.
+  const lights = place.def.lamps.filter(l => {
+    const d = Math.hypot(l.at[0] - ear.x, l.at[1] - ear.y, l.at[2] - ear.z);
+    return d > 4 && d < 13;
+  });
+  if (lights.length) {
+    const [x, y, z] = lights[Math.floor(Math.random() * lights.length)].at;
+    play(cue, { x, y, z }, cue === "creak" ? .24 : .44, 21);
+  }
 }
 
 const active = new Set<AudioBufferSourceNode>();
-/** Cuts everything short, for leaving a round. */
-export const hush = () => { for (const s of active) try { s.stop(); } catch {} };
-
-/** Plays a sound at a place. Returns a stop function, or null if it was too far or too busy. */
-export function play(kind: Sound, at: Point, gain: number, range: number) {
-  if (!ctx || ctx.state !== "running" || live >= SOUND.maxVoices) return null;
-  if (Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z) >= range) return null;
-  const list = bank[kind], buffer = Array.isArray(list) ? list[Math.floor(Math.random() * list.length)] : list;
-  if (!buffer) return null;
-  if (!place) return null;
-  const v = voice(place, ctx, master, echo, at, ear, range, gain, doors), s = ctx.createBufferSource();
-  s.buffer = buffer; s.playbackRate.value = kind === "stalker" ? 1 : 0.94 + Math.random() * 0.12;
-  s.connect(v.input); live++; active.add(s); s.onended = () => { live--; active.delete(s); v.stop(); }; s.start();
-  return () => { try { s.stop(); } catch {} };
+let pulse = 0, breath = 0, nextCall = 0, lastShield = -1, charging = false;
+let stopCall: (() => void) | null = null;
+let stopStep: (() => void) | null = null;
+export function silent() { stopCall?.(); stopStep?.(); stopCall = stopStep = null; }
+export function monsterStep(spot: Point) {
+  stopStep = play("claw", spot, 1.1, SOUND.stepRange);
+  if (!ctx || ctx.currentTime < nextCall || Math.hypot(spot.x - ear.x, spot.y - ear.y, spot.z - ear.z) > SOUND.farRange) return;
+  const roll = Math.random();
+  stopCall = play(roll < .5 ? "jaw" : roll < .85 ? "snarl" : "stalker",
+    { ...spot, y: spot.y + 1.8 }, .84, SOUND.farRange);
+  nextCall = ctx.currentTime + 7 + Math.random() * 8;
 }
+
+/** Only use the caller's existing unobstructed sight check. No tracking through walls. */
+export function danger(distance: number, dt: number) {
+  pulse = Math.max(0, pulse - dt); breath = Math.max(0, breath - dt);
+  if (distance >= 15) return;
+  const fear = 1 - distance / 15;
+  if (!pulse) { own("heart", .26 + .53 * fear); pulse = .89 - .41 * fear; }
+  if (distance < 5 && !breath) { own("breath", .38); breath = 1.6 + Math.random() * .77; }
+}
+export function shield(value: number) {
+  if (lastShield > 0 && value === 0) own("crack", .29);
+  if (lastShield >= 0 && value > lastShield && !charging) { own("charge", .6); charging = true; }
+  if (value < lastShield) charging = false;
+  lastShield = value;
+}
+
+export function hush() {
+  silent();
+  for (const s of active) try { s.stop(); } catch {}
+  fade(tone); fade(bed); tone = bed = null;
+  lastShield = -1; charging = quiet = blackout = false; pulse = breath = 0;
+  kindHere = ""; detail = 10; nextCall = (ctx?.currentTime ?? 0) + 4;
+  if (ctx) ambience.gain.setTargetAtTime(1, ctx.currentTime, .1);
+}
+
+function source(c: AudioContext, kind: Sound, room: string, gain: number, output: AudioNode) {
+  const pick = choose(bank, kind, room);
+  if (!pick) return null;
+  const s = c.createBufferSource(), g = c.createGain();
+  s.buffer = pick.buffer; s.playbackRate.value = pick.rate;
+  g.gain.value = gain * pick.scale;
+  s.connect(g); g.connect(output);
+  active.add(s);
+  return { s, g, release() { active.delete(s); s.disconnect(); g.disconnect(); } };
+}
+
+/** Every spatial sound goes through the same wall, distance and heading model. */
+export function play(kind: Sound, at: Point, gain: number, range: number): (() => void) | null {
+  if (!ctx || ctx.state !== "running" || live >= SOUND.maxVoices || !place) return null;
+  if (Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z) >= range) return null;
+  const room = kind === "boot" || kind === "claw" ? place.roomAt(at)?.kind ?? "" : "";
+  const v = voice(place, ctx, master, echo, at, ear, range, gain, doors);
+  const item = source(ctx, kind, room, 1, v.input);
+  if (!item) { v.stop(); return null; }
+  live++;
+  item.s.onended = () => { live--; item.release(); v.stop(); };
+  item.s.start();
+  const water = /tunnel|pump|laundry|cistern/.test(room) ? play("splash", at, gain * .43, range) : null;
+  return () => { water?.(); try { item.s.stop(); } catch {} };
+}
+
 export const ownStep = (gain: number) => own("boot", gain);
-/** Sounds you make yourself: no direction, just under everything else. */
 export function own(kind: Sound, gain: number) {
   if (!ctx || ctx.state !== "running") return;
-  const s = ctx.createBufferSource(), g = ctx.createGain(), wet = ctx.createGain();
-  const list = bank[kind]; if (!list) return;
-  s.buffer = Array.isArray(list) ? list[Math.floor(Math.random() * list.length)] : list; s.playbackRate.value = 0.94 + Math.random() * 0.12;
-  g.gain.value = gain; wet.gain.value = SOUND.echo * 0.7; s.connect(g); g.connect(master); g.connect(wet); wet.connect(echo); s.start();
+  const item = source(ctx, kind, kindHere, gain, master);
+  if (!item) return;
+  const wet = ctx.createGain();
+  if (kind !== "heart" && kind !== "breath" && kind !== "charge") {
+    wet.gain.value = SOUND.echo * .68;
+    item.g.connect(wet); wet.connect(echo);
+  }
+  item.s.onended = () => { item.release(); wet.disconnect(); };
+  item.s.start();
+  if ((kind === "boot" || kind === "claw") && /tunnel|pump|laundry|cistern/.test(kindHere)) own("splash", gain * .45);
 }

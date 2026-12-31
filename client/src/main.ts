@@ -223,7 +223,7 @@ const from = (o: { x: number; z: number }) => { const a = look.yaw - Math.atan2(
 const shake = (n: number) => { trauma = Math.min(1, trauma + n); };
 /** Where your own shots leave the gun, in the building. */
 const muzzle = () => { const c = world.camera, m = world.mine.muzzle(); return m.applyMatrix4(c.matrixWorld); };
-let threat: { x: number; z: number; text: string; until: number } | null = null, siren = 0, heart = 0, chirp = 2;
+let threat: { x: number; z: number; text: string; until: number } | null = null, siren = 0, chirp = 2;
 const things = world.things, dollars = (n: number) => `$${n.toLocaleString("en-US")}`;
 const nameOf = (id: string) => session?.state.players.get(id)?.name ?? "Someone";
 const at = (id: string, up = 1.2) => { const p = session!.state.players.get(id); return p ? { x: p.x, y: p.y + up, z: p.z } : { x: 0, y: 1, z: 0 }; };
@@ -240,7 +240,7 @@ function happened(e: GameEvent) {
       break;
     }
     case "bang": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; things.fx.bang(e.kind, p); audio.play("bang", p, e.kind === "flash" ? 2 : 0.6, SOUND.farRange); if (e.kind === "flash" && map.firstHit(world.camera.position, { ...p, y: p.y + 0.3 }, shutDoors(s.state)) >= 1) { const d = world.camera.position.distanceTo(p as any); dazzle = Math.max(dazzle, (hunter ? 1.6 : 0.8) * Math.max(0, 1 - d / 16)); shake(0.5 * Math.max(0, 1 - d / 14)); } break; }
-    case "door": { const d = map.def.doors[e.door], p = { x: d.at[0], y: d.at[1] + 1, z: d.at[2] }; audio.play(e.how === "break" ? "crack" : e.how === "locked" ? "locked" : e.how === "card" || e.how === "pick" || e.how === "jam" ? "latch" : e.how === "barricade" ? "knock" : "wood", p, e.how === "break" ? 2 : 0.9, e.how === "break" ? SOUND.farRange : 16); if (e.how === "break") shake(0.35 * Math.max(0, 1 - Math.hypot(p.x - body.x, p.z - body.z) / 10)); break; }
+    case "door": { const d = map.def.doors[e.door], p = { x: d.at[0], y: d.at[1] + 1, z: d.at[2] }; audio.play(e.how === "break" ? "crack" : e.how === "locked" ? "locked" : e.how === "card" || e.how === "pick" || e.how === "jam" ? "latch" : e.how === "barricade" ? "knock" : e.open ? "latch" : "wood", p, e.how === "break" ? 2 : 0.9, e.how === "break" ? SOUND.farRange : 16); if (e.how === "break") shake(0.35 * Math.max(0, 1 - Math.hypot(p.x - body.x, p.z - body.z) / 10)); break; }
     case "sense": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; audio.play("sense", p, 1.4, 60); if (!hunter) { say("Your motion sensor picked something up"); threat = { ...p, text: "Movement", until: performance.now() + 3000 }; } break; }
     case "echo": if (!mine) break; things.fx.ping(e.at, 2); audio.own("ding", 0.6); if (!e.at.length) say("Nobody is moving nearby"); break;
     case "noise": { const p = { x: e.at[0], y: e.at[1] + 0.2, z: e.at[2] }; if (e.kind === "steps") for (const d of [0, 420, 860, 1270]) setTimeout(() => audio.play("boot", p, 0.9, SOUND.stepRange), d); else audio.play(e.kind === "door" ? "wood" : "reload", p, 0.9, SOUND.stepRange); break; }
@@ -261,8 +261,8 @@ function happened(e: GameEvent) {
     case "take": if (mine) { audio.own("take", 0.5); say(nameItem(e.kind)); } else audio.play("take", at(e.id), 0.5, 10); break;
     case "swing": if (!mine) { people.get(e.id)?.swing(); audio.play("swing", at(e.id), 1, 14); } if (mine && e.hit) flash("hit"); break;
     case "lunge": if (!mine) { people.get(e.id)?.swing(); audio.play("growl", at(e.id, 1.8), 1.6, SOUND.stepRange); } else audio.own("growl", 0.5); break;
-    case "sneak": if (mine) say("Nobody can hear you for now"); break;
-    case "hurt": if (mine) { const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play("hurt", at(e.id), 1, 20); people.get(e.id)?.hurt(); } if ("by" in e && e.by === s.id) flash("hit"); break;
+    case "sneak": audio.silent(); if (mine) say("Nobody can hear you for now"); break;
+    case "hurt": if (mine) { const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play(s.state.players.get(e.id)?.monster ? "grunt" : "hurt", at(e.id), .86, 20); people.get(e.id)?.hurt(); } if ("by" in e && e.by === s.id) flash("hit"); break;
     case "hack": if (!mine) audio.play("beep", at(e.id), 0.5, 10); break;
     case "fail": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
     case "solved": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
@@ -272,7 +272,7 @@ function happened(e: GameEvent) {
     case "exitsBack": audio.own("door", 0.7); say("The monster is dead. The exits are open again"); break;
     case "vaultCut": say("Vault power lost. Evacuate now"); break;
     case "vaultSealed": audio.play("door", { x: map.def.gates.vault.c[0], y: 1.3, z: map.def.gates.vault.c[2] }, 2, 60); say("The vault is sealed"); break;
-    case "died": { const p = s.state.players.get(e.id); audio.play("growl", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
+    case "died": { const p = s.state.players.get(e.id); audio.play(p?.monster ? "snarl" : "hurt", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
     case "out": say(mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
   }
 }
@@ -327,6 +327,7 @@ function follow() {
   // While everyone waits, the next map is put together, so the round starts at once
   if (phase() === "lobby" && s instanceof Net && !world.ready(loadMap(s.state.map))) { soon(s.state.map, () => {}, true); return; }
   if (phase() !== wasPhase) {
+    if (wasPhase && phase() !== "results") audio.hush();
     const first = !wasPhase; wasPhase = phase(); darkUntil = staticUntil = 0; strides.clear(); threat = null; watch = ""; closePuzzle(); closeInventory(); closeBench();
     for (const a of people.values()) a.remove(); people.clear();
     toggles.crouch = false; toggles.light = true; settle();
@@ -401,7 +402,7 @@ function frame(now: number) {
   eye += (tall - eye) * Math.min(1, dt * (out ? 5 : 12));
   const v = toggles.fly || out ? 0 : Math.hypot(body.vx, body.vz);
   const foot = Math.floor(bob / Math.PI); bob += v * dt * 1.55; const sway = Math.min(1, v / HUMAN.walk);
-  if (playing() && Math.floor(bob / Math.PI) !== foot) { if (hunter) audio.own("claw", p!.sneak ? 0.04 : 0.3); else audio.ownStep(body.crouch ? 0.05 : body.sprint ? 0.42 : 0.24); }
+  if (playing() && Math.floor(bob / Math.PI) !== foot) { if (hunter) { if (!p!.sneak) audio.own("claw", .3); } else audio.ownStep(body.crouch ? 0.05 : body.sprint ? 0.42 : 0.24); }
   kick *= Math.exp(-dt * 7); pitchKick *= Math.exp(-dt * 9); trauma = Math.max(0, trauma - dt * 1.9); tear *= Math.exp(-dt * 4.5); dazzle = Math.max(0, dazzle - dt * 0.55);
   { const back = 1 - Math.exp(-dt * 7), d = climb * back, y = drift * back; look.pitch -= d; climb -= d; look.yaw -= y; drift -= y; }
   if (body.vy < -4) fell = Math.max(fell, -body.vy); else if (fell) { landed = Math.min(1, fell / 9); if (playing()) audio.ownStep(0.5); fell = 0; } landed *= Math.exp(-dt * 9);
@@ -425,7 +426,6 @@ function frame(now: number) {
     }
   }
   audio.listen(map, cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x, session ? shutDoors(session.state) : undefined);
-  if (mode !== "none") audio.room(map.roomAt({ x: body.x, y: body.y + 0.5, z: body.z })?.kind ?? "", dt);
   if (walker && playing()) walker.update(dt);
   world.marker.visible = !!walker && toggles.fly; if (walker) world.marker.position.set(walker.at.x, walker.at.y + 1, walker.at.z);
 
@@ -453,8 +453,8 @@ function frame(now: number) {
   const m = session?.state ?? null;
   things.update(m, dt, now, cam.position);
   if (m && phase() === "lobby") things.boards(m, session!.code, host());
+  let near = 99;
   if (session) {
-    let near = 99;
     for (const [id, o] of session.others) {
       let a = people.get(id); if (a && a.monster !== o.p.monster) { a.remove(); people.delete(id); a = undefined; }
       if (!a) people.set(id, (a = world.avatar(o.p.name, o.p.monster)));
@@ -462,19 +462,24 @@ function frame(now: number) {
       const q = where(o, now), dead = o.p.status === "dead";
       a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0) && o.p.hidden < 0 && !o.p.vanished; if (!a.root.visible) continue; // got out, or arrived too late to play
       a.set(q, { crouch: o.p.crouch, light: o.p.light && o.p.connected, gun: held(o.p), parts: partsOf(o.p), dead, down: o.p.status === "down", leap: o.p.lunge > 0, stunned: o.p.stunned > 0 }, dt);
-      if (o.p.monster && !dead) { const d = Math.hypot(q.x - cam.position.x, q.z - cam.position.z); if (d < 15 && map.wallsBetween({ x: q.x, y: q.y + 1.9, z: q.z }, cam.position, shutDoors(m!)) === 0) near = d; }
+      if (o.p.monster && !dead && !o.p.sneak) { const d = Math.hypot(q.x - cam.position.x, q.y + 1.9 - cam.position.y, q.z - cam.position.z); if (d < 15 && map.wallsBetween({ x: q.x, y: q.y + 1.9, z: q.z }, cam.position, shutDoors(m!)) === 0) near = d; }
       const s = strides.get(id) ?? { x: q.x, z: q.z, d: 0 }; strides.set(id, s);
       const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved;
       if (s.d > (o.p.monster ? SOUND.monsterStride : SOUND.stride) && !dead) {
         s.d = 0; const spot = { x: q.x, y: q.y + 0.1, z: q.z };
-        if (o.p.monster) { if (!o.p.sneak) { audio.play("claw", spot, 1.1, SOUND.stepRange); if (Math.random() < 0.05) audio.play(Math.random() < 0.6 ? "stalker" : "growl", { ...spot, y: q.y + 1.9 }, 1.7, SOUND.farRange); } }
+        if (o.p.monster) { if (!o.p.sneak) audio.monsterStep(spot); }
         else audio.play("boot", spot, o.p.crouch ? 0.3 : o.p.sprint ? 1.15 : 0.8, o.p.crouch ? SOUND.crouchRange : SOUND.stepRange);
       }
     }
     for (const [id, a] of people) if (!session.others.has(id)) { a.remove(); people.delete(id); strides.delete(id); }
-    // Only a monster you could actually see gets your heart going
-    if (near < 15 && !hunter && !out && phase() === "play" && (heart -= dt) < 0) { heart = 0.45 + near / 24; audio.own("heart", 0.9 - near / 24); }
+    const danger = !hunter && !out && phase() === "play" && p?.hidden === -1 ? near : 99;
+    audio.danger(danger, dt);
+    if (hunter && !out && p) audio.shield(p.shield);
     if ((siren -= dt) < 0) { if (m!.vault === "closing" && m!.vaultLeft <= 8) { siren = m!.vaultLeft <= 3 ? 0.55 : 1; audio.play("alarm", { x: map.def.gates.vault.c[0], y: 3, z: map.def.gates.vault.c[2] }, 1.6, 70); } else if (m!.lockLeft && phase() === "play") { siren = 3; audio.own("alarm", 0.12); } }
+  }
+  if (mode !== "none") {
+    const urgent = (near < 15 && !out && p?.hidden === -1) || m?.vault === "closing" || !!m?.lockLeft || p?.using.startsWith("r:") || p?.status === "down";
+    audio.room(map.roomAt(cam.position)?.kind ?? "", dt, urgent, now < darkUntil);
   }
   // Unsolved computers chirp, so in a place this big your ears lead you to the next one
   if (m && phase() === "play" && !hunter && (chirp -= dt) < 0) { chirp = 3.2; m.terminals.forEach((t) => { if (t.state !== "locked") return; const [tx, ty, tz] = map.def.terminals[t.spot].at; audio.play("beep", { x: tx, y: ty, z: tz }, 0.9, 20); }); }
