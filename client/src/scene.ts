@@ -7,6 +7,7 @@ import { props } from "./props.ts";
 import { clawMesh, creature, haveBody, loadBodies, person, type Moving } from "./bodies.ts";
 import { alphaBody, haveAlpha, loadAlpha } from "./alphabody.ts";
 import { headroom } from "../../shared/hunted.ts";
+import { PAWNS, type PawnKind } from "../../shared/tuning.ts";
 import { havePawn, loadPawn, pawnBody } from "./pawnbody.ts";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
@@ -72,9 +73,9 @@ export function build(canvas: HTMLCanvasElement) {
   const lit: { d: number; x: number; y: number; z: number; yaw: number; pitch: number }[] = [];
 
   /** Someone else, by who they are. Plain figures stand in until the models have arrived. */
-  function avatar(id: string, name: string, monster: boolean, look = "", self = false, kind: "" | "pawn" | "alpha" = "") {
-    const own = (kind === "pawn" && havePawn()) || (kind === "alpha" && haveAlpha()), giant = own && kind === "alpha" ? alphaBody() : null; let room = 3.2;
-    const real = giant ?? (own ? pawnBody() : haveBody(monster) ? (monster ? creature() : person(id, look)) : null);
+  function avatar(id: string, name: string, monster: boolean, look = "", self = false, kind: "" | "pawn" | "alpha" = "", breed: PawnKind = "runner") {
+    const own = (kind === "pawn" && havePawn()) || (kind === "alpha" && haveAlpha()), giant = own && kind === "alpha" ? alphaBody() : null; let room = 3.2, howl = 0; const slam = breed === "brute" ? 1.25 : 2.6; // a brute takes its time
+    const real = giant ?? (own ? pawnBody(breed) : haveBody(monster) ? (monster ? creature() : person(id, look)) : null);
     const root = new THREE.Group(), body = new THREE.Group(), top = new THREE.Group();
     const cloth = new THREE.MeshStandardMaterial({ color: monster ? 0x8c8272 : 0x5d6f6b, roughness: 1 }), dark = monster ? cloth : new THREE.MeshStandardMaterial({ color: 0x2b2a28, roughness: 1 }), face = monster ? cloth : skin.clone();
     const part = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = body) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
@@ -107,6 +108,7 @@ export function build(canvas: HTMLCanvasElement) {
     return {
       root, monster, look, plain: !real || (!!kind && !own),
       swing() { swing = 1; },
+      scream() { howl = 1; },
       /** A hit has to look like a hit: the body jerks back and lights up for an instant. */
       hurt() { flinch = 1; },
       /** Where a shot from this person seems to come from. */
@@ -118,15 +120,15 @@ export function build(canvas: HTMLCanvasElement) {
         if (raw > 0.3) { const f = (-Math.sin(p.yaw) * dx - Math.cos(p.yaw) * dz) / Math.hypot(dx, dz), r = (Math.cos(p.yaw) * dx - Math.sin(p.yaw) * dz) / Math.hypot(dx, dz); v.fwd += (f - v.fwd) * Math.min(1, dt * 10); v.side += (r - v.side) * Math.min(1, dt * 10); }
         phase += v.speed * dt * (monster ? 1.5 : 2); const stride = o.dead || o.down ? 0 : Math.min(1, v.speed / 4.5) * 0.6;
         if (!real) { legs[0].rotation.x = Math.sin(phase) * stride; legs[1].rotation.x = -Math.sin(phase) * stride; }
-        swing = Math.max(0, swing - dt * 2.6); flinch = Math.max(0, flinch - dt * 4); const reach = o.stunned ? 2.7 + Math.sin(phase * 3 + performance.now() / 60) * 0.12 : o.leap ? 2.4 : swing > 0 ? 0.35 + Math.sin(swing * Math.PI) * 2.3 : 0.35;
+        swing = Math.max(0, swing - dt * slam); howl = Math.max(0, howl - dt * 0.75); flinch = Math.max(0, flinch - dt * 4); const reach = o.stunned ? 2.7 + Math.sin(phase * 3 + performance.now() / 60) * 0.12 : o.leap ? 2.4 : swing > 0 ? 0.35 + Math.sin(swing * Math.PI) * 2.3 : 0.35;
         arms.forEach((a, i) => { a.rotation.x = reach + (i ? 1 : -1) * Math.sin(phase) * stride * 0.5; });
         root.position.set(p.x, p.y, p.z); body.rotation.y = p.yaw;
         fall += ((o.dead || o.down ? 1 : 0) - fall) * Math.min(1, dt * 7);
-        if (!real || monster) body.rotation.x = -fall * 1.5 * (o.down ? -1 : 1) + flinch * (monster ? 0.22 : 0.15); if (!real || monster) body.position.y = fall * (real ? 0.3 : 0.22); tag.material.opacity = o.down ? 1 : 0.8;
+        if (!real || monster) body.rotation.x = -fall * 1.5 * (o.down ? -1 : 1) + flinch * (monster ? 0.22 : 0.15); if (!real || monster) body.position.y = fall * (breed === "stalker" ? 0.18 : real ? 0.3 : 0.22); tag.material.opacity = o.down ? 1 : 0.8;
         low += ((o.crouch ? 0.56 : 1) - low) * Math.min(1, dt * 12); if (!real) body.scale.y = low; tag.position.y = (real ? 2.1 - (1 - low) * 0.95 : 2.02 * low) - fall * 1.4;
         top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (`${o.gun}|${o.parts}|${gunsIn}` !== build) { build = `${o.gun}|${o.parts}|${gunsIn}`; held = o.gun; holds.clear(); if (held) holds.add(gunCopy(held, o.parts)); mirrored(); } const armed = !!held && !o.dead && !o.down; grips.visible = armed;
         if (giant) { const to = headroom(place!, p.x, p.y, p.z, p.yaw, 0.9 + v.speed * 0.17); room += (to - room) * Math.min(1, dt * (to < room ? 11 : 3.5)); }
-        if (real) { holds.visible = armed && !o.busy; lamp.visible = !armed && !o.dead && !o.down && !o.busy; Object.assign(v, { pitch: p.pitch, swing, flinch, fall }); real.pose(body, holds, lamp, { ...o, gun: armed ? held : "", long: armed && gunModel(held).long, front: armed ? gunModel(held).front : null }, v, dt, room); }
+        if (real) { holds.visible = armed && !o.busy; lamp.visible = !armed && !o.dead && !o.down && !o.busy; Object.assign(v, { pitch: p.pitch, swing, flinch, fall }); real.pose(body, holds, lamp, { ...o, gun: armed ? held : "", long: armed && gunModel(held).long, front: armed ? gunModel(held).front : null }, v, dt, giant ? room : howl > 0 ? Math.min(1, (1 - howl) * 6, howl * 4) : 0); }
         // Baked light doesn't reach moving things, so they pick up the brightness of the spot they stand on
         if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(place!, p.x, p.y + 1.2, p.z); }
         if (real) real.material.emissiveIntensity += (0.04 + glow * 0.42 + flinch * 0.9 - real.material.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6));
@@ -186,7 +188,7 @@ export function build(canvas: HTMLCanvasElement) {
   return {
     renderer, load, prepare, ready, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, haveBody: (monster: boolean, kind = "") => (kind === "pawn" ? havePawn() : kind === "alpha" ? haveAlpha() : haveBody(monster)),
     /** Hunted's two monsters are only fetched by people who play it. */
-    fetchHunted: () => { if (!asked) { asked = true; loadPawn().catch((e) => console.warn("Pawns stay plain:", e)); loadAlpha().catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
+    fetchHunted: () => { if (!asked) { asked = true; loadPawn().then(() => { for (const k of Object.keys(PAWNS) as PawnKind[]) pawnBody(k).free(); /* shapes each kind now, not mid-fight */ }).catch((e) => console.warn("Pawns stay plain:", e)); loadAlpha().catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */
     setEffect: (n: number) => { effect = n; },
     /** 1 is normal, 0 is every lamp nearby out. */

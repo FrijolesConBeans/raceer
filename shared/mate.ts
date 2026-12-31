@@ -5,15 +5,16 @@ import { eyeOf, shutDoors, usable, type Game } from "./match.ts";
 import type { Spot } from "./maps/types.ts";
 import { AIM, FIRE, HEAL, RELOAD, SPRINT, SWAP, USE, type Input } from "./sim.ts";
 import type { Player } from "./state.ts";
-import { MATE, MATES, TICK, type MateKind } from "./tuning.ts";
-import { enters, type Point } from "./world.ts";
+import { aboard, atLift } from "./hunted.ts";
+import { CREW, MATE, MATES, PAWNS, TICK, type MateKind, type PawnKind } from "./tuning.ts";
+import { enters, toSolid, type Point } from "./world.ts";
 
 const flat = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const far3 = (a: Point, b: Point) => Math.hypot(a.x - b.x, (a.y - b.y) * 3, a.z - b.z);
 const front = (s: { at: Spot; yaw: number }): Point => ({ x: s.at[0] + Math.sin(s.yaw) * 0.9, y: s.at[1] - 1.45, z: s.at[2] + Math.cos(s.yaw) * 0.9 });
 const near2 = (s: { at: Spot; yaw: number }): Point => ({ x: s.at[0] + Math.sin(s.yaw) * 0.9, y: s.at[1], z: s.at[2] + Math.cos(s.yaw) * 0.9 });
 
-type Goal = { kind: "room" | "computer" | "item" | "save" | "exit" | "flee" | "hide" | "follow" | "ask"; at: Point; key: string };
+type Goal = { kind: "room" | "computer" | "item" | "save" | "exit" | "flee" | "hide" | "follow" | "ask" | "repair" | "guard" | "lift"; at: Point; key: string };
 
 export class Mate {
   kind!: MateKind; private how!: (typeof MATES)[MateKind];
@@ -23,13 +24,14 @@ export class Mate {
   private seen = new Set<string>(); private known = new Set<number>(); private skip = new Set<string>(); private locked = new Set<number>();
   private held = 0; private puzzle = 0; private hp = 100; private hit = -1e9; private threat = -1e9; private hidden = 0; private was: Point = { x: 0, y: 0, z: 0 }; private checked = 0;
   private sees = false; private noticed = -1; private cards = ""; private talked = new Map<string, number>(); private asked = new Map<string, number>(); private askUntil = 0; private replan = 0; private phase = 0; private opened = -1; private rest = 0; // when it is ready for another puzzle
+  private foe = ""; private met = 0; private left = 0; private job = ""; // Hunted: the pawn it is fighting and since when, and since when a job has been left lying
 
   constructor(private rnd: () => number) { this.fresh(); }
   /** A new round: a new character, and nothing learned yet. */
   fresh(kind?: MateKind, skill = this.rnd()) {
     const all = Object.keys(MATES) as MateKind[]; this.kind = kind ?? all[Math.floor(this.rnd() * all.length)]; this.how = MATES[this.kind]; this.skill = skill;
     this.goal = null; this.path = []; for (const s of [this.seen, this.known, this.skip, this.locked, this.talked, this.asked]) s.clear();
-    this.held = this.puzzle = this.hidden = this.checked = this.askUntil = this.replan = this.rest = 0; this.hp = 100; this.hit = this.threat = -1e9; this.sees = false; this.noticed = this.opened = -1; this.cards = ""; this.phase = Math.floor(this.rnd() * 30);
+    this.held = this.puzzle = this.hidden = this.checked = this.askUntil = this.replan = this.rest = 0; this.hp = 100; this.hit = this.threat = -1e9; this.sees = false; this.noticed = this.opened = -1; this.cards = ""; this.phase = Math.floor(this.rnd() * 30); this.foe = this.job = ""; this.met = this.left = 0;
   }
 
   /** Someone asked it to come along, said yes to its own request, or sent it off. Returns whether it agrees. */
@@ -102,15 +104,22 @@ export class Mate {
     let boss = p.follow ? m.players.get(p.follow) ?? null : null;
     if (p.follow && (!boss || boss.monster || (boss.status !== "up" && boss.status !== "down"))) { p.follow = ""; boss = null; }
 
+    const foe = g.hunted ? this.pawn(g, p, turn) : null;
     if (p.using[0] === "t") {
+      if (foe && flat(p, foe) < 5) { i.mz = -1; return i; }
       if (sees && d < 8) { i.mz = -1; return i; } // drops it and backs off
+      if (g.hunted) { // the same work a person does, only slower
+        const term = m.terminals[Number(p.using.slice(1))], power = term.kind === "power"; if (!this.puzzle) { this.puzzle = t + Math.round((power ? 18 - 8 * this.skill : (42 - 16 * this.skill) * (1 - term.step / 7)) * TICK); this.say(g, id, power ? "I'll get the power" : "I'm on the computer, cover me", 20); }
+        else if (t >= this.puzzle) { const ok = power || rnd() > 0.3 - 0.22 * this.skill; this.puzzle = ok ? 0 : t + 8 * TICK; if (ok) this.goal = null; g.crack(id, ok); }
+        return i;
+      }
       if (!this.puzzle) { this.puzzle = t + Math.round((40 - 16 * this.skill + rnd() * 4) * TICK); this.say(g, id, "Working on this computer", 40); }
       else if (t >= this.puzzle) { const ok = rnd() > 0.3 - 0.22 * this.skill; this.puzzle = 0; this.goal = null; this.rest = t + (MATE.rest[0] + MATE.rest[1] * (1 - this.skill)) * TICK; g.crack(id, ok); this.say(g, id, ok ? "Got this computer working" : "I messed that one up", 5); }
       return i;
     }
     this.puzzle = 0;
     if (t % (90 * TICK) === 0) for (const key of this.skip) if (key[0] === "t" || key[0] === "x") this.skip.delete(key); // tries again later
-    if (p.using) { if (this.goal?.kind === "save") i.buttons |= USE; return i; } // bandaging or saving: holds still
+    if (p.using) { if (foe && p.using[0] === "x" && flat(p, foe) < 3) return i; if (this.goal?.kind === "save" || p.using[0] === "x") i.buttons |= USE; return i; } // bandaging or saving: holds still
     if (p.cards !== this.cards) { // a new card opens doors it gave up on, and the rooms behind them
       const got = list(p.cards).find((c) => !list(this.cards).includes(c)); this.cards = p.cards; this.locked.clear(); this.skip.clear();
       if (got) this.say(g, id, `Found a ${CARDS[got].name.toLowerCase()}`, 5);
@@ -124,7 +133,8 @@ export class Mate {
     }
 
     const mag = p.hands ? p.mags[p.hands === "primary" ? 0 : 1] : 0;
-    if (chased && beast) {
+    if (foe && !(m.lift === "here" && this.goal?.kind === "lift")) return this.fight(g, id, p, foe, i, press, face);
+    if (chased && beast && m.lift !== "here") {
       if (p.asks) p.asks = "";
       const gun = p.hands ? WEAPONS[p[p.hands as "primary"]] : null, spare = gun ? p.ammo[AMMO_KINDS.indexOf(gun.ammo)] : 0;
       if (!p.hands && (p.primary || p.secondary)) press(SWAP);
@@ -145,7 +155,7 @@ export class Mate {
       if (p.hp < 70 && p.bandages + p.medkits > 0) press(HEAL);
       if (!p.hands && (p.primary || p.secondary)) press(SWAP);
       if (p.hands && !mag && !p.reloading && t % 120 === 0) press(RELOAD);
-      if (turn === 0) this.choose(g, id, p, boss);
+      if (turn === 0) this.choose(g, id, p, boss); if (g.hunted && !this.goal) { i.yaw = p.yaw + Math.sin(t / 50 + this.phase) * 0.02; return i; }
       if (this.goal?.kind === "ask") { // walks up, asks, and takes silence or walking off as a no
         const q = m.players.get(this.goal.key.slice(1)), far = q ? flat(p, q) : 99;
         if (!q || q.status !== "up" || (p.asks ? t > this.askUntil || far > 9 : far > 14)) { p.asks = ""; this.goal = null; return i; }
@@ -157,6 +167,8 @@ export class Mate {
     }
 
     const goal = this.goal; if (!goal) return i;
+    if (goal.kind === "lift" && !m.lift && atLift(toSolid(def.gates.exits[m.exit]), p)) { if (t - this.left > CREW.patience * TICK) press(USE); return i; } // people get to call it first
+    if (goal.kind === "guard" && flat(p, goal.at) < 0.9) { const c = g.hunted!.front; i.yaw = Math.atan2(c.x - p.x, c.z - p.z) + Math.sin(t / 70 + this.phase) * 1.1; return i; } // back to the computer, watching the room
     if (goal.kind === "follow" && boss) {
       goal.at = { x: boss.x, y: boss.y, z: boss.z }; const far = flat(p, boss);
       if (far < MATE.behind && Math.abs(boss.y - p.y) < 1.5) { this.path = []; if (far > 1) face({ x: p.x * 2 - boss.x, y: 0, z: p.z * 2 - boss.z }); this.goal = null; return i; } // looks the other way, to watch their back
@@ -168,7 +180,7 @@ export class Mate {
     const arrive = goal.kind === "item" || goal.kind === "save" ? 1.5 : goal.kind === "room" ? 1.6 : goal.kind === "follow" ? MATE.behind : (goal.kind === "computer" || goal.kind === "hide") && this.path.length < 2 ? 1.4 : 0.6;
     if (left > arrive || Math.abs(goal.at.y - p.y) > 1.5) {
       face(next); i.mz = 1;
-      if (goal.kind === "flee" || goal.kind === "save" || (goal.kind === "exit" && t % (20 * TICK) < 6 * TICK)) i.buttons |= SPRINT;
+      if (goal.kind === "flee" || goal.kind === "save" || (goal.kind === "exit" && t % (20 * TICK) < 6 * TICK) || goal.kind === "lift" || goal.kind === "repair") i.buttons |= SPRINT;
       // A shut door on the way
       const dx = next.x - p.x, dz = next.z - p.z, len = Math.hypot(dx, dz) || 1, ahead = { x: p.x + (dx / len) * 1.2, y: p.y + 1, z: p.z + (dz / len) * 1.2 };
       const door = t % 3 ? this.opened : w.doors.findIndex((s, k) => !m.doors[k].open && enters(s, { x: p.x, y: p.y + 1, z: p.z }, ahead) >= 0); this.opened = door;
@@ -185,6 +197,10 @@ export class Mate {
       if (m.terminals[k].state !== "locked") this.goal = null;
       else { face({ x: spot.at[0], y: p.y, z: spot.at[2] }); if (usable(m, p)?.kind === "terminal") press(USE); else i.mz = 0.4; }
       if (++this.checked > 6 * TICK) { this.skip.add(goal.key); this.goal = null; }
+    } else if (goal.kind === "repair") {
+      const s = def.terminals[Number(goal.key.slice(1))]; face({ x: s.at[0], y: p.y, z: s.at[2] }); if (m.stage !== "repair") this.goal = null; else if (usable(m, p)?.kind === "repair") i.buttons |= USE; else i.mz = 0.4;
+      if (++this.checked > 8 * TICK) this.goal = null;
+    } else if (goal.kind === "lift") { if (!m.lift || m.lift === "called") face({ x: def.gates.exits[m.exit].c[0], y: p.y, z: def.gates.exits[m.exit].c[2] });
     } else if (goal.kind === "item") {
       face(goal.at); if (usable(m, p)?.kind === "item") press(USE);
       if (t - this.held === 0 || !m.items.has(goal.key) || ++this.checked > 3 * TICK) { this.skip.add(goal.key); this.goal = null; }
@@ -200,7 +216,7 @@ export class Mate {
 
   /** What to do next when nothing is after it. Twice a second. */
   private choose(g: Game, id: string, p: Player, boss: Player | null) {
-    const m = g.state, w = g.world, { def } = w, { how, rnd } = this, t = m.tick, shut = shutDoors(m), kind = () => this.goal?.kind, idle = () => !this.goal || kind() === "room" || kind() === "follow";
+    const m = g.state, w = g.world, { def } = w, { how, rnd } = this, t = m.tick, shut = shutDoors(m), kind = () => this.goal?.kind, idle = () => !this.goal || kind() === "room" || kind() === "follow" || kind() === "guard";
     const within = (q: Point) => !boss || flat(q, boss) < MATE.leash; // while following, only bothers with things close to who it follows
     if (kind() !== "save" && (p.medkits > 0 || p.bandages >= 2)) {
       let who = "", far: number = how.saves; m.players.forEach((q, k) => { if (q.monster || q.status !== "down" || this.skip.has(`s${k}`)) return; const d = flat(p, q); if (d < far && Math.abs(q.y - p.y) < 2) { far = d; who = k; } });
@@ -212,13 +228,15 @@ export class Mate {
       const eye = eyeOf(p); let key = "", far: number = how.loots;
       m.items.forEach((x, k) => {
         const d = Math.hypot(x.x - p.x, x.z - p.z) * (how.brave && WEAPONS[x.kind] ? 0.6 : 1); if (d >= far || this.skip.has(k) || Math.abs(x.y - p.y) > 1.9 || !within(x) || !hasRoom(p, x.kind)) return;
+        if (g.hunted && !this.needs(p, x.kind)) return; // the good finds are for the people
         const gun = WEAPONS[x.kind]; if (gun && p[gun.slot]) return; // one of each is enough
         if (x.kind.startsWith("card:") && list(p.cards).includes(x.kind.slice(5))) return;
         if (w.firstHit(eye, { x: x.x, y: x.y + 0.2, z: x.z }, shut) === 1) { far = d; key = k; }
       });
       const x = key && m.items.get(key); if (x) this.go(g, p, { kind: "item", at: { x: x.x, y: p.y, z: x.z }, key });
     }
-    if (idle() && m.exits !== "open" && t > this.rest) { // a computer it knows of beats wandering
+    if (g.hunted && this.team(g, id, p, boss)) return;
+    if (!g.hunted && idle() && m.exits !== "open" && t > this.rest) { // a computer it knows of beats wandering
       const open = [...this.known].filter((k) => m.terminals[k].state === "locked" && !this.skip.has(`t${k}`)).map((k) => ({ k, at: front(def.terminals[m.terminals[k].spot]) })).filter((o) => within(o.at)).sort((a, b) => far3(p, a.at) - far3(p, b.at))[0];
       if (open) this.go(g, p, { kind: "computer", at: open.at, key: `t${open.k}` });
     }
@@ -228,14 +246,63 @@ export class Mate {
       if (out) { this.go(g, p, { kind: "exit", at: out.at, key: `x${out.k}` }); this.say(g, id, "Exits are open, let's go!", 60); }
     }
     // Would like company, but always asks first and never keeps asking
-    if (idle() && how.asks && m.exits !== "open") m.players.forEach((q, k) => {
+    if (idle() && how.asks && m.exits !== "open" && m.stage !== "upload" && m.stage !== "repair") m.players.forEach((q, k) => {
       if (!idle() || q.bot || q.monster || q.status !== "up" || q.hidden >= 0 || q.using || Math.abs(q.y - p.y) > 1.5 || flat(p, q) > 8 || t - (this.asked.get(k) ?? -1e9) < how.asks * TICK || !g.mayAsk(k) || w.firstHit(eyeOf(p), eyeOf(q), shut) < 1) return;
       this.asked.set(k, t); this.path = []; this.goal = { kind: "ask", at: { x: q.x, y: q.y, z: q.z }, key: `a${k}` };
     });
-    if (!this.goal) {
+    if (!this.goal && !g.hunted) {
       const all = def.rooms.filter((r) => r.kind !== "crawl" && r.kind !== "shaft" && r.kind !== "vault").map((r) => ({ key: `${r.name}|${r.area[0]}|${r.area[2]}|${r.y}`, at: { x: (r.area[0] + r.area[1]) / 2, y: r.y, z: (r.area[2] + r.area[3]) / 2 } }));
       let next = all.filter((r) => !this.seen.has(r.key) && !this.skip.has(r.key)); if (!next.length) { this.seen.clear(); this.skip.clear(); next = all; } // seen it all: starts over
       next = next.sort((a, b) => far3(p, a.at) - far3(p, b.at)).slice(0, 6); const r = next[Math.floor(rnd() * next.length)]; this.go(g, p, { kind: "room", at: r.at, key: r.key });
     }
+  }
+
+  // ---- Hunted: everyone is on the same side, whatever their character
+
+  private needs(p: Player, kind: string) { const gun = p.hands ? WEAPONS[p[p.hands as "primary"]] : null; return (kind === "bandage" && p.bandages < 3) || (!!gun && kind === `ammo:${gun.ammo}` && p.ammo[AMMO_KINDS.indexOf(gun.ammo)] < 40); }
+  /** The nearest pawn it can see, once it has had time to notice it. */
+  private pawn(g: Game, p: Player, turn: number) {
+    const m = g.state;
+    if (turn % 6 === 1) {
+      const eye = eyeOf(p), shut = shutDoors(m); let best = "", far: number = CREW.shoots;
+      m.pawns.forEach((q, k) => { if (!q.hp) return; const K = PAWNS[q.kind as PawnKind], d = flat(p, q); if (d >= far || Math.abs(q.y - p.y) > 2.5 || (d > 5 && ((q.x - p.x) * -Math.sin(p.yaw) + (q.z - p.z) * -Math.cos(p.yaw)) / d < -0.2) || g.world.firstHit(eye, { x: q.x, y: q.y + K.height * 0.6, z: q.z }, shut) < 1) return; far = d; best = k; });
+      if (best !== this.foe) { if (!this.foe) this.met = m.tick; this.foe = best; }
+    }
+    const q = this.foe ? m.pawns.get(this.foe) : null; return q?.hp && m.tick - this.met > (0.8 - 0.5 * this.skill) * TICK ? q : null;
+  }
+  /** Stands its ground, gives way when they get close, never shoots through a friend. */
+  private fight(g: Game, id: string, p: Player, foe: { x: number; y: number; z: number; kind: string }, i: Input, press: (b: number) => void, face: (q: Point) => void) {
+    const m = g.state, t = m.tick, K = PAWNS[foe.kind as PawnKind], d = flat(p, foe), dx = (foe.x - p.x) / (d || 1), dz = (foe.z - p.z) / (d || 1); let block = false; if (p.asks) p.asks = "";
+    m.players.forEach((q) => { if (q === p || q.monster || q.status !== "up") return; const ox = q.x - p.x, oz = q.z - p.z, along = ox * dx + oz * dz; if (along > 0 && along < d + 1.5 && Math.abs(ox * dz - oz * dx) < 0.8) block = true; });
+    face(foe); const slot = p.hands === "primary" ? 0 : 1, gun = p.hands ? WEAPONS[p[p.hands as "primary"]] : null, spare = gun ? p.ammo[AMMO_KINDS.indexOf(gun.ammo)] : 0, off = 0.1 - 0.075 * this.skill;
+    if (!p.hands && (p.primary || p.secondary)) press(SWAP); else if (gun && !p.mags[slot] && spare && !p.reloading) press(RELOAD);
+    i.yaw += Math.sin(t / 7 + this.phase) * off; i.pitch = Math.atan2(foe.y + K.height * 0.6 - eyeOf(p).y, d) + Math.sin(t / 11) * off * 0.4;
+    if (gun && p.mags[slot] && !block) i.buttons |= (d > 5 ? AIM : 0) | (t % 26 < 13 ? FIRE : 0);
+    i.mz = d < (foe.kind === "brute" ? 6 : 3.2) ? -1 : 0; i.mx = block ? (this.phase % 2 ? 1 : -1) : 0; this.say(g, id, foe.kind === "brute" ? "Big one, keep back!" : foe.kind === "screamer" ? "Shoot the screamer!" : "They're coming!", 25); return i;
+  }
+  /** What the team needs next. People come first at every job; a bot only steps in when nobody does. */
+  private team(g: Game, id: string, p: Player, boss: Player | null): boolean {
+    const m = g.state, w = g.world, { def } = w, t = m.tick, kind = this.goal?.kind; if (kind === "item" || kind === "computer") return true;
+    if (m.stage === "escape") {
+      if (m.lift === "gone") { this.goal = null; return true; }
+      const e = def.gates.exits[m.exit], [x0, x1, z0, z1] = def.exitAreas[m.exit], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = e.c[1] - e.s[1] / 2, out = Math.hypot(e.c[0] - cx, e.c[2] - cz) || 1, nx = (e.c[0] - cx) / out, nz = (e.c[2] - cz) / out, side = ((this.phase % 5) - 2) * 0.45, here = m.lift === "here";
+      const at = here ? { x: cx + nx * out * 0.2 - nz * side, y, z: cz + nz * out * 0.2 + nx * side } : { x: e.c[0] + nx * 1.1 - nz * side, y, z: e.c[2] + nz * 1.1 + nx * side }, key = `lift${m.lift}`;
+      if (!here && !m.lift && !atLift(toSolid(e), p)) this.left = t;
+      if (here) this.say(g, id, "Elevator's here, come on!", 30); if (here && aboard(m, def.exitAreas, p) && flat(p, at) < 1.2) { this.goal = null; return true; }
+      if (this.goal?.key !== key) { this.go(g, p, { kind: "lift", at, key }); this.skip.delete(key); } return true;
+    }
+    if (m.stage === "quiet") { this.goal = null; return true; }
+    const k = Math.min(3, m.done) * 2 + (m.stage === "power" ? 0 : 1), term = m.terminals[k], at = front(def.terminals[term.spot]), key = `${m.done}${m.stage}`;
+    let person = false, nearest = p, far = flat(p, at) + Math.abs(p.y - at.y) * 4; m.players.forEach((q) => { if (q.monster || q.status !== "up") return; const d = flat(q, at) + Math.abs(q.y - at.y) * 4; if (!q.bot && d < CREW.near) person = true; if (q.bot && !q.using && d < far) { far = d; nearest = q; } });
+    if (this.job !== key || term.state === "busy") { this.job = key; this.left = t; }
+    const waited = (t - this.left) / TICK; let mending = false; m.players.forEach((q) => { if (q.using[0] === "x") mending = true; });
+    if (term.state === "broken" && nearest === p && !mending && waited > (person ? 5 : 1)) { this.say(g, id, "I'll fix it", 15); if (kind !== "repair") this.go(g, p, { kind: "repair", at, key: `r${term.spot}` }); return true; }
+    if (term.state === "locked" && nearest === p && far < 14 && waited > (person ? CREW.polite : CREW.patience)) { this.skip.delete(`t${k}`); this.go(g, p, { kind: "computer", at, key: `t${k}` }); return true; }
+    if (boss) return false; // whoever it follows leads
+    if (this.goal?.kind !== "guard" || this.goal.key !== `g${key}`) {
+      const { p: grid } = w.nav(), shut = shutDoors(m); let spot = at; for (let n = 0; n < 400; n++) { const q = grid[Math.floor(this.rnd() * grid.length)], d = flat(q, at); if (d > CREW.guard[0] && d < CREW.guard[1] && Math.abs(q.y - at.y) < 0.6 && w.firstHit({ ...at, y: at.y + 1.4 }, { ...q, y: q.y + 1.4 }, shut) === 1) { spot = q; break; } }
+      this.go(g, p, { kind: "guard", at: spot, key: `g${key}` }); this.skip.delete(`g${key}`);
+    }
+    return false; // still free to ask someone along
   }
 }

@@ -8,13 +8,14 @@ import { envFor, eyeOf, smoky, type Game } from "./match.ts";
 import { laneHit } from "./puzzles.ts";
 import { newBody, step, type Body } from "./sim.ts";
 import { Pawn, Terminal, type GameEvent, type Match, type Player } from "./state.ts";
-import { DT, HUMAN, HUNTED, MONSTER, PAWN, type Level } from "./tuning.ts";
+import { DT, HUMAN, CREW, HUNTED, MONSTER, PAWN, PAWNS, SCREAM, STALK, WAVES, type Level, type PawnKind } from "./tuning.ts";
 import { toSolid, type Point, type Solid, type World } from "./world.ts";
 
 const flat = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 type Mode = "panel" | "hunt" | "roam"; // makes for the computer, for the nearest person, or wanders
 type Mind = {
+  kind: PawnKind; nerve: number; stared: number; howl: number; hush: number; screams: number; // seconds until a stalker strikes, and that it has been looked at; a screamer's scream under way, the wait for the next, and how many so far
   b: Body; hp: number; mode: Mode; prey: string; lost: number; angry: number; straight: boolean;
   node: number; to: number; path: Point[]; rest: number; // rest: seconds a wanderer stands still
   wait: number; wind: number; push: number; still: number; was: Point; dead: number; age: number; past: { tick: number; x: number; y: number; z: number }[];
@@ -34,7 +35,7 @@ export function headroom(w: World, x: number, y: number, z: number, yaw: number,
 export class Hunted {
   readonly minds = new Map<string, Mind>();
   private sent = 0; private panel = 100; private clock: number = HUNTED.mission; private left = 0; private lift = 0; private early = 0; private release = 0; private shown = 0;
-  private bursts: { at: number; n: number }[] = []; private owed: Mode[] = []; private gap = 0; private coming: { at: Point; left: number; mode: Mode }[] = []; private scout = 0; private wander = 25; private next = 0;
+  private bursts: { at: number; n: number }[] = []; private owed: { mode: Mode; kind: PawnKind }[] = []; private gap = 0; private coming: { at: Point; left: number; mode: Mode; kind: PawnKind }[] = []; private scout = 0; private wander = 25; private next = 0;
   private toPanel: Int16Array | null = null; private toPeople: Int16Array | null = null; private fresh = 0; private walls = ""; private closed = new Uint8Array(0); private no = new Set<Point>();
   constructor(private g: Game) {}
 
@@ -74,10 +75,16 @@ export class Hunted {
 
   private people() { const l: [string, Player][] = []; this.g.state.players.forEach((p, id) => { if (!p.monster && alive(p)) l.push([id, p]); }); return l; }
   /** 0 for one person, 1 for seven or more. */
-  private get crowd() { return Math.min(1, (Math.max(1, this.people().length) - 1) / 6); }
+  private get crowd() { let n = 0; for (const [, p] of this.people()) n += p.bot ? CREW.strength : 1; return Math.min(1, (Math.max(1, n) - 1) / 6); }
   private get cap() { return Math.round(HUNTED.cap[0] + (HUNTED.cap[1] - HUNTED.cap[0]) * Math.min(1, this.crowd * 2)); }
   private get living() { let n = 0; for (const c of this.minds.values()) if (c.hp > 0) n++; return n; }
   private get level() { return HUNTED.levels[this.g.state.level as Level] ?? HUNTED.levels.normal; }
+  /** One of what this stage sends. */
+  private pick(stage: number): PawnKind { const l = Object.entries(WAVES[stage].mix) as [PawnKind, number][]; let r = this.g.rnd() * l.reduce((n, [, k]) => n + k, 0); for (const [k, n] of l) if ((r -= n) <= 0) return k; return "runner"; }
+  /** Enough of a rare kind alive already: a plain one instead. */
+  private room(kind: PawnKind): PawnKind { const { most } = PAWNS[kind], top = Math.round(most[0] + (most[1] - most[0]) * this.crowd); let n = 0; for (const c of this.minds.values()) if (c.hp > 0 && c.kind === kind) n++; for (const c of this.coming) if (c.kind === kind) n++; return n < top ? kind : "runner"; }
+  /** Stalkers and screamers come for people, never for the computer. */
+  private want(mode: Mode, kind: PawnKind) { this.owed.push({ mode: PAWNS[kind].panel ? mode : "hunt", kind }); }
   private tell(what: (GameEvent & { e: "hunted" })["what"]) { this.g.emit({ e: "hunted", what }); }
 
   // ---- what people do
@@ -122,7 +129,7 @@ export class Hunted {
 
   private sending(dt: number) {
     const m = this.g.state, site = HUNTED.sites[m.done]; this.sent = Math.min(100, this.sent + (dt / site.seconds) * 100); m.upload = Math.floor(this.sent); m.panel = Math.ceil(this.panel);
-    while (this.bursts.length && this.sent >= this.bursts[0].at) { const n = this.bursts.shift()!.n; for (let i = 0; i < n; i++) this.owed.push(this.g.rnd() < 0.65 ? "panel" : "hunt"); }
+    while (this.bursts.length && this.sent >= this.bursts[0].at) { const n = this.bursts.shift()!.n; let left: number = n; const first = this.sent < 30 ? [...WAVES[m.done].first] : []; while (left > 0.4) { const kind = first.shift() ?? this.pick(m.done); left -= PAWNS[kind].cost; this.want(this.g.rnd() < 0.65 ? "panel" : "hunt", kind); } }
     if (this.sent < 100) return;
     const t = m.terminals[this.spot]; t.state = "done"; this.owed.length = 0; this.bursts.length = 0; this.supplies(); m.done++; m.upload = 0; m.panel = 100;
     for (const c of this.minds.values()) if (c.mode === "panel") c.mode = "hunt"; // what is left of the wave comes after people instead
@@ -139,7 +146,7 @@ export class Hunted {
   }
 
   private alarm() {
-    const { g } = this, m = g.state, w = g.world; m.stage = "escape"; this.clock = HUNTED.finale; m.clock = HUNTED.finale; this.release = HUNTED.release; this.gap = 9;
+    const { g } = this, m = g.state, w = g.world; m.stage = "escape"; this.clock = HUNTED.finale; m.clock = HUNTED.finale; this.release = this.level.release; this.gap = 9;
     // A way out they can really reach in time, and not always the nearest
     const from = this.steps([w.nearest(this.front)]), ways = w.def.gates.exits.map((e, i) => { const [x0, x1, z0, z1] = w.def.exitAreas[i], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, out = Math.hypot(e.c[0] - cx, e.c[2] - cz) || 1, q = { x: e.c[0] + ((e.c[0] - cx) / out) * 1.4, y: e.c[1] - e.s[1] / 2, z: e.c[2] + ((e.c[2] - cz) / out) * 1.4 }; return { i, d: from[w.nearest(q)] }; }).filter((x) => x.d >= 0).sort((a, b) => a.d - b.d);
     const ok = ways.filter((x) => x.d < 190); m.exit = (ok.length ? ok[Math.floor(g.rnd() * ok.length)] : ways[0] ?? { i: 0 }).i;
@@ -148,10 +155,10 @@ export class Hunted {
   private escape(dt: number) {
     const { g } = this, m = g.state;
     if (this.release > 0 && (this.release -= dt) <= 0) this.alpha();
-    if ((this.gap -= dt) <= 0) { this.gap = HUNTED.finaleGap[0] + (HUNTED.finaleGap[1] - HUNTED.finaleGap[0]) * this.crowd; if (this.owed.length < 3) this.owed.push("hunt"); }
+    if ((this.gap -= dt) <= 0) { this.gap = HUNTED.finaleGap[0] + (HUNTED.finaleGap[1] - HUNTED.finaleGap[0]) * this.crowd; if (this.owed.length < 3) this.want("hunt", this.pick(4)); }
     if (m.lift === "called" && (this.lift -= dt) <= 0) { m.lift = "here"; this.lift = HUNTED.board; this.early = HUNTED.early; this.tell("here"); }
     else if (m.lift === "here") {
-      this.lift -= dt; const areas = g.world.def.exitAreas, all = this.people().filter(([, p]) => p.connected); this.early = all.length && all.every(([, p]) => aboard(m, areas, p)) ? this.early - dt : HUNTED.early;
+      this.lift -= dt; const areas = g.world.def.exitAreas, people = this.people().filter(([, p]) => p.connected), real = people.filter(([, p]) => !p.bot), all = real.length ? real : people; /* it never waits for a bot */ this.early = all.length && all.every(([, p]) => aboard(m, areas, p)) ? this.early - dt : HUNTED.early;
       if (this.lift <= 0 || this.early <= 0) {
         for (const [id, p] of this.people()) if (aboard(m, areas, p)) g.away(id, p);
         m.lift = "gone"; this.clock = Math.min(this.clock, 10); this.tell("gone");
@@ -170,33 +177,34 @@ export class Hunted {
   // ---- where pawns come from
 
   /** A doorway or vent this many steps along `field`, out of everyone's sight. */
-  private hole(near: number, far: number, clear: number, field: Int16Array): Point | null {
+  private hole(near: number, far: number, clear: number, field: Int16Array, vent = false): Point | null {
     const { g } = this, w = g.world, { p } = w.nav(), people = this.people().map(([, q]) => q), shut = envFor(g.state, { monster: true }).shut!;
     const ok = (i: number) => { const q = p[i]; return field[i] >= near && field[i] <= far && !this.closed[i] && people.every((h) => flat(h, q) >= (Math.abs(h.y - q.y) > 2 ? 4 : clear) && (flat(h, q) > 40 || w.firstHit(eyeOf(h), { x: q.x, y: q.y + 1, z: q.z }, shut) < 1)); };
-    const good = this.holes.filter(ok); if (good.length) return p[good[Math.floor(g.rnd() * good.length)]];
+    const all = this.holes; let good = vent ? this.vents.filter(ok) : []; if (!good.length) good = all.filter(ok); if (good.length) return p[good[Math.floor(g.rnd() * good.length)]];
     for (let n = 0; n < 160; n++) { const i = Math.floor(g.rnd() * p.length); if (ok(i)) return p[i]; }
     return null;
   }
-  private known: number[] | null = null;
+  private known: number[] | null = null; private vents: number[] = [];
   private get holes() {
     if (this.known) return this.known; const w = this.g.world, { p } = w.nav(), near = (x: number, y: number, z: number) => { const i = w.nearest({ x, y, z }); return Math.hypot(p[i].x - x, p[i].z - z) < 2.5 && Math.abs(p[i].y - y) < 1 ? [i] : []; };
-    return (this.known = [...new Set([...w.def.rooms.filter((r) => r.kind === "crawl").flatMap(({ area: [x0, x1, z0, z1], y }) => [[x0 - 0.8, (z0 + z1) / 2], [x1 + 0.8, (z0 + z1) / 2], [(x0 + x1) / 2, z0 - 0.8], [(x0 + x1) / 2, z1 + 0.8]].flatMap(([x, z]) => near(x, y, z))), ...w.def.doors.flatMap((d) => [-1.2, 1.2].flatMap((o) => near(d.at[0] + (d.along === "z" ? o : 0), d.at[1], d.at[2] + (d.along === "x" ? o : 0))))])]);
+    this.vents = w.def.rooms.filter((r) => r.kind === "crawl").flatMap(({ area: [x0, x1, z0, z1], y }) => [[x0 - 0.8, (z0 + z1) / 2], [x1 + 0.8, (z0 + z1) / 2], [(x0 + x1) / 2, z0 - 0.8], [(x0 + x1) / 2, z1 + 0.8]].flatMap(([x, z]) => near(x, y, z)));
+    return (this.known = [...new Set([...this.vents, ...w.def.doors.flatMap((d) => [-1.2, 1.2].flatMap((o) => near(d.at[0] + (d.along === "z" ? o : 0), d.at[1], d.at[2] + (d.along === "x" ? o : 0))))])]);
   }
   private spawning(dt: number) {
     const { g } = this, m = g.state;
-    if (this.scout > 0 && (this.scout -= dt) <= 0) this.owed.push("panel");
+    if (this.scout > 0 && (this.scout -= dt) <= 0) this.want("panel", m.done === 2 ? "stalker" : m.done && g.rnd() < 0.5 ? "crawler" : "runner");
     // Now and then something wanders between the computers. Never many: quiet is what makes the next noise count
-    if ((m.stage === "power" || m.stage === "hack") && (this.wander -= dt) <= 0) { this.wander = 40 + g.rnd() * 35; if (this.living < HUNTED.roamers[0] + Math.round((HUNTED.roamers[1] - HUNTED.roamers[0]) * this.crowd) && !this.coming.length) { const at = this.hole(30, 90, 24, this.toPanel!); if (at) this.coming.push({ at, left: 0, mode: "roam" }); } }
+    if ((m.stage === "power" || m.stage === "hack") && (this.wander -= dt) <= 0) { this.wander = 40 + g.rnd() * 35; if (this.living < HUNTED.roamers[0] + Math.round((HUNTED.roamers[1] - HUNTED.roamers[0]) * this.crowd) && !this.coming.length) { const at = this.hole(30, 90, 24, this.toPanel!); if (at) this.coming.push({ at, left: 0, mode: "roam", kind: this.room(m.done >= 3 && g.rnd() < 0.4 ? "stalker" : m.done >= 2 && g.rnd() < 0.4 ? "crawler" : "runner") }); } }
     if (this.owed.length && (this.shown -= dt) <= 0 && this.living + this.coming.length < this.cap) {
-      const mode = this.owed[0], at = this.hole(PAWN.near, PAWN.far, PAWN.clear, m.stage === "escape" ? (this.toPeople ?? this.toPanel!) : this.toPanel!);
-      this.shown = at ? 0.7 : 1.5; if (at) { this.owed.shift(); this.coming.push({ at, left: PAWN.cue, mode }); g.emit({ e: "vent", at: [at.x, at.y, at.z] }); }
+      const { mode } = this.owed[0], kind = this.room(this.owed[0].kind), at = this.hole(PAWN.near, PAWN.far, PAWN.clear, m.stage === "escape" ? (this.toPeople ?? this.toPanel!) : this.toPanel!, kind === "crawler");
+      this.shown = at ? 0.7 : 1.5; if (at) { this.owed.shift(); this.coming.push({ at, left: PAWN.cue, mode, kind }); g.emit({ e: "vent", at: [at.x, at.y, at.z] }); }
     }
-    for (const c of this.coming) if ((c.left -= DT) <= 0) this.add(c.at, c.mode);
+    for (const c of this.coming) if ((c.left -= DT) <= 0) this.add(c.at, c.mode, c.kind);
     this.coming = this.coming.filter((c) => c.left > 0);
   }
-  add(at: Point, mode: Mode) {
-    const id = `w${this.next++}`, p = new Pawn(); Object.assign(p, { x: at.x, y: at.y, z: at.z, yaw: 0, hp: PAWN.hp }); this.g.state.pawns.set(id, p);
-    this.minds.set(id, { b: newBody([at.x, at.y, at.z]), hp: PAWN.hp, mode, prey: "", lost: 9, angry: 0, straight: false, node: -1, to: -1, path: [], rest: 0, wait: 0.6, wind: 0, push: 0, still: 0, was: { ...at }, dead: 0, age: 0, past: [] }); return id;
+  add(at: Point, mode: Mode, kind: PawnKind = "runner") {
+    const id = `w${this.next++}`, p = new Pawn(); Object.assign(p, { x: at.x, y: at.y, z: at.z, yaw: 0, hp: PAWNS[kind].hp, kind }); this.g.state.pawns.set(id, p);
+    this.minds.set(id, { kind, nerve: STALK.patience[0] + this.g.rnd() * (STALK.patience[1] - STALK.patience[0]), stared: 0, howl: 0, hush: 1.5, screams: 0, b: newBody([at.x, at.y, at.z]), hp: PAWNS[kind].hp, mode, prey: "", lost: 9, angry: 0, straight: false, node: -1, to: -1, path: [], rest: 0, wait: 0.6, wind: 0, push: 0, still: 0, was: { ...at }, dead: 0, age: 0, past: [] }); return id;
   }
 
   // ---- the pawns themselves
@@ -206,17 +214,17 @@ export class Hunted {
   private send(c: Mind, to: Point) { c.rest = 0; c.path = this.g.world.path(c.b, to, (q) => !this.no.has(q)); }
   /** What a bullet could hit, where it was at that tick. */
   targets(then: number) {
-    const out: { id: string; x: number; y: number; z: number; h: number }[] = [];
-    for (const [id, c] of this.minds) { if (c.hp <= 0 || !c.past.length) continue; const at = c.past.reduce((a, b) => (Math.abs(b.tick - then) < Math.abs(a.tick - then) ? b : a)); out.push({ id: `pawn:${id}`, x: at.x, y: at.y, z: at.z, h: PAWN.height }); }
+    const out: { id: string; x: number; y: number; z: number; h: number; r: number }[] = [];
+    for (const [id, c] of this.minds) { if (c.hp <= 0 || !c.past.length) continue; const at = c.past.reduce((a, b) => (Math.abs(b.tick - then) < Math.abs(a.tick - then) ? b : a)); out.push({ id: `pawn:${id}`, x: at.x, y: at.y, z: at.z, h: PAWNS[c.kind].height, r: PAWNS[c.kind].wide }); }
     return out;
   }
   hurt(key: string, amount: number, by: string) {
-    const id = key.slice(5), c = this.minds.get(id); if (!c || c.hp <= 0) return; c.hp -= amount; c.angry = 5; if (this.g.state.players.get(by)) { c.prey = by; c.lost = 0; }
+    const id = key.slice(5), c = this.minds.get(id); if (!c || c.hp <= 0) return; c.hp -= amount; c.angry = 5; if (c.howl > 0 && c.hp > 0) { c.howl = 0; c.hush = 4; } /* a hit shuts a screamer up */ if (this.g.state.players.get(by)) { c.prey = by; c.lost = 0; }
     this.g.state.pawns.get(id)!.hp = Math.max(0, Math.ceil(c.hp)); this.g.emit({ e: c.hp > 0 ? "squeal" : "splat", pawn: id }); if (c.hp > 0) return; c.dead = PAWN.gone; c.b.vx = c.b.vz = 0;
   }
   private sees(c: Mind, q: Player) {
-    if (q.hidden >= 0 || q.status !== "up") return false; const d = flat(c.b, q), a = { x: c.b.x, y: c.b.y + PAWN.eye, z: c.b.z }, e = eyeOf(q);
-    if (d > PAWN.see * (q.crouch && !q.light ? 0.45 : q.light ? 1 : 0.75) || (d > 3 && ((q.x - c.b.x) * -Math.sin(c.b.yaw) + (q.z - c.b.z) * -Math.cos(c.b.yaw)) / d < 0.1 && c.angry <= 0)) return false;
+    if (q.hidden >= 0 || q.status !== "up") return false; const d = flat(c.b, q), a = { x: c.b.x, y: c.b.y + PAWNS[c.kind].height * 0.82, z: c.b.z }, e = eyeOf(q);
+    if (d > PAWNS[c.kind].see * (q.crouch && !q.light ? 0.45 : q.light ? 1 : 0.75) || (d > 3 && ((q.x - c.b.x) * -Math.sin(c.b.yaw) + (q.z - c.b.z) * -Math.cos(c.b.yaw)) / d < 0.1 && c.angry <= 0)) return false;
     return !smoky(this.g.state, a, e) && this.g.see(a, e) === 1;
   }
 
@@ -225,17 +233,17 @@ export class Hunted {
     for (const c of this.minds.values()) if (c.hp > 0 && (c.mode === "hunt" || c.prey)) hunting = true;
     if ((this.fresh -= DT) <= 0 && (hunting || m.stage === "escape")) { this.fresh = 1.1; this.toPeople = this.steps(this.people().filter(([, q]) => q.hidden < 0).map(([, q]) => w.beside(q))); }
     for (const [id, c] of this.minds) {
-      const s = m.pawns.get(id)!, b = c.b; n++;
+      const s = m.pawns.get(id)!, b = c.b, K = PAWNS[c.kind]; n++;
       if (c.hp <= 0) { if ((c.dead -= DT) <= 0) { this.minds.delete(id); m.pawns.delete(id); } continue; }
       c.angry -= DT; c.wait -= DT; c.age += DT;
       const attack = c.mode === "panel" && m.stage === "upload";
       // Five looks a second each, taken in turn
       if ((m.tick + n * 5) % 12 === 0) {
-        let best = "", far = attack && c.angry <= 0 ? PAWN.bold : Infinity; for (const [k, q] of this.people()) { const d = flat(b, q) + Math.abs(q.y - b.y) * 4 - (k === c.prey ? 2 : 0); if (d < far && this.sees(c, q)) { far = d; best = k; } }
-        if (best) { c.prey = best; c.lost = 0; } else if (c.prey && (c.lost += 0.2) > 3.5) { c.prey = ""; c.path = []; c.node = -1; if (c.mode === "hunt" && c.age > 40 && m.stage !== "escape" && m.stage !== "upload") c.mode = "roam"; }
+        let best = "", far: number = attack && c.angry <= 0 ? K.bold : Infinity; for (const [k, q] of this.people()) { const d = flat(b, q) + Math.abs(q.y - b.y) * 4 + (c.kind === "stalker" ? this.company(q) * 8 : 0) - (k === c.prey ? 2 : 0); if (d < far && this.sees(c, q)) { far = d; best = k; } }
+        if (best) { c.prey = best; c.lost = 0; } else if (c.prey && (c.lost += 0.2) > 3.5) { c.prey = ""; c.path = []; c.node = -1; if (c.kind === "stalker") { c.stared = 0; c.nerve = STALK.patience[0]; } if (c.mode === "hunt" && c.age > 40 && m.stage !== "escape" && m.stage !== "upload") c.mode = "roam"; }
         const q = m.players.get(c.prey); if (q && q.status !== "up") c.prey = ""; c.straight = !!q && c.lost === 0 && ((flat(b, q) < 2.6 && Math.abs(q.y - b.y) < 0.6) || w.canWalk(b, q, shut) !== null);
       }
-      const prey = c.prey ? m.players.get(c.prey) ?? null : null; let to: Point | null = null, face: Point | null = null, speed: number = PAWN.speed;
+      const prey = c.prey ? m.players.get(c.prey) ?? null : null; let to: Point | null = null, face: Point | null = null, speed: number = K.speed;
       if (prey && c.straight) { to = face = prey; c.node = -1; if (flat(b, prey) < 0.95) to = null; }
       else {
         const field = prey || c.mode === "hunt" ? this.toPeople : c.mode === "panel" ? this.toPanel : null, front = this.front;
@@ -250,12 +258,25 @@ export class Hunted {
           if (c.path.length) to = c.path[0]; else if ((c.rest -= DT) <= 0) { c.rest = 3 + g.rnd() * 6; for (let k = 0; k < 20; k++) { const q = grid[Math.floor(g.rnd() * grid.length)]; if (Math.abs(q.y - b.y) < 1 && flat(q, b) > 6 && flat(q, b) < 22) { this.send(c, q); break; } } }
         }
       }
+      if (prey && c.lost === 0) {
+        const d = flat(b, prey);
+        if (c.kind === "stalker" && c.angry <= 0 && c.nerve > 0) {
+          // Hangs back and creeps closer. Busy, near, looked at for too long, or tired of waiting: it comes
+          const looked = d < 15 && ((b.x - prey.x) * -Math.sin(prey.yaw) + (b.z - prey.z) * -Math.cos(prey.yaw)) / (d || 1) > 0.86; c.stared = looked ? c.stared + DT : Math.max(0, c.stared - DT * 0.5);
+          c.nerve = (prey.using[0] === "t" && d < 11) || d < 3 || c.stared > STALK.stared ? 0 : c.nerve - DT; speed = STALK.creep; if (d < STALK.keep) { to = null; face = prey; }
+        } else if (c.kind === "screamer") {
+          if (c.howl > 0) { to = null; face = prey; if ((c.howl -= DT) <= 0) this.scream(c, c.prey); }
+          else if ((c.hush -= DT) <= 0 && d < 14 && c.screams < SCREAM.most) { c.howl = SCREAM.windup; c.hush = SCREAM.every; c.screams++; to = null; g.emit({ e: "scream", pawn: id }); }
+          else if (d < SCREAM.shy && c.straight) { const k = 3 / (d || 1), q = { x: b.x + (b.x - prey.x) * k, y: b.y, z: b.z + (b.z - prey.z) * k }; if (w.canWalk(b, q, shut) !== null) to = face = q; } // cornered, it bites after all
+          else if (d < 11) { to = null; face = prey; }
+        }
+      }
       // Biting: a wind-up you can see, then it lands if you are still there
-      const aimed = prey && c.straight ? prey : face, close = !!aimed && flat(b, aimed) < PAWN.reach + (aimed === prey ? 0 : 0.5) && Math.abs(aimed.y - b.y) < 1.7;
+      const aimed = prey && c.straight ? prey : face, close = !!aimed && flat(b, aimed) < K.reach + (aimed === prey ? 0 : 0.5) && Math.abs(aimed.y - b.y) < 1.7;
       if (c.wind > 0) {
-        if ((c.wind -= DT) <= 0) { c.wait = PAWN.every; if (prey && c.straight && close) g.hurt(c.prey, Math.round(PAWN.hit * this.level.hit), `pawn:${id}`); else if (attack && aimed && close) this.gnaw(); }
+        if ((c.wind -= DT) <= 0) { c.wait = K.every; if (c.kind === "stalker") c.nerve = 3 + g.rnd() * 4; if (prey && c.straight && close) g.hurt(c.prey, Math.round(K.hit * this.level.hit), `pawn:${id}`); else if (attack && aimed && close) this.gnaw(K.panel); }
         to = null;
-      } else if (close && c.wait <= 0 && ((prey && c.straight) || attack)) { c.wind = PAWN.windup; g.emit({ e: "bite", pawn: id }); }
+      } else if (close && c.wait <= 0 && c.howl <= 0 && (c.kind !== "stalker" || c.nerve <= 0 || c.angry > 0) && ((prey && c.straight) || attack)) { c.wind = K.windup; g.emit({ e: "bite", pawn: id }); }
       // Shut doors: it scratches at them until they give
       let yaw = b.yaw; const look = to ?? aimed; if (look) { const off = Math.atan2(Math.sin(Math.atan2(b.x - look.x, b.z - look.z) - b.yaw), Math.cos(Math.atan2(b.x - look.x, b.z - look.z) - b.yaw)); yaw = b.yaw + Math.max(-10 * DT, Math.min(10 * DT, off)); if (Math.abs(off) > 1.3) speed *= 0.25; }
       if (to) this.door(c, id, yaw);
@@ -265,15 +286,22 @@ export class Hunted {
       Object.assign(s, { x: b.x, y: b.y, z: b.z, yaw: b.yaw }); c.past.push({ tick: m.tick, x: b.x, y: b.y, z: b.z }); if (c.past.length > 24) c.past.shift();
     }
   }
+  /** How many friends someone has close by. */
+  private company(q: Player) { let n = 0; for (const [, o] of this.people()) if (o !== q && flat(o, q) < 7 && Math.abs(o.y - q.y) < 2) n++; return n; }
+  /** Everything that hears it comes for who it saw, and a few more climb out. */
+  private scream(c: Mind, at: string) {
+    const { g } = this; for (const o of this.minds.values()) if (o !== c && o.hp > 0 && o.mode !== "panel" && flat(o.b, c.b) < SCREAM.calls) { o.mode = "hunt"; o.prey ||= at; o.lost = 0.1; o.angry = 4; }
+    const more = Math.round(SCREAM.brings[0] + (SCREAM.brings[1] - SCREAM.brings[0]) * this.crowd); for (let i = 0; i < more && this.owed.length < 4; i++) this.want("hunt", g.rnd() < 0.5 ? "crawler" : "runner"); g.noise(c.b, 60);
+  }
   /** One bite out of the computer. */
-  private gnaw() {
-    const m = this.g.state; this.panel = Math.max(0, this.panel - PAWN.panel * this.level.panel); m.panel = Math.ceil(this.panel); if (this.panel > 0) return;
+  private gnaw(bite: number = PAWNS.runner.panel) {
+    const m = this.g.state; this.panel = Math.max(0, this.panel - bite * this.level.panel); m.panel = Math.ceil(this.panel); if (this.panel > 0) return;
     m.terminals[this.spot].state = "broken"; m.stage = "repair"; for (const c of this.minds.values()) if (c.mode === "panel") c.mode = "hunt"; this.tell("broken");
   }
   private door(c: Mind, id: string, yaw: number) {
     const { g } = this, x = c.b.x - Math.sin(yaw) * 0.3, z = c.b.z - Math.cos(yaw) * 0.3, r = PAWN.radius, n = g.world.doors.findIndex((s, i) => !g.state.doors[i].open && x + r > s.x0 && x - r < s.x1 && z + r > s.z0 && z - r < s.z1 && c.b.y + 1 > s.y0 && c.b.y < s.y1), d = g.state.doors[n];
     if (!d || d.lock || d.jam) { c.push = Math.max(0, c.push - DT); return; }
-    c.push += DT; if (c.push < (d.bar ? PAWN.every : PAWN.door)) return; c.push = 0.01; g.emit({ e: "bite", pawn: id });
-    if (d.bar) { d.bar = Math.max(0, d.bar - PAWN.bar); if (!d.bar) g.swing(n, true, "break"); } else g.swing(n, true, "hand");
+    c.push += DT; if (c.push < (d.bar ? PAWNS[c.kind].every : PAWNS[c.kind].door)) return; c.push = 0.01; g.emit({ e: "bite", pawn: id });
+    if (d.bar) { d.bar = Math.max(0, d.bar - PAWNS[c.kind].bar); if (!d.bar) g.swing(n, true, "break"); } else g.swing(n, true, c.kind === "brute" ? "break" : "hand");
   }
 }

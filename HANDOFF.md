@@ -55,7 +55,9 @@ Second mode beside Heist, picked with the Mode sign. Built: step 1 of the brief'
 - Pawns walk downhill on one shared distance map (`steps`), so many cost about the same as one.
 - The Alpha (`alphabody.ts`) is 3.4 m and folds to fit: `headroom()` in hunted.ts measures the ceiling over and ahead of him, and shots use the same height. He still walks through anything 2.3 m high.
 - Loot: `client/src/stash.ts` keeps money and guns in this browser only. One saved gun can be brought and is lost with you. The server checks that the gun exists, not that you own it.
-- Not built yet (steps 2 to 4): player Alpha, his map and orders, friendly bots in Hunted, other pawn kinds, the glass chamber, more ways out than one at a time, captions and shake settings.
+- Pawn kinds (`PAWNS`, `WAVES`, `STALK`, `SCREAM` in tuning.ts): runner; crawler from computer 2, out of vents; stalker and screamer from 3; brute at 4. Looks in `pawnbody.ts`, one model reshaped per kind. A hit stops a scream. Rare kinds have a limit alive at once.
+- Bots in Hunted (`team`, `fight` in `mate.ts`, `CREW` in tuning.ts): guard, fight, save, repair, leave each job to a person for 9 s before doing it, call and board the elevator, never hold it up, take only bandages and rounds. No order wheel, by Gus's choice; asking one to follow still works.
+- Not built yet: player Alpha, his map and orders (Gus skipped step 2 on Dec 30), taking over a bot when dead, Alpha powers, the glass chamber, more ways out than one at a time, captions and shake settings.
 
 ## Not tested
 - A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured. No full round played by people yet.

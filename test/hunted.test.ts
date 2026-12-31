@@ -8,6 +8,7 @@ import type { GameEvent } from "../shared/state.ts";
 import { HUNTED, TICK } from "../shared/tuning.ts";
 import { toSolid } from "../shared/world.ts";
 import { USE } from "../shared/sim.ts";
+import { CREW, PAWNS, SCREAM, STALK } from "../shared/tuning.ts";
 import { play } from "../tools/hunted.ts";
 
 function start(people = 1, seed = 3) {
@@ -44,7 +45,7 @@ test("a broken computer is repaired from where it stopped, without a second wave
   run(3); quiet(); assert.equal(m.upload, sent); at(1); for (let i = 0; i < HUNTED.repair * TICK + 5; i++) press(USE); assert.equal(m.stage, "upload"); assert.ok(m.upload >= sent && m.upload < sent + 5); assert.equal(h.bursts.length, bursts); assert.equal(news("broken"), 1); assert.equal(m.panel, HUNTED.repaired);
 });
 test("pawns never go over the limit, and a group meets more of them than one person", () => {
-  for (const [n, cap] of [[1, 4], [7, 8]]) { const { m, h, run } = start(n); m.players.forEach((q) => { q.hidden = 0; }); m.stage = "upload"; for (let i = 0; i < 40; i++) h.owed.push("panel"); let most = 0; for (let i = 0; i < 40; i++) { run(1); h.panel = 100; most = Math.max(most, m.pawns.size); } assert.ok(most > 1 && most <= cap, `${n}: ${most} of ${cap}`); }
+  for (const [n, cap] of [[1, 4], [7, 8]]) { const { m, h, run } = start(n); m.players.forEach((q) => { q.hidden = 0; }); m.stage = "upload"; for (let i = 0; i < 40; i++) h.owed.push({ mode: "panel", kind: "runner" }); let most = 0; for (let i = 0; i < 40; i++) { run(1); h.panel = 100; most = Math.max(most, m.pawns.size); } assert.ok(most > 1 && most <= cap, `${n}: ${most} of ${cap}`); }
 });
 /** All four done, alarm on. */
 const finale = (people = 1) => { const s = start(people); for (let i = 0; i < 4; i++) { s.site(); s.send(); } assert.equal(s.m.done, 4); assert.equal(s.m.stage, "quiet"); s.run(HUNTED.quiet + 0.1); assert.equal(s.m.stage, "escape"); s.h.release = 1e9; s.h.gap = 1e9; s.quiet(); return s; };
@@ -64,12 +65,35 @@ test("the bomb wins a tie with the elevator, and running out of time loses", () 
   const a = finale(); a.g.hunted!.call(); a.run(HUNTED.arrive + 0.1); a.board(); a.h.clock = 1; a.h.lift = 1; a.h.early = 99; a.run(1.2); assert.equal(a.p.status, "dead"); assert.equal(a.news("boom"), 1);
   const b = start(); b.h.clock = 0.5; b.quiet(); b.run(1); assert.equal(b.m.phase, "results"); assert.equal(b.p.status, "dead");
 });
-test("back to Heist with nothing left over, and Hunted keeps its bots out", () => {
+test("back to Heist with nothing left over, and bots come along in both", () => {
   const { g, m } = finale(); g.die("p0", m.players.get("p0")!); for (let i = 0; i < 40 * TICK && m.phase !== "lobby"; i++) g.tick(); assert.equal(m.phase, "lobby"); assert.equal(m.pawns.size, 0); assert.equal(m.stage + m.lift, ""); assert.equal(m.players.size, 1);
-  g.setBots(3); assert.equal(m.players.size, 1); g.setMode("heist"); assert.equal(m.players.size, 4); g.start(); assert.equal(g.hunted, null); assert.ok([...m.terminals].every((t) => !t.kind)); assert.ok([...m.players.values()].some((p) => p.monster));
+  g.setBots(3); assert.equal(m.players.size, 4); g.setMode("heist"); assert.equal(m.players.size, 4); g.start(); assert.equal(g.hunted, null); assert.ok([...m.terminals].every((t) => !t.kind)); assert.ok([...m.players.values()].some((p) => p.monster));
 });
 test("a saved gun comes along, a made-up one doesn't", () => {
   const g = new Game(() => {}, 4); g.join("a", ""); g.join("b", ""); g.setMode("hunted"); g.bring("a", "rifle|dot,vertical,,quiet"); g.bring("b", "rifle|scope,scope,,"); g.start(); const [a, b] = ["a", "b"].map((i) => g.state.players.get(i)!);
   assert.equal(a.primary, "rifle"); assert.equal(a.parts1, "dot,vertical,,quiet"); assert.equal(a.secondary, "pistol"); assert.equal(b.primary, ""); assert.equal(b.secondary, "pistol");
 });
 test("one person can finish it alone with ordinary inputs", () => { let out = 0; for (let s = 1; s <= 6 && !out; s++) out += play(1, s * 77, "normal", 1).out; assert.ok(out); });
+
+/** One person in the main passage with one pawn a few metres in front, and nothing else about. */
+const face = (kind: keyof typeof PAWNS, d: number) => { const s = start(); s.quiet(); s.h.hole = () => null; Object.assign(s.p, { x: -20, y: 0, z: -19.5, yaw: -Math.PI / 2, light: true }); s.p.bandages = 0; const id = s.h.add({ x: -20 + d, y: 0, z: -19.5 }, "hunt", kind), c = s.h.minds.get(id); c.b.yaw = Math.PI / 2; c.age = 1; return { ...s, id, c, gap: () => Math.hypot(c.b.x - s.p.x, c.b.z - s.p.z) }; };
+test("a stalker hangs back until it is stared at, and then it comes", () => {
+  const a = face("stalker", 12); a.p.yaw = Math.PI / 2; a.run(4); assert.ok(a.gap() > STALK.keep - 1.5, `came to ${a.gap()}`); assert.equal(a.p.hp, 100);
+  const b = face("stalker", 12); b.run(6); assert.ok(b.p.hp < 100, "stared at and still waiting");
+});
+test("a screamer calls more, unless it is hit first", () => {
+  const a = face("screamer", 10); a.run(4); assert.ok(a.log.some((e) => e.e === "scream")); assert.ok(a.h.owed.length + a.h.coming.length >= SCREAM.brings[0]);
+  const b = face("screamer", 10); for (let i = 0; i < 300 && !b.c.howl; i++) b.run(1 / TICK); assert.ok(b.c.howl > 0); b.g.hunted!.hurt(`pawn:${b.id}`, 1, "p0"); b.run(1.5); assert.equal(b.h.owed.length, 0);
+});
+test("a brute goes through a barricade far faster than a runner", () => { assert.ok(PAWNS.brute.bar / PAWNS.brute.every > 3 * (PAWNS.runner.bar / PAWNS.runner.every)); const a = face("brute", 3); a.run(3); assert.equal(a.p.hp, 100 - PAWNS.brute.hit); });
+test("rare kinds stay rare", () => { const { h, m, run, g } = start(1); m.players.forEach((q) => { q.hidden = 0; }); m.stage = "upload"; g.hunted!; for (let i = 0; i < 30; i++) h.owed.push({ mode: "hunt", kind: i % 2 ? "brute" : "screamer" }); for (let i = 0; i < 40; i++) { run(1); h.panel = 100; const n = (k: string) => [...m.pawns.values()].filter((q) => q.hp && q.kind === k).length; assert.ok(n("brute") <= 1 && n("screamer") <= 1); } });
+const crew = () => { const log: GameEvent[] = [], g = new Game((e) => log.push(e), 9); g.join("p0", ""); g.setMode("hunted"); g.setBots(2); g.start(); const h = g.hunted as any, m = g.state; h.hole = () => null; h.wander = 1e9; const spot = (n: number) => { const s = g.world.def.terminals[m.terminals[n].spot]; return { x: s.at[0] + Math.sin(s.yaw) * 1.4, y: s.at[1] - 1.45, z: s.at[2] + Math.cos(s.yaw) * 1.4 }; }; const bots = [...m.players].filter(([, p]) => p.bot); bots.forEach(([, p], i) => Object.assign(p, spot(0), { x: spot(0).x + i * 0.6 })); const run = (s: number) => { for (let i = 0; i < s * TICK; i++) g.tick(); }; return { g, m, h, log, spot, bots, run }; };
+test("a bot leaves the job to a person who is there, and does it when nobody is", () => {
+  const a = crew(); Object.assign(a.m.players.get("p0")!, a.spot(0)); a.run(CREW.patience + 12); assert.equal(a.m.stage, "power"); assert.ok(a.bots.every(([, p]) => !p.using));
+  const b = crew(); b.run(CREW.patience + 45); assert.notEqual(b.m.stage, "power");
+});
+test("bots don't keep the elevator waiting, and never take the good finds", () => {
+  const { g, m, h, bots, run } = crew(); m.stage = "escape"; m.lift = "here"; h.lift = 20; h.early = 5; h.clock = 100; h.release = 1e9; h.gap = 1e9; const [x0, x1, z0, z1] = g.world.def.exitAreas[m.exit], p = m.players.get("p0")!; Object.assign(p, { x: (x0 + x1) / 2, y: g.world.def.gates.exits[m.exit].c[1] - 1.3, z: (z0 + z1) / 2 });
+  run(5.2); assert.equal(p.status, "out"); assert.equal(m.lift, "gone"); assert.ok(bots.length === 2);
+  const c = crew(), [, bot] = c.bots[0]; c.g.lay("rifle", [bot.x + 1, bot.y, bot.z]); c.g.lay("gem", [bot.x, bot.y, bot.z + 1]); c.run(8); assert.ok(c.bots.every(([, q]) => !q.primary && !q.bag));
+});

@@ -1,12 +1,12 @@
 // Plays Hunted from start to finish with ordinary inputs, the way a careful person would, to see that it can be done and how hard it is.
-// npx tsx tools/hunted.ts [people] [rounds] [level] [-v]
+// npx tsx tools/hunted.ts [people] [rounds] [level] [skill 0-1] [bots] [-v]
 import { atLift } from "../shared/hunted.ts";
 import { eyeOf, Game, shutDoors, usable } from "../shared/match.ts";
 import { reachable } from "../shared/loot.ts";
 import { laneHit, makeBreakers } from "../shared/puzzles.ts";
 import { AIM, FIRE, HEAL, LIGHT, RELOAD, SPRINT, USE, type Input } from "../shared/sim.ts";
 import type { GameEvent } from "../shared/state.ts";
-import { TICK } from "../shared/tuning.ts";
+import { PAWNS, TICK } from "../shared/tuning.ts";
 import { toSolid, type Point } from "../shared/world.ts";
 import { WEAPONS } from "../shared/items.ts";
 
@@ -26,7 +26,7 @@ export class Player1 {
     const i: Input = { seq: ++this.seq, mx: 0, mz: 0, yaw: p.yaw, pitch: 0, buttons: LIGHT, at: m.tick }, shut = shutDoors(m), eye = eyeOf(p);
     // Anything to shoot?
     let foe: Point | null = null, far = 17; const look = (q: Point, h: number, bonus = 0) => { const at = { x: q.x, y: q.y + h, z: q.z }, d = flat(p, q) - bonus; if (d < far && Math.abs(q.y - p.y) < 3 && w.firstHit(eye, at, shut) === 1) { far = d; foe = at; } };
-    m.pawns.forEach((q) => { if (q.hp > 0) look(q, 0.8); }); m.players.forEach((q) => { if (q.monster && q.status === "up") look(q, 1.4, -3); });
+    m.pawns.forEach((q) => { if (q.hp > 0) look(q, PAWNS[q.kind as "runner"].height * 0.55); }); m.players.forEach((q) => { if (q.monster && q.status === "up") look(q, 1.4, -3); });
     this.seen = foe ? this.seen + 1 : 0;
     // Nobody shoots with a friend in the way
     let friend = false; if (foe) { const q = foe as Point, dx = q.x - p.x, dz = q.z - p.z, len = Math.hypot(dx, dz) || 1; m.players.forEach((o) => { if (o === p || o.monster || o.status !== "up") return; const ox = o.x - p.x, oz = o.z - p.z, along = (ox * dx + oz * dz) / len; if (along > 0 && along < len + 2 && Math.abs(ox * dz - oz * dx) / len < 0.9) friend = true; }); }
@@ -67,17 +67,17 @@ export class Player1 {
     g.input(this.id, [i]);
   }
 }
-export function play(people: number, seed: number, level = "normal", skill = 1, log: (t: number, e: GameEvent, g: Game) => void = () => {}, max = 1500) {
-  let g!: Game; g = new Game((e) => log(g.state.tick / TICK, e, g), seed); for (let i = 0; i < people; i++) g.join(`p${i}`, ""); g.setLevel(level); g.setMode("hunted");
-  let r = seed; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), all = [...g.state.players.keys()].map((id, n) => new Player1(g, id, rnd, skill, n)); g.start(); const at = g.state.tick; let worst = 0, busy = 0;
+export function play(people: number, seed: number, level = "normal", skill = 1, log: (t: number, e: GameEvent, g: Game) => void = () => {}, max = 1500, bots = 0) {
+  let g!: Game; g = new Game((e) => log(g.state.tick / TICK, e, g), seed); for (let i = 0; i < people; i++) g.join(`p${i}`, ""); g.setLevel(level); g.setMode("hunted"); g.setBots(bots);
+  let r = seed; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), all = [...g.state.players.keys()].filter((id) => id[0] === "p").map((id, n) => new Player1(g, id, rnd, skill, n)); g.start(); const at = g.state.tick; let worst = 0, busy = 0;
   while (g.state.phase === "play" && g.state.tick - at < max * TICK) { for (const a of all) a.tick(); const t = performance.now(); g.tick(); const ms = performance.now() - t; busy += ms; worst = Math.max(worst, ms); }
   const ps = [...g.state.players.values()].filter((p) => !p.monster); return { g, out: ps.filter((p) => p.status === "out").length, done: g.state.done, stage: g.state.stage, lift: g.state.lift, seconds: Math.round((g.state.tick - at) / TICK), ms: busy / (g.state.tick - at), worst };
 }
 if (process.argv[1]?.endsWith("hunted.ts")) {
-  const [people = "1", rounds = "8", level = "normal", skill = "1"] = process.argv.slice(2).filter((x) => x !== "-v"), v = process.argv.includes("-v"); let won = 0;
+  const [people = "1", rounds = "8", level = "normal", skill = "1", bots = "0"] = process.argv.slice(2).filter((x) => x !== "-v"), v = process.argv.includes("-v"); let won = 0;
   for (let s = 1; s <= Number(rounds); s++) {
-    let bitten = 0; const n: Record<string, number> = {}, r = play(Number(people), s * 77, level, Number(skill), (t, e, g) => { const k = e.e === "hunted" ? e.what : e.e; n[k] = (n[k] ?? 0) + 1; if (e.e === "hurt" && e.by?.startsWith("pawn")) bitten++; if (v && ["hunted", "died", "out", "squeal"].includes(e.e) && e.e !== "squeal") console.log(t.toFixed(0).padStart(5), k, `hp ${g.state.players.get("p0")!.hp} rounds ${g.state.players.get("p0")!.ammo[0]} pawns ${g.state.pawns.size} up ${g.state.upload}`); });
-    if (r.out) won++; console.log(`round ${s}: ${r.out}/${people} out, ${r.done} of 4 done, ${r.stage}${r.lift ? `, elevator ${r.lift}` : ""}, ${Math.floor(r.seconds / 60)}:${String(r.seconds % 60).padStart(2, "0")}, pawns ${n.vent ?? 0} came ${n.splat ?? 0} died, broken ${n.broken ?? 0}, bitten ${bitten}, tick ${r.ms.toFixed(2)} ms worst ${r.worst.toFixed(0)}`);
+    let bitten = 0; const n: Record<string, number> = {}, r = play(Number(people), s * 77, level, Number(skill), (t, e, g) => { const k = e.e === "hunted" ? e.what : e.e; n[k] = (n[k] ?? 0) + 1; if (e.e === "hurt" && e.by?.startsWith("pawn")) bitten++; if (v && ["hunted", "died", "out", "squeal"].includes(e.e) && e.e !== "squeal") console.log(t.toFixed(0).padStart(5), k, `hp ${g.state.players.get("p0")!.hp} rounds ${g.state.players.get("p0")!.ammo[0]} pawns ${g.state.pawns.size} up ${g.state.upload}`); }, 1500, Number(bots));
+    if (r.out) won++; console.log(`round ${s}: ${r.out}/${Number(people) + Number(bots)} out, ${r.done} of 4 done, ${r.stage}${r.lift ? `, elevator ${r.lift}` : ""}, ${Math.floor(r.seconds / 60)}:${String(r.seconds % 60).padStart(2, "0")}, pawns ${n.vent ?? 0} came ${n.splat ?? 0} died, broken ${n.broken ?? 0}, bitten ${bitten}, tick ${r.ms.toFixed(2)} ms worst ${r.worst.toFixed(0)}`);
   }
   console.log(`${won} of ${rounds} got someone out`);
 }

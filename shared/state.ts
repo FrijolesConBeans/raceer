@@ -69,7 +69,7 @@ export const Door = schema({ open: t.boolean(), lock: t.string(), broken: t.bool
 export type Door = SchemaType<typeof Door>;
 
 /** One of the small monsters in Hunted. hp 0: dead, and gone in a moment. */
-export const Pawn = schema({ x: t.float32(), y: t.float32(), z: t.float32(), yaw: t.float32(), hp: t.uint8() }, "Pawn");
+export const Pawn = schema({ x: t.float32(), y: t.float32(), z: t.float32(), yaw: t.float32(), hp: t.uint8(), kind: t.string() }, "Pawn"); // kind: see PAWNS in tuning.ts
 export type Pawn = SchemaType<typeof Pawn>;
 
 export const Match = schema({
@@ -124,6 +124,6 @@ export type GameEvent =
   | { e: "sabotage"; what: "exits" | "vault" }
   // Hunted
   | { e: "vent"; at: [number, number, number] } // something is about to come out here
-  | { e: "bite" | "squeal" | "splat"; pawn: string } // a pawn goes for something, is hit, dies
+  | { e: "bite" | "squeal" | "splat" | "scream"; pawn: string } // a pawn goes for something, is hit, dies, calls the others
   | { e: "slip"; id: string; spot: number } // missed a pulse
   | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" };

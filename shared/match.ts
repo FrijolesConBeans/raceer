@@ -149,7 +149,7 @@ export class Game {
   get world(): World { return world(placeOf(this.state)); }
   see(a: Point, b: Point) { return this.world.firstHit(a, b, shutDoors(this.state)); }
 
-  /** Heist, or Hunted, which so far only has the bunker and no bots. */
+  /** Heist, or Hunted, which so far only has the bunker. */
   setMode(mode: string) { const m = this.state; if (m.phase !== "lobby" || (mode !== "heist" && mode !== "hunted")) return; if (mode === "hunted") this.setMap("bunker"); m.mode = mode; this.starting = false; this.fill(); }
   /** A saved gun someone wants to take into the next Hunted round. */
   bring(id: string, what: unknown) {
@@ -179,7 +179,7 @@ export class Game {
   setBots(n: unknown) { if (this.state.phase === "lobby" && Number.isInteger(n)) { this.state.bots = Math.max(0, Math.min(NET.maxPlayers - 1, n as number)); this.fill(); } }
   private fill() {
     const m = this.state; if (m.phase !== "lobby") return;
-    const mates = [...this.seats].filter(([, s]) => s.mate).map(([id]) => id), want = m.mode === "hunted" ? 0 : Math.min(m.bots, NET.maxPlayers - (m.players.size - mates.length));
+    const mates = [...this.seats].filter(([, s]) => s.mate).map(([id]) => id), want = Math.min(m.bots, NET.maxPlayers - (m.players.size - mates.length));
     for (const id of mates.splice(want)) { m.players.delete(id); this.seats.delete(id); }
     for (let n = mates.length; n < want; n++) {
       const used = [...m.players.values()].map((p) => p.name), name = MATE.names.map((x) => `${x} (bot)`).find((x) => !used.includes(x))!;
@@ -192,7 +192,8 @@ export class Game {
   say(id: string, text: string) { this.emit({ e: "say", id, text }); }
   /** A bot done with a puzzle, right or wrong. */
   crack(id: string, ok: boolean) {
-    const p = this.state.players.get(id)!; if (p.using[0] !== "t") return; const spot = Number(p.using.slice(1));
+    const p = this.state.players.get(id)!; if (p.using[0] !== "t") return; const spot = Number(p.using.slice(1)), t = this.state.terminals[spot];
+    if (t.kind) { if (ok) { if (t.kind === "hack") t.step = HUNTED.locks; this.finish(id, p, spot); } else { this.emit({ e: "slip", id, spot }); this.noise(p, HUNTED.slipNoise); } return; }
     if (ok) this.finish(id, p, spot); else this.jam(id, p, spot);
   }
 
@@ -717,7 +718,7 @@ export class Game {
       const big = q.monster && !!this.hunted, h = big ? Math.min(3.1, headroom(this.world, at.x, at.y, at.z, q.yaw) - 0.1) : at.h, r = big ? 0.5 : q.monster ? 0.42 : 0.32; // the Alpha is as tall as the ceiling lets him be
       targets.push({ id: other, monster: q.monster, head: at.y + h - (big ? 0.48 : 0.34), box: { x0: at.x - r, x1: at.x + r, z0: at.z - r, z1: at.z + r, y0: at.y, y1: at.y + h } });
     }
-    for (const q of this.hunted?.targets(then) ?? []) targets.push({ id: q.id, monster: true, head: q.y + q.h - 0.34, box: { x0: q.x - 0.36, x1: q.x + 0.36, z0: q.z - 0.36, z1: q.z + 0.36, y0: q.y, y1: q.y + q.h } });
+    for (const q of this.hunted?.targets(then) ?? []) targets.push({ id: q.id, monster: true, head: q.y + q.h * 0.83, box: { x0: q.x - q.r, x1: q.x + q.r, z0: q.z - q.r, z1: q.z + q.r, y0: q.y, y1: q.y + q.h } });
     const to: Spot[] = [], harm = new Map<string, number>();
     for (let n = 0; n < w.pellets; n++) {
       const off = spread * Math.sqrt(this.rnd()), turn = this.rnd() * Math.PI * 2;

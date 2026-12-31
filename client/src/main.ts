@@ -4,7 +4,7 @@ import { hasRoom, nextLevel, smoky, shutDoors, usable } from "../../shared/match
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
 import type { GameEvent } from "../../shared/state.ts";
 import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/items.ts";
-import { DT, HUD, HUMAN, HUNTED, PAWN, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
+import { DT, HUD, HUMAN, HUNTED, PAWNS, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenMode, onGunPick, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
@@ -272,6 +272,7 @@ function happened(e: GameEvent) {
     // Hunted
     case "vent": { const p = { x: e.at[0], y: e.at[1] + 1.6, z: e.at[2] }; audio.play("knock", p, 1.3, 34); setTimeout(() => audio.play("creak", p, 0.9, 30), 420); if (Math.hypot(p.x - body.x, p.z - body.z) < 32 && Math.abs(e.at[1] - body.y) < 3) threat = { ...p, text: "Something is coming", until: performance.now() + 2400 }; break; }
     case "bite": { const p = at(`pawn:${e.pawn}`, 1.5); swarm.get(e.pawn)?.swing(); audio.play("jaw", p, 0.9, 18); break; }
+    case "scream": { const p = at(`pawn:${e.pawn}`, 1.6), far = Math.hypot(p.x - body.x, (p.y - 1.6 - body.y) * 2, p.z - body.z); swarm.get(e.pawn)?.scream(); audio.play("snarl", p, 2.6, 70); audio.play("charge", p, 1.4, 60); if (far < 16) { shake(0.3 * (1 - far / 16)); tear = Math.max(tear, 0.7 * (1 - far / 16)); } if (far < 45) threat = { ...p, text: "It's calling the others. Shoot it", until: performance.now() + 2200 }; break; }
     case "squeal": swarm.get(e.pawn)?.hurt(); audio.play("grunt", at(`pawn:${e.pawn}`, 1.4), 0.55, 18); break;
     case "splat": swarm.get(e.pawn)?.hurt(); audio.play("snarl", at(`pawn:${e.pawn}`, 1.2), 0.7, 24); break;
     case "slip": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("fail", 0.5); else audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 0.9, HUNTED.slipNoise); break; }
@@ -380,7 +381,7 @@ function steady(now: number) {
   };
   if (phase() === "lobby") for (const t of map.def.props) { if (t.kind === "target") test(t.at[0], t.at[1] + 1.35, t.at[2], 0.23); }
   else for (const o of s.others.values()) { if (o.p.monster === hunter || o.p.status !== "up" || o.p.hidden >= 0 || o.p.vanished || !o.snaps.length) continue; const q = where(o, now); test(q.x, q.y + (o.p.monster ? 1.45 : o.p.crouch ? 0.65 : 1.2), q.z, 0.35); }
-  if (!hunter) for (const [id, snaps] of s.pawns) { if (!snaps.length || !s.state.pawns.get(id)?.hp) continue; const q = where({ snaps }, now); test(q.x, q.y + PAWN.height * 0.62, q.z, 0.32); }
+  if (!hunter) for (const [id, snaps] of s.pawns) { if (!snaps.length || !s.state.pawns.get(id)?.hp) continue; const q = where({ snaps }, now); test(q.x, q.y + PAWNS[s.state.pawns.get(id)!.kind as "runner"].height * 0.62, q.z, 0.32); }
   if (best < 1) { const k = 1 - best; assist.slow = 1 - 0.5 * Math.min(1, k * 1.6); assist.pull = Math.min(1, 0.25 + k) * (p.aiming ? 1 : 0.7); }
 }
 
@@ -551,10 +552,13 @@ function frame(now: number) {
       }
     }
     for (const [id, snaps] of session.pawns) {
-      const w = m!.pawns.get(id); let a = swarm.get(id); if (!w || !snaps.length) continue; if (a?.plain && world.haveBody(true, "pawn")) { a.remove(); a = undefined; } if (!a) swarm.set(id, (a = world.avatar(id, "", true, "", false, "pawn")));
+      const w = m!.pawns.get(id); let a = swarm.get(id); if (!w || !snaps.length) continue; if (a?.plain && world.haveBody(true, "pawn")) { a.remove(); a = undefined; } if (!a) swarm.set(id, (a = world.avatar(id, "", true, "", false, "pawn", w.kind as "runner")));
       const q = where({ snaps }, now), dead = w.hp <= 0; a.set(q, { crouch: false, light: false, gun: "", parts: "", dead, down: false, leap: false, stunned: false, busy: false }, dt); if (dead) continue;
       swarmNear = Math.min(swarmNear, Math.hypot(q.x - cam.position.x, (q.y + 1.5 - cam.position.y) * 2, q.z - cam.position.z));
-      const s = strides.get(`pawn:${id}`) ?? { x: q.x, z: q.z, d: 0 }; strides.set(`pawn:${id}`, s); const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved; if (s.d > 1.25) { s.d = 0; audio.play("claw", { x: q.x, y: q.y + 0.1, z: q.z }, 0.7, 20); }
+      const s = strides.get(`pawn:${id}`) ?? { x: q.x, z: q.z, d: 0 }; strides.set(`pawn:${id}`, s); const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved; const [stride, loud, heard] = { crawler: [0.6, 0.4, 14], brute: [1.5, 1.5, 34], stalker: [1.3, a.root.userData.fast ? 0.7 : 0, 16] }[w.kind] ?? [1.25, 0.7, 20]; a.root.userData.fast = moved / Math.max(dt, 0.001) > 4.4;
+      if (s.d > stride) { s.d = 0; if (loud) audio.play(w.kind === "brute" ? "boot" : "claw", { x: q.x, y: q.y + 0.1, z: q.z }, loud, heard); if (w.kind === "brute") shake(0.12 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, q.z - cam.position.z) / 9)); }
+      // All you get from a stalker is its breath
+      if (w.kind === "stalker" && (a.root.userData.breath = (a.root.userData.breath ?? 2) - dt) < 0) { a.root.userData.breath = 3.4; audio.play("breath", { x: q.x, y: q.y + 1.7, z: q.z }, 0.7, 10); }
     }
     for (const [id, a] of swarm) if (!session.pawns.has(id)) { a.remove(); swarm.delete(id); strides.delete(`pawn:${id}`); }
     for (const [id, a] of people) if (!session.others.has(id)) { a.remove(); people.delete(id); strides.delete(id); }
