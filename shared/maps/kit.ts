@@ -388,7 +388,7 @@ export class Kit {
   }
 
   finish(id: string, name: string, o: { spawn: string; monster?: string; exits?: string[]; vault?: string; generators?: { exits: string; vault: string }; marks: string[]; custom?: (k: Kit) => void }): MapDef & { lamps: KitLamp[]; rich: number } {
-    this.open(); this.walls(); this.slabs(); this.findRuns(); this.baffles();
+    this.open(); this.walls(); this.slabs(); this.findRuns(); if (o.vault) this.baffles(); // walls across long halls hide the monster from far off; in Zombies they would only be in the way
     const reach = this.flood(this.get(o.spawn), false); for (const r of this.rooms) r.locked = !r.cells.some(([x, z]) => reach.has(spot(r.lv, x, z)));
     // Generators first: they are solid, 2.4 m wide, and the monster needs the floor on both sides
     const gen = (rid: string): { at: Spot } => { const r = this.get(rid), [x, z, w, d] = r.rects[0]; const at: Spot = [this.X(x) + w, r.lv * STOREY, this.Z(z) + d + 0.5]; this.boxes.push({ c: [at[0], at[1] + 0.76, at[2]], s: [2.4, 1.52, 1.2], unseen: true }); r.taken.push({ x0: at[0] - 1.2, x1: at[0] + 1.2, z0: at[2] - 0.6, z1: at[2] + 0.6, soft: false, h: 2 }, { x0: at[0] - 2.2, x1: at[0] + 2.2, z0: at[2] - 2.1, z1: at[2] + 2.1, soft: true, h: 0 }); return { at }; };

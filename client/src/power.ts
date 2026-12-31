@@ -32,6 +32,9 @@ export function wiring(w: World) {
         // No light leaks out of what is still shut: the vault and the ways out only show once their doors move
         const vaultOn = on.vault === "open" ? 1 : on.vault === "closing" ? 0.25 + 0.75 * Math.min(1, on.vaultLeft / 10) : 0; for (const i of vault) set(i, [1.5, 1.05, 0.6], vaultOn);
         exits.forEach((l, n) => { for (const i of l) set(i, WHITE, on.exits === "open" ? 0.9 : on.lift === "here" && n === on.exit ? 1.5 : 0); });
+        if (on.mode === "zombies") rooms.forEach((r, i) => { // dim until someone turns the power on; what is behind the boards stays black
+          const one = on.stage === "fight" && on.round % 4 === 0 && on.round % 5 !== 0; if (r.kind === "den") set(i, OFF); else if (one) set(i, [1.1, 0.35, 0.22], GLOOM.lamps * (on.power ? 1.3 : 0.9)); else set(i, on.power ? WHITE : [0.92, 0.96, 1.08], GLOOM.lamps * (on.power ? 1.9 : chance(i, 5) < 0.3 ? 0.35 : 0.95));
+        });
         if (on.mode === "hunted" && on.terminals.length === 8) {
           const late = on.stage === "escape", done = on.done;
           // Lights fail one bank of halls at a time as the bunker gives out, and the way back is on batteries before the last one

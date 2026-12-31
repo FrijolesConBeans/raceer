@@ -1,7 +1,8 @@
 // What you see while playing: small plain drawings and numbers in the lower corners, and nothing in the middle unless it matters.
 import type { Match, Player } from "../../shared/state.ts";
 import { AMMO_KINDS, CARDS, GEAR, WEAPONS } from "../../shared/items.ts";
-import { MONSTER } from "../../shared/tuning.ts";
+import { BOOSTS, MONSTER, PERKS } from "../../shared/tuning.ts";
+import { badge } from "./stands.ts";
 import { track, waiting } from "./board.ts";
 import { gun, icon } from "./icons.ts";
 import { kit, POWERS } from "./kit.ts";
@@ -78,6 +79,7 @@ function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; t
   if (m.phase === "lobby") return { ...none, clock: m.countdown ? String(m.countdown) : "", text: m.countdown ? "Get ready" : waiting(m, v.id), count: "" };
   if (m.phase === "results") return { ...none, text: m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "" };
   if (m.mode === "hunted") return hunted(m, me, v, inside);
+  if (m.mode === "zombies") { const out = me.status === "dead"; return { clock: String(m.round || ""), why: m.round ? "Round" : "", text: out ? "You come back next round" : m.stage === "break" ? (m.round ? "Buy, board up, reload" : "They are coming. Find a wall to your back") : "", count: out && v.watching ? `Watching ${v.watching}` : m.stage === "fight" ? `${m.togo} left` : "", stays: out }; }
   const late = m.exits !== "sealed" && !m.monsterDead && m.roundLeft > 0 && m.roundLeft <= 180;
   const [clock, why] = m.vault === "closing" ? [String(m.vaultLeft), "Vault seals"] : m.exits === "sealed" && m.lockLeft ? [minutes(m.lockLeft), me.monster ? "Until they lose" : "Time left"] : late ? [minutes(m.roundLeft), "Until the exits seal"] : ["", ""];
   if (me.status === "out" || me.status === "dead") return { clock, why, text: me.status === "out" ? (me.banked ? `You got out with ${money(me.banked)}` : "You got out") : "You're not coming back up", count: [v.watching && `Watching ${v.watching}`, `${inside} still inside`].filter(Boolean).join(". "), stays: true };
@@ -96,6 +98,15 @@ function hunted(m: Match, me: Player, v: HudView, inside: number) {
   return { clock, why, text, count, stays: true };
 }
 
+/** Zombies: everyone's money, what perks you have, and what is running. */
+function purse(m: Match | null, id: string) {
+  const on = m?.mode === "zombies" && m.phase === "play"; show("purse", on); if (!on) return;
+  html("purse", `${[...m.points.values()]}|${[...m.players.keys()]}|${m.perks.get(id)}|${m.boost}`, () => {
+    const chip = (k: string, name: string, tint: string, more = "") => `<span class="chip" role="img" aria-label="${name}${more && `, ${more} seconds`}"><img src="${face(k, tint)}" alt="">${more && `<i>${more}</i>`}</span>`;
+    return `<b aria-label="Your money">${money(m.points.get(id) ?? 0)}</b>${[...m.players].filter(([k, p]) => k !== id && !p.monster).slice(0, 7).map(([k, p]) => `<em>${p.name.replace(" (bot)", "").replace(/[<&]/g, "")} ${money(m.points.get(k) ?? 0)}</em>`).join("")}<div>${(m.perks.get(id) ?? "").split(",").filter(Boolean).map((k) => chip(k, PERKS[k].name, PERKS[k].tint)).join("")}${m.boost.split(",").filter(Boolean).map((x) => { const [k, n] = x.split(":"); return chip(k, BOOSTS[k].name, BOOSTS[k].tint, n); }).join("")}</div>`;
+  });
+}
+const faces = new Map<string, string>(), face = (k: string, tint: string) => { let u = faces.get(k); if (!u) faces.set(k, (u = badge(k, tint).toDataURL())); return u; };
 let fadeGoal = 0;
 function top(v: HudView) {
   const { m, me } = v, g = m && me ? goal(m, me, v) : { clock: "", why: "", text: "", count: "", stays: true };
@@ -123,7 +134,7 @@ function state(v: HudView) {
     const others = [...m.players.values()].filter((p) => !p.monster && p.status === "up"), helper = others.find((p) => p.using === `r:${v.id}`);
     const near = others.map((p) => ({ p, d: Math.round(Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z)) })).sort((a, b) => a.d - b.d)[0];
     big = String(me.bleed); line = "You're down"; bad = true;
-    sub = helper ? `${helper.name} is helping you up, ${helper.progress}%` : near ? `${near.p.name} is closest, ${near.d} m away` : "Nobody is left to help";
+    sub = helper ? `${helper.name} is helping you up, ${helper.progress}%` : v.m?.perks.get(v.id)?.includes("wind") ? "Second wind is getting you up" : near ? `${near.p.name} is closest, ${near.d} m away` : "Nobody is left to help";
   } else if (m && me && m.phase === "play" && me.monster && me.stunned) { line = "Stunned"; big = (me.stunned / 10).toFixed(1); }
   show("state", !!line); if (!line || same("state", `${big}|${line}|${sub}`)) return;
   const [l, b, s] = $("state").children as unknown as HTMLElement[]; l.textContent = line; b.textContent = big; s.textContent = sub; $("state").classList.toggle("bad", bad);
@@ -141,7 +152,7 @@ function worded(e: HTMLElement, text: string) {
 /** The thing you could use, or the thing you're in the middle of. */
 function prompt(v: HudView, live: boolean) {
   const me = v.me, using = live ? me!.using : "";
-  const doing = using.startsWith("r:") ? `Helping ${v.m!.players.get(using.slice(2))?.name ?? "them"} up` : /^x\d/.test(using) ? "Repairing the computer" : /^d\d/.test(using) ? "Working on the door" : DOING[using] ?? "";
+  const doing = using.startsWith("r:") ? `Helping ${v.m!.players.get(using.slice(2))?.name ?? "them"} up` : /^w\d/.test(using) ? "Putting the boards back" : /^x\d/.test(using) ? "Repairing the computer" : /^d\d/.test(using) ? "Working on the door" : DOING[using] ?? "";
   const line = doing || (v.m?.phase === "play" && me?.status !== "up" ? "" : v.prompt), p = doing ? me!.progress : -1;
   const key = !doing && line ? (v.touch ? "touch" : KEYS.use[+v.pad]) : "";
   if (!same("prompt", `${key}|${line}`)) {
@@ -191,7 +202,7 @@ export function drawHud(v: HudView) {
     // The gear button is a power for the monster; give it its drawing and name back
     if (!beast) { delete b.dataset.wait; b.classList.remove("wait"); const g = $("t-gear"); g.innerHTML = icon("flash"); g.ariaLabel = "Use gear"; delete g.dataset.wait; delete g.dataset.power; g.classList.remove("wait"); }
   }
-  top(v); state(v);
+  top(v); state(v); purse(m, v.id);
   // One more hit of either kind would finish you
   const hurt = live && me!.hp <= (beast ? me!.maxHp * 0.25 : MONSTER.lungeHit);
   meter("health", "health", live ? me!.hp : 0, live ? me!.maxHp : 0, "Health", hurt);

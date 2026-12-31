@@ -67,6 +67,19 @@ Second mode beside Heist, picked with the Mode sign. Built: step 1 of the brief'
 - Bots in Hunted (`team`, `fight` in `mate.ts`, `CREW` in tuning.ts): guard, fight, save, repair, leave each job to a person for 9 s before doing it, call and board the elevator, never hold it up, take only bandages and rounds. No order wheel, by Gus's choice; asking one to follow still works.
 - Not built yet: player Alpha, his map and orders (Gus skipped step 2 on Dec 30), taking over a bot when dead, Alpha powers, the glass chamber, more ways out than one at a time, captions and shake settings.
 
+## Zombies (test mode, Gus, Dec 31)
+Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunted`, made by `newHorde` because of the import circle), numbers in `ZOMBIES`, `PERKS`, `BOOSTS` in tuning.ts, tests in `test/zombies.test.ts`. `npx tsx tools/zombies.ts [people] [games] [level] [skill] [bots] [-v]` plays whole games.
+- **Gus's picks:** the hospital's ground floor, his small monsters, points for guns and doors, boards, box, perks, upgrades, power-ups, a pistol plus 1 gadget and 1 perk from the lobby. Brute every 5 rounds, giant from 10, Alpha at 15, 25... One kind only at 4 (crawlers), 8 (stalkers), 12...
+- **Map:** `shared/maps/clinic.ts`, id "clinic", not on the map sign (`MAPS`), but in `BUILT`, which light and nav are baked for. A door's `lock` is a card colour, a price, or "boards" for a doorway only monsters use, each with a dark room ("den") behind it. `def.horde` says where everything stands.
+- **Boards:** `Door.bar` 0 to 100, six planks. `envFor` leaves them out for people (you see and shoot through), `moveEnv` puts them back in (nobody walks through).
+- **On screen:** `client/src/stands.ts` (wall guns, machines, box, bench, planks, power-ups), money and perks in `purse` in hud.ts. Money and perks live in lists on `Match`, because a player record is full.
+- No round can stall: `stray` moves one that is stuck, `by` finds open floor near someone squeezed behind furniture, and the 1911 never runs dry.
+- Pretend players last about 8 rounds alone, 9 with 3 bots, on normal. No real person has played it.
+- Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors, sounds of its own.
+
+## Wall maps
+`plans()` in kit.ts hangs "plan" boards in halls and lobbies on its own dice, so nothing else in a map moves. `client/src/plans.ts` draws one sheet per floor and a red arrow per board that points the way the reader faces.
+
 ## VR (client/src/vr.ts, loaded only when Enter VR is pressed)
 The Enter VR sign shows where the browser has a headset (`immersive-vr`), and always on a Quest, where pressing it says why VR won't open (`whyNot`). Gus saw no sign on his Quest 2 on Dec 31, cause not known yet. Rooms, maps and difficulty are picked on the flat page first; inside, Y opens a small menu. Built for a Quest 2 and only ever run in an emulator (`iwer`, a dev dependency that never ships): no real headset, gunstock or frame rate has been tried.
 - **Gun hand (right):** hold grip to hold the gun, trigger fires, A uses and picks up, B switches guns, stick turns, stick up heals, stick down throws gear, stick click crouches.

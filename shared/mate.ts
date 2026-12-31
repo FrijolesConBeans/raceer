@@ -275,7 +275,7 @@ export class Mate {
     const m = g.state, t = m.tick, K = PAWNS[foe.kind as PawnKind], d = flat(p, foe), dx = (foe.x - p.x) / (d || 1), dz = (foe.z - p.z) / (d || 1); let block = false; if (p.asks) p.asks = "";
     m.players.forEach((q) => { if (q === p || q.monster || q.status !== "up") return; const ox = q.x - p.x, oz = q.z - p.z, along = ox * dx + oz * dz; if (along > 0 && along < d + 1.5 && Math.abs(ox * dz - oz * dx) < 0.8) block = true; });
     face(foe); const slot = p.hands === "primary" ? 0 : 1, gun = p.hands ? WEAPONS[p[p.hands as "primary"]] : null, spare = gun ? p.ammo[AMMO_KINDS.indexOf(gun.ammo)] : 0, off = 0.1 - 0.075 * this.skill;
-    if (!p.hands && (p.primary || p.secondary)) press(SWAP); else if (gun && !p.mags[slot] && spare && !p.reloading) press(RELOAD);
+    if (!p.hands && (p.primary || p.secondary)) press(SWAP); else if (gun && !p.mags[slot] && !p.reloading) press(spare ? RELOAD : SWAP); // out of rounds: the other gun
     i.yaw += Math.sin(t / 7 + this.phase) * off; i.pitch = Math.atan2(foe.y + K.height * 0.6 - eyeOf(p).y, d) + Math.sin(t / 11) * off * 0.4;
     if (gun && p.mags[slot] && !block) i.buttons |= (d > 5 ? AIM : 0) | (t % 26 < 13 ? FIRE : 0);
     i.mz = d < (foe.kind === "giant" ? 9 : foe.kind === "brute" ? 6 : 3.2) ? -1 : 0; i.mx = block ? (this.phase % 2 ? 1 : -1) : 0; this.say(g, id, foe.kind === "giant" ? "The giant! Run!" : foe.kind === "brute" ? "Big one, keep back!" : foe.kind === "screamer" ? "Shoot the screamer!" : "They're coming!", 25); return i;

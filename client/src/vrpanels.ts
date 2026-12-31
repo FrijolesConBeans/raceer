@@ -155,7 +155,7 @@ export function readHud(s: VrHud, me: Player | null, live: boolean, threat: VrHu
   const now = performance.now(); if (now - read < 90) return s; read = now; // ten times a second is plenty for words
   s.gear = !up || beast ? "" : chosenGear(me!); s.gearLeft = s.gear ? gearOf(me!).find((g) => g.kind === s.gear)?.n ?? 0 : 0; if (!GEAR[s.gear]) s.gear = "";
   s.powers = up && beast ? (me!.kit || kit()).split(",").map((k, i) => { const left = Math.ceil(me!.powers[i] ?? 0); return `${POWERS[k]?.name ?? k}: ${left ? `${left} s` : "ready"}`; }).join("\n") : "";
-  s.clock = text("clock"); s.why = text("why"); s.urgent = !!$("goal")?.classList.contains("urgent"); s.objective = $("aim")?.textContent ?? ""; s.detail = text("count"); s.notice = text("event") || text("note");
+  s.clock = text("clock"); s.why = text("why"); s.urgent = !!$("goal")?.classList.contains("urgent"); s.objective = $("aim")?.textContent ?? ""; s.detail = [document.querySelector("#purse:not([hidden]) b")?.textContent, text("count")].filter(Boolean).join("   "); s.notice = text("event") || text("note");
   const mid = $("state"), on = !!mid && !mid.hidden; s.state = on ? mid.children[0].textContent! : ""; s.big = on ? mid.children[1].textContent! : ""; s.stateMore = on ? mid.children[2].textContent! : "";
   const ask = $("prompt"), said = ask && !ask.hidden ? ask.querySelector("span")?.textContent ?? "" : ""; s.prompt = said || reload?.hint || ""; s.progress = said && ask!.classList.contains("doing") ? Math.round(Number(ask!.style.getPropertyValue("--p")) * 100) : -1;
   return s;

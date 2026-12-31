@@ -44,6 +44,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #marks .jammed { border-color: var(--bad); background: linear-gradient(to top right, #0000 40%, var(--bad) 40% 60%, #0000 60%); }
 #prey { display: flex; align-items: center; gap: 4px; font-size: 20px; }
 #count { color: var(--q); }
+#purse { position: absolute; left: 24px; bottom: 100px; display: grid; justify-items: start; gap: 2px; } #purse[hidden] { display: none; } #purse b { font-size: 26px; line-height: 1.1; color: #f0cf72; } #purse em { font-style: normal; font-size: 13px; color: var(--q); }
+#purse div { display: flex; gap: 6px; margin-top: 4px; } #purse .chip { display: flex; align-items: center; gap: 4px; } #purse img { display: block; width: 26px; height: 26px; } #purse i { font-style: normal; font-size: 14px; }
+.thumbs #purse { left: 16px; top: 34px; bottom: auto; } .thumbs #purse em:nth-of-type(n+4) { display: none; } /* the bag and gear buttons sit where it would be */
 #event { position: absolute; left: 50%; bottom: 29%; translate: -50%; width: max-content; max-width: min(520px, 100vw - 32px); transition: opacity .5s; text-wrap: balance; } #event.gone { opacity: 0; }
 
 #vital { position: absolute; left: 24px; bottom: 24px; display: grid; gap: 12px; justify-items: start; text-align: left; }
@@ -119,7 +122,7 @@ kbd { display: inline-grid; place-items: center; min-width: 24px; height: 24px; 
 
 body:has(#puzzle:not([hidden]), #inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden]), #shop:not([hidden])) :is(#arms, #dot, #prompt, #event, #state, #heard, #touch) { display: none; }
 body:has(#puzzle:not([hidden])) :is(#cards, #bag) { display: none; }
-body:has(#inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden]), #shop:not([hidden])) :is(#vital, #aim, #marks, #count, #prey) { visibility: hidden; }
+body:has(#inv:not([hidden]), #bench:not([hidden]), #wardrobe:not([hidden]), #shop:not([hidden])) :is(#vital, #aim, #marks, #count, #prey, #purse) { visibility: hidden; }
 
 /* The computer: one frame for all five puzzles */
 #puzzle { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; --s: min(72px, (100vw - 112px) / 5, (100dvh - 240px) / 4); }
@@ -481,8 +484,8 @@ body:has(#puzzle:not([hidden]), #inv:not([hidden]), #bench:not([hidden]), #hud[h
 .tracks span { position: relative; height: 44px; border: 1px solid var(--hair); overflow: hidden; } .tracks i { position: absolute; inset-block: 0; border-inline: 3px solid #fff; background: #ffffff26; } .tracks u { position: absolute; inset-block: 5px; width: 8px; margin-left: -4px; background: #ffd98a; left: -20px; } .tracks .done i { background: #fff; } .tracks .done u { visibility: hidden; }
 #panel .catch { width: 100%; height: 56px; margin-top: 10px; font-weight: 700; }
 @media (max-height: 560px) { .tracks span { height: 34px; } #panel .catch { height: 48px; margin-top: 6px; } .order { margin-bottom: 8px; } .order span { width: 40px; height: 40px; } #panel .throws button { height: 56px; } }
-#menu[data-mode=hunted] :is(#vsbot, #mapbtn, #powersbtn, #solo), #menu:is([data-phase=play], [data-phase=results]) :is(#modebtn, #bringbtn, #giantbtn) { display: none; }
-#menu[data-mode=hunted]:not([data-phase=results]) #own { margin-bottom: 26px; font-size: 19px; }
+#menu:is([data-mode=hunted], [data-mode=zombies]) :is(#vsbot, #mapbtn, #powersbtn, #solo), #menu:is([data-phase=play], [data-phase=results]) :is(#modebtn, #bringbtn, #giantbtn) { display: none; }
+#menu:is([data-mode=hunted], [data-mode=zombies]):not([data-phase=results]) #own { margin-bottom: 26px; font-size: 19px; }
 #modebtn, #bringbtn, #giantbtn { width: 160px; height: 112px; } @media (max-height: 560px) { #modebtn, #bringbtn, #giantbtn { width: 136px; height: 108px; } } @media (max-width: 560px) { #modebtn, #bringbtn, #giantbtn { width: calc(50% - 8px); } }
 
 #says { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }

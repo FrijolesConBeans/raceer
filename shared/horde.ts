@@ -59,6 +59,11 @@ const rules = () => class Horde extends Hunted {
   protected override pace(c: Mind) { return c.kind === "giant" ? 1 : c.kind === "brute" ? 1.1 : up(Z.pace, this.g.state.round - 1); }
   protected override get bite() { return up(Z.bite, this.g.state.round) * this.level.hit; }
   protected override get ring() { return Z.ring; }
+  private area: Int16Array | null = null; private areaFor = "";
+  /** Everywhere that can be walked to now. */
+  private get open_() { const key = this.g.state.doors.map((d) => (d.lock ? 1 : d.jam ? 2 : 0)).join(""); if (key !== this.areaFor || !this.area) { this.areaFor = key; this.area = this.steps([this.g.world.nearest(this.front)]); } return this.area; }
+  /** Someone squeezed in behind furniture or up against a wall counts as standing on the nearest open floor, so they are never out of reach. */
+  protected override by(q: Player) { const w = this.g.world, i = w.beside(q), open = this.open_; if (open[i] >= 0) return i; const { p } = w.nav(); let best = i, far = 36; for (let k = 0; k < p.length; k++) if (open[k] >= 0) { const d = (p[k].x - q.x) ** 2 + (p[k].z - q.z) ** 2; if (d < far) { far = d; best = k; } } return best; }
   override punch(id: string, weapon: string) { const m = this.g.state; return (list(m.forged.get(id) ?? "").includes(weapon) ? Z.stronger : 1) * (list(m.perks.get(id) ?? "").includes("trigger") ? 1.33 : 1); }
 
   // ---- rounds
@@ -112,17 +117,17 @@ const rules = () => class Horde extends Hunted {
   }
   private born(at: Point, kind: PawnKind) { const id = this.add(at, "hunt", kind), c = this.minds.get(id)!, k = tough(this.g.state.round); c.hp *= k; this.g.state.pawns.get(id)!.hp = Math.min(255, Math.ceil(c.hp)); }
   private pen(): Point | null {
-    const { g } = this, w = g.world, field = this.steps(this.people().filter(([, p]) => p.status === "up").map(([, p]) => w.beside(p))), open = this.steps([w.nearest(this.front)]); // open: someone against a wall can count as the far side of it
+    const { g } = this, w = g.world, field = this.steps(this.people().filter(([, p]) => p.status === "up").map(([, p]) => this.by(p))), open = this.open_;
     const l = this.h.pens.map((s) => { const at = this.point(s); return { at, d: open[w.nearest(at)] < 0 ? -1 : field[w.nearest(at)] }; }).filter((x) => x.d >= 0).sort((a, b) => a.d - b.d); if (!l.length) return null;
     const { at } = l[Math.floor(g.rnd() ** 1.6 * Math.min(l.length, 7))]; return { x: at.x + (g.rnd() - 0.5) * 1.2, y: at.y, z: at.z + (g.rnd() - 0.5) * 1.2 };
   }
 
-  private spots = new Map<string, Point>(); private look = 10;
+  private spots = new Map<string, Point & { n: number }>(); private look = 10;
   /** One that has got stuck somewhere, far from everyone, climbs out of another window, so a round always ends. */
   private stray(dt: number) {
-    if ((this.look -= dt) > 0) return; this.look = 10; const people = this.people(), { doors } = this.g.state, { doors: walls } = this.g.world;
+    if ((this.look -= dt) > 0) return; this.look = 10; const people = this.people();
     for (const [id, c] of this.minds) {
-      const was = this.spots.get(id), far = (q: Point) => Math.hypot(q.x - c.b.x, q.z - c.b.z); this.spots.set(id, { x: c.b.x, y: c.b.y, z: c.b.z }); if (c.hp <= 0 || !was || far(was) > 1 || people.some(([, p]) => far(p) < 7) || this.h.holes.some((n) => doors[n].bar && far({ x: (walls[n].x0 + walls[n].x1) / 2, y: 0, z: (walls[n].z0 + walls[n].z1) / 2 }) < 2.5)) continue;
+      const was = this.spots.get(id), far = (q: Point) => Math.hypot(q.x - c.b.x, q.z - c.b.z), n = was && far(was) < 1 ? was.n + 1 : 0; this.spots.set(id, { x: c.b.x, y: c.b.y, z: c.b.z, n }); if (c.hp <= 0 || !n || (n < 4 && people.some(([, p]) => far(p) < 7)) || (n < 6 && this.g.world.roomAt({ x: c.b.x, y: c.b.y + 0.3, z: c.b.z })?.kind === "den")) continue;
       const at = this.pen(); if (at) { Object.assign(c.b, at, { vx: 0, vz: 0 }); c.node = c.to = -1; c.path = []; c.past.length = 0; }
     }
     for (const id of this.spots.keys()) if (!this.minds.has(id)) this.spots.delete(id);
@@ -201,6 +206,7 @@ const rules = () => class Horde extends Hunted {
   private mend() {
     const { g } = this, m = g.state;
     for (const [id, p] of this.people()) {
+      if (p.secondary === "pistol" && p.ammo[0] < WEAPONS.pistol.magazine) p.ammo[0] = WEAPONS.pistol.magazine; // the 1911 never runs dry, so nobody is ever left with nothing
       const s = g_(g, id); if (p.status === "up") { this.winds.delete(id); if (s.calm > Z.regen[0] && s.hp < p.maxHp) s.hp = Math.min(p.maxHp, s.hp + Z.regen[1] * DT); continue; }
       const has = list(m.perks.get(id) ?? ""); if (!has.includes("wind")) continue; const n = (this.winds.get(id) ?? 0) + DT; this.winds.set(id, n); if (n < Z.wind) continue;
       this.winds.delete(id); m.perks.set(id, has.filter((k) => k !== "wind").join()); Object.assign(p, { status: "up", bleed: 0 }); s.hp = p.hp = 60; s.calm = 0; s.saves = 0; for (const c of this.minds.values()) if (c.hp > 0 && c.kind !== "giant" && Math.hypot(c.b.x - p.x, c.b.z - p.z) < 6) { c.stand = 2.5; c.wind = 0; } /* everything near reels, so it is worth something */ g.emit({ e: "saved", id });

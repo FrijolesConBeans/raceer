@@ -4,7 +4,8 @@ import { hasRoom, nextLevel, smoky, shutDoors, usable } from "../../shared/match
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
 import type { GameEvent } from "../../shared/state.ts";
 import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/items.ts";
-import { DT, HUD, HUMAN, HUNTED, PAWNS, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
+import { price } from "../../shared/horde.ts";
+import { BOOSTS, PERKS, DT, HUD, HUMAN, HUNTED, PAWNS, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
@@ -67,7 +68,8 @@ const PAWN_STANCE = { crouch: false, light: false, gun: "", parts: "", dead: fal
 const PAWN_STEPS: Record<string, [number, number, number]> = { runner: [1.25, 0.7, 20], screamer: [1.25, 0.7, 20], crawler: [0.6, 0.4, 14], brute: [1.5, 1.5, 34], giant: [1.9, 2.6, 70], stalker: [1.3, 0.7, 16] };
 const people = new Map<string, ReturnType<typeof world.avatar>>(), swarm = new Map<string, ReturnType<typeof world.avatar>>();
 const scatter = () => { for (const l of [people, swarm]) { for (const a of l.values()) a.remove(); l.clear(); } };
-const isHunted = () => session?.state.mode === "hunted";
+/** Hunted or Zombies: the small monsters are about. */
+const isHunted = () => !!session && session.state.mode !== "heist";
 // Without a second drawing surface the menu is still a plain painted board made of page elements
 const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("menu")); $("menu").classList.add("lit"); return b; } catch { return null; } })();
 /** Set while the game is in a headset. `putting`: the headset is being put on, so the flat picture waits. */
@@ -186,7 +188,7 @@ function land() {
   settle();
 }
 
-$("practice").onclick = () => soon(chosenMode() === "hunted" ? "bunker" : chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p), chosenBots(), chosenHunt(), kit(), chosenMode(), picked, chosenGiant()); session = p; enter("play"); resume(); });
+$("practice").onclick = () => soon({ hunted: "bunker", zombies: "clinic" }[chosenMode()] ?? chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p), chosenBots(), chosenHunt(), kit(), chosenMode(), () => picked(chosenMode()), chosenGiant()); session = p; enter("play"); resume(); });
 $("solo").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); enter("look"); resume(); });
 $("host").onclick = () => online(null);
 $("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
@@ -254,8 +256,10 @@ setup(canvas, () => playing() && !vr, act, () => isInventoryOpen());
 onSettings((o) => { look.speed = o.sensitivity; look.invert = o.invert; world.setEffect(o.camera === "off" ? 0 : o.camera === "light" ? 0.45 : 1); world.setQuality(o.quality); });
 onKit((k) => { if (mode === "play") session?.ask("kit", k); });
 onModePick((m) => { if (mode === "play") session?.ask("mode", m); });
-const shopped = () => { if (mode === "play") session?.ask("bring", picked()); labelShop(); };
-onShop(() => openShop(shopped, () => {}));
+/** The mode of the room, or the one picked on the menu. */
+const inMode = () => session?.state.mode ?? chosenMode();
+const shopped = () => { if (mode === "play") session?.ask("bring", picked(inMode())); labelShop(); };
+onShop(() => openShop(inMode(), shopped, () => {}));
 onGiantPick((on) => { if (mode === "play") session?.ask("giant", on); });
 onLevelPick((l) => { if (mode === "play") session?.ask("level", l); });
 onBotsPick((n) => { if (mode === "play") session?.ask("bots", n); });
@@ -294,7 +298,7 @@ const at = (id: string, up = 1.2) => { const w = id.startsWith("pawn:") ? sessio
 function happened(e: GameEvent) {
   const s = session!, mine = "id" in e && e.id === s.id, hunter = !!me()?.monster;
   switch (e.e) {
-    case "start": if (isHunted()) { say("Power up four computers, defend them, then take the elevator out"); break; } say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
+    case "start": if (s.state.mode === "zombies") { say("They come in through the boards. Kills earn money, money buys guns and doors"); break; } if (isHunted()) { say("Power up four computers, defend them, then take the elevator out"); break; } say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
     case "shot": {
       const shooter = s.state.players.get(e.id), gun = shooter ? fitted(e.weapon, partsOf(shooter)) : WEAPONS[e.weapon], from = mine ? muzzle() : people.get(e.id)?.muzzle() ?? at(e.id, 1.4), loud = e.weapon === "smg" ? 0 : 1;
       for (const t of e.to) things.shot(from, { x: t[0], y: t[1], z: t[2] }, e.hit && phase() === "play", loud);
@@ -314,6 +318,11 @@ function happened(e: GameEvent) {
     case "rise": { const p = at(`pawn:${e.pawn}`, 0.8); audio.play("creak", p, 1.2, 24); audio.play("snarl", p, 1.3, 30); break; }
     case "squeal": swarm.get(e.pawn)?.hurt(); audio.play("grunt", at(`pawn:${e.pawn}`, 1.4), 0.55, 18); break;
     case "splat": swarm.get(e.pawn)?.hurt(); audio.play("snarl", at(`pawn:${e.pawn}`, 1.2), 0.7, 24); break;
+    // Zombies
+    case "round": if (e.n) { audio.play("growl", { x: body.x + 14, y: 1.6, z: body.z + 9 }, 2.4, 90); audio.own("relay", 0.5); say(e.kind === "crawler" ? `Round ${e.n}. Crawlers, lots of them` : e.kind === "stalker" ? `Round ${e.n}. Stalkers. Stay together` : `Round ${e.n}`); } else { audio.own("solved", 0.45); say(`Round ${s.state.round} is over`); } break;
+    case "buy": if (!mine) { if (e.ok) audio.play("take", at(e.id), 0.6, 14); if (e.ok && e.what === "power") { audio.own("relay", 1); say(`${nameOf(e.id)} turned the power on`); } break; } if (!e.ok) { audio.own("fail", 0.35); break; } audio.own(e.what === "power" ? "relay" : e.what === "door" ? "latch" : "take", e.what === "power" ? 1 : 0.7); say(e.what === "power" ? "The power is on. Perks and the upgrade bench work now" : e.what === "door" ? "Way open" : e.what === "box" ? "Something is coming out" : e.what[0] === "+" ? `${WEAPONS[e.what.slice(1)].name} upgraded` : PERKS[e.what] ? `${PERKS[e.what].name}: ${PERKS[e.what].what.toLowerCase()}` : WEAPONS[e.what]?.name ?? ""); break;
+    case "boost": audio.own("solved", 0.6); say(BOOSTS[e.what].name); break;
+    case "plank": { const d = map.def.doors[e.door]; audio.play("knock", { x: d.at[0], y: d.at[1] + 1.2, z: d.at[2] }, 0.8, 16); break; }
     case "slip": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("fail", 0.5); else audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 0.9, HUNTED.slipNoise); break; }
     case "hunted": news(e.what); break;
     case "bang": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; things.fx.bang(e.kind, p); audio.play("bang", p, e.kind === "flash" ? 2 : 0.6, SOUND.farRange); if (e.kind === "flash" && map.firstHit(world.camera.position, { ...p, y: p.y + 0.3 }, shutDoors(s.state)) >= 1) { const d = world.camera.position.distanceTo(p as any); dazzle = Math.max(dazzle, (hunter ? 1.6 : 0.8) * Math.max(0, 1 - d / 16)); shake(0.5 * Math.max(0, 1 - d / 14)); } break; }
@@ -349,7 +358,7 @@ function happened(e: GameEvent) {
     case "exitsBack": audio.own("door", 0.7); say("The monster is dead. The exits are open again"); break;
     case "vaultCut": say("Vault power lost. Evacuate now"); break;
     case "vaultSealed": audio.play("door", { x: map.def.gates.vault.c[0], y: 1.3, z: map.def.gates.vault.c[2] }, 2, 60); say("The vault is sealed"); break;
-    case "died": { const p = s.state.players.get(e.id); audio.play(p?.monster ? "snarl" : "hurt", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
+    case "died": { if (s.state.mode === "zombies") { audio.play(e.id === "computer" ? "snarl" : "hurt", at(e.id), 0.8, 30); if (e.id === "computer") say("The Alpha is dead"); else if (mine) { died = performance.now(); say(`You're dead. You come back next round if someone lasts`); } else say(`${nameOf(e.id)} is dead until the next round`); break; } const p = s.state.players.get(e.id); audio.play(p?.monster ? "snarl" : "hurt", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
     case "out": if (mine && isHunted()) bank(me()!); say(mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
   }
 }
@@ -381,6 +390,8 @@ function needed(): { at: { x: number; y: number; z: number }; name: string } | n
   return { at, name: map.roomAt({ ...at, y: at.y + 0.5 })?.name ?? "" };
 }
 
+/** How much more money someone needs, in Zombies. */
+const short$ = (cost: number) => { const n = cost - (session?.state.points.get(session.id) ?? 0); return n > 0 ? `. You need ${dollars(n)} more` : ""; };
 /** The line next to the thing you could use. */
 function prompt() {
   const s = session, p = me(); if (!s || !p || isPuzzleOpen()) return "";
@@ -388,8 +399,10 @@ function prompt() {
   if (u.kind === "sabotage") return p.using ? "Keep holding" : `Hold to wreck the ${u.what === "exits" ? "exit" : "vault"} generator`;
   if (u.kind === "terminal") return s.state.terminals[u.spot].kind === "power" ? "Restore the power" : "Use the computer";
   if (u.kind === "save") return p.using ? "Keep holding" : `Hold to save ${nameOf(u.id)}`;
+  if (u.kind === "plank") return p.using ? "Keep holding" : "Hold to put the boards back";
+  if (u.kind === "stall") { const { cost, name, no } = price(s.state, p, u); return no ? `${name}. ${no}` : cost ? `${name}, ${dollars(cost)}${short$(cost)}` : name; }
   if (u.kind === "door") {
-    const d = s.state.doors[u.door]; if (p.using) return "Keep still"; if (d.bar) return p.monster ? "Swing to break the barricade" : "Barricaded"; if (d.jam) return p.monster ? "Something is holding this door" : `Held shut for ${d.jam} s`; if (p.monster) return d.lock ? "Push through to break it down" : "Push through the door"; if (!d.lock) return d.open ? "Shut the door" : "Open the door";
+    const d = s.state.doors[u.door]; if (Number(d.lock) > 0) return p.monster ? "Push through to break it down" : `Open the way, ${dollars(Number(d.lock))}${short$(Number(d.lock))}`; if (p.using) return "Keep still"; if (d.bar) return p.monster ? "Swing to break the barricade" : "Barricaded"; if (d.jam) return p.monster ? "Something is holding this door" : `Held shut for ${d.jam} s`; if (p.monster) return d.lock ? "Push through to break it down" : "Push through the door"; if (!d.lock) return d.open ? "Shut the door" : "Open the door";
     const card = CARDS[d.lock]?.name.toLowerCase(); return p.cards.split(",").includes(d.lock) ? `Unlock with the ${card}` : p.gear.includes("lockpick") ? `Pick the lock, or find a ${card}` : `Locked. Needs a ${card}`;
   }
   if (u.kind === "start") return s.state.countdown ? "Stop the countdown" : "Start the round";
@@ -398,7 +411,7 @@ function prompt() {
   if (u.kind === "ask") { const q = s.state.players.get(u.id)!, name = short(u.id); return q.asks === s.id ? `Let ${name} come with you` : q.follow === s.id ? `Tell ${name} to stop following` : `Ask ${name} to follow you`; }
   if (u.kind === "bench") return "Use the workbench";
   if (u.kind === "look") return "Change your look";
-  if (u.kind === "shop") return s.state.mode === "hunted" ? "Shop, everything is free" : "Shop, for Hunted rounds";
+  if (u.kind === "shop") return s.state.mode === "heist" ? "Shop, for Hunted and Zombies" : "Shop, everything is free";
   if (u.kind === "hide") return "Hide in here";
   if (u.kind === "unhide") return "Climb out";
   if (u.kind === "search") return "Search this hiding place";
@@ -440,7 +453,7 @@ function follow() {
     if (wasPhase && phase() !== "results") audio.hush();
     const first = !wasPhase; wasPhase = phase(); darkUntil = staticUntil = 0; strides.clear(); threat = null; watch = ""; closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); closeShop();
     scatter();
-    if (phase() === "lobby" && isHunted()) s.ask("bring", picked());
+    if (phase() === "lobby" && isHunted()) s.ask("bring", picked(inMode()));
     toggles.crouch = false; toggles.light = true; settle();
     if (phase() === "play") { look.yaw = me()?.yaw ?? 0; look.pitch = 0; if (menu) resume(); }
     else if (phase() === "results") { died = died || performance.now(); setTimeout(() => { if (session === s && phase() === "results") openMenu(); }, 1800); }
@@ -465,7 +478,7 @@ function follow() {
   else if (atMirror && !isWardrobeOpen() && !leftMirror) { clear(); openWardrobe(s.id, wears(s.id), (l) => s.ask("look", l), () => { leftMirror = true; bail = 6; clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); }
   const atShop = p?.using === "shop" && phase() === "lobby" && !menu;
   if (atShop && vr && !leftShop) { leftShop = true; bail = 6; say("The shop only works outside VR. You keep what you picked last"); }
-  else if (atShop && !isShopOpen() && !leftShop) { clear(); openShop(shopped, () => { leftShop = true; bail = 6; clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); }
+  else if (atShop && !isShopOpen() && !leftShop) { clear(); openShop(inMode(), shopped, () => { leftShop = true; bail = 6; clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); }
   else if (!atShop) { leftShop = false; if (isShopOpen() && !menu) closeShop(); }
   if (!atMirror) { leftMirror = false; if (isWardrobeOpen()) closeWardrobe(); }
   if (spot && isPuzzleOpen()) puzzleTime(s.state.terminals[Number(spot.slice(1))].left);
@@ -510,7 +523,7 @@ let loop = 0;
 const flat = () => { cancelAnimationFrame(loop); loop = requestAnimationFrame((now) => { if (vr || putting) return; flat(); frame(now); }); };
 function frame(now: number) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); world.pace((now - last) / 1000); last = now;
-  if (isHunted() || (mode === "none" && chosenMode() === "hunted")) world.fetchHunted();
+  if (isHunted() || (mode === "none" && chosenMode() !== "heist")) world.fetchHunted();
   if (vr) vr.read(dt); else { steady(now); pollPad(dt, playing(), act, aim); }
   follow();
   if (mode !== "none") { left += dt; while (left >= DT) { left -= DT; tickOnce(); } }

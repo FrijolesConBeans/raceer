@@ -232,6 +232,8 @@ export class Hunted {
   protected pace(_c: Mind) { return 1; }
   protected get bite(): number { return this.level.hit; }
   protected get ring(): number { return HUNTED.ring; }
+  /** The grid point to come to for this person. */
+  protected by(q: Player) { return this.g.world.beside(q); }
   /** How much harder this person's shots land. */
   punch(_id: string, _weapon: string) { return 1; }
   start(_p: Player, _id: string) {}
@@ -271,7 +273,7 @@ export class Hunted {
   protected creatures() {
     const { g } = this, m = g.state, w = g.world, env = envFor(m, { monster: true }), shut = env.shut!, { p: grid, next } = w.nav(); let n = 0, hunting = false;
     for (const c of this.minds.values()) if (c.hp > 0 && (c.mode === "hunt" || c.prey)) hunting = true;
-    if ((this.fresh -= DT) <= 0 && (hunting || m.stage === "escape")) { this.fresh = 1.1; this.toPeople = this.steps(this.people().filter(([, q]) => q.hidden < 0).map(([, q]) => w.beside(q))); }
+    if ((this.fresh -= DT) <= 0 && (hunting || m.stage === "escape")) { this.fresh = 1.1; this.toPeople = this.steps(this.people().filter(([, q]) => q.hidden < 0).map(([, q]) => this.by(q))); }
     for (const [id, c] of this.minds) {
       const s = m.pawns.get(id)!, b = c.b, K = PAWNS[c.kind]; n++;
       if (c.hp <= 0 && c.rise > 0) { if ((c.rise -= DT) <= 0) { c.rise = 0; c.rose = true; c.stand = PAWN.stand; c.hp = Math.ceil(K.hp * PAWN.half); s.hp = c.hp; c.angry = 4; c.node = c.to = -1; c.path = []; g.emit({ e: "rise", pawn: id }); } continue; }

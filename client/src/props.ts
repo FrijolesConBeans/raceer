@@ -11,6 +11,8 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import { THINGS } from "../../shared/maps/things.ts";
 import { flatten } from "./flatten.ts";
 import { effects } from "./effects.ts";
+import { plans } from "./plans.ts";
+import { pickups, stands } from "./stands.ts";
 
 type Mats = { metal: THREE.Material };
 
@@ -72,6 +74,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     ...Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [`card:${k}`, () => { const g = new THREE.Group(); g.add(box(0.12, 0.006, 0.18, new THREE.MeshStandardMaterial({ color: c.colour, roughness: 0.4 }), 0, 0.004), box(0.1, 0.002, 0.03, M.linen, 0, 0.008, 0.05), box(0.12, 0.002, 0.024, M.dark, 0, 0.008, -0.06)); return g; }])),
     ...Object.fromEntries(Object.keys(AMMO).map((k, i) => [`ammo:${k}`, () => { const g = new THREE.Group(), long = k === "rifle", d = long ? 0.18 : 0.13; g.add(box(0.13 + (i % 2) * 0.03, 0.08, d, k === "shell" ? M.red : i % 2 ? M.green : M.card, 0, 0.04), box(0.1, 0.004, d * 0.5, M.paper, 0, 0.082)); for (let n = 0; n < 3; n++) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, long ? 0.07 : 0.035, 8), k === "shell" ? M.red : M.brass); c.rotation.z = Math.PI / 2; c.position.set(0.12, 0.008, (n - 1) * 0.03); g.add(c); } return g; }])),
   };
+  Object.assign(shapes, pickups());
   const once = new Map<string, THREE.Object3D>(); let had = 0;
   /** A copy of the thing, joined up the first time it is needed. */
   const shape = (kind: string, parts = "") => { const k = `${kind}|${parts}`; let o = once.get(k); if (!o) { o = flatten(parts ? laid(kind, parts) : (shapes[kind] ?? shapes.phone)()); once.set(k, o); } return o.clone(); };
@@ -90,6 +93,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
   // Everything that depends on the map: big gates that slide up, ordinary doors that swing, signs and generators
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x74776f, roughness: 0.55, metalness: 0.4 }), wood = paint(0x5c4a38, 0.85), tint: Record<string, THREE.Material> = { green: paint(0x4fa35a), blue: paint(0x4a7fc4), yellow: paint(0xd2ad3c), red: paint(0xc0463a), black: paint(0x222226) };
   let w: World, fixed = new THREE.Group(), slabs: { o: THREE.Group; y: number; tall: number }[] = [], signs: ((open: boolean, say?: string) => void)[] = [], gens: Record<string, THREE.MeshBasicMaterial> = {}, swings: { o: THREE.Group; k: number; strip: THREE.Mesh; bar: THREE.Group; jam: THREE.Object3D }[] = [];
+  let shop: ReturnType<typeof stands> | null = null; // what Zombies sells
   let notes: ((m: Match, code: string, host: boolean) => void)[] = [];
   /** A chalkboard on the wall of the hall. */
   const chalk = (at: readonly number[], yaw: number, lines: (m: Match, code: string, host: boolean) => string[], size = 1) => {
@@ -107,7 +111,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     const o = new THREE.Group(); o.position.set(at[0], at[1], at[2]); o.rotation.y = yaw; pane.position.z = 0.03; o.add(pane, box(2.42, 2.42, 0.03, metal, 0, 0, 0)); for (const s of [-1, 1]) o.add(box(0.09, 2.5, 0.09, wood, s * 1.2, 0, 0.03), box(2.5, 0.09, 0.09, wood, 0, s * 1.2, 0.03)); fixed.add(o);
   };
   function load(next: World) {
-    scene.remove(fixed); fixed = new THREE.Group(); scene.add(fixed); w = next; const d = w.def;
+    scene.remove(fixed); fixed = new THREE.Group(); scene.add(fixed); w = next; const d = w.def; fixed.add(plans(w)); shop = stands(w); fixed.add(shop.root);
     fx.clear(); for (const p of pc) scene.remove(p.root); pc.length = 0; for (const o of loot.values()) scene.remove(o); loot.clear();
     notes = d.hall ? [
       chalk(d.hall.map.at, d.hall.map.yaw, (m, _c, host) => [MAPS.find((x) => x.id === m.map)?.name ?? "", m.map === "bunker" ? "A Cold War command post on two floors" : "An abandoned hospital with a basement", "", host ? "Use this board to change the map" : "The host picks the map"]),
@@ -139,7 +143,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     swings = d.doors.map((q) => {
       const o = new THREE.Group(), leaf = box(q.w - 0.06, q.h - 0.04, 0.06, q.lock ? doorMat : wood, q.w / 2, q.h / 2, 0), turn = q.along === "x" ? 0 : -Math.PI / 2;
       o.position.set(q.at[0] - (q.along === "x" ? q.w / 2 : 0), q.at[1], q.at[2] - (q.along === "x" ? 0 : q.w / 2)); o.rotation.y = turn;
-      const strip = box(0.12, 0.2, 0.1, tint[q.lock ?? "black"], q.w - 0.2, 1.1, 0); const solid = new THREE.Group(), edge = q.lock ? doorMat : wood; solid.add(leaf, box(0.05, 0.05, 0.16, metal, q.w - 0.2, 0.95, 0), box(0.1, 0.18, 0.075, metal, q.w - 0.2, 0.98, 0)); for (const y of [0.52, 1.5]) solid.add(box(q.w - 0.5, q.lock ? 0.05 : 0.7, 0.085, edge, q.w / 2 - 0.05, y, 0)); o.add(flatten(solid), strip); strip.visible = !!q.lock; strip.castShadow = false; fixed.add(o);
+      const strip = box(0.12, 0.2, 0.1, tint[q.lock ?? "black"] ?? tint.yellow, q.w - 0.2, 1.1, 0); const solid = new THREE.Group(), edge = q.lock ? doorMat : wood; solid.add(leaf, box(0.05, 0.05, 0.16, metal, q.w - 0.2, 0.95, 0), box(0.1, 0.18, 0.075, metal, q.w - 0.2, 0.98, 0)); for (const y of [0.52, 1.5]) solid.add(box(q.w - 0.5, q.lock ? 0.05 : 0.7, 0.085, edge, q.w / 2 - 0.05, y, 0)); o.add(flatten(solid), strip); strip.visible = !!q.lock; strip.castShadow = false; fixed.add(o);
       const bar = new THREE.Group(), jam = shapes.jammer(); for (const [y, r] of [[0.55, 0.09], [1.15, -0.13], [1.7, 0.06]]) for (const s of [-0.09, 0.09]) { const b = box(q.w + 0.3, 0.17, 0.035, wood, 0, y, s); b.rotation.z = r; bar.add(b); }
       for (const e of [bar, jam]) { e.position.set(...q.at); e.rotation.y = turn; e.visible = false; fixed.add(e); } jam.position.y += 1; return { o, k: 0, strip, bar, jam };
     });
@@ -174,10 +178,12 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
       glow.intensity = near < 400 ? 1.7 : 0;
 
       if (had !== gunsIn) { had = gunsIn; once.clear(); for (const o of loot.values()) scene.remove(o); loot.clear(); } // the real guns have arrived
+      shop?.update(m, dt, now);
       const seen = new Set<string>();
       if (m) m.items.forEach((it, id) => {
         seen.add(id); let o = loot.get(id);
         if (!o) { o = new THREE.Group(); const s = shape(it.kind, WEAPONS[it.kind] ? it.parts : ""); if (["watch", "chain", "ring"].includes(it.kind)) { s.rotation.x = -Math.PI / 2 + 0.2; } o.add(s); const g = new THREE.Sprite(glintMat); g.scale.setScalar(0.3); g.position.y = 0.09; g.name = "glint"; o.add(g); o.position.set(it.x, it.y + 0.04, it.z); o.rotation.y = it.x * 7; loot.set(id, o); scene.add(o); const e = lampAt(w, it.x, it.y + 0.3, it.z); o.traverse((n) => { const q = n as THREE.Mesh; let k = q.material as THREE.MeshStandardMaterial; if (k?.emissive && e > 0) { q.material = k = k.clone(); k.emissive.copy(k.color); k.emissiveIntensity = Math.min(0.2, e * 0.2); } }); }
+        if (it.kind.startsWith("boost:")) { o.rotation.y = now / 700; o.position.y = it.y + 0.05 + Math.sin(now / 400) * 0.06; o.visible = true; o.getObjectByName("glint")!.visible = false; return; }
         const g = o.getObjectByName("glint")!, d = cam.distanceTo(o.position); g.visible = d < 11; o.visible = d < 28; g.scale.setScalar(Math.min(1, d / 5) * (0.12 + 0.16 * Math.max(0, Math.sin(now / 420 + it.x * 3)) ** 6));
       });
       for (const [id, o] of loot) if (!seen.has(id)) { scene.remove(o); loot.delete(id); }
@@ -189,7 +195,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
       });
       const lift = m?.stage === "escape" ? m.exit : -1; signs.forEach((s, i) => (i && i - 1 === lift ? s(m!.lift === "here", { "": "Elevator", called: "On its way", here: "Get on", gone: "Gone" }[m!.lift]) : s(i ? !!out : !!vault)));
       cage.visible = lift >= 0; if (lift >= 0) { const [x0, x1, z0, z1] = w.def.exitAreas[lift], g = w.def.gates.exits[lift]; cage.position.set((x0 + x1) / 2, g.c[1] - g.s[1] / 2, (z0 + z1) / 2); cage.scale.set((x1 - x0 - 0.2) / 2, 1, (z1 - z0 - 0.2) / 2); }
-      swings.forEach((s, i) => { const d = m?.doors[i], base = w.def.doors[i].along === "x" ? 0 : -Math.PI / 2; s.k += ((d?.open ? 1 : 0) - s.k) * Math.min(1, dt * 9); s.o.rotation.y = base + s.k * 1.62; s.strip.visible = !!d?.lock; s.bar.visible = !!d?.bar; s.jam.visible = !!d?.jam; s.o.visible = !d?.broken; });
+      swings.forEach((s, i) => { const d = m?.doors[i], base = w.def.doors[i].along === "x" ? 0 : -Math.PI / 2; s.k += ((d?.open ? 1 : 0) - s.k) * Math.min(1, dt * 9); s.o.rotation.y = base + s.k * 1.62; const boards = w.def.doors[i].lock === "boards"; s.strip.visible = !!d?.lock; s.bar.visible = !!d?.bar && !boards; s.jam.visible = !!d?.jam; s.o.visible = !d?.broken && !boards; });
       const wreck = (k: "exits" | "vault") => { let busy = false; m?.players.forEach((p) => { if (p.using === `g:${k}`) busy = true; }); return busy; };
       gens.exits.color.set(m?.exits === "sealed" ? 0x3a0d08 : wreck("exits") && now % 300 < 150 ? 0xff4a2e : 0x7be08a);
       gens.vault.color.set(m?.vault === "sealed" || m?.vault === "closing" ? 0x3a0d08 : wreck("vault") && now % 300 < 150 ? 0xff4a2e : 0x7be08a);
