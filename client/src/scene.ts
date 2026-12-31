@@ -13,7 +13,7 @@ import { havePawn, loadPawn, pawnBody } from "./pawnbody.ts";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 export function build(canvas: HTMLCanvasElement) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: /OculusBrowser|Quest/.test(navigator.userAgent), /* only a headset draws straight to its screens, and thin sights shimmer there without it */ powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -157,6 +157,7 @@ export function build(canvas: HTMLCanvasElement) {
           holds.visible = armed && !o.busy; lamp.visible = !armed && !o.dead && !o.down && !o.busy; v.pitch = p.pitch; v.swing = swing; v.flinch = flinch; v.fall = fall; Object.assign(st, o); st.gun = armed ? held : ""; st.long = armed && gunModel(held).long; st.front = armed ? gunModel(held).front : null;
           // The hall has a mirror, which shows what is behind you
           let seen = self || !!place?.def.hall;
+          if (!seen && renderer.xr.isPresenting) seen = true; // a headset sees wider than this camera
           if (!seen) { camera.updateMatrixWorld(); sight.setFromProjectionMatrix(lensed.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); around.center.set(p.x, p.y + (giant ? 1.7 : 1), p.z); around.radius = giant ? 3.5 : 2.5; seen = sight.intersectsSphere(around); }
           owed += dt; if (seen && (away || ++beat >= (self ? 1 : far > 400 ? (low2 ? 3 : 2) : low2 && far > 144 ? 2 : 1))) { pose(); beat = 0; }
           away = !seen;
@@ -184,6 +185,7 @@ export function build(canvas: HTMLCanvasElement) {
   let scale = most(), slow = 0, fast = 0, cuts = 0;
   const lens = () => { const base = camera.aspect < 1 ? 88 : 75; camera.fov = (Math.atan(Math.tan((base * Math.PI) / 360) / zoom) * 360) / Math.PI; camera.updateProjectionMatrix(); };
   const size = () => {
+    if (renderer.xr.isPresenting) return; // the headset decides
     renderer.setPixelRatio(scale); renderer.setSize(innerWidth, innerHeight, false); film.size(innerWidth, innerHeight, scale);
     camera.aspect = innerWidth / innerHeight; lens();
     eye.aspect = camera.aspect; eye.updateProjectionMatrix();
@@ -192,7 +194,7 @@ export function build(canvas: HTMLCanvasElement) {
   const cut = () => { cuts++; film.edges(cuts > 1 ? 0 : cuts ? 2 : 4); const px = cuts > 1 ? 512 : 1024; if (beam.shadow.mapSize.x !== px) { beam.shadow.mapSize.set(px, px); beam.shadow.map?.dispose(); beam.shadow.map = null as any; } };
   const setQuality = (q: Quality) => { quality = q; cuts = q === "fast" ? 1 : -1; cut(); scale = most(); slow = fast = 0; size(); };
   const pace = (dt: number) => {
-    if (dt > 0.2 || quality === "sharp") return;
+    if (dt > 0.2 || quality === "sharp" || renderer.xr.isPresenting) return;
     if (dt > 1 / 42) { slow += dt; fast = 0; } else { fast += dt; slow = Math.max(0, slow - dt); }
     if (slow > 1.5) { slow = 0; if (cuts < 2) cut(); else if (scale > least()) { scale = Math.max(least(), scale * 0.87); size(); } }
     if (fast > 14 && scale < most()) { scale = Math.min(most(), scale * 1.12); fast = 0; size(); }
@@ -203,12 +205,13 @@ export function build(canvas: HTMLCanvasElement) {
   const things = props(scene, { metal }, () => (cuts > 1 ? 3 : cuts > 0 ? 2 : 1));
   const fog = scene.fog as THREE.FogExp2; let shine = 0, gloom = 1, spill = 1, tick = 0;
   /** Flying turns the work lights on and takes the ceilings off once you're above them. The monster sees in the dark. */
-  const draw = (view: "human" | "monster" | "fly", hands = true) => {
+  const draw = (view: "human" | "monster" | "fly", hands = true, headset?: THREE.Camera) => {
     ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.07; fog.density = view === "fly" ? 0 : view === "monster" ? 0.02 : 0.03;
     building?.update(camera.position, view === "fly", tick, performance.now());
     lit.sort((a, b) => a.d - b.d);
     beams.forEach((l, i) => { const o = lit[i]; l.intensity = o ? 46 : 0; if (!o) return; const c = Math.cos(o.pitch), ray = { x: o.x - Math.sin(o.yaw) * c * 24, y: o.y + Math.sin(o.pitch) * 24, z: o.z - Math.cos(o.yaw) * c * 24 }; l.distance = Math.max(2, place!.firstHit(o, ray, shut) * 24 + 2.2); /* a friend's beam stops at the wall it hits */ l.position.set(o.x, o.y, o.z); l.target.position.set(o.x - Math.sin(o.yaw) * c * 5, o.y + Math.sin(o.pitch) * 5, o.z - Math.cos(o.yaw) * c * 5); });
     lit.length = 0;
+    if (headset) { shine = place ? lampAt(place, camera.position.x, camera.position.y, camera.position.z, building?.power.lamp) * gloom : 0; return renderer.render(scene, headset); } // no camcorder and no separate hands
     const lum = view === "human" && place ? lampAt(place, camera.position.x, camera.position.y, camera.position.z, building?.power.lamp) * gloom : 0.6; shine += (lum - shine) * 0.08;
     const held = view === "human" ? Math.min(1, beam.intensity / 50) : 1; spill += (held - spill) * 0.15; // your own hands only show by the room's light and what your flashlight throws back
     front.environmentIntensity = 0.015 + spill * 0.085 + shine * 0.5; key.intensity = 0.03 + spill * 0.2 + shine * 0.85; fill.intensity = 0.02 + spill * 0.1 + shine * 0.32; blink.intensity = flash.intensity * 0.06;
@@ -227,7 +230,7 @@ export function build(canvas: HTMLCanvasElement) {
   const reach = () => Math.min(0.27, 0.27 * camera.aspect);
 
   return {
-    renderer, load, prepare, ready, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, haveBody: (monster: boolean, kind = "") => (kind === "pawn" ? havePawn() : kind === "alpha" ? haveAlpha() : haveBody(monster)),
+    renderer, scene, beams, get shine() { return shine; }, load, prepare, ready, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, haveBody: (monster: boolean, kind = "") => (kind === "pawn" ? havePawn() : kind === "alpha" ? haveAlpha() : haveBody(monster)),
     /** Hunted's two monsters are only fetched by people who play it. */
     fetchHunted: () => { if (!asked) { asked = true; loadPawn().then(() => { for (const k of Object.keys(PAWNS)) stock(k); /* shapes each kind now, not mid-fight */ }).catch((e) => console.warn("Pawns stay plain:", e)); loadAlpha().then(() => stock("alpha")).catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */

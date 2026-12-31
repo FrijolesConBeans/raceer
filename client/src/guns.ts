@@ -133,7 +133,7 @@ export const gunCopy = (kind: string, parts = "", fine = false) => { const k = `
 
 const glove = new THREE.MeshStandardMaterial({ color: 0x4a443b, roughness: 0.95 }), cloth = new THREE.MeshStandardMaterial({ color: 0x2f3a38, roughness: 1 });
 /** A gloved fist wrapped around something upright. side: 1 for the right hand. */
-function fist(side: number, across = false) {
+export function fist(side: number, across = false) {
   const g = new THREE.Group();
   for (let i = 0; i < 4; i++) { const f = new THREE.Mesh(new THREE.CapsuleGeometry(0.0118, 0.036, 3, 8), glove); if (across) { f.rotation.z = Math.PI / 2 - 0.2; f.position.set(-side * 0.006, 0.0, -0.034 + i * 0.022); } else { f.rotation.z = Math.PI / 2; f.position.set(side * 0.005, -0.012 - i * 0.0185, -0.024 + i * 0.004); f.rotation.y = side * 0.25; } g.add(f); }
   const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.045, 4, 10), glove); if (across) { palm.rotation.x = Math.PI / 2; palm.position.set(side * 0.018, -0.018, 0); } else { palm.rotation.x = 0.25; palm.position.set(side * 0.014, -0.04, 0.018); }

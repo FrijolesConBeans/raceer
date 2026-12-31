@@ -1,10 +1,12 @@
 // Movement, shared by the server (which decides) and the browser (which predicts).
-import { DT, HEALTH, HUMAN, MONSTER, POWER, POWERS } from "./tuning.ts";
+import { DT, GUN, HEALTH, HUMAN, MONSTER, POWER, POWERS } from "./tuning.ts";
 import { SKIN, type Solid, type World } from "./world.ts";
 
 export const SPRINT = 1, CROUCH = 2, LIGHT = 4, FLY = 8, FIRE = 16, USE = 32, RELOAD = 64, LUNGE = 128, SNEAK = 256, AIM = 512, SWAP = 1024, HEAL = 2048, GEAR = 4096;
 
-export type Input = { seq: number; mx: number; mz: number; yaw: number; pitch: number; buttons: number; at?: number };
+/** From a headset only: which way the barrel points (yaw, pitch) and where the gun is, in metres from the eye. */
+export type Aim = [yaw: number, pitch: number, x: number, y: number, z: number];
+export type Input = { seq: number; mx: number; mz: number; yaw: number; pitch: number; buttons: number; at?: number; aim?: Aim };
 export type Body = {
   x: number; y: number; z: number; // feet
   vx: number; vy: number; vz: number;
@@ -38,7 +40,14 @@ export function cleanInput(v: any): Input | null {
   if (![mx, mz, yaw, pitch].every(Number.isFinite)) return null;
   const len = Math.hypot(mx, mz);
   if (len > 1) { mx /= len; mz /= len; }
-  return { seq, mx, mz, yaw: yaw % (Math.PI * 2), pitch: Math.max(-1.5, Math.min(1.5, pitch)), buttons, at: Number.isFinite(v.at) ? v.at : 0 };
+  const i: Input = { seq, mx, mz, yaw: yaw % (Math.PI * 2), pitch: Math.max(-1.5, Math.min(1.5, pitch)), buttons, at: Number.isFinite(v.at) ? v.at : 0 }, aim = cleanAim(v.aim);
+  if (aim) i.aim = aim; return i;
+}
+/** A gun can be no further from the eye than an arm is long. */
+function cleanAim(v: unknown): Aim | null {
+  if (!Array.isArray(v) || v.length !== 5 || !v.every(Number.isFinite)) return null;
+  const [yaw, pitch, x, y, z] = v as Aim, far = Math.hypot(x, y, z), k = far > GUN.reach ? GUN.reach / far : 1;
+  return Number.isFinite(far) ? [yaw % (Math.PI * 2), Math.max(-1.5, Math.min(1.5, pitch)), x * k, y * k, z * k] : null;
 }
 
 // The building is made of straight boxes, so a player is an upright box too and collision is simple overlap tests.

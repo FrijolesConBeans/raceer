@@ -102,7 +102,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
   const mirror = (at: readonly number[], yaw: number) => {
     if (!pane) {
       pane = new Reflector(new THREE.PlaneGeometry(2.3, 2.3), { textureWidth: 1024, textureHeight: 576, color: 0x74797a, multisample: 2 }); const paintIt = pane.onBeforeRender;
-      pane.onBeforeRender = (r, s, c, ...rest) => { const g = pane!, far = c.position.distanceTo(g.getWorldPosition(new THREE.Vector3())); if (far > 12 || turn++ % pace()) return; g.getReflectionCamera(c).layers.enable(1); paintIt.call(g, r, s, c, ...rest); };
+      pane.onBeforeRender = (r, s, c, ...rest) => { if (r.xr.isPresenting) return; const g = pane!, far = c.position.distanceTo(g.getWorldPosition(new THREE.Vector3())); if (far > 12 || turn++ % pace()) return; g.getReflectionCamera(c).layers.enable(1); paintIt.call(g, r, s, c, ...rest); };
     }
     const o = new THREE.Group(); o.position.set(at[0], at[1], at[2]); o.rotation.y = yaw; pane.position.z = 0.03; o.add(pane, box(2.42, 2.42, 0.03, metal, 0, 0, 0)); for (const s of [-1, 1]) o.add(box(0.09, 2.5, 0.09, wood, s * 1.2, 0, 0.03), box(2.5, 0.09, 0.09, wood, 0, s * 1.2, 0.03)); fixed.add(o);
   };

@@ -1,7 +1,8 @@
 // Player settings, kept in this browser, and the card that changes them. Every control is a plain button so a controller can reach it.
 import { icon } from "./icons.ts";
+import { nudge, STOCK, stockWords, type Stock } from "./stock.ts";
 
-export type Settings = {
+export type Settings = Stock & {
   sensitivity: number; // multiplies look speed, 0.25 to 3
   assist: boolean; // controller aim assist
   invert: boolean; // look up and down the other way
@@ -9,15 +10,18 @@ export type Settings = {
   quality: "auto" | "sharp" | "fast";
   calm: boolean; // less motion
   volume: number; // 0 to 1
+  vrTurn: "snap" | "smooth"; vrHand: "right" | "left"; // the hand that holds the gun
 };
 const KEY = "below.settings";
-export const settings: Settings = { sensitivity: 1, assist: true, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9 };
+export const settings: Settings = { sensitivity: 1, assist: true, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9, vrTurn: "snap", vrHand: "right", stockUp: 0, stockSide: 0, stockOut: 0, stockTilt: 0, stockAngle: 0, stockRoll: 0 };
 // Storage can be blocked (private windows, school machines); the defaults still work
 try { const old = JSON.parse(localStorage.getItem(KEY) ?? "{}"); for (const k of Object.keys(settings) as (keyof Settings)[]) if (typeof old[k] === typeof settings[k]) (settings as Record<string, unknown>)[k] = old[k]; } catch {}
 
 const listeners: ((s: Settings) => void)[] = [];
 /** fn runs now and after every change. */
 export function onSettings(fn: (s: Settings) => void) { listeners.push(fn); fn(settings); }
+/** Changes one from somewhere other than this card, and keeps it. */
+export function change<K extends keyof Settings>(k: K, v: Settings[K]) { settings[k] = v; save(); draw(); }
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {}
   document.body.classList.toggle("calm", settings.calm);
@@ -26,9 +30,9 @@ function save() {
 
 const box = document.getElementById("settings")!, volume = document.getElementById("volume") as HTMLInputElement | null;
 type Choice = [label: string, on: () => boolean, apply: () => void];
-type Row = [name: string, choices: Choice[], value?: () => string];
+type Row = [name: string, choices: Choice[], value?: () => string, vr?: boolean];
 const step = (k: "sensitivity" | "volume", by: number, lo: number, hi: number) => () => { settings[k] = Math.round(Math.max(lo, Math.min(hi, settings[k] + by)) * 100) / 100; };
-const pick = <K extends "assist" | "invert" | "camera" | "quality" | "calm">(k: K, label: string, v: Settings[K]): Choice => [label, () => settings[k] === v, () => { settings[k] = v; }];
+const pick = <K extends "assist" | "invert" | "camera" | "quality" | "calm" | "vrTurn" | "vrHand">(k: K, label: string, v: Settings[K]): Choice => [label, () => settings[k] === v, () => { settings[k] = v; }];
 const ROWS: Row[] = [
   ["Look sensitivity", [["minus", () => false, step("sensitivity", -0.25, 0.25, 3)], ["plus", () => false, step("sensitivity", 0.25, 0.25, 3)]], () => `${Math.round(settings.sensitivity * 100)}%`],
   ["Controller aim assist", [pick("assist", "Off", false), pick("assist", "On", true)]],
@@ -37,6 +41,11 @@ const ROWS: Row[] = [
   ["Picture quality", [pick("quality", "Auto", "auto"), pick("quality", "Sharp", "sharp"), pick("quality", "Fast", "fast")]],
   ["Reduce motion", [pick("calm", "Off", false), pick("calm", "On", true)]],
   ["Volume", [["minus", () => false, step("volume", -0.1, 0, 1)], ["plus", () => false, step("volume", 0.1, 0, 1)]], () => `${Math.round(settings.volume * 100)}%`],
+  // Only shown where there is a headset. The same numbers can be set inside it, with the gun in your hands
+  ["VR turning", [pick("vrTurn", "Snap", "snap"), pick("vrTurn", "Smooth", "smooth")], undefined, true],
+  ["VR gun hand", [pick("vrHand", "Right", "right"), pick("vrHand", "Left", "left")], undefined, true],
+  ...STOCK.map(({ key, name }): Row => [`Gunstock: ${name.toLowerCase()}`, [["minus", () => false, () => { settings[key] = nudge(key, settings[key], -1); }], ["plus", () => false, () => { settings[key] = nudge(key, settings[key], 1); }]], () => stockWords(key, settings[key]), true]),
+  ["Gunstock", [["Reset", () => false, () => { for (const { key } of STOCK) settings[key] = 0; }]], undefined, true],
 ];
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}) => Object.assign(document.createElement(tag), props);
@@ -44,8 +53,8 @@ const card = el("div", { className: "card" }), updates: (() => void)[] = [];
 const draw = () => updates.forEach((u) => u());
 const close = el("button", { type: "button", className: "close", ariaLabel: "Close settings", innerHTML: icon("close"), onclick: () => closeSettings() });
 card.append(el("h2", { textContent: "Settings" }), close);
-for (const [name, choices, value] of ROWS) {
-  const row = el("div", { className: "row", role: "group", ariaLabel: name }), set = el("div", { className: "set" }), out = value ? el("output") : null;
+for (const [name, choices, value, vr] of ROWS) {
+  const row = el("div", { className: vr ? "row vr" : "row", role: "group", ariaLabel: name }), set = el("div", { className: "set" }), out = value ? el("output") : null;
   choices.forEach(([label, on, apply], i) => {
     const stepper = label === "minus" || label === "plus";
     const b = el("button", { type: "button", onclick: () => { apply(); save(); draw(); if (name === "Volume" && volume) { volume.value = String(settings.volume); volume.dispatchEvent(new Event("input")); } } });

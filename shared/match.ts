@@ -62,6 +62,14 @@ function moveHuman(env: Env, p: Player, i: Input): Env {
 export const shutDoors = (m: Match): Solid[] => envFor(m, { monster: false }).shut!;
 export const eyeOf = (p: { x: number; y: number; z: number; crouch: boolean; monster: boolean }): Point => ({ x: p.x, y: p.y + (p.monster ? MONSTER.standEye : p.crouch ? HUMAN.crouchEye : HUMAN.standEye), z: p.z });
 
+/** Where a shot starts and which way it goes. Everyone shoots from the eye along their view, except in a headset, where it is the gun's own barrel. A hand put through a wall stays on this side of it. */
+export function gunLine(w: World, eye: Point, i: Input, shut: Solid[]): { a: Point; yaw: number; pitch: number } {
+  if (!i.aim) return { a: eye, yaw: i.yaw, pitch: i.pitch };
+  const [yaw, pitch, x, y, z] = i.aim, far = Math.hypot(x, y, z); if (far < 0.01) return { a: eye, yaw, pitch };
+  const past = 1 + 0.05 / far, t = w.firstHit(eye, { x: eye.x + x * past, y: eye.y + y * past, z: eye.z + z * past }, shut), k = t < 1 ? Math.max(0, t * past - 0.05 / far) : 1;
+  return { a: { x: eye.x + x * k, y: eye.y + y * k, z: eye.z + z * k }, yaw, pitch };
+}
+
 export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: number } | { kind: "sabotage"; what: "exits" | "vault" } | { kind: "save"; id: string }
   | { kind: "repair"; spot: number } | { kind: "lift" } | { kind: "start" } | { kind: "look" } | { kind: "shop" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string };
 /** Still in the building: standing or down. */
@@ -669,7 +677,7 @@ export class Game {
     const k = gunSlot(slot);
     if (pressed & RELOAD) this.reload(id, p, seat, w, k);
     if (!(i.buttons & FIRE) || (!w.auto && !(pressed & FIRE))) return;
-    if (!p.mags[k]) { if (pressed & FIRE && !seat.reload && !this.reload(id, p, seat, w, k)) this.emit({ e: "dry", id }); return; }
+    if (!p.mags[k]) { if (pressed & FIRE && !seat.reload && (i.aim || !this.reload(id, p, seat, w, k))) this.emit({ e: "dry", id }); return; } // in a headset the hands reload, never the trigger
     if (seat.reload) { if (!w.each) return; seat.reload = 0; p.reloading = 0; } // shells already in can be fired
     if (seat.wait > 1e-9) return;
     // Carrying the remainder keeps the true rate even though time moves in ticks
@@ -709,7 +717,7 @@ export class Game {
   }
 
   private shoot(id: string, p: Player, i: Input, weapon: string, w: Weapon) {
-    const m = this.state, a = eyeOf(p), range = Math.min(130, w.far * 2), spread = p.aiming ? w.aim : w.hip, shut = shutDoors(m);
+    const m = this.state, range = Math.min(130, w.far * 2), spread = p.aiming ? w.aim : w.hip, shut = shutDoors(m), { a, yaw: yaw0, pitch: pitch0 } = gunLine(this.world, eyeOf(p), i, shut);
     // Check against where everyone was on the shooter's screen, up to a third of a second ago
     const then = Math.max(m.tick - GUN.rewind, Math.min(m.tick, i.at || m.tick)), targets: { id: string; monster: boolean; box: Solid; head: number }[] = [];
     const range0 = m.phase === "lobby", boards = range0 ? this.world.def.props.filter((o) => o.kind === "target").map(({ at: [x, y, z] }): Solid => ({ x0: x - 0.23, x1: x + 0.23, y0: y + 1, y1: y + 1.7, z0: z - 0.03, z1: z + 0.03 })) : []; let struck = false;
@@ -723,7 +731,7 @@ export class Game {
     const to: Spot[] = [], harm = new Map<string, number>();
     for (let n = 0; n < w.pellets; n++) {
       const off = spread * Math.sqrt(this.rnd()), turn = this.rnd() * Math.PI * 2;
-      const pitch = i.pitch + off * Math.sin(turn), yaw = i.yaw + (off * Math.cos(turn)) / Math.cos(i.pitch), c = Math.cos(pitch);
+      const pitch = pitch0 + off * Math.sin(turn), yaw = yaw0 + (off * Math.cos(turn)) / Math.cos(pitch0), c = Math.cos(pitch);
       const b = { x: a.x - Math.sin(yaw) * c * range, y: a.y + Math.sin(pitch) * range, z: a.z - Math.cos(yaw) * c * range };
       let t = this.world.firstHit(a, b, shut), who: (typeof targets)[number] | null = null;
       for (const q of targets) { const at = enters(q.box, a, b); if (at >= 0 && at < t) { t = at; who = q; } }

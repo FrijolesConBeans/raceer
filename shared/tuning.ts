@@ -129,6 +129,7 @@ export const SOUND = {
 export const GUN = {
   headshot: 1.25,
   aimSlow: 0.6, // walking speed while aiming
+  reach: 0.9, // metres: how far from the eye a gun held in VR can be
   draw: 0.35, // seconds before a gun can fire after switching to it
   rewind: 20, // ticks: how far back a shot may look for what the shooter saw
 };
