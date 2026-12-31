@@ -3,6 +3,7 @@ import { icon } from "./icons.ts";
 
 export type Settings = {
   sensitivity: number; // multiplies look speed, 0.25 to 3
+  assist: boolean; // controller aim assist
   invert: boolean; // look up and down the other way
   camera: "off" | "light" | "full"; // strength of the camcorder effect
   quality: "auto" | "sharp" | "fast";
@@ -10,7 +11,7 @@ export type Settings = {
   volume: number; // 0 to 1
 };
 const KEY = "below.settings";
-export const settings: Settings = { sensitivity: 1, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9 };
+export const settings: Settings = { sensitivity: 1, assist: true, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9 };
 // Storage can be blocked (private windows, school machines); the defaults still work
 try { const old = JSON.parse(localStorage.getItem(KEY) ?? "{}"); for (const k of Object.keys(settings) as (keyof Settings)[]) if (typeof old[k] === typeof settings[k]) (settings as Record<string, unknown>)[k] = old[k]; } catch {}
 
@@ -27,9 +28,10 @@ const box = document.getElementById("settings")!, volume = document.getElementBy
 type Choice = [label: string, on: () => boolean, apply: () => void];
 type Row = [name: string, choices: Choice[], value?: () => string];
 const step = (k: "sensitivity" | "volume", by: number, lo: number, hi: number) => () => { settings[k] = Math.round(Math.max(lo, Math.min(hi, settings[k] + by)) * 100) / 100; };
-const pick = <K extends "invert" | "camera" | "quality" | "calm">(k: K, label: string, v: Settings[K]): Choice => [label, () => settings[k] === v, () => { settings[k] = v; }];
+const pick = <K extends "assist" | "invert" | "camera" | "quality" | "calm">(k: K, label: string, v: Settings[K]): Choice => [label, () => settings[k] === v, () => { settings[k] = v; }];
 const ROWS: Row[] = [
   ["Look sensitivity", [["minus", () => false, step("sensitivity", -0.25, 0.25, 3)], ["plus", () => false, step("sensitivity", 0.25, 0.25, 3)]], () => `${Math.round(settings.sensitivity * 100)}%`],
+  ["Controller aim assist", [pick("assist", "Off", false), pick("assist", "On", true)]],
   ["Invert look", [pick("invert", "Off", false), pick("invert", "On", true)]],
   ["Camera effect", [pick("camera", "Off", "off"), pick("camera", "Light", "light"), pick("camera", "Full", "full")]],
   ["Picture quality", [pick("quality", "Auto", "auto"), pick("quality", "Sharp", "sharp"), pick("quality", "Fast", "fast")]],

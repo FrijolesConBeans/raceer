@@ -180,7 +180,7 @@ export type Style = keyof typeof STYLES;
 /** What the host's choice changes. hit: damage. wits: how often it notices a clue. district: seconds between rough ideas of where the busy part is. rest: seconds it leaves people alone after losing them, so a round has quiet parts. guess: how often it works out where you were heading. */
 export const LEVELS = {
   easy: { name: "Easy", hit: 0.65, see: 0.7, react: 0.85, afterHit: 4.2, headStart: 60, burst: 0.8, breather: 1.35, wits: 0.12, rest: 75, district: 150, forget: 0.65, search: 0.7 },
-  normal: { name: "Normal", hit: 1, see: 1, react: 0.5, afterHit: 3.4, headStart: 45, burst: 1, breather: 1, wits: 0.4, rest: 50, district: 100, forget: 0.9, search: 1 },
+  normal: { name: "Normal", hit: 0.9, see: 1, react: 0.5, afterHit: 3.8, headStart: 45, burst: 1, breather: 1, wits: 0.4, rest: 50, district: 100, forget: 0.9, search: 1 },
   hard: { name: "Hard", hit: 1.2, see: 1.25, react: 0.3, afterHit: 1.9, headStart: 30, burst: 1.35, breather: 0.75, wits: 0.8, rest: 24, district: 70, forget: 1.2, search: 1.3 },
 } as const;
 export type Level = keyof typeof LEVELS;

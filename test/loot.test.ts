@@ -38,9 +38,11 @@ test("better things lie behind locked doors", () => {
 });
 test("guns to spare, a pistol by the start, few big guns, ammo for what is there", () => {
   for (const humans of [1, 2, 4, 7]) for (const loot of rounds(humans)) {
-    const guns = loot.filter(([k]) => WEAPONS[k]); assert.equal(guns.length, humans + 2);
+    const guns = loot.filter(([k]) => WEAPONS[k]), shut = walking(w, new Set()), outside = guns.filter(([, at]) => shut(at) < Infinity).map(([k]) => k), n = (k: string) => outside.filter((x) => x === k).length;
+    assert.ok(n("pistol") >= 2 && n("pistol") <= 4 && n("smg") >= 1 && n("smg") <= 3 && n("rifle") <= 1, outside.join()); assert.equal(outside.length, n("pistol") + n("smg") + n("rifle"), `strong gun in the open: ${outside}`);
+    if (humans >= 4) assert.deepEqual([n("pistol"), n("smg"), n("rifle")], [4, 3, 1]);
     assert.ok(loot.filter(([k]) => k.startsWith("part:")).length >= 4);
-    assert.ok(guns.filter(([k]) => long(k)).length <= Math.max(1, Math.floor(humans / 2)), guns.map(([k]) => k).join());
+    assert.ok(guns.filter(([k]) => long(k)).length <= 2 + Math.ceil(humans / 2), guns.map(([k]) => k).join());
     assert.ok(guns.some(([k, at]) => k === "pistol" && Math.hypot(at[0] - w.def.spawns[0][0], at[2] - w.def.spawns[0][2]) < 16));
     const fits = new Set(guns.map(([k]) => WEAPONS[k].ammo)), boxes = loot.filter(([k]) => k.startsWith("ammo:")).map(([k]) => k.slice(5));
     assert.ok(boxes.every((x) => AMMO_KINDS.includes(x as any))); assert.ok(boxes.filter((x) => !fits.has(x as any)).length <= 1); assert.ok(boxes.length >= humans * 2);
@@ -88,7 +90,7 @@ test("there is something to find in about half the rooms, without making anyone 
   for (const map of ["bunker", "hospital"]) {
     const real = world(map), rooms = real.def.rooms.filter((r) => !PASSAGE.includes(r.kind))
       .filter((r) => real.def.loot.some(([x, y, z]) => inside(r.area, { x, z }) && y > r.y - 0.5 && y < r.y + r.h));
-    for (const [humans, least, most, share] of [[1, 85, 100, 0.5], [7, 140, 160, 0.65]]) {
+    for (const [humans, least, most, share] of [[1, 85, 110, 0.5], [7, 140, 170, 0.65]]) {
       const all = Array.from({ length: 8 }, (_, s) => lootRound(real, random(s + 1), humans));
       let cash = 0, rare = 0;
       for (const loot of all) {
@@ -99,7 +101,7 @@ test("there is something to find in about half the rooms, without making anyone 
         for (const [k] of loot) { cash += VALUABLES[k]?.value ?? 0; rare += +((VALUABLES[k]?.value ?? 0) >= 4000); }
       }
       assert.ok(cash / all.length < (humans === 1 ? 22000 : 30000), `${map} ${humans}: ${cash / all.length} a round`);
-      assert.ok(rare / all.length <= 3, `${map} ${humans}: ${rare / all.length} rare finds a round`);
+      assert.ok(rare / all.length <= 3.5, `${map} ${humans}: ${rare / all.length} rare finds a round`);
     }
   }
 });

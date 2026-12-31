@@ -3,10 +3,13 @@
 Version 2 is on `below` and deploys to Render (https://below-i0n4.onrender.com). hobby.stavotests.com is a separate copy that has to be refreshed by hand.
 
 **In:** two maps (bunker, hospital), key cards and locked doors, armories with workbenches and 12 gun parts, 8 guns, bag, healing, vests, down and rescue, hiding, barricades, jammers, flashbangs, smoke, sensors, 6 puzzles, 9 monster powers, camcorder look, plain in-round screen, settings, phones sideways only.
-**Checked:** 143 tests, two browsers online, solo on both maps, phone size 844x390 with touch. Automatic players: about half escape, 9 to 14 minute rounds (few rounds, `npx tsx tools/balance.ts`).
+**Checked:** 151 tests, two browsers online, solo on both maps, phone size 844x390 with touch. Automatic players: about half escape, 9 to 14 minute rounds (few rounds, `npx tsx tools/balance.ts`).
 **Not checked:** a real phone, a real controller, a school laptop, 8 real people, frame rate on real hardware.
 **Waiting hall (shared/maps/lobby.ts):** online rooms wait in a hall with a gun counter, workbench, shooting range and two boards. The host starts the round and picks the map, at the boards or from the menu. Nothing from the hall comes into the round. Playing alone skips it.
 **Computer monster (shared/bot.ts, STYLES and LEVELS in tuning.ts):** a random style each round (stalker, ambusher, chaser, prowler), kept secret. It learns hiding habits, notices opened doors, working computers, missing loot and flashlight beams, dodges gunfire, prefers people on their own, and goes away for a while after losing someone. The host picks easy, normal or hard. Scripted players alone (36 to 40 rounds): easy 61% out, normal 36%, hard 30%. Scripted groups of 3 on the hospital mostly run out of time, with the old monster too, so that number says little.
+**Loose guns (shared/loot.ts):** outside locked rooms 2 to 4 pistols, 1 to 3 SMGs and 0 or 1 assault rifle, the most of each with 4 or more humans. Strong guns only behind red doors.
+**Aim assist:** controller only, `steady()` in client/src/main.ts, on by default, in Settings. Not through walls or smoke.
+**Audio:** Gus has ChatGPT working on it (client/src/audio.ts, client/public/audio/). Fetch before editing, don't overwrite it.
 **Not built yet:** voice chat and radio, Quaternius people, searchable drawers, slide and vault moves, saved gun builds.
 **Where things are:** TEAM.md (plan and message formats), shared/ (rules and maps, no browser code, meant to move to Roblox), client/src/main.ts (joins it all), tools/bake.ts and tools/nav.ts (run by the build).
 

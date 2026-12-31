@@ -3,6 +3,8 @@ import { AIM, CROUCH, FIRE, FLY, GEAR, HEAL, LIGHT, LUNGE, RELOAD, SNEAK, SPRINT
 
 /** slow: how much aiming down a gun slows the view. speed and invert come from the settings. */
 export const look = { yaw: 0, pitch: 0, slow: 1, speed: 1, invert: false };
+/** Aim assist for the controller, worked out in main.ts each frame. slow: 1 is normal look speed. yaw, pitch: how far off the target is. pull: 0 to 1, how hard it helps. */
+export const assist = { slow: 1, yaw: 0, pitch: 0, pull: 0 };
 /** Set by main.ts: the monster uses some of the same buttons for other things. ready: there is something to use, so X on a controller won't reload. */
 export const role = { hunter: false, ready: false, looking: false };
 export const toggles = { crouch: false, light: true, fly: false };
@@ -139,7 +141,12 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => unknow
   [pad.mx, pad.mz] = stickCurve(g.axes[0] ?? 0, -(g.axes[1] ?? 0), 1);
   if (pad.mz < 0.3) sprintToggle = false; // letting go of forward ends the sprint
   const [lx, ly] = stickCurve(g.axes[2] ?? 0, g.axes[3] ?? 0, 1.8);
-  if (playing) turn(lx * SETTINGS.stickX * dt, ly * SETTINGS.stickY * dt);
+  if (playing) {
+    turn(lx * SETTINGS.stickX * dt * assist.slow, ly * SETTINGS.stickY * dt * assist.slow);
+    // It only helps thumbs that are doing something, and lets go when you push hard the other way
+    const busy = lx || ly || pad.mx || pad.mz || now[7] || now[6], away = Math.abs(lx) > 0.55 && Math.sign(-lx) !== Math.sign(assist.yaw);
+    if (assist.pull && busy && !away) { const k = Math.min(1, dt * 5 * assist.pull); look.yaw += assist.yaw * k; look.pitch = Math.max(-1.5, Math.min(1.5, look.pitch + assist.pitch * k * 0.7)); }
+  }
   else if (lx || ly) aim(lx * SETTINGS.beam * dt, ly * SETTINGS.beam * dt);
 }
 

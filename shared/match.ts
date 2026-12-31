@@ -98,6 +98,18 @@ export function usable(m: Match, p: Player): Use | null {
 }
 export { hasRoom } from "./bag.ts";
 
+/** Is there smoke between these two? */
+export function smoky(m: Match, a: Point, b: Point) {
+  const dx = b.x - a.x, dz = b.z - a.z, len = dx * dx + dz * dz;
+  if (len < THROW.closeSight ** 2) return false;
+  for (const d of m.devices.values()) {
+    if (d.kind !== "smoke" || !d.on || Math.abs(d.y - a.y) > 3) continue;
+    const t = Math.max(0, Math.min(1, ((d.x - a.x) * dx + (d.z - a.z) * dz) / len));
+    if (Math.hypot(a.x + dx * t - d.x, a.z + dz * t - d.z) < THROW.smokeRadius) return true;
+  }
+  return false;
+}
+
 /** Easy, normal, hard, and round again. */
 export const nextLevel = (l: string): string => { const all = Object.keys(LEVELS); return all[(all.indexOf(l) + 1) % all.length]; };
 const EVERY_PART = Object.keys(PARTS).join();
@@ -455,17 +467,7 @@ export class Game {
       p.lunge = 0; p.using = ""; p.progress = 0; seat.work = 0; p.vx = p.vz = 0;
     });
   }
-  /** Is there smoke between these two? */
-  private clouded(a: Point, b: Point) {
-    const dx = b.x - a.x, dz = b.z - a.z, len = dx * dx + dz * dz;
-    if (len < THROW.closeSight ** 2) return false;
-    for (const d of this.state.devices.values()) {
-      if (d.kind !== "smoke" || !d.on || Math.abs(d.y - a.y) > 3) continue;
-      const t = Math.max(0, Math.min(1, ((d.x - a.x) * dx + (d.z - a.z) * dz) / len));
-      if (Math.hypot(a.x + dx * t - d.x, a.z + dz * t - d.z) < THROW.smokeRadius) return true;
-    }
-    return false;
-  }
+  private clouded(a: Point, b: Point) { return smoky(this.state, a, b); }
 
   // ---- doors and hiding places
 

@@ -1,6 +1,6 @@
 import { MAPS, placeOf, world as loadMap } from "../../shared/maps/index.ts";
 import { makePuzzle } from "../../shared/puzzles.ts";
-import { hasRoom, nextLevel, shutDoors, usable } from "../../shared/match.ts";
+import { hasRoom, nextLevel, smoky, shutDoors, usable } from "../../shared/match.ts";
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
 import type { GameEvent } from "../../shared/state.ts";
 import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/items.ts";
@@ -13,7 +13,7 @@ import { benchAct, closeBench, drawBench, isBenchOpen, openBench } from "./bench
 import { turnGun } from "./gunview.ts";
 import { closeKit, isKitOpen, kit, onKit } from "./kit.ts";
 import { closeSettings, isSettingsOpen, onSettings, settings } from "./settings.ts";
-import { clear, lockMouse, look, lower, padSeen, pollPad, role, sample, setup, toggles, type Action } from "./input.ts";
+import { assist, clear, lockMouse, look, lower, padSeen, pollPad, role, sample, setup, toggles, type Action } from "./input.ts";
 import { Net, Practice, where, type Hooks, type Session, type Snap } from "./net.ts";
 import { closePuzzle, isPuzzleOpen, openPuzzle, puzzleAct, puzzleTime } from "./puzzle.ts";
 import { tapeMarks } from "./camcorder.ts";
@@ -302,6 +302,22 @@ function prompt() {
   return hasRoom(p, kind) ? `Pick up ${v.name.toLowerCase()}, ${slots}` : `No room for the ${v.name.toLowerCase()}, it needs ${slots}`;
 }
 
+/** Aim assist: near a target you can really see, the stick slows down and leans toward it. Never through walls or smoke, never for the mouse. */
+function steady(now: number) {
+  assist.slow = 1; assist.pull = 0; const s = session, p = me(); if (!settings.assist || !padSeen || !s || !p || !playing() || p.status !== "up" || !armed()) return;
+  const hunter = p.monster, gun = hunter ? null : WEAPONS[held(p)]; if (!hunter && !gun) return;
+  const eye = world.camera.position, shut = shutDoors(s.state), range = hunter ? 7 : Math.min(60, gun!.far), wide = p.aiming ? 0.05 : 0.075; let best = 1;
+  const test = (x: number, y: number, z: number, half: number) => {
+    const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, d = Math.hypot(dx, dz); if (d > range || d < 0.6) return;
+    let yaw = Math.atan2(-dx, -dz) - look.yaw; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); const pitch = Math.atan2(dy, d) - look.pitch, size = Math.atan(half / d), off = Math.hypot(yaw, pitch * 0.8) / (size + wide);
+    if (off >= best || map.firstHit(eye, { x: x - dx * 0.04, y: y - dy * 0.04, z: z - dz * 0.04 }, shut) < 1 || smoky(s.state, eye, { x, y, z })) return;
+    best = off; assist.yaw = yaw; assist.pitch = pitch;
+  };
+  if (phase() === "lobby") for (const t of map.def.props) { if (t.kind === "target") test(t.at[0], t.at[1] + 1.35, t.at[2], 0.23); }
+  else for (const o of s.others.values()) { if (o.p.monster === hunter || o.p.status !== "up" || o.p.hidden >= 0 || o.p.vanished || !o.snaps.length) continue; const q = where(o, now); test(q.x, q.y + (o.p.monster ? 1.45 : o.p.crouch ? 0.65 : 1.2), q.z, 0.35); }
+  if (best < 1) { const k = 1 - best; assist.slow = 1 - 0.5 * Math.min(1, k * 1.6); assist.pull = Math.min(1, 0.25 + k) * (p.aiming ? 1 : 0.7); }
+}
+
 let wasPhase = "", bail = 0, asked = "", died = 0, watch = "", heldFire = false, wait = 0, clawed = 0, kick = 0;
 /** Once per frame: react to the round moving from waiting to playing to results. */
 function follow() {
@@ -370,7 +386,7 @@ let last = performance.now(), seen = 0; // behind the board the building is draw
 function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); world.pace((now - last) / 1000); last = now;
-  pollPad(dt, playing(), act, aim);
+  steady(now); pollPad(dt, playing(), act, aim);
   follow();
   if (mode !== "none") { left += dt; while (left >= DT) { left -= DT; tickOnce(); } }
 
