@@ -8,7 +8,7 @@ import type { GameEvent } from "../shared/state.ts";
 import { AMMO } from "../shared/items.ts";
 import { world } from "../shared/maps/index.ts";
 import { PLAIN, readShop, writeShop } from "../shared/shop.ts";
-import { HUNTED, PAWN, TICK } from "../shared/tuning.ts";
+import { GIANT, HUMAN, HUNTED, PAWN, TICK } from "../shared/tuning.ts";
 import { toSolid } from "../shared/world.ts";
 import { USE } from "../shared/sim.ts";
 import { CREW, PAWNS, SCREAM, STALK } from "../shared/tuning.ts";
@@ -123,4 +123,22 @@ test("some get up once more, and shooting one that lies there stops it", () => {
 test("two at a time: the rest of a pack hangs back", () => {
   const s = face("runner", 3); for (const o of [2, 4, 5, 6]) { const c = s.h.minds.get(s.h.add({ x: -20 + o, y: 0, z: -19.5 }, "hunt", "runner")); c.b.yaw = Math.PI / 2; c.age = 1; }
   let most = 0; for (let i = 0; i < 40; i++) { s.p.hp = 100; s.g.seats.get("p0")!.hp = 100; s.run(0.1); most = Math.max(most, [...s.h.minds.values()].filter((c: any) => c.wind > 0).length); } assert.ok(most >= 1 && most <= HUNTED.ring + 1, `${most} at once`);
+});
+/** One person in the main passage and the giant some metres in front. */
+const big = (d: number, people = 1) => { const s = start(people); s.quiet(); s.h.hole = () => ({ x: -20 + d, y: 0, z: -19.5 }); m0(s); const id = [...s.h.minds].find(([, c]: any) => c.kind === "giant")![0] as string, c = s.h.minds.get(id); c.b.yaw = Math.PI / 2; c.wait = 0; s.h.hole = () => null; return { ...s, id, c, gap: () => Math.hypot(c.b.x - s.p.x, c.b.z - s.p.z) }; };
+const m0 = (s: any) => { Object.assign(s.p, { x: -20, y: 0, z: -19.5, yaw: -Math.PI / 2, light: true }); s.p.bandages = 0; s.h.giant(); };
+test("the giant comes only when switched on, at a time nobody knows, and only once", () => {
+  const times = new Set<number>(); for (let k = 1; k < 9; k++) { const g = new Game(() => {}, k); g.join("a", ""); g.setMode("hunted"); g.setGiant(k > 2); g.start(); const h = g.hunted as any; if (k <= 2) assert.equal(h.giantIn, Infinity); else { assert.ok(h.giantIn >= GIANT.comes[0] && h.giantIn <= GIANT.comes[1]); times.add(Math.round(h.giantIn)); } } assert.ok(times.size > 3);
+  const s = big(15); assert.equal(s.news("giant"), 1); assert.equal(s.h.giantIn, Infinity); assert.equal(s.m.pawns.get(s.id)!.hp, 100); assert.equal(s.h.living, 0, "he doesn't take a place in the waves"); assert.ok(big(15, 5).h.whole > s.h.whole * 2);
+});
+test("he is slower than a walk, never stops coming, and hits very hard", () => {
+  assert.ok(PAWNS.giant.speed < HUMAN.walk * 0.75); const s = big(5); s.run(0.4); const from = s.gap(); s.run(1); assert.ok(from - s.gap() > 2 && from - s.gap() < 3, `${from - s.gap()}`); for (let i = 0; i < 60 && s.p.hp === 100; i++) s.run(0.2); assert.ok(s.p.hp <= 75);
+});
+test("shooting him makes him reel now and then, and he can be killed for good", () => {
+  const s = big(5); s.run(0.4); s.h.hurt(`pawn:${s.id}`, s.h.whole * GIANT.stagger, "p0"); const at = s.gap(); s.run(GIANT.reel - 0.2); assert.ok(at - s.gap() < 0.3); s.run(1); assert.ok(at - s.gap() > 1);
+  s.h.hurt(`pawn:${s.id}`, s.h.whole * 0.5, "p0"); assert.equal(s.news("giantHurt"), 1); assert.equal(s.c.prey, "", "goes off for a while"); const items = s.m.items.size; s.h.hurt(`pawn:${s.id}`, 1e5, "p0"); assert.equal(s.news("giantDead"), 1); s.run(GIANT.gone + 1); assert.equal(s.m.pawns.size, 0); assert.equal(s.m.items.size, items); s.h.giantIn = Infinity; assert.equal(s.news("giant"), 1);
+});
+test("out of sight he gives up; hide in front of him and he pulls you out", () => {
+  const lose = big(5); lose.run(0.8); assert.equal(lose.c.prey, "p0"); Object.assign(lose.p, { x: 20, z: 20, light: false, crouch: true }); lose.p.hidden = 0; lose.c.lost = 1; lose.run(GIANT.lose + 1); assert.equal(lose.c.prey, "");
+  const s = big(12), hides = s.g.world.def.hides, n = hides.findIndex((h) => Math.abs(h.at[1]) < 1), [x, y, z] = hides[n].at, yaw = hides[n].yaw, seat = s.g.seats.get("p0")!; Object.assign(s.p, { x, y, z, hidden: n }); seat.from = { x: x + Math.sin(yaw), y, z: z + Math.cos(yaw) }; Object.assign(s.c.b, { x: x + Math.sin(yaw) * 2, y, z: z + Math.cos(yaw) * 2 }); s.c.prey = "p0"; s.c.lost = 0; s.run(1.5); assert.equal(s.p.hidden, -1); assert.ok(s.p.hp < 100);
 });

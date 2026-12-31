@@ -7,7 +7,7 @@ import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/i
 import { DT, HUD, HUMAN, HUNTED, PAWNS, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
-import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
+import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawHud, flash, nextGear, say } from "./hud.ts";
 import { drawMarker } from "./marker.ts";
 import { closeShop, isShopOpen, openShop, picked, shopAct } from "./shop.ts";
@@ -64,7 +64,7 @@ let walker: Walker | null = null;
 const strides = new Map<string, { x: number; z: number; d: number }>();
 // Kept, not made again for every pawn every frame. Steps: metres a stride, how loud, how far it carries (a stalker's only when it runs)
 const PAWN_STANCE = { crouch: false, light: false, gun: "", parts: "", dead: false, down: false, leap: false, stunned: false, busy: false };
-const PAWN_STEPS: Record<string, [number, number, number]> = { runner: [1.25, 0.7, 20], screamer: [1.25, 0.7, 20], crawler: [0.6, 0.4, 14], brute: [1.5, 1.5, 34], stalker: [1.3, 0.7, 16] };
+const PAWN_STEPS: Record<string, [number, number, number]> = { runner: [1.25, 0.7, 20], screamer: [1.25, 0.7, 20], crawler: [0.6, 0.4, 14], brute: [1.5, 1.5, 34], giant: [1.9, 2.6, 70], stalker: [1.3, 0.7, 16] };
 const people = new Map<string, ReturnType<typeof world.avatar>>(), swarm = new Map<string, ReturnType<typeof world.avatar>>();
 const scatter = () => { for (const l of [people, swarm]) { for (const a of l.values()) a.remove(); l.clear(); } };
 const isHunted = () => session?.state.mode === "hunted";
@@ -104,9 +104,16 @@ $("homebtn").onclick = async () => {
 };
 
 // A headset. Its code is only fetched when someone presses the sign
-navigator.xr?.isSessionSupported("immersive-vr").then((yes) => { canVR = yes; document.body.classList.toggle("headset", yes); if (yes) show(); if (yes && /OculusBrowser|Quest/.test(navigator.userAgent)) void import("./vr.ts"); /* ready before the press, which only counts for a few seconds */ }).catch(() => {});
+const onQuest = /OculusBrowser|Quest/.test(navigator.userAgent);
+const askVR = () => navigator.xr?.isSessionSupported("immersive-vr").then((yes) => { canVR = yes || onQuest; document.body.classList.toggle("headset", canVR); if (canVR) show(); }).catch(() => {});
+if (location.protocol === "http:" && !/^(localhost|127\.|\[)/.test(location.hostname)) location.protocol = "https:"; // a browser only opens VR on a secure page
+// On a Quest the sign is always there, whatever its browser answers, so that pressing it can say what is wrong
+if (onQuest) { canVR = true; document.body.classList.add("headset"); void import("./vr.ts"); /* ready before the press, which only counts for a few seconds */ queueMicrotask(() => show()); }
+askVR(); navigator.xr?.addEventListener?.("devicechange", askVR);
+/** Why VR didn't open, in words someone can act on. */
+const whyNot = (e: unknown) => { const name = (e as Error)?.name ?? ""; return name === "NotSupportedError" ? "This browser says it can't open VR. Update the Meta Quest Browser, then try again." : name === "SecurityError" || name === "NotAllowedError" ? "VR is blocked for this page. Tap the lock next to the address, allow VR, and reload." : name === "InvalidStateError" ? "VR is already open in another tab. Close it and try again." : `VR didn't open: ${name || "error"} ${String((e as Error)?.message ?? e).slice(0, 90)}`; };
 $("vrbtn").onclick = async () => {
-  if (vr || putting) return; putting = true; audio.start(); fail("Starting VR...");
+  if (vr || putting) return; if (!navigator.xr) return fail("This browser has VR switched off. Update the Meta Quest Browser, and open the page in it, not inside another app."); putting = true; audio.start(); fail("Starting VR...");
   try {
     const { enterVR } = await import("./vr.ts");
     vr = await enterVR({
@@ -116,7 +123,7 @@ $("vrbtn").onclick = async () => {
     });
     const { session: worn } = vr, wake = () => { if (worn.visibilityState !== "hidden") audio.pause(false); }; worn.addEventListener("visibilitychange", wake); wake(); // the page itself may count as hidden behind the headset
     mirrored?.remove(); mirrored = null; closeInventory(); closeBench(); closeWardrobe(); climb = drift = 0; fail(""); if (mode !== "none" && menu) resume(); show(); vr.go();
-  } catch (e) { console.warn(e); fail("The headset didn't start VR. Try again."); }
+  } catch (e) { console.warn(e); fail(whyNot(e)); }
   putting = false; if (!vr) flat();
 };
 
@@ -162,7 +169,7 @@ async function online(code: string | null) {
   try {
     copyBody(body, newBody(spawns()[0]));
     const n: Net = await Net.open(code, body, hooks(() => session === n));
-    session = n; if (!code) { n.ask("map", chosenMap()); n.ask("level", chosenLevel()); n.ask("bots", chosenBots()); n.ask("mode", chosenMode()); if (chosenHunt()) n.ask("bot", "host"); } n.ask("kit", kit()); n.ask("bring", picked()); if (myLook()) n.ask("look", myLook()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
+    session = n; if (!code) { n.ask("map", chosenMap()); n.ask("level", chosenLevel()); n.ask("bots", chosenBots()); n.ask("mode", chosenMode()); n.ask("giant", chosenGiant()); if (chosenHunt()) n.ask("bot", "host"); } n.ask("kit", kit()); n.ask("bring", picked()); if (myLook()) n.ask("look", myLook()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
   } catch (e) {
     const status = Number((e as { code?: number })?.code ?? 0); // 1006: the page loads but live connections are cut. 520 to 529: the server answered, and said no
     fail(status === 1006 ? "This network is blocking live connections, so online play won't work on it. Play alone still does."
@@ -179,7 +186,7 @@ function land() {
   settle();
 }
 
-$("practice").onclick = () => soon(chosenMode() === "hunted" ? "bunker" : chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p), chosenBots(), chosenHunt(), kit(), chosenMode(), picked); session = p; enter("play"); resume(); });
+$("practice").onclick = () => soon(chosenMode() === "hunted" ? "bunker" : chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p), chosenBots(), chosenHunt(), kit(), chosenMode(), picked, chosenGiant()); session = p; enter("play"); resume(); });
 $("solo").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); enter("look"); resume(); });
 $("host").onclick = () => online(null);
 $("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
@@ -249,6 +256,7 @@ onKit((k) => { if (mode === "play") session?.ask("kit", k); });
 onModePick((m) => { if (mode === "play") session?.ask("mode", m); });
 const shopped = () => { if (mode === "play") session?.ask("bring", picked()); labelShop(); };
 onShop(() => openShop(shopped, () => {}));
+onGiantPick((on) => { if (mode === "play") session?.ask("giant", on); });
 onLevelPick((l) => { if (mode === "play") session?.ask("level", l); });
 onBotsPick((n) => { if (mode === "play") session?.ask("bots", n); });
 onHunterPick((who) => { if (mode === "play") session?.ask("bot", who); });
@@ -356,6 +364,9 @@ function news(what: (GameEvent & { e: "hunted" })["what"]) {
   else if (what === "sent") { audio.own("solved", 0.6); say(`Authorization ${m.done} of 4. Supplies are by the computer`); }
   else if (what === "last") { audio.own("relay", 1); darkUntil = performance.now() + HUNTED.quiet * 1000 + 700; }
   else if (what === "alarm") { siren = 0; const t = "Final authorization accepted. Facility destruction sequence initiated. All remaining personnel must evacuate immediately."; say(t); try { const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; u.rate = 0.88; u.pitch = 0.35; u.volume = Math.min(1, Number($<HTMLInputElement>("volume").value)); speechSynthesis.speak(u); } catch {} }
+  else if (what === "giant") { audio.play("growl", at(`pawn:${[...m.pawns].find(([, q]) => q.kind === "giant")?.[0]}`, 2), 3, 200); say("Something huge is in here. It's slow, so run and hide"); }
+  else if (what === "giantHurt") { const left = [...m.pawns.values()].find((q) => q.kind === "giant")?.hp ?? 0; say(left > 60 ? "The giant is bleeding" : left > 35 ? "The giant is about half dead" : "The giant is nearly dead"); }
+  else if (what === "giantDead") { audio.own("solved", 0.6); say("The giant is dead"); }
   else if (what === "alpha") { const p = at("computer", 2); audio.play("growl", p, 2.4, 90); tear = Math.max(tear, 0.5); say("The Alpha is loose"); }
   else if (what === "called") { audio.own("door", 0.4); say(m.clock < HUNTED.arrive + 2 ? "The elevator is coming, but the bomb will be first" : `The elevator is coming. ${HUNTED.arrive} seconds`); }
   else if (what === "here") { const g = map.def.gates.exits[m.exit].c; audio.play("door", { x: g[0], y: g[1], z: g[2] }, 1.8, 70); say("The elevator is here"); }
@@ -599,7 +610,7 @@ function frame(now: number) {
       const q = where({ snaps }, now), dead = w.hp <= 0; PAWN_STANCE.dead = dead; a.set(q, PAWN_STANCE, dt); if (dead) continue;
       swarmNear = Math.min(swarmNear, Math.hypot(q.x - cam.position.x, (q.y + 1.5 - cam.position.y) * 2, q.z - cam.position.z));
       const s = strides.get(`pawn:${id}`) ?? { x: q.x, z: q.z, d: 0 }; strides.set(`pawn:${id}`, s); const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved; const [stride, loud, heard] = PAWN_STEPS[w.kind] ?? PAWN_STEPS.runner; const quiet = w.kind === "stalker" && !a.root.userData.fast; a.root.userData.fast = moved / Math.max(dt, 0.001) > 4.4;
-      if (s.d > stride) { s.d = 0; if (!quiet) audio.play(w.kind === "brute" ? "boot" : "claw", { x: q.x, y: q.y + 0.1, z: q.z }, loud, heard); if (w.kind === "brute") shake(0.12 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, q.z - cam.position.z) / 9)); }
+      if (s.d > stride) { s.d = 0; if (!quiet) audio.play(w.kind === "brute" || w.kind === "giant" ? "boot" : "claw", { x: q.x, y: q.y + 0.1, z: q.z }, loud, heard); if (w.kind === "giant") { shake(0.34 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, (q.y + 1.5 - cam.position.y) * 2, q.z - cam.position.z) / 20)); audio.play("creak", { x: q.x, y: q.y + 2, z: q.z }, 0.5, 40); } if (w.kind === "brute") shake(0.12 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, q.z - cam.position.z) / 9)); }
       // All you get from a stalker is its breath
       if (w.kind === "stalker" && (a.root.userData.breath = (a.root.userData.breath ?? 2) - dt) < 0) { a.root.userData.breath = 3.4; audio.play("breath", { x: q.x, y: q.y + 1.7, z: q.z }, 0.7, 10); }
     }

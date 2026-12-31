@@ -16,7 +16,7 @@ export const havePawn = () => !!beast;
 
 // The other four kinds are this same model re-proportioned: told apart by outline first. size scales all of it; arm and leg
 // are [length, thickness] from the body outwards; chest, waist and neck (where the head sits) are x, y, z factors
-export type PawnKind = "runner" | "crawler" | "stalker" | "screamer" | "brute";
+export type PawnKind = "runner" | "crawler" | "stalker" | "screamer" | "brute" | "giant";
 type Vec = [number, number, number];
 type Shape = { size: number; arm: [number, number][]; leg: [number, number]; chest: Vec; waist: Vec; neck: Vec; head: number; jaw?: number; color: number; glow: number; face?: number };
 const SHAPE: Record<Exclude<PawnKind, "runner">, Shape> = {
@@ -24,6 +24,7 @@ const SHAPE: Record<Exclude<PawnKind, "runner">, Shape> = {
   stalker: { size: 1.035, arm: [[1.2, 0.55], [1.2, 0.55], [1.45, 0.65]], leg: [1.14, 0.55], chest: [0.68, 1.08, 0.6], waist: [0.6, 1.1, 0.55], neck: [0.8, 1.15, 0.7], head: 0.82, color: 0x121217, glow: 0x3c3c48, face: 110 },
   screamer: { size: 0.96, arm: [[0.95, 0.65], [0.95, 0.65], [1, 0.8]], leg: [1, 0.68], chest: [0.8, 0.95, 0.8], waist: [0.66, 1, 0.62], neck: [1, 1.15, 1.1], head: 1.55, jaw: 1.7, color: 0xe8c4c4, glow: 0xffdede },
   brute: { size: 1.34, arm: [[1, 1.9], [0.98, 2.2], [1.05, 1.85]], leg: [0.95, 1.75], chest: [1.6, 1.05, 1.5], waist: [1.4, 0.95, 1.35], neck: [1, 0.45, 1.5], head: 0.72, color: 0x6f6452, glow: 0xa89a82 },
+  giant: { size: 1.72, arm: [[1.08, 1.75], [1.08, 2.15], [1.15, 2]], leg: [0.98, 1.7], chest: [1.5, 1.08, 1.5], waist: [1.3, 0.95, 1.35], neck: [1, 0.4, 1.5], head: 0.62, color: 0x4f4640, glow: 0x8f7f70 },
 };
 type Rig = { rest: Record<string, THREE.Vector3>; geo: THREE.BufferGeometry };
 const rigs: Partial<Record<PawnKind, Rig>> = {};
@@ -114,22 +115,22 @@ export function pawnBody(kind: PawnKind = "runner") {
     D.copy(F).sub(K); aim(l[6], wUp, mix(D.x, m * 0.12, fall), mix(D.y, -0.43, fall), mix(D.z, 0.05, fall), 0); wUp.copy(wNow);
   };
   const toes = (l: (typeof line)[number], lift: number, fall: number) => { Q.setFromEuler(E.set(Math.min(0.8, lift * 2) + fall * 0.6, 0, 0)); l[7].bone.quaternion.copy(wUp).invert().multiply(Q); };
-  /** The other four kinds. `yell` is how far into a scream. */
+  /** The other four kinds. `yell` is how far into a scream; for the giant, the room over his head, so he stoops through doorways. */
   const other = (v: Moving, dt: number, yell: number) => {
-    const fall = v.fall, alive = 1 - fall, crawl = kind === "crawler", stalk = kind === "stalker", screech = kind === "screamer", brute = kind === "brute", k = sh!.size;
+    const fall = v.fall, alive = 1 - fall, crawl = kind === "crawler", stalk = kind === "stalker", screech = kind === "screamer", giant = kind === "giant", brute = kind === "brute" || giant, k = sh!.size;
     t += dt; go += (clamp(v.speed / 0.6) - go) * Math.min(1, dt * 8); fast += (clamp((v.speed - (crawl ? 2 : 3.8)) / 2.4) - fast) * Math.min(1, dt * 6);
     // A cycle is a step with each foot: its length, and how much of it a foot is down
-    const stride = (crawl ? mix(0.75, 1.05, fast) : stalk ? mix(1.3, 2.3, fast) : brute ? 1.65 : 1.75) * Math.max(0.4, clamp(v.speed / 1.2));
+    const stride = (crawl ? mix(0.75, 1.05, fast) : stalk ? mix(1.3, 2.3, fast) : giant ? 2.05 : brute ? 1.65 : 1.75) * Math.max(0.4, clamp(v.speed / 1.2));
     const duty = crawl ? mix(0.62, 0.5, fast) : stalk ? mix(0.6, 0.36, fast) : brute ? 0.55 : 0.42;
     step = (((step + (v.speed * dt * (v.fwd < -0.3 ? -1 : 1)) / stride) % 1) + 1) % 1;
     if ((next -= dt) < 0) { next = screech ? 0.08 + Math.random() ** 2 * 0.9 : 0.4 + Math.random() * 3; tilt = (Math.random() - 0.5) * 0.9; pan = (Math.random() - 0.5) * 0.8; if (Math.random() < 0.4) tilt = pan = 0; }
     const s = 1 - v.swing, on = v.swing > 0 ? 1 : 0, wave = Math.sin(step * Math.PI * 2), bob = Math.cos(step * Math.PI * 4) * go, fl = v.flinch * alive, breath = stalk ? 0 : Math.sin(t * 2.1) * alive;
     // A blow: brute heaves up high and only then brings it down; the rest strike at once
     const up = on * soft(clamp(s / (brute ? 0.45 : 0.3))), cut = on * soft(clamp((s - (brute ? 0.68 : 0.3)) / (brute ? 0.18 : 0.3))), out = up * (1 - soft(clamp((s - (brute ? 0.9 : 0.7)) / (brute ? 0.1 : 0.3))));
-    const open = stalk ? Math.max(fast, out) * alive : 0, cry = screech ? soft(clamp(yell)) * alive : 0, shake = cry * cry * Math.sin(t * 71), shake2 = cry * cry * Math.sin(t * 53 + 1);
-    const lean = (crawl ? 1.42 - out * 0.45 - fl * 0.3 : stalk ? -0.04 + open * 0.16 - fl * 0.5 : screech ? mix(0.55 + fast * 0.15, -0.5, cry) - fl * 0.6 + out * 0.25 : 0.2 + go * 0.08 - up * out * (1 - cut) * 0.6 + cut * out * 0.75 - fl * 0.3) * alive;
+    const open = stalk ? Math.max(fast, out) * alive : 0, cry = screech ? soft(clamp(yell)) * alive : 0, stoop = giant ? soft(clamp((3 - yell) / 0.75)) * alive : 0, shake = cry * cry * Math.sin(t * 71), shake2 = cry * cry * Math.sin(t * 53 + 1);
+    const lean = (crawl ? 1.42 - out * 0.45 - fl * 0.3 : stalk ? -0.04 + open * 0.16 - fl * 0.5 : screech ? mix(0.55 + fast * 0.15, -0.5, cry) - fl * 0.6 + out * 0.25 : 0.2 + go * 0.08 - up * out * (1 - cut) * 0.6 * (1 - stoop) + cut * out * 0.75 - fl * 0.3 + stoop * 0.72) * alive;
     const twist = (wave * (brute ? 0.3 : crawl ? 0.06 : stalk ? 0 : 0.12) * go * (1 - out) + shake * 0.1 + (screech ? pan * 0.12 * (1 - cry) : 0)) * alive, roll = (brute ? wave * 0.13 * go : crawl ? wave * 0.05 : 0) * alive;
-    const drop = (crawl ? own.hips.y - 0.63 * k - out * 0.16 + (bob * 0.012 - breath * 0.006) : stalk ? 0.15 + 0.08 * go + fast * 0.13 : screech ? 0.1 + go * 0.05 + bob * 0.035 - cry * 0.02 : 0.13 + go * 0.08 + bob * 0.05 + cut * out * 0.18 - breath * 0.01) * alive;
+    const drop = (crawl ? own.hips.y - 0.63 * k - out * 0.16 + (bob * 0.012 - breath * 0.006) : stalk ? 0.15 + 0.08 * go + fast * 0.13 : screech ? 0.1 + go * 0.05 + bob * 0.035 - cry * 0.02 : 0.13 + go * 0.08 + bob * 0.05 + cut * out * 0.18 - breath * 0.01 + stoop * 0.34) * alive;
     const hy = own.hips.y - drop, hz = own.hips.z + ((crawl ? -0.22 + out * 0.3 : 0) - fl * 0.08) * alive;
     b.hips.position.set(own.hips.x + shake2 * 0.012 + roll * 0.25, hy, hz); turn(b.hips, null, wHips, lean * (crawl ? 1 : 0.3), -twist * 0.5, roll);
     turn(b.spine, wHips, wSpine, lean * (crawl ? 1 : 0.75) + breath * 0.02, twist * 0.4, roll * 0.7); turn(b.chest, wSpine, wChest, lean * (crawl ? 0.95 : 1) + breath * 0.04 + shake * 0.07, twist, roll * 0.7);

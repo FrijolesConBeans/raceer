@@ -151,7 +151,7 @@ export class Game {
   fast = 1; // for tests and development: Hunted's clocks run this many times faster
   constructor(readonly emit: (ev: GameEvent) => void = () => {}, seed = (Math.random() * 2 ** 31) | 0) {
     this.rnd = random(seed);
-    Object.assign(this.state, { ...NOTHING, mode: "heist", map: MAPS[0].id, level: "normal", phase: "lobby", vsBot: false, hostHunts: false, bots: 0, tick: 0, countdown: 0, done: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
+    Object.assign(this.state, { ...NOTHING, mode: "heist", map: MAPS[0].id, level: "normal", phase: "lobby", giant: false, vsBot: false, hostHunts: false, bots: 0, tick: 0, countdown: 0, done: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
     this.hall();
   }
 
@@ -177,6 +177,7 @@ export class Game {
   /** The first person in is the host. If they leave or drop, the next one is. */
   pickHost() { const m = this.state; if (!m.players.get(m.host)?.connected) m.host = [...m.players].find(([, p]) => p.connected && !p.bot)?.[0] ?? ""; }
   /** How sharp the computer monster is. */
+  setGiant(on: unknown) { if (this.state.phase === "lobby") this.state.giant = on === true; }
   setLevel(level: string) { if (this.state.phase === "lobby" && Object.hasOwn(LEVELS, level)) this.state.level = level; }
   private clearDevices() { this.state.devices.clear(); this.flying.clear(); this.jammers.clear(); }
   private shutAll() { const m = this.state; m.doors.clear(); for (const d of this.world.def.doors) { const o = new Door(); Object.assign(o, { open: false, lock: d.lock ?? "", broken: false, bar: 0, jam: 0 }); m.doors.push(o); } }
@@ -649,6 +650,8 @@ export class Game {
     this.emit({ e: "unhide", id });
   }
   private drag(id: string, by: string) { this.seats.get(by)?.bot?.learnHide(); this.unhide(id, this.state.players.get(id)!); this.hurt(id, HIDE.damage, by); }
+  /** The giant saw them climb in. */
+  pull(id: string, by: string) { this.unhide(id, this.state.players.get(id)!); this.hurt(id, HIDE.damage, by); }
   /** A monster that saw them go in needs no search. */
   private collect(id: string, p: Player) {
     this.state.players.forEach((q, other) => {

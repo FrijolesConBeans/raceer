@@ -278,7 +278,7 @@ export class Mate {
     if (!p.hands && (p.primary || p.secondary)) press(SWAP); else if (gun && !p.mags[slot] && spare && !p.reloading) press(RELOAD);
     i.yaw += Math.sin(t / 7 + this.phase) * off; i.pitch = Math.atan2(foe.y + K.height * 0.6 - eyeOf(p).y, d) + Math.sin(t / 11) * off * 0.4;
     if (gun && p.mags[slot] && !block) i.buttons |= (d > 5 ? AIM : 0) | (t % 26 < 13 ? FIRE : 0);
-    i.mz = d < (foe.kind === "brute" ? 6 : 3.2) ? -1 : 0; i.mx = block ? (this.phase % 2 ? 1 : -1) : 0; this.say(g, id, foe.kind === "brute" ? "Big one, keep back!" : foe.kind === "screamer" ? "Shoot the screamer!" : "They're coming!", 25); return i;
+    i.mz = d < (foe.kind === "giant" ? 9 : foe.kind === "brute" ? 6 : 3.2) ? -1 : 0; i.mx = block ? (this.phase % 2 ? 1 : -1) : 0; this.say(g, id, foe.kind === "giant" ? "The giant! Run!" : foe.kind === "brute" ? "Big one, keep back!" : foe.kind === "screamer" ? "Shoot the screamer!" : "They're coming!", 25); return i;
   }
   /** What the team needs next. People come first at every job; a bot only steps in when nobody does. */
   private team(g: Game, id: string, p: Player, boss: Player | null): boolean {

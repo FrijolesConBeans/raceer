@@ -18,7 +18,7 @@ export type Hooks = {
   closed: () => void;
 };
 
-export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots" | "look" | "mode" | "bring";
+export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots" | "look" | "mode" | "bring" | "giant";
 export abstract class Session {
   others = new Map<string, Other>();
   /** Hunted's pawns, eased the same way as people. */
@@ -103,9 +103,9 @@ export class Practice extends Session {
   readonly id = "me";
   private game: Game; private n = 0;
   private hunting: boolean;
-  constructor(map: string, level: string, body: Body, hooks: Hooks, bots = 0, hunting = false, kit = "", mode = "heist", private bring = () => "") {
+  constructor(map: string, level: string, body: Body, hooks: Hooks, bots = 0, hunting = false, kit = "", mode = "heist", private bring = () => "", giant = false) {
     super(body, hooks); this.hunting = hunting && bots > 0;
-    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map); this.game.setLevel(level); this.game.setMode(mode);
+    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map); this.game.setLevel(level); this.game.setMode(mode); this.game.setGiant(giant);
     this.game.join(this.id, "You"); this.game.setBots(bots); this.game.kit(this.id, kit);
   }
   get state() { return this.game.state; }

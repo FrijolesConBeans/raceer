@@ -13,7 +13,7 @@ import { WEAPONS } from "../shared/items.ts";
 const flat = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Someone who shoots what they see, does the job, and picks up what lies close by. */
 export class Player1 {
-  private seq = 0; private path: Point[] = []; private goal: Point | null = null; private work = 0; private fire = 0; private seen = 0; private stuck = 0; private was: Point = { x: 0, y: 0, z: 0 }; private side = 0; private skip = new Set<string>(); private tries = 0;
+  private seq = 0; private path: Point[] = []; private goal: Point | null = null; private work = 0; private fire = 0; private seen = 0; private stuck = 0; private was: Point = { x: 0, y: 0, z: 0 }; private side = 0; private skip = new Set<string>(); private away = false; private tries = 0;
   constructor(private g: Game, private id: string, private rnd: () => number, private skill = 1, private n = 0) {}
   private route(to: Point) {
     const w = this.g.world, m = this.g.state, no = [w.def.gates.vault, ...w.def.gates.exits.filter((_, i) => !(m.lift === "here" && i === m.exit))].map(toSolid); m.doors.forEach((d, n) => { if (d.lock) no.push(w.doors[n]); });
@@ -24,12 +24,14 @@ export class Player1 {
   tick() {
     const { g, p } = this, m = g.state, w = g.world; if (m.phase !== "play" || p.status !== "up") return;
     const i: Input = { seq: ++this.seq, mx: 0, mz: 0, yaw: p.yaw, pitch: 0, buttons: LIGHT, at: m.tick }, shut = shutDoors(m), eye = eyeOf(p);
+    const turnAway = (q: Point) => { let best = -1, yaw = p.yaw; for (let a = 0; a < 12; a++) { const y = (a / 12) * Math.PI * 2, r = w.firstHit(eye, { x: eye.x - Math.sin(y) * 9, y: eye.y - 0.6, z: eye.z - Math.cos(y) * 9 }, shut) * 9, away = Math.hypot(p.x - Math.sin(y) * Math.min(r, 4) - q.x, p.z - Math.cos(y) * Math.min(r, 4) - q.z); if (away + r * 0.2 > best) { best = away + r * 0.2; yaw = y; } } i.yaw = yaw; i.mz = 1; if (p.stamina > 2) i.buttons |= SPRINT; };
     // Anything to shoot?
     let foe: Point | null = null, far = 17; const look = (q: Point, h: number, bonus = 0) => { const at = { x: q.x, y: q.y + h, z: q.z }, d = flat(p, q) - bonus; if (d < far && Math.abs(q.y - p.y) < 3 && w.firstHit(eye, at, shut) === 1) { far = d; foe = at; } };
     m.pawns.forEach((q) => { if (q.hp > 0) look(q, PAWNS[q.kind as "runner"].height * 0.55); }); m.players.forEach((q) => { if (q.monster && q.status === "up") look(q, 1.4, -3); });
     this.seen = foe ? this.seen + 1 : 0;
     // Nobody shoots with a friend in the way
     let friend = false; if (foe) { const q = foe as Point, dx = q.x - p.x, dz = q.z - p.z, len = Math.hypot(dx, dz) || 1; m.players.forEach((o) => { if (o === p || o.monster || o.status !== "up") return; const ox = o.x - p.x, oz = o.z - p.z, along = (ox * dx + oz * dz) / len; if (along > 0 && along < len + 2 && Math.abs(ox * dz - oz * dx) / len < 0.9) friend = true; }); }
+    const huge = [...m.pawns.values()].find((q) => q.kind === "giant" && q.hp > 0 && flat(q, p) < (this.away ? 9 : 4.5) && Math.abs(q.y - p.y) < 2); this.away = !!huge; if (huge) { turnAway(huge); if (p.using) i.buttons |= USE; return g.input(this.id, [i]); } // walks off from the giant, and turns to shoot now and then
     const threat = foe && (far < 9 || !p.using), kind = p.hands === "secondary" ? p.secondary : p.primary, k = p.hands === "secondary" ? 1 : 0, spare = kind ? p.ammo[["light", "magnum", "smg", "shell", "rifle"].indexOf(WEAPONS[kind].ammo)] : 0;
     if (p.using[0] === "t" && !(foe && far < 5)) {
       const spot = Number(p.using.slice(1)), t = m.terminals[spot]; this.work++;
@@ -67,16 +69,16 @@ export class Player1 {
     g.input(this.id, [i]);
   }
 }
-export function play(people: number, seed: number, level = "normal", skill = 1, log: (t: number, e: GameEvent, g: Game) => void = () => {}, max = 1500, bots = 0, shop = "") {
-  let g!: Game; g = new Game((e) => log(g.state.tick / TICK, e, g), seed); for (let i = 0; i < people; i++) g.join(`p${i}`, ""); g.setLevel(level); g.setMode("hunted"); g.setBots(bots); for (let i = 0; i < people; i++) g.bring(`p${i}`, shop);
+export function play(people: number, seed: number, level = "normal", skill = 1, log: (t: number, e: GameEvent, g: Game) => void = () => {}, max = 1500, bots = 0, shop = "", giant = false) {
+  let g!: Game; g = new Game((e) => log(g.state.tick / TICK, e, g), seed); for (let i = 0; i < people; i++) g.join(`p${i}`, ""); g.setLevel(level); g.setMode("hunted"); g.setGiant(giant); g.setBots(bots); for (let i = 0; i < people; i++) g.bring(`p${i}`, shop);
   let r = seed; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), all = [...g.state.players.keys()].filter((id) => id[0] === "p").map((id, n) => new Player1(g, id, rnd, skill, n)); g.start(); const at = g.state.tick; let worst = 0, busy = 0;
   while (g.state.phase === "play" && g.state.tick - at < max * TICK) { for (const a of all) a.tick(); const t = performance.now(); g.tick(); const ms = performance.now() - t; busy += ms; worst = Math.max(worst, ms); }
   const ps = [...g.state.players.values()].filter((p) => !p.monster); return { g, out: ps.filter((p) => p.status === "out").length, done: g.state.done, stage: g.state.stage, lift: g.state.lift, seconds: Math.round((g.state.tick - at) / TICK), ms: busy / (g.state.tick - at), worst };
 }
 if (process.argv[1]?.endsWith("hunted.ts")) {
-  const [people = "1", rounds = "8", level = "normal", skill = "1", bots = "0", shop = ""] = process.argv.slice(2).filter((x) => x !== "-v"), v = process.argv.includes("-v"); let won = 0;
+  const [people = "1", rounds = "8", level = "normal", skill = "1", bots = "0", shop = ""] = process.argv.slice(2).filter((x) => x[0] !== "-" ), v = process.argv.includes("-v"); let won = 0;
   for (let s = 1; s <= Number(rounds); s++) {
-    let bitten = 0; const n: Record<string, number> = {}, r = play(Number(people), s * 77, level, Number(skill), (t, e, g) => { const k = e.e === "hunted" ? e.what : e.e; n[k] = (n[k] ?? 0) + 1; if (e.e === "hurt" && e.by?.startsWith("pawn")) bitten++; if (v && ["hunted", "died", "out", "squeal"].includes(e.e) && e.e !== "squeal") console.log(t.toFixed(0).padStart(5), k, `hp ${g.state.players.get("p0")!.hp} rounds ${g.state.players.get("p0")!.ammo[0]} pawns ${g.state.pawns.size} up ${g.state.upload}`); }, 1500, Number(bots), shop);
+    let bitten = 0; const n: Record<string, number> = {}, r = play(Number(people), s * 77, level, Number(skill), (t, e, g) => { const k = e.e === "hunted" ? e.what : e.e; n[k] = (n[k] ?? 0) + 1; if (e.e === "hurt" && e.by?.startsWith("pawn")) bitten++; if (v && ["hunted", "died", "out", "squeal"].includes(e.e) && e.e !== "squeal") console.log(t.toFixed(0).padStart(5), k, `hp ${g.state.players.get("p0")!.hp} rounds ${g.state.players.get("p0")!.ammo[0]} pawns ${g.state.pawns.size} up ${g.state.upload}`); }, 1500, Number(bots), shop, process.argv.includes("-giant"));
     if (r.out) won++; console.log(`round ${s}: ${r.out}/${Number(people) + Number(bots)} out, ${r.done} of 4 done, ${r.stage}${r.lift ? `, elevator ${r.lift}` : ""}, ${Math.floor(r.seconds / 60)}:${String(r.seconds % 60).padStart(2, "0")}, pawns ${n.vent ?? 0} came ${n.splat ?? 0} died, broken ${n.broken ?? 0}, bitten ${bitten}, tick ${r.ms.toFixed(2)} ms worst ${r.worst.toFixed(0)}`);
   }
   console.log(`${won} of ${rounds} got someone out`);

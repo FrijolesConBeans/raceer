@@ -230,8 +230,12 @@ export const PAWNS = {
   stalker: { cost: 1.6, hp: 34, speed: 6.4, height: 2, wide: 0.34, hit: 17, windup: 0.34, every: 1.8, reach: 1.6, panel: 0, see: 20, bold: 99, door: 0.8, bar: 14, most: [1, 2] }, // follows whoever is alone, without a sound
   screamer: { cost: 1.6, hp: 22, speed: 4.6, height: 1.8, wide: 0.36, hit: 5, windup: 0.4, every: 1.8, reach: 1.4, panel: 0, see: 15, bold: 99, door: 1.2, bar: 6, most: [1, 1] }, // keeps its distance and calls the others
   brute: { cost: 4, hp: 130, speed: 2.9, height: 2.3, wide: 0.55, hit: 24, windup: 0.75, every: 2.3, reach: 1.9, panel: 20, see: 11, bold: 4, door: 0.35, bar: 60, most: [1, 2] }, // slow, and no door holds it
+  // Gus: huge, slow, very hard to kill, never stops coming. hp is for one person: see GIANT
+  giant: { cost: 99, hp: 560, speed: 2.7, height: 2.9, wide: 0.75, hit: 30, windup: 1, every: 3, reach: 2.3, panel: 0, see: 16, bold: 99, door: 0.3, bar: 100, most: [1, 1] },
 } as const;
 export type PawnKind = keyof typeof PAWNS;
+/** The giant: on or off, the host's choice. waves: with him about, this share of the small ones come. comes: seconds into the round, anywhere between. each: more health per extra person. lose: seconds out of sight before he gives up on you. prowl: seconds between closing in on somebody when he has lost everyone. stagger: this share of his health in shots makes him stop for `reel` seconds. gloat: seconds he stands over a hit he landed, the moment to run. slink: each quarter of his health lost sends him off to lick his wounds for this many seconds, so it goes shoot, run, shoot again. */
+export const GIANT = { waves: 0.65, comes: [90, 300], each: 0.45, level: { easy: 0.7, normal: 1, hard: 1.3 }, lose: 5, prowl: [30, 55], near: 18, stagger: 0.07, reel: 1.8, slink: 35, gloat: 1.4, gone: 14 } as const;
 /** How a stalker and a screamer behave. */
 export const STALK = { creep: 3, keep: 7.5, patience: [7, 14], stared: 1.4 }; // metres a second, metres it hangs back, seconds before it strikes anyway, seconds of being looked at before it charges
 export const SCREAM = { windup: 1, every: 14, shy: 7, calls: 45, brings: [1, 2], most: 3 }; // seconds, seconds, metres it keeps away, metres the others hear it from, how many more come, screams each

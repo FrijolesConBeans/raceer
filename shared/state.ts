@@ -81,6 +81,7 @@ export const Match = schema({
   looks: t.map("string"), // what each person picked to wear, by id: see look.ts
   doors: t.array(Door),
   phase: t.string(), // "lobby", "play", "results"
+  giant: t.boolean(), // Hunted: the giant is about in this round
   vsBot: t.boolean(), // the computer plays the monster
   hostHunts: t.boolean(), // the host plays the monster
   bots: t.uint8(), // how many computer-played looters the host wants
@@ -128,4 +129,4 @@ export type GameEvent =
   | { e: "bite" | "squeal" | "splat" | "scream" | "rise"; pawn: string } // a pawn goes for something, is hit, dies, calls the others, gets up again
   | { e: "wave"; n: number; at: [number, number, number] } // the next wave howls from where it will come
   | { e: "slip"; id: string; spot: number } // missed a pulse
-  | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" };
+  | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" | "giant" | "giantHurt" | "giantDead" };
