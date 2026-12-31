@@ -1,6 +1,7 @@
 // The rules of a round. The server runs this for every room; playing alone runs the very same code in the browser.
 import { add, everything, fresh, gear, gunSlot, list, partsKey, remove, setGear, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
+import { Mate } from "./mate.ts";
 import { random } from "./circuit.ts";
 import { computers, lootRound } from "./loot.ts";
 import { MAPS, placeOf, world } from "./maps/index.ts";
@@ -9,7 +10,7 @@ import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
 import { AMMO, AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon } from "./items.ts";
-import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MONSTER, NET, BARRIER, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level } from "./tuning.ts";
+import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
@@ -22,7 +23,7 @@ type Seat = {
   push: number; door: number; // how long the monster has been shoving which door
   // Hiding: the last tick a monster saw them, whether it saw them go in, and where they got in from
   seenAt: number; spotted: boolean; from: Point; sneak: number; sneakWait: number; work: number; hackLeft: number; hackTime: number; strode: number; leapHit: boolean;
-  bot: Bot | null;
+  bot: Bot | null; mate: Mate | null; // the computer monster, or a computer looter
 };
 
 /** What the monster brings if nobody picks, and what the computer always brings. */
@@ -59,7 +60,7 @@ export const shutDoors = (m: Match): Solid[] => envFor(m, { monster: false }).sh
 export const eyeOf = (p: { x: number; y: number; z: number; crouch: boolean; monster: boolean }): Point => ({ x: p.x, y: p.y + (p.monster ? MONSTER.standEye : p.crouch ? HUMAN.crouchEye : HUMAN.standEye), z: p.z });
 
 export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: number } | { kind: "sabotage"; what: "exits" | "vault" } | { kind: "save"; id: string }
-  | { kind: "start" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number };
+  | { kind: "start" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string };
 /** Still in the building: standing or down. */
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 
@@ -94,6 +95,11 @@ export function usable(m: Match, p: Player): Use | null {
     const d = near(x, z, ROUND.reach) + 0.3;
     if (d < far) { far = d; best = { kind: "door", door }; }
   });
+  // A bot you look straight at, if there is nothing else to use. One that already follows someone else is left alone
+  if (!best && !p.bot && m.phase === "play") m.players.forEach((q, id) => {
+    const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (!q.bot || q.monster || q.status !== "up" || q.hidden >= 0 || q.using || d > MATE.behind + 0.6 || d >= far || Math.abs(q.y - p.y) > 1.9 || (dx * fx + dz * fz) / (d || 1) < 0.9 || (q.follow && m.players.get(q.follow) !== p)) return;
+    far = d; best = { kind: "ask", id };
+  });
   return best;
 }
 export { hasRoom } from "./bag.ts";
@@ -110,6 +116,8 @@ export function smoky(m: Match, a: Point, b: Point) {
   return false;
 }
 
+/** Is the computer going to be the monster? With one real person it is, unless they chose to hunt the bots. */
+export const computerHunts = (m: Match) => { let real = 0; m.players.forEach((p) => { if (!p.bot) real++; }); return m.players.size < 2 || (!m.hostHunts && (m.vsBot || real < 2)); };
 /** Easy, normal, hard, and round again. */
 export const nextLevel = (l: string): string => { const all = Object.keys(LEVELS); return all[(all.indexOf(l) + 1) % all.length]; };
 const EVERY_PART = Object.keys(PARTS).join();
@@ -125,7 +133,7 @@ export class Game {
 
   constructor(private emit: (ev: GameEvent) => void = () => {}, seed = (Math.random() * 2 ** 31) | 0) {
     this.rnd = random(seed);
-    Object.assign(this.state, { map: MAPS[0].id, level: "normal", phase: "lobby", vsBot: false, tick: 0, countdown: 0, done: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
+    Object.assign(this.state, { map: MAPS[0].id, level: "normal", phase: "lobby", vsBot: false, hostHunts: false, bots: 0, tick: 0, countdown: 0, done: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
     this.hall();
   }
 
@@ -151,15 +159,36 @@ export class Game {
 
   // ---- people coming and going
 
+  /** How many computer looters the host wants. People come first: with eight of them there is no room for any. */
+  setBots(n: unknown) { if (this.state.phase === "lobby" && Number.isInteger(n)) { this.state.bots = Math.max(0, Math.min(NET.maxPlayers - 1, n as number)); this.fill(); } }
+  private fill() {
+    const m = this.state; if (m.phase !== "lobby") return;
+    const mates = [...this.seats].filter(([, s]) => s.mate).map(([id]) => id), want = Math.min(m.bots, NET.maxPlayers - (m.players.size - mates.length));
+    for (const id of mates.splice(want)) { m.players.delete(id); this.seats.delete(id); }
+    for (let n = mates.length; n < want; n++) {
+      const used = [...m.players.values()].map((p) => p.name), name = MATE.names.map((x) => `${x} (bot)`).find((x) => !used.includes(x))!;
+      const p = this.join(`bot:${name}`, name); p.bot = true; this.seats.get(`bot:${name}`)!.mate = new Mate(this.rnd);
+    }
+  }
+  /** Any bot may put a question to this person only once in a while. */
+  mayAsk(id: string) { if (this.state.tick - (this.askedAt.get(id) ?? -1e9) < MATE.askGap * TICK) return false; this.askedAt.set(id, this.state.tick); return true; }
+  private askedAt = new Map<string, number>(); private alone = 0;
+  say(id: string, text: string) { this.emit({ e: "say", id, text }); }
+  /** A bot done with a puzzle, right or wrong. */
+  crack(id: string, ok: boolean) {
+    const p = this.state.players.get(id)!; if (p.using[0] !== "t") return; const spot = Number(p.using.slice(1));
+    if (ok) this.finish(id, p, spot); else this.jam(id, p, spot);
+  }
+
   join(id: string, name: string, bot: Bot | null = null) {
     const p = new Player(), used = [...this.state.players.values()].map((q) => q.name);
     let n = 1; while (used.includes(`Player ${n}`)) n++;
     p.name = name || `Player ${n}`; p.kit = KIT; p.connected = true; p.bot = !!bot; p.ready = false; p.seq = 0;
-    this.seats.set(id, { queue: [], budget: 0, last: 0, held: 0, past: [], hp: 0, shield: 0, calm: 99, wait: 0, reload: 0, bleed: 0, saves: 0, disrupt: 0, grip: 0, vanish: 0, winded: 0, zapped: 0, stun: 0, resist: 0, push: 0, door: -1, seenAt: -1e9, spotted: false, from: { x: 0, y: 0, z: 0 }, sneak: 0, sneakWait: 0, work: 0, hackLeft: 0, hackTime: 0, strode: 0, leapHit: false, bot });
+    this.seats.set(id, { queue: [], budget: 0, last: 0, held: 0, past: [], hp: 0, shield: 0, calm: 99, wait: 0, reload: 0, bleed: 0, saves: 0, disrupt: 0, grip: 0, vanish: 0, winded: 0, zapped: 0, stun: 0, resist: 0, push: 0, door: -1, seenAt: -1e9, spotted: false, from: { x: 0, y: 0, z: 0 }, sneak: 0, sneakWait: 0, work: 0, hackLeft: 0, hackTime: 0, strode: 0, leapHit: false, bot, mate: null });
     this.place(p, id, this.world.def.spawns[Math.min(this.state.players.size, 7)], false);
     // Someone who arrives mid-round watches until the next one
     if (this.state.phase !== "lobby" && !bot) p.status = "dead";
-    this.state.players.set(id, p); this.pickHost();
+    this.state.players.set(id, p); this.pickHost(); if (!bot && !id.startsWith("bot:")) this.fill();
     return p;
   }
 
@@ -171,11 +200,12 @@ export class Game {
     }
     if (alive(p) && this.state.phase === "play") this.drop(p);
     this.stopUsing(p, id);
-    this.state.players.delete(id); this.seats.delete(id); this.pickHost();
+    this.state.players.delete(id); this.seats.delete(id); this.pickHost(); this.fill();
   }
 
   ready(id: string, yes: boolean) { const p = this.state.players.get(id); if (p && this.state.phase === "lobby") p.ready = yes; }
-  setBot(yes: boolean) { if (this.state.phase === "lobby") { this.state.vsBot = yes; this.state.players.forEach((p) => { p.ready = false; }); } }
+  /** Who the monster is: the computer, the host, or any of the people. */
+  setBot(yes: boolean, host = false) { if (this.state.phase === "lobby") { this.state.vsBot = yes; this.state.hostHunts = !yes && host; this.state.players.forEach((p) => { p.ready = false; }); } }
 
   input(id: string, list: unknown) {
     const seat = this.seats.get(id); if (!seat || !Array.isArray(list)) return;
@@ -193,6 +223,10 @@ export class Game {
     const spot = Number(p.using.slice(1)), t = this.state.terminals[spot];
     if (!t || t.user !== id || seat.hackTime < ROUND.minHack || !Array.isArray(answer)) return;
     if (!checkPuzzle(t.seed, answer as number[])) return this.jam(id, p, spot);
+    this.finish(id, p, spot);
+  }
+  private finish(id: string, p: Player, spot: number) {
+    const t = this.state.terminals[spot];
     t.state = "done"; t.user = ""; t.left = 0; p.using = "";
     this.state.done++;
     this.emit({ e: "solved", id, spot });
@@ -268,6 +302,7 @@ export class Game {
     for (const [id, seat] of [...this.seats]) {
       const p = m.players.get(id); if (!p) continue;
       if (seat.bot) { this.move(id, p, seat, m.phase === "play" && p.status === "up" ? seat.bot.think(this, id, p) : { seq: 0, mx: 0, mz: 0, yaw: p.yaw, pitch: 0, buttons: 0 }); }
+      else if (seat.mate) this.move(id, p, seat, m.phase === "play" && alive(p) ? seat.mate.think(this, id, p) : seat.mate.idle(this, p));
       else {
         // One tick of real time buys one tick of movement, so sending inputs faster gains nothing
         seat.budget = Math.min(NET.catchUpTicks, seat.budget + 1);
@@ -281,7 +316,7 @@ export class Game {
   }
 
   private lobby() {
-    const m = this.state, people = [...m.players.values()].filter((p) => p.connected);
+    const m = this.state, people = [...m.players.values()].filter((p) => p.connected && !p.bot);
     for (const p of people) this.stock(p);
     if (people.length && (this.starting || people.every((p) => p.ready))) {
       this.count = this.count || ROUND.countdown; this.count = Math.max(1e-6, this.count - DT); m.countdown = Math.ceil(this.count);
@@ -297,7 +332,7 @@ export class Game {
 
   private place(p: Player, id: string, at: Spot, monster: boolean) {
     Object.assign(p, newBody(at));
-    Object.assign(p, { monster, status: "up", vanished: false, winded: 0, zapped: 0, parts1: "", parts2: "", spare: "", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, bleed: 0, hidden: -1, stunned: 0, vest: 0, vestMax: 0, gear: "", chosen: "", cards: "", bandages: monster ? 0 : CARRY.startBandages, medkits: monster ? 0 : CARRY.startMedkits, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
+    Object.assign(p, { monster, status: "up", follow: "", asks: "", vanished: false, winded: 0, zapped: 0, parts1: "", parts2: "", spare: "", primary: "", secondary: "", hands: "", aiming: false, reloading: 0, bleed: 0, hidden: -1, stunned: 0, vest: 0, vestMax: 0, gear: "", chosen: "", cards: "", bandages: monster ? 0 : CARRY.startBandages, medkits: monster ? 0 : CARRY.startMedkits, cooldown: 0, sneak: 0, sneakWait: 0, bag: "", bagSlots: 0, bagValue: 0, banked: 0, using: "", progress: 0, maxShield: 0, shield: 0, maxHp: HUMAN.hp, hp: HUMAN.hp });
     p.powers.clear(); p.powers.push(0, 0, 0);
     p.mags.clear(); p.mags.push(0, 0); p.ammo.clear(); p.ammo.push(...AMMO_KINDS.map(() => 0));
     if (monster) p.stamina = MONSTER.sprintSeconds;
@@ -307,9 +342,10 @@ export class Game {
   start() {
     const m = this.state, ids = [...m.players.keys()]; m.phase = "play"; this.starting = false; // from here on, places mean the round's map
     let hunter: string;
-    if (m.vsBot || ids.length < 2) { hunter = "computer"; this.join(hunter, "The computer", new Bot(this.rnd, m.level as Level)); }
-    else { const pool = ids.filter((i) => i !== this.lastMonster || ids.length === 1); hunter = pool[Math.floor(this.rnd() * pool.length)]; }
-    this.lastMonster = hunter;
+    if (computerHunts(m)) { hunter = "computer"; this.join(hunter, "The computer", new Bot(this.rnd, m.level as Level)); }
+    else if (m.hostHunts) hunter = m.host;
+    else { const real = ids.filter((i) => !m.players.get(i)!.bot), pool = real.filter((i) => i !== this.lastMonster || real.length === 1); hunter = pool[Math.floor(this.rnd() * pool.length)]; }
+    this.lastMonster = hunter; this.alone = 0; this.askedAt.clear(); for (const s of this.seats.values()) s.mate?.fresh();
     let n = 0; const humans = m.players.size - 1, { def } = this.world;
     m.players.forEach((p, id) => {
       p.ready = false;
@@ -340,9 +376,9 @@ export class Game {
 
   private reset() {
     const m = this.state; m.phase = "lobby";
-    for (const [id, p] of [...m.players]) if (p.bot) { m.players.delete(id); this.seats.delete(id); }
+    for (const [id, p] of [...m.players]) if (p.bot && !this.seats.get(id)?.mate) { m.players.delete(id); this.seats.delete(id); }
     let n = 0; m.players.forEach((p, id) => { this.place(p, id, this.world.def.spawns[n++], false); p.ready = false; });
-    m.terminals.clear(); m.items.clear(); this.clearDevices(); this.hall(); this.pickHost();
+    m.terminals.clear(); m.items.clear(); this.clearDevices(); this.hall(); this.pickHost(); this.fill();
     Object.assign(m, { phase: "lobby", done: 0, countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
   }
 
@@ -384,6 +420,7 @@ export class Game {
       else if (u?.kind === "door") this.useDoor(p, seat, u.door);
       else if (u?.kind === "hide") return this.hide(id, p, seat, u.hide);
       else if (u?.kind === "bench") this.begin(p, seat, `b${u.bench}`);
+      else if (u?.kind === "ask") { const q = m.players.get(u.id)!, off = q.follow === id, yes = this.seats.get(u.id)!.mate?.told(this, u.id, q, id) ?? false; this.emit({ e: "answer", id: u.id, to: id, yes, off }); }
     }
     if (m.phase === "lobby") return this.gun(id, p, seat, i, pressed);
     if (pressed & HEAL) this.heal(p, seat);
@@ -868,6 +905,9 @@ export class Game {
       if (m.exits === "open" && this.world.def.exitAreas.some((a) => inside(a, p))) { p.status = "out"; p.banked = p.bagValue; this.stopUsing(p, id); this.emit({ e: "out", id }); } else up++;
     });
     if (!up) m.players.forEach((p, id) => { if (p.status === "down") this.die(id, p); });
+    // Nobody wants to wait for the bots to finish on their own
+    let real = 0, still = 0; m.players.forEach((p) => { if (!p.bot) { real++; if (alive(p)) still++; } });
+    this.alone = real && !still ? this.alone + DT : 0; if (this.alone > ROUND.botsOnly) up = 0;
     if (!up) { m.phase = "results"; this.results = ROUND.results; m.resultsLeft = ROUND.results; m.lockLeft = 0; m.vaultLeft = 0; this.emit({ e: "results" }); }
   }
   private seal() { this.state.exits = "sealed"; this.lock = ROUND.lockdown; this.state.lockLeft = ROUND.lockdown; this.emit({ e: "exitsSealed" }); }

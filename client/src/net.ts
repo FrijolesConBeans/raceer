@@ -18,7 +18,7 @@ export type Hooks = {
   closed: () => void;
 };
 
-export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit";
+export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots";
 export abstract class Session {
   others = new Map<string, Other>();
   offline = false;
@@ -98,10 +98,11 @@ export class Net extends Session {
 export class Practice extends Session {
   readonly id = "me";
   private game: Game; private n = 0;
-  constructor(map: string, level: string, body: Body, hooks: Hooks) {
-    super(body, hooks);
+  private hunting: boolean;
+  constructor(map: string, level: string, body: Body, hooks: Hooks, bots = 0, hunting = false, kit = "") {
+    super(body, hooks); this.hunting = hunting && bots > 0;
     this.game = new Game((e) => hooks.event(e)); this.game.setMap(map); this.game.setLevel(level);
-    this.game.join(this.id, "You"); this.game.setBot(true);
+    this.game.join(this.id, "You"); this.game.setBots(bots); this.game.kit(this.id, kit);
   }
   get state() { return this.game.state; }
   leave() {}
@@ -109,7 +110,7 @@ export class Practice extends Session {
   send(i: Input) {
     const { x, y, z } = this.body, was = this.state.phase;
     this.game.input(this.id, [i]); this.game.tick();
-    if (this.state.phase === "lobby") { this.game.setBot(true); this.game.start(); } // alone there is nobody to wait for
+    if (this.state.phase === "lobby") { this.game.setBot(!this.hunting, this.hunting); this.game.start(); } // alone there is nobody to wait for
     copyBody(this.body, this.me as unknown as Body);
     if (was !== this.state.phase || Math.hypot(x - this.body.x, z - this.body.z) > 2) this.hooks.moved(x - this.body.x, y - this.body.y, z - this.body.z);
     if (++this.n % Math.round((NET.patchMs / 1000) * TICK) === 0) this.watch();

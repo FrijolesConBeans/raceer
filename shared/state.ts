@@ -14,6 +14,7 @@ export const Player = schema({
   connected: t.boolean(),
   bot: t.boolean(),
   ready: t.boolean(),
+  follow: t.string(), asks: t.string(), // for bots: who it follows, and who it is asking to come along with
   monster: t.boolean(),
   status: t.string(), // "up", "down" (can be rescued), "dead", "out" (escaped)
   bleed: t.uint8(), // seconds left while down
@@ -74,6 +75,8 @@ export const Match = schema({
   doors: t.array(Door),
   phase: t.string(), // "lobby", "play", "results"
   vsBot: t.boolean(), // the computer plays the monster
+  hostHunts: t.boolean(), // the host plays the monster
+  bots: t.uint8(), // how many computer-played looters the host wants
   tick: t.uint32(),
   countdown: t.uint8(), // seconds until the round starts, 0 when not counting
   terminals: t.array(Terminal),
@@ -104,4 +107,6 @@ export type GameEvent =
   | { e: "take"; id: string; kind: string; at: [number, number, number] }
   | { e: "hack" | "fail" | "solved"; id: string; spot: number }
   | { e: "allDone" | "vaultCut" | "vaultSealed" | "exitsSealed" | "exitsBack" | "start" | "results" }
+  | { e: "say"; id: string; text: string } // a helpful bot, for the humans only
+  | { e: "answer"; id: string; to: string; yes: boolean; off: boolean } // a bot answering someone who asked it along, or sent it off
   | { e: "sabotage"; what: "exits" | "vault" };

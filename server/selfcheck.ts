@@ -23,3 +23,8 @@ export async function selfCheck(url: string) {
     await a.leave(); await b.leave();
   } catch (e: any) { console.log(`self check FAILED: ${e?.code ?? ""} ${e?.message || e}`); }
 }
+
+/** A round full of bots, only to see in the log how hard the server has to work. */
+export async function loadCheck(url: string) {
+  try { const a: any = await new Client(url).create("below", { name: "Load" }); a.send("bots", 7); a.send("go"); await wait(95_000); await a.leave(); } catch (e: any) { console.log(`load check FAILED: ${e?.message || e}`); }
+}

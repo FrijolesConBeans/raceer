@@ -109,7 +109,7 @@ export class World {
   /** The grid point nearest to somewhere, on the same floor if there is one. */
   nearest(q: Point) {
     const { p, at } = this.nav(); let best = 0, far = Infinity;
-    for (let r = 0; r < 12 && far === Infinity; r++) for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) { if (Math.max(Math.abs(x), Math.abs(z)) !== r) continue; for (const i of at.get(World.key(q.x + x, q.z + z)) ?? []) { const d = Math.hypot(p[i].x - q.x, p[i].z - q.z) + Math.abs(p[i].y - q.y) * 6; if (d < far) { far = d; best = i; } } }
+    for (let r = 0; r < 12 && far > r - 1; r++) for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) { if (Math.max(Math.abs(x), Math.abs(z)) !== r) continue; for (const i of at.get(World.key(q.x + x, q.z + z)) ?? []) { const d = Math.hypot(p[i].x - q.x, p[i].z - q.z) + Math.abs(p[i].y - q.y) * 6; if (d < far) { far = d; best = i; } } }
     return best;
   }
   /** The grid as plain numbers, worked out once when the game is built, so a small server never stops to think about it. */

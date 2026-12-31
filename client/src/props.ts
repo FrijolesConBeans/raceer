@@ -93,7 +93,7 @@ export function props(scene: THREE.Scene, { metal }: Mats) {
     notes = d.hall ? [
       chalk(d.hall.map.at, d.hall.map.yaw, (m, _c, host) => [MAPS.find((x) => x.id === m.map)?.name ?? "", m.map === "bunker" ? "A Cold War command post on two floors" : "An abandoned hospital with a basement", "", host ? "Use this board to change the map" : "The host picks the map"]),
       chalk(d.hall.level.at, d.hall.level.yaw, (m, _c, host) => [`Difficulty: ${m.level}`, ...({ easy: ["It misses things and tires fast"], hard: ["It notices everything", "and rarely lets go"] }[m.level as "easy"] ?? ["It learns from what you do"]), "For the computer monster only", "", host ? "Use this board to change it" : "The host picks"]),
-      chalk(d.hall.start.at, d.hall.start.yaw, (m, code, host) => [m.countdown ? `Starting in ${m.countdown}` : `Room ${code}`, ...[...m.players].map(([id, p]) => p.name + (id === m.host ? ", host" : "") + (p.connected ? "" : ", lost connection")).slice(0, 7), host ? "Use this board to start" : "The host starts the round"]),
+      chalk(d.hall.start.at, d.hall.start.yaw, (m, code, host) => [m.countdown ? `Starting in ${m.countdown}` : `Room ${code}`, ...[...m.players].filter(([, p]) => !p.bot).map(([id, p]) => p.name + (id === m.host ? ", host" : "") + (p.connected ? "" : ", lost connection")).slice(0, 7), ...((n) => (n ? [n === 1 ? "1 bot" : `${n} bots`] : []))([...m.players.values()].filter((p) => p.bot).length), host ? "Use this board to start" : "The host starts the round"]),
     ] : [];
     slabs = [d.gates.vault, ...d.gates.exits].map((g) => {
       const o = new THREE.Group(); o.position.set(...g.c); o.add(box(...g.s, doorMat)); const wide = g.s[0] > g.s[2];

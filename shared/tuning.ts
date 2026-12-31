@@ -139,7 +139,7 @@ export const ROUND = {
   lockdown: 90, // Gus: trapped humans lose when this runs out. The length is Claude's pick
   vaultEvacuation: 10,
   breakExits: 12, breakVault: 8, // seconds of uninterrupted sabotage
-  results: 25,
+  results: 25, botsOnly: 40, // seconds a round goes on once no real person is in it
   reach: 2.1, // how close you must be to use something
   hackSeconds: 45, // too slow counts as a mistake
   jam: 5,
@@ -169,6 +169,22 @@ export const BOT = {
   blackoutEvery: 25, // on average, seconds it waits before using the dark once it could
   search: 0.5, searchNear: 6, // chance it opens a hiding place near where it lost someone
 };
+/** Computer-played looters, up to seven to fill a round. */
+export const MATE = {
+  names: ["Mira", "Dex", "Otis", "Juno", "Cole", "Vera", "Nash", "Ivy"],
+  sees: 18, hears: 20, // metres: the monster in the open, and a computer's chirp
+  behind: 3.2, leash: 11, // how close it follows, and how far it strays from who it follows
+  asks: 9, askGap: 60, quiet: 4, rest: [140, 110], // seconds: a question stands, between questions put to one person by any bot, between things said, before another puzzle (sharpest, and how much longer the clumsiest take)
+};
+/** agrees: chance it says yes when asked along. asks: seconds before it asks the same person again, 0 never. nerves: seconds it stays scared. saves, loots, shoots: metres. */
+export const MATES = {
+  helper: { talks: true, agrees: 1, asks: 300, saves: 30, loots: 6, shoots: 12, brave: false, nerves: 6, hides: 0.35 },
+  follower: { talks: false, agrees: 1, asks: 200, saves: 20, loots: 5, shoots: 12, brave: false, nerves: 6, hides: 0.35 },
+  loner: { talks: false, agrees: 0.25, asks: 0, saves: 3, loots: 9, shoots: 9, brave: false, nerves: 6, hides: 0.4 },
+  fighter: { talks: false, agrees: 0.8, asks: 0, saves: 12, loots: 7, shoots: 17, brave: true, nerves: 4, hides: 0.1 },
+  coward: { talks: false, agrees: 0.9, asks: 0, saves: 6, loots: 5, shoots: 0, brave: false, nerves: 10, hides: 0.85 },
+} as const;
+export type MateKind = keyof typeof MATES;
 /** How each kind of hunter differs. One is picked at random every round. Numbers multiply BOT unless said otherwise. */
 export const STYLES = {
   stalker: { forget: 1.3, burst: 1, search: 1, follow: 14, post: 0, guess: 0.4 }, // follow: seconds it trails someone who hasn't noticed before it strikes

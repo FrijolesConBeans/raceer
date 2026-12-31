@@ -3,8 +3,8 @@
 import * as THREE from "three";
 import type { Match, Player } from "../../shared/state.ts";
 import { MAPS } from "../../shared/maps/index.ts";
-import { nextLevel } from "../../shared/match.ts";
-import { LEVELS } from "../../shared/tuning.ts";
+import { computerHunts, nextLevel } from "../../shared/match.ts";
+import { LEVELS, NET } from "../../shared/tuning.ts";
 import { TICK, VALUABLES } from "../../shared/tuning.ts";
 import { fit, measure, write } from "./letters.ts";
 import { openSettings } from "./settings.ts";
@@ -276,6 +276,28 @@ export const onLevelPick = (fn: (l: string) => void) => { sendLevel = fn; };
 const labelLevel = (l: string) => { $("levelbtn").textContent = `Difficulty: ${l}`; };
 $("levelbtn").onclick = () => { const next = nextLevel(inRoom ? roomLevel : level); level = next; try { localStorage.setItem(KEY, next); } catch {} if (!inRoom) { labelLevel(next); repaint(); } sendLevel(next); };
 let roomLevel = "normal"; labelLevel(level);
+// ---- Computer-played looters, and who the monster is. Your own choice is kept in this browser; in a room the host's counts.
+const KEYB = "below.bots"; let bots = 0, hunt = false, roomNow: { m: Match; id: string } | null = null, sendBots = (_n: number) => {}, sendHunter = (_who: string) => {};
+try { const [n, h] = (localStorage.getItem(KEYB) ?? "").split(","); bots = Math.max(0, Math.min(NET.maxPlayers - 1, Math.floor(Number(n)) || 0)); hunt = h === "you"; } catch {}
+export const chosenBots = () => bots;
+/** Alone, or hosting with bots: does this person want to be the monster? */
+export const chosenHunt = () => bots > 0 && hunt;
+export const onBotsPick = (fn: (n: number) => void) => { sendBots = fn; };
+export const onHunterPick = (fn: (who: string) => void) => { sendHunter = fn; };
+const labelBots = (n: number) => { $("botsbtn").textContent = `Bots: ${n || "none"}`; $("botsbtn").dataset.metal = n ? "brass" : "zinc"; };
+const people = (m: Match) => [...m.players.values()].filter((p) => !p.bot).length;
+const hunter = (m: Match) => (computerHunts(m) ? "computer" : m.hostHunts ? "host" : "random");
+const remember = () => { try { localStorage.setItem(KEYB, `${bots},${hunt ? "you" : ""}`); } catch {} };
+/** The main menu's own signs, when no round is on. */
+function idleBots() { labelBots(bots); put("vsbot", bots ? `Monster: ${hunt ? "you" : "the computer"}` : ""); $("vsbot").dataset.metal = hunt ? "brass" : "zinc"; ($("vsbot") as HTMLButtonElement).disabled = false; $("powersbtn").hidden = !chosenHunt(); $("levelbtn").hidden = chosenHunt(); }
+$("botsbtn").onclick = () => {
+  const m = inRoom ? roomNow!.m : null, most = m ? NET.maxPlayers - people(m) : NET.maxPlayers - 1, next = ((m ? Math.min(m.bots, most) : bots) + 1) % (Math.min(most, NET.maxPlayers - 1) + 1);
+  bots = next; remember(); if (m) sendBots(next); else { idleBots(); repaint(); }
+};
+$("vsbot").onclick = () => {
+  if (!inRoom) { hunt = !hunt; remember(); idleBots(); return repaint(); }
+  const { m } = roomNow!, all = people(m) > 1 ? ["computer", "host", "random"] : ["computer", "host"], who = all[(all.indexOf(hunter(m)) + 1) % all.length]; hunt = who === "host"; remember(); sendHunter(who);
+};
 $("settingsbtn").onclick = openSettings;
 $("powersbtn").onclick = openKit;
 
@@ -296,18 +318,18 @@ const things = (bag: string) => { const n = new Map<string, number>(); for (cons
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export function drawLobby(m: Match, id: string) {
-  const all = everyone(m, id), alone = all.length < 2, bot = m.vsBot || alone;
+  const all = everyone(m, id), alone = all.length < 2, bot = computerHunts(m), who = hunter(m); roomNow = { m, id };
   put("when", waiting(m, id));
   inRoom = m.map; roomLevel = m.level; $("mapbtn").hidden = false; $("levelbtn").hidden = !bot;
-  $("powersbtn").hidden = bot; // only worth asking when one of the people here could be the monster
-  const key = JSON.stringify(["lobby", m.map, m.level, bot, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
-  const boss = m.host === id; put("ready", boss ? (m.countdown ? "Stop" : "Start round") : ""); $("ready").dataset.metal = "brass"; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = !boss;
+  $("powersbtn").hidden = bot || (who === "host" && m.host !== id); $("botsbtn").hidden = false; // only worth asking when one of the people here could be the monster
+  const key = JSON.stringify(["lobby", m.map, m.level, who, m.bots, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
+  const boss = m.host === id; put("ready", boss ? (m.countdown ? "Stop" : "Start round") : ""); $("ready").dataset.metal = "brass"; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = ($("botsbtn") as HTMLButtonElement).disabled = !boss; labelBots(Math.min(m.bots, NET.maxPlayers - people(m)));
   if (!bot) sendKit();
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose
-  put("vsbot", `Monster: ${bot ? "the computer" : "one of us"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone || !boss;
+  put("vsbot", `Monster: ${bot ? "the computer" : who === "random" ? "one of us" : boss ? "you" : m.players.get(m.host)?.name ?? "the host"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone || !boss;
   labelMap(m.map); labelLevel(m.level);
   put("own", ""); put("fate", ""); hang("back", []); $("tally").hidden = true;
-  hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: m.players.get(m.host) === p ? "Host" : "In the hall", metal: m.players.get(m.host) === p ? "brass" : "zinc" }))));
+  hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: m.players.get(m.host) === p ? "Host" : p.bot ? "Ready" : "In the hall", metal: m.players.get(m.host) === p ? "brass" : "zinc" }))));
   settle("lobby", key);
 }
 
@@ -325,7 +347,7 @@ export function drawResults(m: Match, id: string) {
   put("ready", ""); put("vsbot", "");
   hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
   hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
-  $("mapbtn").hidden = $("levelbtn").hidden = $("powersbtn").hidden = true; inRoom = "";
+  $("mapbtn").hidden = $("levelbtn").hidden = $("powersbtn").hidden = $("botsbtn").hidden = true; inRoom = "";
   $("tally").replaceChildren(...[...m.players].filter(([, p]) => !late(p)).sort(([a], [b]) => Number(b === id) - Number(a === id)).map(([k, p]) => {
     const s = seen.get(k), li = document.createElement("li");
     const what = p.monster ? "The monster" : p.status === "out" ? [things(s?.bag || p.bag || ""), money(p.banked)].filter(Boolean).join(", ") : "Brought nothing out";
@@ -339,12 +361,13 @@ export function drawResults(m: Match, id: string) {
 export function drawCrew(m: Match, id: string) {
   const all = everyone(m, id), key = JSON.stringify(["play", all.map(({ p, name }) => [name, p.status, p.connected, p.monster])]); if (!changed(key)) return;
   put("when", ""); put("own", ""); put("fate", ""); put("ready", ""); put("vsbot", ""); hang("back", []);
-  $("mapbtn").hidden = $("levelbtn").hidden = $("powersbtn").hidden = $("tally").hidden = true; inRoom = "";
+  $("mapbtn").hidden = $("levelbtn").hidden = $("powersbtn").hidden = $("botsbtn").hidden = $("tally").hidden = true; inRoom = "";
   hang("crew", eight(all.map(({ p, name }): Hung => ({ name, sub: !p.connected ? "Lost connection" : p.monster ? "Monster" : p.status === "out" ? "Got out" : late(p) ? "Watching" : p.status === "dead" ? "Lost" : undefined, metal: !p.connected || p.status === "dead" ? "red" : p.monster ? "zinc" : "brass" }))));
   settle("play", key);
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
 export function clearRound() {
-  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = false; labelMap(chosen); labelLevel(level); $("mapbtn").hidden = $("levelbtn").hidden = false; $("tally").hidden = $("powersbtn").hidden = true;
-  for (const i of ["when", "own", "fate", "ready", "vsbot"]) put(i, ""); hang("back", []); hang("crew", eight([])); repaint();
+  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = false; labelMap(chosen); labelLevel(level); $("mapbtn").hidden = $("levelbtn").hidden = $("botsbtn").hidden = false; ($("botsbtn") as HTMLButtonElement).disabled = false; $("tally").hidden = $("powersbtn").hidden = true;
+  for (const i of ["when", "own", "fate", "ready"]) put(i, ""); idleBots(); hang("back", []); hang("crew", eight([])); repaint();
 }
+idleBots(); // the signs as this browser left them

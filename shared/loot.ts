@@ -172,7 +172,9 @@ const fronts = new WeakMap<World, Spot[]>(); // where you stand to use each comp
 export function computers(w: World, rnd: () => number, n: number): number[] {
   let at = fronts.get(w);
   if (!at) fronts.set(w, (at = w.def.terminals.map((s): Spot => [s.at[0] + Math.sin(s.yaw) * 0.9, s.at[1] - 1.45, s.at[2] + Math.cos(s.yaw) * 0.9])));
-  const none = walking(w, new Set()), [sx, sy, sz] = w.def.spawns[0], open = at.map((_, i) => i).filter((i) => none(at[i]) < Infinity);
+  // Two of the desks have furniture so close that nobody can walk right up to them
+  const standable = (i: number) => { const q = w.nav().p[w.nearest({ x: at[i][0], y: at[i][1], z: at[i][2] })]; return Math.hypot(q.x - at[i][0], q.z - at[i][2]) < 1.9; };
+  const none = walking(w, new Set()), [sx, sy, sz] = w.def.spawns[0], open = at.map((_, i) => i).filter((i) => none(at[i]) < Infinity && standable(i));
   const away = (i: number) => Math.hypot(at[i][0] - sx, at[i][1] - sy, at[i][2] - sz);
   const room = (i: number) => w.roomAt({ x: at[i][0], y: at[i][1] + 0.5, z: at[i][2] })?.name;
   let free = open.filter((i) => away(i) >= ROUND.firstComputer);
