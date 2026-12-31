@@ -27,12 +27,13 @@ function start(people = 1, bring = "", seed = 5) {
 test("the map is only for Zombies, and everything in it can be reached and used", () => {
   assert.ok(!MAPS.some((x) => x.id === "clinic")); assert.ok(BUILT.some((x) => x.id === "clinic")); const { m, p, at } = start(), all: [Stall["what"], Facing[]][] = [["gun", H.guns], ["perk", H.perks], ["power", [H.power]], ["forge", [H.forge]]];
   for (const [what, l] of all) l.forEach((f, n) => { at(f); assert.deepEqual(usable(m, p), { kind: "stall", what, n }, `${what} ${n}`); });
+  H.ammo.forEach((f, n) => { at(f); assert.deepEqual(usable(m, p), { kind: "stall", what: "ammo", n }); }); assert.ok(H.ammo.length >= 6);
   H.boxes.forEach((f, n) => { m.box = `${n}||`; at(f); assert.deepEqual(usable(m, p), { kind: "stall", what: "box", n }); }); assert.deepEqual([...new Set(H.perks.map((x) => x.kind))].sort(), Object.keys(PERKS).sort());
-  const { p: grid } = w.nav(); for (const f of [...H.guns, ...H.perks, ...H.boxes, H.power, H.forge]) { const q = { x: f.at[0] + Math.sin(f.yaw) * 1.1, y: 0, z: f.at[2] + Math.cos(f.yaw) * 1.1 }, spots = grid.filter((n) => { Object.assign(p, { x: n.x, y: 0, z: n.z, yaw: Math.atan2(n.x - f.at[0], n.z - f.at[2]) }); m.box = `${H.boxes.indexOf(f)}||`; return Math.hypot(n.x - q.x, n.z - q.z) < 3 && usable(m, p)?.kind === "stall"; }); assert.ok(spots.some((n) => w.path(n, { x: w.def.spawns[0][0], y: 0, z: w.def.spawns[0][2] }).length), JSON.stringify(f)); }
+  const { p: grid } = w.nav(); for (const f of [...H.guns, ...H.perks, ...H.boxes, ...H.ammo, H.power, H.forge]) { const q = { x: f.at[0] + Math.sin(f.yaw) * 1.1, y: 0, z: f.at[2] + Math.cos(f.yaw) * 1.1 }, spots = grid.filter((n) => { Object.assign(p, { x: n.x, y: 0, z: n.z, yaw: Math.atan2(n.x - f.at[0], n.z - f.at[2]) }); m.box = `${H.boxes.indexOf(f)}||`; return Math.hypot(n.x - q.x, n.z - q.z) < 3 && usable(m, p)?.kind === "stall"; }); assert.ok(spots.some((n) => w.path(n, { x: w.def.spawns[0][0], y: 0, z: w.def.spawns[0][2] }).length), JSON.stringify(f)); }
   assert.ok(H.pens.every(([x, , z]) => w.path({ x, y: 0, z }, { x: w.def.spawns[0][0], y: 0, z: w.def.spawns[0][2] }).length));
 });
-test("a round of Zombies starts with a pistol, one gadget and one perk, whatever else is asked for", () => {
-  const { m, p } = start(1, "rifle|;revolver|;vest3;flash,smoke;blood"); assert.equal(p.primary, ""); assert.equal(p.secondary, "pistol"); assert.equal(p.vest, 0); assert.equal(p.gear, "flash:2"); assert.equal(m.perks.get("p0"), "blood"); assert.equal(p.maxHp, 150); assert.equal(p.hp, 150); assert.equal(m.points.get("p0"), Z.start);
+test("a round of Zombies starts with any two guns, one gadget and one perk, and no vest", () => {
+  const { m, p } = start(1, "rifle|;revolver|;vest3;flash,smoke;blood"); assert.equal(p.primary, "rifle"); assert.equal(p.secondary, "revolver"); assert.equal(p.vest, 0); assert.equal(p.gear, "flash:2"); assert.equal(m.perks.get("p0"), "blood"); assert.equal(p.maxHp, 150); assert.equal(p.hp, 150); assert.equal(m.points.get("p0"), Z.start);
   assert.equal(readShop("|;pistol|;;flash;nonsense").perk, ""); assert.equal(writeShop(readShop("|;pistol|;;flash;wind")), "|;pistol|;;flash;wind"); assert.equal(writeShop(readShop("|;pistol|;;flash")), "|;pistol|;;flash");
 });
 test("rounds come one after the other and get bigger and tougher", () => {
@@ -84,6 +85,13 @@ test("the 1911 has endless rounds", () => { const { p, run, calm } = start(); ru
 test("back to Heist or Hunted afterwards with the right map", () => { const g = new Game(() => {}, 2); g.join("p0", ""); g.setMode("zombies"); assert.equal(g.state.map, "clinic"); g.setMap("hospital"); assert.equal(g.state.map, "clinic"); g.setMode("heist"); assert.equal(g.state.map, "bunker"); g.setMap("hospital"); g.setMode("hunted"); assert.equal(g.state.map, "bunker"); });
 test("a whole game can be played, alone and with bots, and always ends", () => { const a = play(1, "normal", 0.6, 0, 21); assert.equal(a.g.state.phase, "results"); assert.ok(a.round >= 2); const b = play(1, "normal", 0.6, 2, 22, undefined, 25); assert.ok(b.round >= 2); assert.ok(b.g.state.players.size === 3 || b.g.state.players.has("computer")); });
 void price;
+test("an ammo box fills the gun in your hand for money, and not the 1911", () => {
+  const { m, p, use } = start(1, "rifle|;pistol|;;;"), id = "p0", i = 4; p.ammo[i] = 3; p.mags[0] = 1; m.points.set(id, Z.refill + 100); use(H.ammo[0]); assert.equal(m.points.get(id), 100); assert.equal(p.ammo[i], AMMO.rifle.most); assert.equal(p.mags[0], WEAPONS.rifle.magazine);
+  p.ammo[i] = 3; use(H.ammo[0]); assert.equal(p.ammo[i], 3, "no money"); m.points.set(id, 5000); p.hands = "secondary"; use(H.ammo[0]); assert.equal(m.points.get(id), 5000); assert.match(price(m, p, { kind: "stall", what: "ammo", n: 0 }).no!, /never runs out/);
+});
+test("a big gun from the start brings tougher monsters, less so every round", () => {
+  const plain = start(1, ""), big = start(1, "lmg|;pistol|;;;"); assert.equal(plain.h.ahead, 0); big.m.round = 1; const one = big.h.ahead; assert.ok(one > 3); big.m.round = 8; assert.ok(big.h.ahead < one && big.h.ahead > 0); big.m.round = 20; assert.equal(big.h.ahead, 0);
+});
 test("late on they stop queueing: they surround someone standing still, and cut off someone on the run", () => {
   const { g, m, h, p, run } = start(); m.round = 2; assert.equal(h.wild, 0); m.round = 11; assert.equal(h.wild, 1); m.doors.forEach((d) => { if (Number(d.lock) > 0) { d.lock = ""; d.open = true; } });
   Object.assign(p, { x: 20.6, y: 0, z: 41 }); let gap = 0, n = 0; for (let t = 0; t < TICK * 40; t++) { g.seats.get("p0")!.hp = p.hp = 100; run(1 / TICK); if (t < TICK * 15 || t % 10) continue;

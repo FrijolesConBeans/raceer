@@ -11,7 +11,7 @@ export type Lamp = { at: Spot; cold?: boolean; power?: number };
 export type Prop = { kind: string; at: Spot; yaw: number }; // looks only; its solid parts are in boxes with unseen: true
 export type Facing = { at: Spot; yaw: number }; // yaw: the way it faces, 0 is +z
 /** Zombies: where things are bought, and the doorways monsters break in through. holes: numbers in doors; pens: the middle of the dark room behind each. */
-export type Horde = { guns: (Facing & { kind: string; cost: number })[]; perks: (Facing & { kind: string })[]; boxes: Facing[]; power: Facing; forge: Facing; holes: number[]; pens: Spot[] };
+export type Horde = { guns: (Facing & { kind: string; cost: number })[]; perks: (Facing & { kind: string })[]; boxes: Facing[]; ammo: Facing[]; power: Facing; forge: Facing; holes: number[]; pens: Spot[] };
 export type MapDef = {
   id: string; name: string;
   boxes: Box[]; rooms: Room[]; props: Prop[]; lamps: Lamp[]; doors: DoorDef[];

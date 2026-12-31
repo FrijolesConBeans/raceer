@@ -410,7 +410,7 @@ export class Game {
   outfit(p: Player, seat: Seat) {
     const give = (kind: string, parts: string) => { const { slot, magazine, ammo } = WEAPONS[kind], i = AMMO_KINDS.indexOf(ammo); p[slot] = kind; p[partsKey(slot)] = parts; p.mags[gunSlot(slot)] = magazine; p.ammo[i] = Math.max(p.ammo[i], AMMO[ammo].most); p.hands = slot; };
     const l = readShop(p.bot ? `${CREW.guns[Math.floor(this.rnd() * CREW.guns.length)]}|;;vest1;` : seat.bring);
-    if (this.state.mode === "zombies") Object.assign(l, { primary: "", secondary: "pistol", parts2: "", vest: "", gear: l.gear.slice(0, 1) });
+    if (this.state.mode === "zombies") Object.assign(l, { ...(p.bot ? { primary: "" } : {}), parts1: "", parts2: "", vest: "", gear: l.gear.slice(0, 1) });
     give(l.secondary, l.parts2); if (l.primary) give(l.primary, l.parts1); if (l.vest) add(p, l.vest, fresh(l.vest)); for (const k of l.gear) add(p, k, GEAR[k].most); seat.bring = this.state.mode === "zombies" ? seat.bring : "";
   }
   seed = () => Math.floor(this.rnd() * 2 ** 31);

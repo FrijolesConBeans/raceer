@@ -69,7 +69,7 @@ Second mode beside Heist, picked with the Mode sign. Built: step 1 of the brief'
 
 ## Zombies (test mode, Gus, Dec 31)
 Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunted`, made by `newHorde` because of the import circle), numbers in `ZOMBIES`, `PERKS`, `BOOSTS` in tuning.ts, tests in `test/zombies.test.ts`. `npx tsx tools/zombies.ts [people] [games] [level] [skill] [bots] [-v]` plays whole games.
-- **Gus's picks:** the hospital's ground floor, his small monsters, points for guns and doors, boards, box, perks, upgrades, power-ups, a pistol plus 1 gadget and 1 perk from the lobby. Brute every 5 rounds, giant from 10, Alpha at 15, 25... One kind only at 4 (crawlers), 8 (stalkers), 12...
+- **Gus's picks:** the hospital's ground floor, his small monsters, points for guns and doors, boards, box, perks, upgrades, power-ups, any two guns (no parts) plus 1 gadget and 1 perk from the lobby. A bigger gun brings tougher early rounds (`MIGHT`, `ahead` in horde.ts, gone by round 15). Eight ammo boxes fill the gun in hand for `ZOMBIES.refill`; the 1911 never needs one. Brute every 5 rounds, giant from 10, Alpha at 15, 25... One kind only at 4 (crawlers), 8 (stalkers), 12...
 - **Map:** `shared/maps/clinic.ts`, id "clinic", not on the map sign (`MAPS`), but in `BUILT`, which light and nav are baked for. A door's `lock` is a card colour, a price, or "boards" for a doorway only monsters use, each with a dark room ("den") behind it. `def.horde` says where everything stands.
 - **Boards:** `Door.bar` 0 to 100, six planks. `envFor` leaves them out for people (you see and shoot through), `moveEnv` puts them back in (nobody walks through).
 - **On screen:** `client/src/stands.ts` (wall guns, machines, box, bench, planks, power-ups), money and perks in `purse` in hud.ts. Money and perks live in lists on `Match`, because a player record is full.
@@ -101,6 +101,7 @@ The Enter VR sign shows where the browser has a headset (`immersive-vr`), and al
 - **Shots:** `Input.aim` is barrel yaw, pitch, and the gun's place from the eye. `cleanInput` checks it and keeps it within `GUN.reach`, `gunLine` in match.ts stops a hand put through a wall. Without `aim` nothing changed. An empty trigger in VR never starts a reload. The Player record and what others receive are untouched: they see the head's direction and the gun, like anyone.
 - **Reload:** `vrreload.ts`. The server's own reload starts when the old magazine comes out, so it is never faster. Magazines are part of the gun models, so `CUT` in vr.ts says where to slice them off.
 - **Panels:** `vrpanels.ts` reads its words off the flat HUD, which keeps running underneath. `vrpuzzle.ts` paints the open puzzle onto a card. `raf.ts` keeps puzzles moving, because a headset stops the page's own frames.
+- **Zombies in VR:** everything is bought with A. The VR menu has Mode, Difficulty, Bots, the loadout and Host a private room: it presses the flat page's own tags, so both always agree. Next game starts by itself. Emulator scripts drew 14 monsters at about 350 draw calls and 240,000 triangles for both eyes.
 - **Not in VR:** the bag, workbench and wardrobe, scope zoom (a scope shows as a holo sight), the monster's claws, watching others after you are out, the hall mirror.
 
 ## Not tested

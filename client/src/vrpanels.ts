@@ -80,7 +80,7 @@ export function vrPanels() {
     const say = (text: string, px: number, colour: string, bold = false) => { if (!text) return; font(g, px, bold); for (const l of lines(text, w - 60, (t) => g.measureText(t).width)) rows.push([l, px, colour, bold]); };
     const hot = s.urgent ? BAD : INK;
     if (s.state) { say(s.big, 92, BAD, true); say(s.state, 50, BAD, true); say(s.stateMore, 42, INK); }
-    else { if (s.clock) say(s.why ? `${s.clock}  ${s.why.toLowerCase()}` : s.clock, 44, hot, true); say(s.objective, 46, INK, true); say(s.detail, 42, QUIET); say(s.notice, 42, INK); }
+    else { if (s.clock) say(s.why === "Round" ? `Round ${s.clock}` : s.why ? `${s.clock}  ${s.why.toLowerCase()}` : s.clock, 44, hot, true); say(s.objective, 46, INK, true); say(s.detail, 42, QUIET); say(s.notice, 42, INK); }
     const mark = rows.length; say(s.prompt, 46, "#d9d5c6", true);
     let y = 0; const high = rows.reduce((sum, r) => sum + r[1] * 1.3, rows.length ? 48 + (mark && s.prompt ? 18 : 0) + (s.prompt ? 26 : 0) : 0), fit = Math.min(1, h / (high || 1));
     g.save(); g.translate((w * (1 - fit)) / 2, 0); g.scale(fit, fit); if (rows.length) plate(g, 0, 0, w, high, BACK, 26); y = 27;
@@ -139,6 +139,9 @@ export function vrPanels() {
 }
 
 const $ = (id: string) => document.getElementById(id), text = (id: string) => { const e = $(id); return e && !e.hidden && !e.classList.contains("gone") ? e.textContent ?? "" : ""; };
+/** The little signs beside the money: power-ups have seconds left, perks don't. */
+const chips = (timed: boolean) => [...document.querySelectorAll("#purse:not([hidden]) .chip")].map((e) => e.getAttribute("aria-label") ?? "").filter((t) => t.includes(",") === timed).map((t) => t.replace(/, (\d+) seconds/, " $1 s")).join(", ");
+export const perksOf = () => chips(false);
 let read = 0;
 /**
  * Fills `s` for a frame. Numbers come from the player record; the words are read off the flat screen, which hud.ts keeps up to date
@@ -155,7 +158,7 @@ export function readHud(s: VrHud, me: Player | null, live: boolean, threat: VrHu
   const now = performance.now(); if (now - read < 90) return s; read = now; // ten times a second is plenty for words
   s.gear = !up || beast ? "" : chosenGear(me!); s.gearLeft = s.gear ? gearOf(me!).find((g) => g.kind === s.gear)?.n ?? 0 : 0; if (!GEAR[s.gear]) s.gear = "";
   s.powers = up && beast ? (me!.kit || kit()).split(",").map((k, i) => { const left = Math.ceil(me!.powers[i] ?? 0); return `${POWERS[k]?.name ?? k}: ${left ? `${left} s` : "ready"}`; }).join("\n") : "";
-  s.clock = text("clock"); s.why = text("why"); s.urgent = !!$("goal")?.classList.contains("urgent"); s.objective = $("aim")?.textContent ?? ""; s.detail = [document.querySelector("#purse:not([hidden]) b")?.textContent, text("count")].filter(Boolean).join("   "); s.notice = text("event") || text("note");
+  s.clock = text("clock"); s.why = text("why"); s.urgent = !!$("goal")?.classList.contains("urgent"); s.objective = $("aim")?.textContent ?? ""; s.detail = [document.querySelector("#purse:not([hidden]) b")?.textContent, text("count")].filter(Boolean).join("   "); s.notice = [text("event") || text("note"), chips(true)].filter(Boolean).join(". ");
   const mid = $("state"), on = !!mid && !mid.hidden; s.state = on ? mid.children[0].textContent! : ""; s.big = on ? mid.children[1].textContent! : ""; s.stateMore = on ? mid.children[2].textContent! : "";
   const ask = $("prompt"), said = ask && !ask.hidden ? ask.querySelector("span")?.textContent ?? "" : ""; s.prompt = said || reload?.hint || ""; s.progress = said && ask!.classList.contains("doing") ? Math.round(Number(ask!.style.getPropertyValue("--p")) * 100) : -1;
   return s;

@@ -7,7 +7,7 @@ import type { Facing } from "./maps/types.ts";
 import type { Game, Seat } from "./match.ts";
 import { readShop } from "./shop.ts";
 import type { Match, Player } from "./state.ts";
-import { BOOSTS, DT, GIANT, HUMAN, PAWNS, PERKS, SWARM, ZOMBIES as Z, type Level, type PawnKind } from "./tuning.ts";
+import { BOOSTS, DT, GIANT, HUMAN, MIGHT, PAWNS, PERKS, SWARM, ZOMBIES as Z, type Level, type PawnKind } from "./tuning.ts";
 import type { Point, Solid, World } from "./world.ts";
 import { world } from "./maps/index.ts";
 
@@ -18,12 +18,12 @@ export const idOf = (m: Match, p: Player) => { for (const [id, q] of m.players) 
 export const hasPerk = (m: Match, p: Player, perk: string) => m.mode === "zombies" && m.phase === "play" && list(m.perks.get(idOf(m, p)) ?? "").includes(perk);
 
 /** Something to use at a wall or a machine. n: which one of its kind. */
-export type Stall = { kind: "stall"; what: "gun" | "perk" | "box" | "power" | "forge"; n: number };
+export type Stall = { kind: "stall"; what: "gun" | "perk" | "box" | "power" | "forge" | "ammo"; n: number };
 /** The one in front of someone. */
 export function stall(m: Match, p: Player, near: (x: number, z: number, reach: number) => number): Stall | null {
   const h = world("clinic").def.horde!, [where, who, gun] = m.box.split("|"); let best: Stall | null = null, far = Infinity;
   const look = (what: Stall["what"], at: Facing[]) => at.forEach((f, n) => { if (Math.abs(f.at[1] - p.y) > 2 || (what === "box" && (n !== Number(where) || (who && (!gun || m.players.get(who) !== p)))) || (what === "power" && m.power)) return; const d = near(f.at[0] + Math.sin(f.yaw) * 0.4, f.at[2] + Math.cos(f.yaw) * 0.4, 2); if (d < far) { far = d; best = { kind: "stall", what, n }; } });
-  look("gun", h.guns); look("perk", h.perks); look("box", h.boxes); look("power", [h.power]); look("forge", [h.forge]); return best;
+  look("gun", h.guns); look("perk", h.perks); look("box", h.boxes); look("ammo", h.ammo); look("power", [h.power]); look("forge", [h.forge]); return best;
 }
 /** What it costs this person now, and why they can't have it. The browser shows the same. */
 export function price(m: Match, p: Player, s: Stall): { cost: number; name: string; no?: string } {
@@ -32,6 +32,10 @@ export function price(m: Match, p: Player, s: Stall): { cost: number; name: stri
   if (s.what === "box") return m.box.split("|")[2] ? { cost: 0, name: `Take the ${WEAPONS[m.box.split("|")[2]].name}` } : { cost: Z.box, name: "Open the mystery box" };
   if (s.what === "perk") { const k = h.perks[s.n].kind, has = list(m.perks.get(id) ?? ""), { name, cost, what } = PERKS[k]; return { cost, name: `${name}: ${what.toLowerCase()}`, ...(has.includes(k) ? { no: "You have it" } : !m.power ? { no: "Needs power" } : has.length >= Z.perks ? { no: `${Z.perks} perks at most` } : {}) }; }
   if (s.what === "forge") { const gun = p.hands ? p[p.hands as "primary"] : ""; return { cost: Z.forge, name: gun ? `Upgrade the ${WEAPONS[gun].name}` : "Upgrade a gun", ...(!m.power ? { no: "Needs power" } : !gun ? { no: "Hold the gun first" } : list(m.forged.get(id) ?? "").includes(gun) ? { no: "Already upgraded" } : {}) }; }
+  if (s.what === "ammo") {
+    const gun = p.hands ? p[p.hands as "primary"] : "", w = WEAPONS[gun]; if (!w) return { cost: Z.refill, name: "Ammo", no: "Hold the gun it is for" }; if (gun === "pistol") return { cost: Z.refill, name: "Ammo", no: `The ${w.name} never runs out` };
+    return { cost: Z.refill, name: `Fill up the ${w.name}`, ...(p.ammo[AMMO_KINDS.indexOf(w.ammo)] >= AMMO[w.ammo].most && p.mags[gunSlot(w.slot)] >= fitted(gun, p[partsKey(w.slot)]).magazine ? { no: "Full" } : {}) };
+  }
   const { kind, cost } = h.guns[s.n], w = WEAPONS[kind]; if (p[w.slot] !== kind) return { cost, name: w.name }; const k = gunSlot(w.slot);
   return { cost: cost * Z.ammo, name: `Rounds for the ${w.name}`, ...(p.ammo[AMMO_KINDS.indexOf(w.ammo)] >= AMMO[w.ammo].most && p.mags[k] >= fitted(kind, p[partsKey(w.slot)]).magazine ? { no: "Full" } : {}) };
 }
@@ -53,10 +57,12 @@ const rules = () => class Horde extends Hunted {
     const { g } = this, m = g.state; Object.assign(m, { stage: "break", round: 0, power: false, togo: 0, box: `${Math.floor(g.rnd() * this.h.boxes.length)}||`, boost: "", clock: 0, lift: "", exit: 0 }); this.boxGoes = this.goes();
     m.players.forEach((_, id) => { m.points.set(id, Z.start); m.kills.set(id, 0); m.forged.set(id, ""); m.perks.set(id, ""); });
   }
+  /** How far on the round plays for health, speed and numbers: a big gun from the start brings tougher ones, and it wears off as the rounds catch up. */
+  private get ahead() { const l = this.people().filter(([, p]) => !p.bot).map(([id]) => MIGHT[readShop(g_(this.g, id).bring).primary] ?? 0), r = this.g.state.round; return (l.length ? l.reduce((a, b) => a + b, 0) / l.length : 0) * Math.max(0, 1 - (r - 1) / Z.catch); }
   private goes = () => Z.boxStay[0] + Math.floor(this.g.rnd() * (Z.boxStay[1] - Z.boxStay[0]));
   override get front(): Point { return this.point(this.g.world.def.spawns[0]); }
   private get n() { return Math.max(1, this.people().reduce((n, [, p]) => n + (p.bot ? 0.6 : 1), 0)); }
-  protected override pace(c: Mind) { return c.kind === "giant" ? 1 : c.kind === "brute" ? 1.1 : up(Z.pace, this.g.state.round - 1); }
+  protected override pace(c: Mind) { return c.kind === "giant" ? 1 : c.kind === "brute" ? 1.1 : up(Z.pace, this.g.state.round - 1 + this.ahead); }
   protected override get bite() { return up(Z.bite, this.g.state.round) * this.level.hit; }
   protected override get ring() { return Z.ring; }
   protected override get wild() { const [a, z] = SWARM.wild; return Math.max(0, Math.min(1, (this.g.state.round - a + 1) / (z - a + 1))); }
@@ -79,7 +85,7 @@ const rules = () => class Horde extends Hunted {
   }
   private next_() {
     const { g } = this, m = g.state, r = ++m.round, one = special(r); m.stage = "fight"; this.dropsLeft = Z.drops; this.planks.clear();
-    let n = inRound(r, this.n, m.level as Level); if (one) n = Math.round(n * (one === "crawler" ? 0.9 : 0.5));
+    let n = inRound(r + this.ahead * 0.5, this.n, m.level as Level); if (one) n = Math.round(n * (one === "crawler" ? 0.9 : 0.5));
     const mix: [PawnKind, number][] = one ? [[one, 1]] : [["runner", 10], ["crawler", r >= 4 ? 3 : 0], ["screamer", r >= 6 ? 0.7 : 0], ["stalker", r >= 9 ? 1.2 : 0], ["brute", r >= 12 ? 0.4 : 0]], all = mix.reduce((s, [, k]) => s + k, 0);
     this.due = Array.from({ length: n }, () => { let k = g.rnd() * all; for (const [kind, w] of mix) if ((k -= w) <= 0) return kind; return "runner"; });
     if (r % 5 === 0) for (let k = 0; k < 1 + Math.floor(r / 10); k++) this.due.splice(Math.floor(this.due.length * (0.35 + 0.2 * k)), 0, "brute");
@@ -90,12 +96,12 @@ const rules = () => class Horde extends Hunted {
   private over() {
     const { g } = this, m = g.state; m.stage = "break"; this.wait = Z.rest; g.emit({ e: "round", n: 0, kind: "" });
     if (special(m.round)) this.boost("", "ammo");
-    let n = 0; m.players.forEach((p, id) => { // the ones who fell come back with a pistol
+    let n = 0; m.players.forEach((p, id) => { // the ones who fell come back with the guns they chose, and no perk
       if (!p.monster && p.status === "dead") { g.place(p, id, g.world.def.spawns[n++ % 8], false); m.perks.set(id, ""); m.forged.set(id, ""); if (!m.points.has(id)) { m.points.set(id, Z.start); m.kills.set(id, 0); } g.outfit(p, g.seats.get(id)!); }
       if (p.bot && !p.monster) this.arm(p, m.round + 1);
     });
   }
-  /** Pistol, one gadget and one perk. The perk only comes with a new game. */
+  /** Any two guns, one gadget and one perk. The perk only comes with a new game. */
   override start(p: Player, id: string) { const l = readShop(g_(this.g, id).bring); this.gain(p, id, p.bot ? Object.keys(PERKS)[Math.floor(this.g.rnd() * 5)] : l.perk); }
   private gain(p: Player, id: string, perk: string) { if (!PERKS[perk]) return; const { perks } = this.g.state; perks.set(id, [...list(perks.get(id) ?? ""), perk].join()); if (perk === "blood") { p.maxHp = HUMAN.hp * 1.5; const s = g_(this.g, id); s.hp = p.hp = p.maxHp; } }
   /** Bots don't shop. They get better guns as the rounds go by, and full pockets between them. */
@@ -116,7 +122,7 @@ const rules = () => class Horde extends Hunted {
     for (const c of this.coming) if ((c.left -= DT) <= 0) this.born(c.at, c.kind);
     this.coming = this.coming.filter((c) => c.left > 0);
   }
-  private born(at: Point, kind: PawnKind) { const id = this.add(at, "hunt", kind), c = this.minds.get(id)!, k = tough(this.g.state.round); c.hp *= k; this.g.state.pawns.get(id)!.hp = Math.min(255, Math.ceil(c.hp)); }
+  private born(at: Point, kind: PawnKind) { const id = this.add(at, "hunt", kind), c = this.minds.get(id)!, k = tough(this.g.state.round + this.ahead); c.hp *= k; this.g.state.pawns.get(id)!.hp = Math.min(255, Math.ceil(c.hp)); }
   private pen(): Point | null {
     const { g } = this, w = g.world, field = this.steps(this.people().filter(([, p]) => p.status === "up").map(([, p]) => this.by(p))), open = this.open_;
     const l = this.h.pens.map((s) => { const at = this.point(s); return { at, d: open[w.nearest(at)] < 0 ? -1 : field[w.nearest(at)] }; }).filter((x) => x.d >= 0).sort((a, b) => a.d - b.d); if (!l.length) return null;
@@ -170,6 +176,7 @@ const rules = () => class Horde extends Hunted {
     if (ok) {
       if (s.what === "gun") { const { kind } = this.h.guns[s.n]; what = kind; if (p[WEAPONS[kind].slot] === kind) this.fill1(p, kind); else this.give(p, kind); }
       else if (s.what === "perk") { what = this.h.perks[s.n].kind; this.gain(p, id, what); }
+      else if (s.what === "ammo") { what = "refill"; this.fill1(p, p[p.hands as "primary"]); }
       else if (s.what === "power") { m.power = true; g.noise(p, 60); }
       else if (s.what === "forge") { const gun = p[p.hands as "primary"]; what = `+${gun}`; m.forged.set(id, [...list(m.forged.get(id) ?? ""), gun].join()); this.fill1(p, gun); }
       else { const [where, who, gun] = m.box.split("|"); if (who) { what = gun; this.give(p, gun); this.shut(); } else { m.box = `${where}|${id}|`; this.boxLeft = Z.boxPick; } }

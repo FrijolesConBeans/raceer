@@ -14,7 +14,7 @@ import { flush, ride } from "./raf.ts";
 import type { build } from "./scene.ts";
 import { change, settings } from "./settings.ts";
 import { nudge, STOCK, stockWords } from "./stock.ts";
-import { emptyHud, readHud, vrPanels, type VrHud } from "./vrpanels.ts";
+import { emptyHud, perksOf, readHud, vrPanels, type VrHud } from "./vrpanels.ts";
 import { looseMag, makeReload, type ReloadOut } from "./vrreload.ts";
 import { puzzlePanel } from "./vrpuzzle.ts";
 
@@ -25,6 +25,7 @@ export type Host = {
   /** none: the main menu. look: walking round alone. play: in a room or a round. */
   mode(): "none" | "look" | "play"; menu(): boolean; playing(): boolean; dialog(): "" | "puzzle";
   act(a: Action): void; resume(): void; solo(): void; start(): void; quit(): void;
+  /** The Zombies loadout, a line each. */ kit(): { name: string; value: string; go(): void }[]; code(): string; /** Brings the flat page's tags up to date. */ tally(): void;
   goal(): { at: { x: number; y: number; z: number }; name: string } | null; threat(): VrHud["threat"]; own(sound: string, loud: number): void;
 };
 export type Holding = { kind: string; parts: string; out: boolean; hunter: boolean; hidden: boolean; crouch: boolean; speed: number };
@@ -124,9 +125,15 @@ export async function enterVR(o: Host) {
   type Line = { name: string; value: string; go: () => void };
   /** The menu inside the headset. The rest of the menu stays on the flat page. */
   function lines(): Line[] {
-    const mode = o.mode(), m = o.match(), p = o.me(), l: Line[] = [], gears = p?.gear && !p.monster;
-    if (mode === "none") l.push({ name: "Play alone", value: "", go: () => { open = false; o.solo(); } }); else l.push({ name: "Back to the game", value: "", go: () => { open = false; if (o.menu()) o.resume(); } });
+    const mode = o.mode(), m = o.match(), p = o.me(), l: Line[] = [], gears = p?.gear && !p.monster, tag = (id: string) => document.getElementById(id) as HTMLButtonElement;
+    if (mode === "none") l.push({ name: "Play alone", value: "", go: () => { open = false; o.solo(); } }, { name: "Host a private room", value: "", go: () => { open = false; tag("host").click(); } }); else l.push({ name: "Back to the game", value: "", go: () => { open = false; if (o.menu()) o.resume(); } });
     if (m?.phase === "lobby" && o.host()) l.push({ name: m.countdown ? "Stop the countdown" : "Start the round", value: "", go: () => { open = false; o.start(); } });
+    // The same tags as on the flat page, so what is picked here is picked there
+    if (mode === "none" || (m?.phase === "lobby" && o.host())) {
+      for (const id of ["modebtn", "levelbtn", "botsbtn", "mapbtn", "giantbtn"]) { const b = tag(id), [name, value = ""] = b.textContent!.split(": "); if (!b.hidden && !b.disabled && getComputedStyle(b).display !== "none") l.push({ name, value: value.replace(" (test)", ""), go: () => b.click() }); }
+      l.push(...o.kit());
+    } else if (m?.phase === "lobby") l.push(...o.kit());
+    if (m?.phase === "lobby" && o.code()) l.push({ name: "Room code", value: o.code(), go: () => {} });
     l.push({ name: "Gunstock setup", value: "", go: () => { setup = true; open = false; at = 0; } });
     if (gears) l.push({ name: "Gear to throw", value: THINGS[p!.chosen]?.name ?? "First one", go: () => o.act("gear") });
     l.push({ name: "Turning", value: settings.vrTurn === "snap" ? "Snap" : "Smooth", go: () => change("vrTurn", settings.vrTurn === "snap" ? "smooth" : "snap") },
@@ -135,6 +142,8 @@ export async function enterVR(o: Host) {
     if (mode !== "none") l.push({ name: "Leave the round", value: "", go: () => { open = false; o.quit(); } });
     l.push({ name: "Leave VR", value: "", go: () => { void session.end(); } }); return l;
   }
+  /** Under the menu: how the round went, or which perks you have. */
+  const news = () => { const m = o.match(), said = (id: string) => { const e = document.getElementById(id); return e && !e.hidden ? e.textContent ?? "" : ""; }; if (m?.phase === "results") return [said("own"), said("fate"), said("when")].filter(Boolean).join(" "); const l = m?.mode === "zombies" && m.phase === "play" ? perksOf() : ""; return l && `Your perks: ${l}`; };
   const lines2 = () => [...STOCK.map(({ key, name }) => ({ name, value: stockWords(key, settings[key]) })), { name: "Reset all", value: "" }, { name: "Done", value: "" }];
 
   /** Both sticks and all buttons, once a frame, before anything moves. */
@@ -155,7 +164,7 @@ export async function enterVR(o: Host) {
       const l = lines(), step = rowsRepeat(dy, dt); at = Math.min(at, l.length - 1); if (step) { at = (at + Math.sign(step) + l.length) % l.length; buzz(M, 0.15, 12); }
       if (ok) { stale[TRIGGER] = true; buzz(M, 0.3, 25); l[at].go(); } else if (no) { open = false; if (o.mode() !== "none" && o.menu()) o.resume(); }
     } else if (free) {
-      if (hit(O, HIGH)) { open = true; at = 0; setYaw = NaN; }
+      if (hit(O, HIGH)) { open = true; at = 0; setYaw = NaN; if (o.match()?.phase === "lobby") o.tally(); }
       if (hit(O, LOW)) toggles.light = !toggles.light;
       if (hit(M, STICK)) { toggles.crouch = !toggles.crouch; sprint = false; }
       if (hit(O, STICK)) { sprint = !sprint; if (sprint) toggles.crouch = false; }
@@ -244,7 +253,7 @@ export async function enterVR(o: Host) {
     const ask = document.querySelector("#prompt span")?.textContent; if (ask && hud.prompt === ask && hud.progress < 0) hud.prompt = `${M.side === "right" ? "A" : "X"}: ${ask}`;
     const list = menu ? lines() : null;
     hud.setup = setup ? { title: "Gunstock setup", rows: lines2(), at, gunName: h.kind ? WEAPONS[h.kind].name : "Battle rifle, to practise with", hint: held && joined ? "Left and right on a stick changes it. Up and down picks a line. Match the sights to the red dot." : "Hold the gun with both grips to see it move." }
-      : list ? { title: o.mode() === "none" ? "Below" : o.match()?.phase === "results" ? "Round over" : "Menu", rows: list.map(({ name, value }) => ({ name, value })), at, gunName: "", hint: "Stick to choose, trigger to press." } : null;
+      : list ? { title: o.mode() === "none" ? "Below" : o.match()?.phase === "results" ? "Round over" : "Menu", rows: list.map(({ name, value }) => ({ name, value })), at, gunName: "", hint: news() || "Stick to choose, trigger to press." } : null;
     panels.update(hud, dt);
     // On the gun's left side, or over the back of the other hand
     const W = panels.wrist, left = M.side === "right" ? -1 : 1; if (held && shown) { W.position.set(left * 0.085, shown.gun.long ? 0.03 : 0.045, shown.gun.long ? -0.06 : 0.02).applyQuaternion(body.quaternion).add(body.position); W.quaternion.copy(body.quaternion).multiply(Q.setFromEuler(E.set(-0.35, -left * 0.25, 0))); } else { W.visible &&= O.seen && !h.hidden; W.position.set(0, 0.07, 0.05).applyQuaternion(O.turn).add(O.at); W.quaternion.copy(O.turn).multiply(Q.setFromEuler(E.set(-0.7, 0, 0))); }

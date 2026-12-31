@@ -12,7 +12,7 @@ import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawHud, flash, nextGear, say } from "./hud.ts";
 import { drawMarker } from "./marker.ts";
-import { closeShop, isShopOpen, openShop, picked, shopAct } from "./shop.ts";
+import { closeShop, isShopOpen, kitRows, openShop, picked, shopAct } from "./shop.ts";
 import { bank } from "./stash.ts";
 import { aboard } from "../../shared/hunted.ts";
 import { closeInventory, drawInventory, inventoryAct, isInventoryOpen, openInventory } from "./inventory.ts";
@@ -122,7 +122,7 @@ $("vrbtn").onclick = async () => {
     vr = await enterVR({
       world, frame: () => frame(performance.now()), ended: () => { const was = vr; vr = null; putting = false; if (was) { flat(); mirrored = null; openMenu(); } },
       me, match: () => session?.state ?? null, map: () => map, host, mode: () => mode, menu: () => menu, dialog: () => (isPuzzleOpen() ? "puzzle" : ""),
-      act, playing, resume, solo: () => $("practice").click(), start: () => $("ready").click(), quit: () => quit(), goal: needed, threat: () => (threat ? { angle: from(threat), text: threat.text } : null), own: (name, loud) => audio.own(name as "dry", loud),
+      act, playing, resume, solo: () => $("practice").click(), start: () => $("ready").click(), kit: () => (inMode() === "zombies" ? kitRows(shopped) : []), tally: () => { if (session) tally(); }, code: () => (session instanceof Net ? session.code : ""), quit: () => quit(), goal: needed, threat: () => (threat ? { angle: from(threat), text: threat.text } : null), own: (name, loud) => audio.own(name as "dry", loud),
     });
     const { session: worn } = vr, wake = () => { if (worn.visibilityState !== "hidden") audio.pause(false); }; worn.addEventListener("visibilitychange", wake); wake(); // the page itself may count as hidden behind the headset
     mirrored?.remove(); mirrored = null; closeInventory(); closeBench(); closeWardrobe(); climb = drift = 0; fail(""); if (mode !== "none" && menu) resume(); show(); vr.go();
@@ -321,7 +321,7 @@ function happened(e: GameEvent) {
     case "splat": swarm.get(e.pawn)?.hurt(); audio.play("snarl", at(`pawn:${e.pawn}`, 1.2), 0.7, 24); break;
     // Zombies
     case "round": if (e.n) { audio.play("growl", { x: body.x + 14, y: 1.6, z: body.z + 9 }, 2.4, 90); audio.own("relay", 0.5); say(e.kind === "crawler" ? `Round ${e.n}. Crawlers, lots of them` : e.kind === "stalker" ? `Round ${e.n}. Stalkers. Stay together` : `Round ${e.n}`); } else { audio.own("solved", 0.45); say(`Round ${s.state.round} is over`); } break;
-    case "buy": if (!mine) { if (e.ok) audio.play("take", at(e.id), 0.6, 14); if (e.ok && e.what === "power") { audio.own("relay", 1); say(`${nameOf(e.id)} turned the power on`); } break; } if (!e.ok) { audio.own("fail", 0.35); break; } audio.own(e.what === "power" ? "relay" : e.what === "door" ? "latch" : "take", e.what === "power" ? 1 : 0.7); say(e.what === "power" ? "The power is on. Perks and the upgrade bench work now" : e.what === "door" ? "Way open" : e.what === "box" ? "Something is coming out" : e.what[0] === "+" ? `${WEAPONS[e.what.slice(1)].name} upgraded` : PERKS[e.what] ? `${PERKS[e.what].name}: ${PERKS[e.what].what.toLowerCase()}` : WEAPONS[e.what]?.name ?? ""); break;
+    case "buy": if (!mine) { if (e.ok) audio.play("take", at(e.id), 0.6, 14); if (e.ok && e.what === "power") { audio.own("relay", 1); say(`${nameOf(e.id)} turned the power on`); } break; } if (!e.ok) { audio.own("fail", 0.35); break; } audio.own(e.what === "power" ? "relay" : e.what === "door" ? "latch" : "take", e.what === "power" ? 1 : 0.7); say(e.what === "refill" ? "Filled up" : e.what === "power" ? "The power is on. Perks and the upgrade bench work now" : e.what === "door" ? "Way open" : e.what === "box" ? "Something is coming out" : e.what[0] === "+" ? `${WEAPONS[e.what.slice(1)].name} upgraded` : PERKS[e.what] ? `${PERKS[e.what].name}: ${PERKS[e.what].what.toLowerCase()}` : WEAPONS[e.what]?.name ?? ""); break;
     case "boost": audio.own("solved", 0.6); say(BOOSTS[e.what].name); break;
     case "plank": { const d = map.def.doors[e.door]; audio.play("knock", { x: d.at[0], y: d.at[1] + 1.2, z: d.at[2] }, 0.8, 16); break; }
     case "slip": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("fail", 0.5); else audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 0.9, HUNTED.slipNoise); break; }

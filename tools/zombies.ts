@@ -1,5 +1,5 @@
 // Plays Zombies with ordinary inputs until everyone is down, to see how the rounds and prices feel.
-// npx tsx tools/zombies.ts [people] [games] [level] [skill 0-1] [bots] [-v]
+// npx tsx tools/zombies.ts [people] [games] [level] [skill 0-1] [bots] ["rifle|;pistol|"] [-v]
 import { price, type Stall } from "../shared/horde.ts";
 import { WEAPONS } from "../shared/items.ts";
 import { eyeOf, Game, shutDoors, usable } from "../shared/match.ts";
@@ -35,6 +35,7 @@ export class Fighter {
     if (down) spots.push({ key: "save", at: { ...(down as Point) }, use: "save", worth: 99 });
     h.guns.forEach((f, n) => { const mine = p.primary === f.kind, rank = ["double", "compact", "smg", "rifle", "drum", "lmg"], better = rank.indexOf(f.kind) > rank.indexOf(p.primary) && f.kind !== "revolver"; if (better || (mine && spare < 40)) add({ kind: "stall", what: "gun", n }, f, 8); });
     if (!m.power) add({ kind: "stall", what: "power", n: 0 }, h.power, 9); else { h.perks.forEach((f, n) => add({ kind: "stall", what: "perk", n }, f, 7)); add({ kind: "stall", what: "forge", n: 0 }, h.forge, 9); }
+    if (gun && gun.name !== WEAPONS.pistol.name && spare < 40) h.ammo.forEach((f, n) => add({ kind: "stall", what: "ammo", n }, f, 8));
     m.items.forEach((it, k) => { if (it.kind.startsWith("boost:")) spots.push({ key: k, at: { x: it.x, y: 0, z: it.z }, use: "", worth: 20 }); });
     w.def.doors.forEach((o, n) => { const d = m.doors[n], cost = Number(d.lock); if (cost > 0 && have >= cost + (p.primary ? 0 : 0)) for (const s of [-1.1, 1.1]) spots.push({ key: `d${n}`, at: { x: o.at[0] + (o.along === "z" ? s : 0), y: 0, z: o.at[2] + (o.along === "x" ? s : 0) }, use: "door", worth: 6 }); });
     if (m.stage === "break") h.holes.forEach((n) => { if (m.doors[n].bar < 60) { const o = w.def.doors[n]; for (const s of [-1, 1]) spots.push({ key: `w${n}`, at: { x: o.at[0] + (o.along === "z" ? s : 0), y: 0, z: o.at[2] + (o.along === "x" ? s : 0) }, use: "plank", worth: 3 }); } });
@@ -46,19 +47,19 @@ export class Fighter {
     if (goal && u && u.kind === goal.use && flat(p, goal.at) < 2.4 && (u.kind !== "stall" || `${u.what}${u.n}` === goal.key) && (u.kind !== "door" || `d${u.door}` === goal.key) && (u.kind !== "plank" || `w${u.door}` === goal.key)) { if (t % 14 < 6) i.buttons |= USE; return send(); }
     while (this.path.length && flat(p, this.path[0]) < 0.45) this.path.shift(); const next = this.path[0];
     if (next) { face(next); i.yaw = Math.atan2(p.x - next.x, p.z - next.z); i.mz = 1; if (p.stamina > 2 && this.path.length > 6) i.buttons |= SPRINT; }
-    else if (goal) { const f = goal.use === "stall" ? [...h.guns.map((f, n) => [`gun${n}`, f] as const), ...h.perks.map((f, n) => [`perk${n}`, f] as const), ["power0", h.power] as const, ["forge0", h.forge] as const].find(([k]) => k === goal.key)?.[1] : null, o = "dw".includes(goal.key[0]) && goal.use !== "stall" ? w.def.doors[Number(goal.key.slice(1))] : null, q = f ? { x: f.at[0], y: 0, z: f.at[2] } : o ? { x: o.at[0], y: 0, z: o.at[2] } : target ?? goal.at; face(q); if (flat(p, q) > 1) i.mz = 0.4; }
+    else if (goal) { const f = goal.use === "stall" ? [...h.guns.map((f, n) => [`gun${n}`, f] as const), ...h.perks.map((f, n) => [`perk${n}`, f] as const), ...h.ammo.map((f, n) => [`ammo${n}`, f] as const), ["power0", h.power] as const, ["forge0", h.forge] as const].find(([k]) => k === goal.key)?.[1] : null, o = "dw".includes(goal.key[0]) && goal.use !== "stall" ? w.def.doors[Number(goal.key.slice(1))] : null, q = f ? { x: f.at[0], y: 0, z: f.at[2] } : o ? { x: o.at[0], y: 0, z: o.at[2] } : target ?? goal.at; face(q); if (flat(p, q) > 1) i.mz = 0.4; }
     if (t % 60 === 0) { if (goal && flat(p, this.was) < 0.5 && ++this.stuck > 2) { this.skip.set(goal.key, t + 600); this.stuck = 0; } this.was = { x: p.x, y: p.y, z: p.z }; }
     send();
   }
 }
-export function play(people: number, level: string, skill: number, bots: number, seed: number, log: (g: Game, e: GameEvent) => void = () => {}, minutes = 40) {
-  let g!: Game; g = new Game((e) => log(g, e), seed); for (let n = 0; n < people; n++) g.join(`p${n}`, ""); g.setMode("zombies"); g.setLevel(level); g.setBots(bots); for (let n = 0; n < people; n++) g.bring(`p${n}`, `|;pistol|;;flash;${["wind", "blood", "hands", "trigger"][n % 4]}`); g.start();
+export function play(people: number, level: string, skill: number, bots: number, seed: number, log: (g: Game, e: GameEvent) => void = () => {}, minutes = 40, guns = "|;pistol|") {
+  let g!: Game; g = new Game((e) => log(g, e), seed); for (let n = 0; n < people; n++) g.join(`p${n}`, ""); g.setMode("zombies"); g.setLevel(level); g.setBots(bots); for (let n = 0; n < people; n++) g.bring(`p${n}`, `${guns};;flash;${["wind", "blood", "hands", "trigger"][n % 4]}`); g.start();
   const l = Array.from({ length: people }, (_, n) => new Fighter(g, `p${n}`, skill)); let t = 0; for (; t < minutes * 60 * TICK && g.state.phase === "play"; t++) { for (const f of l) f.tick(); g.tick(); } return { g, minutes: t / TICK / 60, round: g.state.round };
 }
 if (process.argv[1]?.endsWith("zombies.ts")) {
-  const [people = "1", games = "6", level = "normal", skill = "0.7", bots = "0"] = process.argv.slice(2).filter((a) => a !== "-v"), v = process.argv.includes("-v"), out: number[] = [];
+  const [people = "1", games = "6", level = "normal", skill = "0.7", bots = "0", guns = "|;pistol|"] = process.argv.slice(2).filter((a) => a !== "-v"), v = process.argv.includes("-v"), out: number[] = [];
   for (let s = 1; s <= Number(games); s++) {
-    let at = 0; const r = play(Number(people), level, Number(skill), Number(bots), s * 77, (g, e) => { if (!v) return; const T = (g.state.tick / TICK).toFixed(0); if (e.e === "round" && e.n) { console.log(`  ${T}s round ${e.n} ${e.kind} points ${[...g.state.points.values()].join("/")} perks ${[...g.state.perks.values()].join("/")} guns ${[...g.state.players.values()].map((p) => p.primary || p.secondary).join("/")} doors ${g.state.doors.filter((d) => Number(d.lock) > 0).length} left, took ${(Number(T) - at).toFixed(0)}s`); at = Number(T); } else if (e.e === "buy" && e.ok) console.log(`  ${T}s ${e.id} buys ${e.what}`); else if (e.e === "down" || e.e === "died" || e.e === "boost" || e.e === "saved") console.log(`  ${T}s ${e.e} ${"what" in e ? e.what : e.id}`); });
+    let at = 0; const r = play(Number(people), level, Number(skill), Number(bots), s * 77, (g, e) => { if (!v) return; const T = (g.state.tick / TICK).toFixed(0); if (e.e === "round" && e.n) { console.log(`  ${T}s round ${e.n} ${e.kind} points ${[...g.state.points.values()].join("/")} perks ${[...g.state.perks.values()].join("/")} guns ${[...g.state.players.values()].map((p) => p.primary || p.secondary).join("/")} doors ${g.state.doors.filter((d) => Number(d.lock) > 0).length} left, took ${(Number(T) - at).toFixed(0)}s`); at = Number(T); } else if (e.e === "buy" && e.ok) console.log(`  ${T}s ${e.id} buys ${e.what}`); else if (e.e === "down" || e.e === "died" || e.e === "boost" || e.e === "saved") console.log(`  ${T}s ${e.e} ${"what" in e ? e.what : e.id}`); }, 40, guns);
     out.push(r.round); console.log(`game ${s}: round ${r.round}, ${r.minutes.toFixed(1)} min, kills ${[...r.g.state.kills.values()].join("/")}, ${r.g.state.phase}`);
   }
   console.log("rounds", out.sort((a, b) => a - b).join(" "));

@@ -1,4 +1,4 @@
-// The free shop in the hall, for Hunted. What someone picked travels as one line: "gun|parts;gun|parts;vest;gadget,gadget,gadget;perk". Zombies only looks at the first gadget and the perk.
+// The free shop in the hall, for Hunted. What someone picked travels as one line: "gun|parts;gun|parts;vest;gadget,gadget,gadget;perk". Zombies looks at the guns without their parts, the first gadget and the perk.
 import { GEAR, PART_SLOTS, PARTS, VESTS, WEAPONS } from "./items.ts";
 import { CARRY, PERKS } from "./tuning.ts";
 

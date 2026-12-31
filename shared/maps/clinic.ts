@@ -27,10 +27,11 @@ export function clinic(): MapDef {
     const wall = (room: string, kind: string) => { if (!kit.hang(kit.get(room), kind, 1, 1.15)) throw new Error(`no wall for ${kind} in ${room}`); const { at: [x, , z], yaw } = kit.props.at(-1)!, a = x + Math.sin(yaw) * 0.9, b = z + Math.cos(yaw) * 0.9; kit.get(room).taken.push({ x0: a - 1.1, x1: a + 1.1, z0: b - 1.1, z1: b + 1.1, soft: true, h: 0 }); } /* nothing gets put in front of it */, floor = (room: string, kind: string, as = kind) => { const was = kit.props.length; if (!kit.spread(kit.get(room), kind, 1, 1.5)) throw new Error(`no space for ${as} in ${room}`); kit.props[was].kind = as; };
     for (const [r, g, c] of [["reception", "revolver", 500], ["cafe", "double", 900], ["street", "compact", 1000], ["outpat", "smg", 1200], ["center", "smg", 1200], ["lifts", "drum", 1800], ["xray", "rifle", 1750], ["scan", "rifle", 1750]] as const) wall(r, `zgun:${g}:${c}`);
     wall("scan", "zpower"); floor("minor", "zforge"); for (const [r, p] of [["reception", "wind"], ["chapel", "blood"], ["ward", "trigger"], ["lifts", "hands"], ["outpat", "feet"]]) floor(r, "zperk", `zperk:${p}`); for (const r of ["street", "chapel", "xray", "waiting"]) floor(r, "zbox");
+    for (const r of ["reception", "chapel", "outpat", "ward", "pharmacy", "lifts", "waiting", "minor"]) floor(r, "zammo"); // last, so nothing else moves
   } });
   const all = (kind: string) => map.props.filter((p) => p.kind.split(":")[0] === kind), face = (p: { at: Spot; yaw: number }): Facing => ({ at: p.at, yaw: p.yaw }), holes = map.doors.flatMap((d, i) => (d.lock === "boards" ? [i] : []));
   return { ...map, loot: [], hides: [], horde: {
-    guns: all("zgun").map((p) => ({ ...face(p), kind: p.kind.split(":")[1], cost: Number(p.kind.split(":")[2]) })), perks: all("zperk").map((p) => ({ ...face(p), kind: p.kind.split(":")[1] })), boxes: all("zbox").map(face), power: face(all("zpower")[0]), forge: face(all("zforge")[0]), holes,
+    guns: all("zgun").map((p) => ({ ...face(p), kind: p.kind.split(":")[1], cost: Number(p.kind.split(":")[2]) })), perks: all("zperk").map((p) => ({ ...face(p), kind: p.kind.split(":")[1] })), boxes: all("zbox").map(face), ammo: all("zammo").map(face), power: face(all("zpower")[0]), forge: face(all("zforge")[0]), holes,
     pens: holes.map((i) => { const [x, , z] = map.doors[i].at; return PENS.map(([, a, b]): Spot => [k.X(a) + 2, 0, k.Z(b) + 2]).sort((a, b) => Math.hypot(a[0] - x, a[2] - z) - Math.hypot(b[0] - x, b[2] - z))[0]; }),
   } };
 }
