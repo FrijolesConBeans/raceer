@@ -7,7 +7,8 @@ import { gun, icon } from "./icons.ts";
 import { kit, POWERS } from "./kit.ts";
 
 export type HudView = {
-  m: Match | null; me: Player | null; id: string; prompt: string; aiming: boolean; touch: boolean; pad: boolean; watching: string;
+  m: Match | null; me: Player | null; id: string; prompt: string; aiming: boolean; touch: boolean; pad: boolean; watching: string; place?: string; // place: Hunted, the room where you are needed
+ 
   /** angle: radians clockwise from straight ahead (0 ahead, +PI/2 to the right) */
   threat: { angle: number; text: string } | null;
   /** The gear the throw button uses, if the game knows better than the bag screen does. */
@@ -76,6 +77,7 @@ function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; t
   const none = { clock: "", why: "", text: "", count: "", stays: true };
   if (m.phase === "lobby") return { ...none, clock: m.countdown ? String(m.countdown) : "", text: m.countdown ? "Get ready" : waiting(m, v.id), count: "" };
   if (m.phase === "results") return { ...none, text: m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "" };
+  if (m.mode === "hunted") return hunted(m, me, v, inside);
   const late = m.exits !== "sealed" && !m.monsterDead && m.roundLeft > 0 && m.roundLeft <= 180;
   const [clock, why] = m.vault === "closing" ? [String(m.vaultLeft), "Vault seals"] : m.exits === "sealed" && m.lockLeft ? [minutes(m.lockLeft), me.monster ? "Until they lose" : "Time left"] : late ? [minutes(m.roundLeft), "Until the exits seal"] : ["", ""];
   if (me.status === "out" || me.status === "dead") return { clock, why, text: me.status === "out" ? (me.banked ? `You got out with ${money(me.banked)}` : "You got out") : "You're not coming back up", count: [v.watching && `Watching ${v.watching}`, `${inside} still inside`].filter(Boolean).join(". "), stays: true };
@@ -85,11 +87,20 @@ function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; t
   return { clock, why, text, count: "", stays: false };
 }
 
+/** Hunted always answers two things: where next, and how long is left. */
+function hunted(m: Match, me: Player, v: HudView, inside: number) {
+  const over = me.status === "out" || me.status === "dead", clock = m.stage === "quiet" ? "" : minutes(m.clock), why = m.stage === "escape" ? "Until the bomb" : "To finish all four", at = v.place ? `: ${v.place}` : "", n = `Computer ${Math.min(4, m.done + 1)} of 4`;
+  if (over) return { clock: me.status === "out" ? "" : clock, why: me.status === "out" ? "" : why, text: me.status === "out" ? "You got out" : "You're not coming back up", count: [v.watching && `Watching ${v.watching}`, `${inside} still inside`].filter(Boolean).join(". "), stays: true };
+  const [text, count] = m.stage === "power" ? [`Restore the power${at}`, n] : m.stage === "hack" ? [`Hack the computer${at}`, n] : m.stage === "upload" ? ["Defend the computer", `Sending ${m.upload}%. Computer health ${m.panel}%`] : m.stage === "repair" ? ["Repair the computer", `Stopped at ${m.upload}%`] : m.stage === "quiet" ? ["", ""]
+    : m.lift === "" ? [`Call the elevator${at}`, ""] : m.lift === "called" ? [`Get to the elevator${at}`, `Here in ${m.liftLeft} s`] : m.lift === "here" ? ["Get on the elevator", `Leaves in ${m.liftLeft} s`] : ["The elevator is gone", ""];
+  return { clock, why, text, count, stays: true };
+}
+
 let fadeGoal = 0;
 function top(v: HudView) {
   const { m, me } = v, g = m && me ? goal(m, me, v) : { clock: "", why: "", text: "", count: "", stays: true };
   put("clock", g.clock); put("why", g.why); put("count", g.count);
-  const urgent = m?.vault === "closing" || (!!m?.lockLeft && m.lockLeft <= 15);
+  const urgent = m?.stage === "escape" || (m?.mode === "hunted" && m.phase === "play" && m.clock <= 60) || m?.vault === "closing" || (!!m?.lockLeft && m.lockLeft <= 15);
   if (!same("urgent", urgent)) $("goal").classList.toggle("urgent", urgent);
   // The objective shows when it changes, then gets out of the way
   if (!same("aim-text", `${g.text}|${g.stays}`)) {
@@ -97,7 +108,7 @@ function top(v: HudView) {
     if (!g.stays) fadeGoal = window.setTimeout(() => e.classList.add("gone"), 6000);
   }
   const playing = !!m && !!me && m.phase === "play";
-  const marks = playing && m.exits === "shut" ? [...m.terminals] : [];
+  const marks = playing && m.exits === "shut" ? [...m.terminals].filter((t) => t.kind !== "power") : [];
   show("marks", marks.length > 0);
   html("marks", marks.map((t) => t.state).join(), () => marks.map((t) => `<i class="${t.state}"></i>`).join(""));
   if (marks.length && !same("marks-label", m!.done)) $("marks").ariaLabel = `${m!.done} of ${marks.length} computers done`;
@@ -130,7 +141,7 @@ function worded(e: HTMLElement, text: string) {
 /** The thing you could use, or the thing you're in the middle of. */
 function prompt(v: HudView, live: boolean) {
   const me = v.me, using = live ? me!.using : "";
-  const doing = using.startsWith("r:") ? `Helping ${v.m!.players.get(using.slice(2))?.name ?? "them"} up` : /^d\d/.test(using) ? "Working on the door" : DOING[using] ?? "";
+  const doing = using.startsWith("r:") ? `Helping ${v.m!.players.get(using.slice(2))?.name ?? "them"} up` : /^x\d/.test(using) ? "Repairing the computer" : /^d\d/.test(using) ? "Working on the door" : DOING[using] ?? "";
   const line = doing || (v.m?.phase === "play" && me?.status !== "up" ? "" : v.prompt), p = doing ? me!.progress : -1;
   const key = !doing && line ? (v.touch ? "touch" : KEYS.use[+v.pad]) : "";
   if (!same("prompt", `${key}|${line}`)) {

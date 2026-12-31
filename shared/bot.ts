@@ -29,6 +29,8 @@ export class Bot {
     const all = Object.keys(STYLES) as Style[]; this.style = style ?? all[Math.floor(rnd() * all.length)]; this.how = STYLES[this.style]; this.wit = LEVELS[level] ?? LEVELS.normal; this.asleep = this.wit.headStart;
   }
 
+  /** Hunted: let out in the middle of a round, with a fair idea of where someone is. */
+  wake(seconds: number, near?: Point) { this.asleep = seconds; if (near) { this.clue = { x: near.x, y: near.y, z: near.z }; this.area = { ...this.clue }; this.sure = 30; this.goTo(this.clue); } }
   /** Someone climbed into a hiding place near enough to hear, or was found in one. */
   learnHide() { this.habit++; }
   /** Shot from somewhere. The more it hurts, the less it feels like walking straight at the gun. */

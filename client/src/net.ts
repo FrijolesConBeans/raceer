@@ -18,9 +18,11 @@ export type Hooks = {
   closed: () => void;
 };
 
-export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots" | "look";
+export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots" | "look" | "mode" | "bring";
 export abstract class Session {
   others = new Map<string, Other>();
+  /** Hunted's pawns, eased the same way as people. */
+  pawns = new Map<string, Snap[]>();
   offline = false;
   pings: number[] = [];
   code = "";
@@ -45,6 +47,8 @@ export abstract class Session {
       if (o.snaps.length > 12) o.snaps.shift();
     });
     for (const id of this.others.keys()) if (!seen.has(id)) this.others.delete(id);
+    this.state.pawns.forEach((p, id) => { let s = this.pawns.get(id); if (!s) this.pawns.set(id, (s = [])); s.push({ t, tick, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: 0 }); if (s.length > 12) s.shift(); });
+    for (const id of this.pawns.keys()) if (!this.state.pawns.has(id)) this.pawns.delete(id);
   }
 }
 
@@ -99,9 +103,9 @@ export class Practice extends Session {
   readonly id = "me";
   private game: Game; private n = 0;
   private hunting: boolean;
-  constructor(map: string, level: string, body: Body, hooks: Hooks, bots = 0, hunting = false, kit = "") {
+  constructor(map: string, level: string, body: Body, hooks: Hooks, bots = 0, hunting = false, kit = "", mode = "heist", private bring = () => "") {
     super(body, hooks); this.hunting = hunting && bots > 0;
-    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map); this.game.setLevel(level);
+    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map); this.game.setLevel(level); this.game.setMode(mode);
     this.game.join(this.id, "You"); this.game.setBots(bots); this.game.kit(this.id, kit);
   }
   get state() { return this.game.state; }
@@ -110,7 +114,7 @@ export class Practice extends Session {
   send(i: Input) {
     const { x, y, z } = this.body, was = this.state.phase;
     this.game.input(this.id, [i]); this.game.tick();
-    if (this.state.phase === "lobby") { this.game.setBot(!this.hunting, this.hunting); this.game.start(); } // alone there is nobody to wait for
+    if (this.state.phase === "lobby") { this.game.setBot(!this.hunting, this.hunting); this.game.bring(this.id, this.bring()); this.game.start(); } // alone there is nobody to wait for
     copyBody(this.body, this.me as unknown as Body);
     if (was !== this.state.phase || Math.hypot(x - this.body.x, z - this.body.z) > 2) this.hooks.moved(x - this.body.x, y - this.body.y, z - this.body.z);
     if (++this.n % Math.round((NET.patchMs / 1000) * TICK) === 0) this.watch();
@@ -118,7 +122,7 @@ export class Practice extends Session {
 }
 
 /** Where another player was a moment ago, which hides the gaps between updates. */
-export function where(o: Other, now: number): Snap {
+export function where(o: { snaps: Snap[] }, now: number): Snap {
   const t = now - NET.patchMs * 2.2, s = o.snaps;
   for (let i = s.length - 1; i > 0; i--) {
     const a = s[i - 1], b = s[i];

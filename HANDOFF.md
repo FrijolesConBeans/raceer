@@ -48,6 +48,15 @@ Render free web service `below` (workspace "cool's workspace"), built from this 
 
 - Home screen: `client/public/manifest.webmanifest` + `icon-*.png` (drawn from the monster model). The menu sign `#homebtn` in `main.ts` uses the browser's own prompt when offered, otherwise says where to tap; hidden once installed. Checked at iPhone sizes and with a pretend prompt, not on a real phone.
 
+## Hunted (test mode, from Gus's "BELOW / HUNTED" brief)
+Second mode beside Heist, picked with the Mode sign. Built: step 1 of the brief's build order. Rules in `shared/hunted.ts`, every number in `HUNTED` and `PAWN` in `shared/tuning.ts`, tests in `test/hunted.test.ts`. `npx tsx tools/hunted.ts [people] [rounds] [level] [skill 0-1] [-v]` plays whole rounds with a simulated person.
+- Works: bunker only; four sites in walking order, each breaker, hack (six pulses, kept if you leave), upload with waves, repair; one kind of pawn; blackout, announcement, 120 s bomb, computer Alpha let out, elevator called / boards / leaves early when all are on. Playing alone or up to 8 people online. Difficulty changes pawns and Alpha.
+- `m.terminals` holds breaker, computer, breaker, computer... `kind` says which. `Game.fast` speeds Hunted's clocks up for tests.
+- Pawns walk downhill on one shared distance map (`steps`), so many cost about the same as one.
+- The Alpha (`alphabody.ts`) is 3.4 m and folds to fit: `headroom()` in hunted.ts measures the ceiling over and ahead of him, and shots use the same height. He still walks through anything 2.3 m high.
+- Loot: `client/src/stash.ts` keeps money and guns in this browser only. One saved gun can be brought and is lost with you. The server checks that the gun exists, not that you own it.
+- Not built yet (steps 2 to 4): player Alpha, his map and orders, friendly bots in Hunted, other pawn kinds, the glass chamber, more ways out than one at a time, captions and shake settings.
+
 ## Not tested
 - A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured. No full round played by people yet.
 

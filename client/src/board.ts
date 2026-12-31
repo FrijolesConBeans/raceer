@@ -1,5 +1,7 @@
 // The tag board. The page's real buttons decide where things hang; this paints them as metal on a steel board and lights it.
 // Drawn only when something changed, so an open menu costs a weak laptop nothing while nobody touches it.
+import { WEAPONS } from "../../shared/items.ts";
+import { bring, nextGun, stash } from "./stash.ts";
 import * as THREE from "three";
 import type { Match, Player } from "../../shared/state.ts";
 import { MAPS } from "../../shared/maps/index.ts";
@@ -269,6 +271,20 @@ $("mapbtn").onclick = () => {
   if (!inRoom) { chosen = next; labelMap(next); repaint(); }
   sendMap(next);
 };
+// ---- Heist or Hunted. Kept in this browser, and the room's once you are in one.
+const KEYM = "below.mode"; let mode = (() => { try { return localStorage.getItem(KEYM) === "hunted" ? "hunted" : "heist"; } catch { return "heist"; } })(), sendMode = (_m: string) => {}, sendGun = (_g: string) => {};
+export const chosenMode = () => mode;
+export const onModePick = (fn: (m: string) => void) => { sendMode = fn; };
+export const onGunPick = (fn: (gun: string) => void) => { sendGun = fn; };
+const cash = (n: number) => `$${n.toLocaleString("en-US")}`;
+/** What Hunted adds to the signs. The ones that mean nothing there are hidden by style.css. */
+function labelMode(m: string) {
+  $("menu").dataset.mode = m; $("modebtn").textContent = m === "hunted" ? "Mode: Hunted (test)" : "Mode: Heist"; $("modebtn").dataset.metal = m === "hunted" ? "red" : "brass";
+  const gun = bring().split("|")[0]; $("bringbtn").hidden = m !== "hunted" || !stash.guns.length; $("bringbtn").textContent = `Bring: ${gun ? WEAPONS[gun].name : "nothing"}`; $("bringbtn").dataset.metal = gun ? "brass" : "zinc";
+}
+export const savings = () => (stash.cash || stash.guns.length ? `Saved: ${cash(stash.cash)}${stash.guns.length ? ` and ${stash.guns.length} ${stash.guns.length === 1 ? "gun" : "guns"}` : ""}` : "");
+$("modebtn").onclick = () => { const next = (inRoom ? roomNow!.m.mode : mode) === "hunted" ? "heist" : "hunted"; mode = next; try { localStorage.setItem(KEYM, next); } catch {} if (!inRoom) { idleBots(); repaint(); } sendMode(next); };
+$("bringbtn").onclick = () => { sendGun(nextGun()); labelMode(inRoom ? roomNow!.m.mode : mode); repaint(); };
 // ---- How sharp the computer monster is. Kept in this browser, and the room's once you are in one.
 const KEY = "below.level"; let level = (() => { try { const l = localStorage.getItem(KEY); return l && Object.hasOwn(LEVELS, l) ? l : "normal"; } catch { return "normal"; } })(), sendLevel = (_l: string) => {};
 export const chosenLevel = () => level;
@@ -289,7 +305,7 @@ const people = (m: Match) => [...m.players.values()].filter((p) => !p.bot).lengt
 const hunter = (m: Match) => (computerHunts(m) ? "computer" : m.hostHunts ? "host" : "random");
 const remember = () => { try { localStorage.setItem(KEYB, `${bots},${hunt ? "you" : ""}`); } catch {} };
 /** The main menu's own signs, when no round is on. */
-function idleBots() { labelBots(bots); put("vsbot", bots ? `Monster: ${hunt ? "you" : "the computer"}` : ""); $("vsbot").dataset.metal = hunt ? "brass" : "zinc"; ($("vsbot") as HTMLButtonElement).disabled = false; $("powersbtn").hidden = !chosenHunt(); $("levelbtn").hidden = chosenHunt(); }
+function idleBots() { labelMode(mode); put("own", mode === "hunted" ? savings() || "Power up four computers, defend them, then escape" : ""); labelBots(bots); put("vsbot", bots ? `Monster: ${hunt ? "you" : "the computer"}` : ""); $("vsbot").dataset.metal = hunt ? "brass" : "zinc"; ($("vsbot") as HTMLButtonElement).disabled = false; $("powersbtn").hidden = !chosenHunt(); $("levelbtn").hidden = chosenHunt(); }
 $("botsbtn").onclick = () => {
   const m = inRoom ? roomNow!.m : null, most = m ? NET.maxPlayers - people(m) : NET.maxPlayers - 1, next = ((m ? Math.min(m.bots, most) : bots) + 1) % (Math.min(most, NET.maxPlayers - 1) + 1);
   bots = next; remember(); if (m) sendBots(next); else { idleBots(); repaint(); }
@@ -322,13 +338,13 @@ export function drawLobby(m: Match, id: string) {
   put("when", waiting(m, id));
   inRoom = m.map; roomLevel = m.level; $("mapbtn").hidden = false; $("levelbtn").hidden = !bot;
   $("powersbtn").hidden = bot || (who === "host" && m.host !== id); $("botsbtn").hidden = false; // only worth asking when one of the people here could be the monster
-  const key = JSON.stringify(["lobby", m.map, m.level, who, m.bots, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
+  const key = JSON.stringify(["lobby", m.mode, bring(), m.map, m.level, who, m.bots, alone, m.host, !!m.countdown, all.map(({ p, name }) => [name, p.connected])]); if (!changed(key)) return;
   const boss = m.host === id; put("ready", boss ? (m.countdown ? "Stop" : "Start round") : ""); $("ready").dataset.metal = "brass"; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = ($("botsbtn") as HTMLButtonElement).disabled = !boss; labelBots(Math.min(m.bots, NET.maxPlayers - people(m)));
   if (!bot) sendKit();
   // With nobody else in the room the computer has to be the monster, so there is nothing to choose
   put("vsbot", `Monster: ${bot ? "the computer" : who === "random" ? "one of us" : boss ? "you" : m.players.get(m.host)?.name ?? "the host"}`); $("vsbot").dataset.metal = bot ? "brass" : "zinc"; $("vsbot").ariaPressed = String(bot); ($("vsbot") as HTMLButtonElement).disabled = alone || !boss;
-  labelMap(m.map); labelLevel(m.level);
-  put("own", ""); put("fate", ""); hang("back", []); $("tally").hidden = true;
+  labelMap(m.map); labelLevel(m.level); labelMode(m.mode); ($("modebtn") as HTMLButtonElement).disabled = !boss;
+  put("own", m.mode === "hunted" ? "Power up four computers, defend them, then escape" : ""); put("fate", ""); hang("back", []); $("tally").hidden = true;
   hang("crew", eight(all.map(({ p, name }) => (!p.connected ? { name, sub: "Lost connection", metal: "red" } : { name, sub: m.players.get(m.host) === p ? "Host" : p.bot ? "Ready" : "In the hall", metal: m.players.get(m.host) === p ? "brass" : "zinc" }))));
   settle("lobby", key);
 }
@@ -342,8 +358,8 @@ export function drawResults(m: Match, id: string) {
   const all = everyone(m, id), people = all.filter(({ p }) => !p.monster && !late(p)), beast = all.find(({ p }) => p.monster), out = people.filter(({ p }) => p.status === "out"), lost = people.filter(({ p }) => p.status !== "out"), me = all.find((e) => e.me);
   const key = JSON.stringify(["results", m.monsterDead, all.map(({ p, name }) => [name, p.status, p.banked, p.monster])]); if (!changed(key)) return;
   const end = m.monsterDead ? "was killed" : "is still down there", n = lost.length;
-  const fate = !beast ? "" : beast.me ? `${n} of ${people.length} never came back up.` : `The monster ${end}.`;
-  put("own", `${!me ? "" : me.p.monster ? (m.monsterDead ? "You were killed." : "You hunted them.") : late(me.p) ? "You join in next round. " : me.p.status === "out" ? (me.p.banked ? `You got out with ${money(me.p.banked)}.` : "You got out with nothing.") : "You never came back up."}`); put("fate", fate);
+  const fate = m.mode === "hunted" ? `${m.done} of 4 computers finished. ${out.length ? `${out.length} of ${people.length} got out before the bomb.` : "Nobody got out."}` : !beast ? "" : beast.me ? `${n} of ${people.length} never came back up.` : `The monster ${end}.`;
+  put("own", `${!me ? "" : me.p.monster ? (m.monsterDead ? "You were killed." : "You hunted them.") : late(me.p) ? "You join in next round. " : me.p.status === "out" ? (m.mode === "hunted" ? `You got out. ${savings() || "Nothing new saved"}.` : me.p.banked ? `You got out with ${money(me.p.banked)}.` : "You got out with nothing.") : "You never came back up."}`); put("fate", fate);
   put("ready", ""); put("vsbot", "");
   hang("back", [...out.map(({ p, name }) => ({ name, sub: money(p.banked) })), ...lost.map(() => null)]);
   hang("crew", eight([...lost.map(({ name }): Hung => ({ name, sub: "Lost", metal: "red" })), ...(beast ? [{ name: beast.name, sub: m.monsterDead ? "Monster, killed" : "Monster", metal: "zinc" } as Hung] : [])]));
@@ -367,7 +383,7 @@ export function drawCrew(m: Match, id: string) {
 }
 /** Back to the main menu: empty hooks and none of the round's tags. */
 export function clearRound() {
-  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = false; labelMap(chosen); labelLevel(level); $("mapbtn").hidden = $("levelbtn").hidden = $("botsbtn").hidden = false; ($("botsbtn") as HTMLButtonElement).disabled = false; $("tally").hidden = $("powersbtn").hidden = true;
+  if ($("menu").dataset.phase === undefined) return; delete $("menu").dataset.phase; said = ""; inRoom = ""; ($("mapbtn") as HTMLButtonElement).disabled = ($("levelbtn") as HTMLButtonElement).disabled = ($("modebtn") as HTMLButtonElement).disabled = false; labelMap(chosen); labelLevel(level); $("mapbtn").hidden = $("levelbtn").hidden = $("botsbtn").hidden = false; ($("botsbtn") as HTMLButtonElement).disabled = false; $("tally").hidden = $("powersbtn").hidden = true;
   for (const i of ["when", "own", "fate", "ready"]) put(i, ""); idleBots(); hang("back", []); hang("crew", eight([])); repaint();
 }
 idleBots(); // the signs as this browser left them

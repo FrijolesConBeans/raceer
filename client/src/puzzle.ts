@@ -1,7 +1,8 @@
 // The five computer puzzles in one plain frame. Big targets, shape as well as brightness, and leaving is instant.
 import { COLS, powered } from "../../shared/circuit.ts";
 import { icon } from "./icons.ts";
-import type { Puzzle as Made } from "../../shared/puzzles.ts";
+import { laneAt, laneHit, type Puzzle as Made } from "../../shared/puzzles.ts";
+import { HUNTED } from "../../shared/tuning.ts";
 
 // The sixth kind, until puzzles.ts has it
 export type Puzzle = Made | { kind: "firewall"; gaps: number[] };
@@ -161,13 +162,46 @@ function firewall(p: Puzzle & { kind: "firewall" }, send: (a: number[]) => void,
   return { how: "Steer the dot through the gap in each wall. Tap the field or use up and down.", act: (a) => { if (a === "up") steer(to - 1); else if (a === "down") steer(to + 1); }, stop: () => cancelAnimationFrame(frame) };
 }
 
-const GAMES = { circuit, signal, memory, code, balance, firewall } as Record<Puzzle["kind"], (p: any, send: (a: number[]) => void, body: HTMLElement) => Game>;
+/** Hunted's breaker: throw the switches in the order on the panel. A wrong one starts it over. */
+function breakers(p: Puzzle & { kind: "breakers" }, send: (a: number[]) => void, body: HTMLElement): Game {
+  let n = 0; const row = el("div", { className: "order", role: "img", ariaLabel: "Order to throw the switches in" }), grid = el("div", { className: "throws" });
+  p.sequence.forEach((s) => row.append(el("span", { innerHTML: symbol(s) })));
+  const all = p.switches.map((s, i) => button(`Switch ${i + 1}, symbol ${s + 1}`, () => press(i), { innerHTML: symbol(s) })); grid.append(...all); body.append(row, grid);
+  const cur = cursor(all, 3), draw = () => [...row.children].forEach((e, i) => { e.className = i < n ? "done" : i === n ? "next" : ""; });
+  function press(i: number) {
+    if (n >= p.sequence.length) return; cur.set(i); const ok = p.switches[i] === p.sequence[n]; n = ok ? n + 1 : 0; draw(); all[i].animate([{ background: ok ? "#fff" : "#c0463a" }, {}], 260);
+    if (!ok) row.animate([{ translate: "-6px 0" }, { translate: "6px 0" }, { translate: "0 0" }], { duration: 90, iterations: 3 });
+    if (n === p.sequence.length) { body.classList.add("done"); send([...p.sequence]); }
+  }
+  draw(); return { how: "Throw the switches in this order, left to right.", act: (a) => (a === "accept" ? press(cur.at) : cur.move(a)) };
+}
 
-export function openPuzzle(p: Puzzle, done: (answer: number[]) => void, quit: () => void) {
+/** Hunted's hack: three lanes, one pulse at a time. Catch each inside its window. What is caught stays caught if you have to leave. */
+function lanes(p: Puzzle & { kind: "lanes" } & { step: () => number }, send: (a: number[]) => void, body: HTMLElement): Game {
+  let at = p.step(), since = performance.now(), sent = 0, stuck = 0, frame = 0; const status = el("p", { className: "status", role: "status" }), field = el("div", { className: "tracks" });
+  const rows = [0, 1, 2].map((i) => { const r = el("div", { ariaHidden: "true" }); r.innerHTML = `<b>${i + 1}</b><span><i></i><u></u></span>`; field.append(r); return { r, band: r.querySelector("i")!, dot: r.querySelector("u")! }; });
+  const lock = button("Catch the pulse", () => press(), { textContent: "Catch", className: "catch" }); field.onpointerdown = (e) => { e.preventDefault(); press(); }; body.append(status, field, lock);
+  const draw = () => { rows.forEach(({ r, band }, i) => { const s = Math.floor(at / 3) * 3 + i, l = laneAt(p.seed, s, 0); r.className = i < at % 3 ? "done" : i === at % 3 ? "on" : ""; band.style.left = `${l.lo * 100}%`; band.style.width = `${(l.hi - l.lo) * 100}%`; }); status.textContent = `Pulse ${Math.min(at + 1, HUNTED.locks)} of ${HUNTED.locks}`; };
+  function press() {
+    const now = performance.now(); if (at >= HUNTED.locks || now < stuck || now - sent < 1500) return; const ms = Math.round(now - since);
+    if (laneHit(p.seed, at, ms)) { sent = now; status.textContent = "Caught"; } else { stuck = now + HUNTED.slip * 1000; status.textContent = "Missed. They heard that"; field.animate([{ translate: "-6px 0" }, { translate: "6px 0" }, { translate: "0 0" }], { duration: 90, iterations: 3 }); }
+    send([at, ms]);
+  }
+  const tick = (now: number) => {
+    frame = requestAnimationFrame(tick); const s = p.step(); if (s !== at) { at = s; since = now; sent = 0; draw(); } else if (stuck && now > stuck) { stuck = 0; draw(); }
+    const l = laneAt(p.seed, at, now - since), { dot } = rows[at % 3]; if (!sent) dot.style.left = `${l.at * 100}%`;
+  };
+  draw(); frame = requestAnimationFrame(tick);
+  return { how: "Catch each pulse when it is inside the window. Tap, or press Use.", act: (a) => { if (a === "accept") press(); }, stop: () => cancelAnimationFrame(frame) };
+}
+
+const GAMES = { breakers, lanes, circuit, signal, memory, code, balance, firewall } as Record<Puzzle["kind"], (p: any, send: (a: number[]) => void, body: HTMLElement) => Game>;
+
+export function openPuzzle(p: Puzzle & { step?: () => number }, done: (answer: number[]) => void, quit: () => void) {
   closePuzzle();
   const body = $("tiles"); body.replaceChildren(); body.className = p.kind;
   let sent = false;
-  const game = GAMES[p.kind](p, (a) => { if (!sent) { sent = true; done(a); } }, body);
+  const game = GAMES[p.kind](p, (a) => { if (!sent) { sent = p.kind !== "lanes"; done(a); } }, body);
   now = { ...game, quit };
   $("how").textContent = game.how; $("left").textContent = ""; $("puzzle").hidden = false;
   (document.activeElement as HTMLElement | null)?.blur();
@@ -181,7 +215,7 @@ export function puzzleAct(a: Dir) {
   now.act(a);
 }
 /** Seconds left. The last ten are marked in red and in words. */
-export function puzzleTime(s: number) { const n = Math.ceil(s), t = n <= 10 ? `${n} s left` : `${n} s`; if ($("left").textContent !== t) { $("left").textContent = t; $("left").classList.toggle("soon", n <= 10); } }
+export function puzzleTime(s: number) { if (!s) return; const n = Math.ceil(s), t = n <= 10 ? `${n} s left` : `${n} s`; if ($("left").textContent !== t) { $("left").textContent = t; $("left").classList.toggle("soon", n <= 10); } }
 
 const KEY: Record<string, Dir> = { ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Enter: "accept", Space: "accept", KeyE: "accept", Escape: "back" };
 /** Takes these keys before the game sees them, or W would walk you away from the panel. */

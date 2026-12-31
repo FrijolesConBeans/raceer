@@ -112,6 +112,11 @@ export class World {
     for (let r = 0; r < 12 && far > r - 1; r++) for (let x = -r; x <= r; x++) for (let z = -r; z <= r; z++) { if (Math.max(Math.abs(x), Math.abs(z)) !== r) continue; for (const i of at.get(World.key(q.x + x, q.z + z)) ?? []) { const d = Math.hypot(p[i].x - q.x, p[i].z - q.z) + Math.abs(p[i].y - q.y) * 6; if (d < far) { far = d; best = i; } } }
     return best;
   }
+  /** The same, but never the other side of a wall: squeezed in beside a bed, the nearest point can be in the next room. */
+  beside(q: Point) {
+    const first = this.nearest(q), { p, at } = this.nav(), clear = (i: number) => this.firstHit({ x: q.x, y: q.y + 1.6, z: q.z }, { x: p[i].x, y: p[i].y + 1.6, z: p[i].z }) === 1; if (clear(first)) return first;
+    let best = first, far = Infinity; for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) for (const i of at.get(World.key(q.x + x, q.z + z)) ?? []) { const d = Math.hypot(p[i].x - q.x, p[i].z - q.z) + Math.abs(p[i].y - q.y) * 6; if (d < far && clear(i)) { far = d; best = i; } } return best;
+  }
   /** The grid as plain numbers, worked out once when the game is built, so a small server never stops to think about it. */
   saveNav() { const { p, next } = this.nav(); return { p: p.flatMap((q) => [q.x, Math.round(q.y * 1000) / 1000, q.z]), next: [...next] }; }
   loadNav(d: { p: number[]; next: number[] }) {
@@ -123,7 +128,7 @@ export class World {
   private work: { cost: Float32Array; back: Int32Array; mark: Uint32Array; turn: number; heapF: Float64Array; heapI: Int32Array } | null = null;
   /** Shortest way between two places as points to walk to. `ok` can rule points out, such as those inside a shut door. */
   path(from: Point, to: Point, ok?: (p: Point) => boolean): Point[] {
-    const { p, next } = this.nav(), a = this.nearest(from), b = this.nearest(to); if (a === b) return [];
+    const { p, next } = this.nav(), a = this.beside(from), b = this.beside(to); if (a === b) return [];
     const w = (this.work ??= { cost: new Float32Array(p.length), back: new Int32Array(p.length), mark: new Uint32Array(p.length), turn: 0, heapF: new Float64Array(p.length * 8 + 8), heapI: new Int32Array(p.length * 8 + 8) });
     const { cost, back, mark, heapF: F, heapI: I } = w, open = (w.turn += 2), shut = open + 1, gx = p[b].x, gz = p[b].z; let n = 0;
     const push = (f: number, i: number) => { let c = n++; while (c > 0) { const u = (c - 1) >> 1; if (F[u] <= f) break; F[c] = F[u]; I[c] = I[u]; c = u; } F[c] = f; I[c] = i; };

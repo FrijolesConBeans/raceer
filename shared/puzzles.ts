@@ -7,14 +7,20 @@ export type Puzzle =
   | { kind: "memory"; sequence: number[] } // answer: the squares pressed
   | { kind: "code"; columns: number[][]; target: number[] } // answer: where each column was stopped
   | { kind: "balance"; links: number[][]; goal: [number, number][]; start: number[] } // answer: the sliders
-  | { kind: "firewall"; gaps: number[] }; // answer: the row the dot was on at each of the ten walls
+  | { kind: "firewall"; gaps: number[] } // answer: the row the dot was on at each of the ten walls
+  // Hunted's own two
+  | { kind: "breakers"; sequence: number[]; switches: number[] } // answer: the symbols thrown, in order
+  | { kind: "lanes"; seed: number }; // answered one pulse at a time: which pulse, and the milliseconds it had been moving
+
+/** The six that Heist picks from. */
+type Classic = Exclude<Puzzle, { kind: "breakers" | "lanes" }>;
 
 const KINDS = ["circuit", "signal", "memory", "code", "balance", "firewall"] as const;
 
 export const meters = (links: number[][], sliders: number[]) => links.map((row) => row.reduce((sum, link, j) => sum + link * sliders[j], 0));
 const within = (v: number[], goal: [number, number][]) => v.every((x, i) => x >= goal[i][0] && x <= goal[i][1]);
 
-export function makePuzzle(seed: number): Puzzle {
+export function makePuzzle(seed: number): Classic {
   const kind = KINDS[seed % KINDS.length];
   if (kind === "circuit") return { kind, ...makeCircuit(seed) };
   const rnd = random(seed), pick = (n: number) => Math.floor(rnd() * n), four = [0, 1, 2, 3];
@@ -46,6 +52,20 @@ export function makePuzzle(seed: number): Puzzle {
   do start = four.map(() => pick(11)); while (within(meters(links, start), goal));
   return { kind: "balance", links, goal, start };
 }
+
+/** The breaker: throw five of six switches in the order shown. */
+export function makeBreakers(seed: number): Puzzle & { kind: "breakers" } {
+  const rnd = random(seed), all = Array.from({ length: 12 }, (_, i) => i); for (let i = 11; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+  const switches = all.slice(0, 6), sequence: number[] = [];
+  while (sequence.length < 5) { const s = switches[Math.floor(rnd() * 6)]; if (s !== sequence.at(-1)) sequence.push(s); }
+  return { kind: "breakers", sequence, switches };
+}
+/** Where pulse number `step` is after `ms`, 0 to 1 along its lane, and the window it has to be caught in. */
+export function laneAt(seed: number, step: number, ms: number) {
+  const rnd = random(seed + step * 7919), wide = 0.2 - step * 0.012, lo = 0.12 + rnd() * (0.76 - wide), start = rnd() * 2, speed = (0.42 + step * 0.05 + rnd() * 0.12) * (rnd() < 0.5 ? -1 : 1);
+  const u = (((start + (speed * ms) / 1000) % 2) + 2) % 2; return { at: u > 1 ? 2 - u : u, lo, hi: lo + wide };
+}
+export const laneHit = (seed: number, step: number, ms: number) => { const l = laneAt(seed, step, ms); return l.at >= l.lo && l.at <= l.hi; };
 
 export function checkPuzzle(seed: number, answer: number[]): boolean {
   const p = makePuzzle(seed), ints = (n: number, most: number) => answer.length === n && answer.every((v) => Number.isInteger(v) && v >= 0 && v <= most);

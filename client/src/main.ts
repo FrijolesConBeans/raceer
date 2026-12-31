@@ -1,14 +1,17 @@
 import { MAPS, placeOf, world as loadMap } from "../../shared/maps/index.ts";
-import { makePuzzle } from "../../shared/puzzles.ts";
+import { makeBreakers, makePuzzle } from "../../shared/puzzles.ts";
 import { hasRoom, nextLevel, smoky, shutDoors, usable } from "../../shared/match.ts";
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
 import type { GameEvent } from "../../shared/state.ts";
 import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/items.ts";
-import { DT, HUD, HUMAN, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
+import { DT, HUD, HUMAN, HUNTED, PAWN, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
-import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
+import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenMode, onGunPick, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawHud, flash, nextGear, say } from "./hud.ts";
+import { drawMarker } from "./marker.ts";
+import { bank, bring, giveBack, lost, takeDown } from "./stash.ts";
+import { aboard } from "../../shared/hunted.ts";
 import { closeInventory, drawInventory, inventoryAct, isInventoryOpen, openInventory } from "./inventory.ts";
 import { closeWardrobe, isWardrobeOpen, myLook, openWardrobe, spin, turnRound, wardrobeAct } from "./wardrobe.ts";
 import { benchAct, closeBench, drawBench, isBenchOpen, openBench } from "./bench.ts";
@@ -55,7 +58,9 @@ let mode: "none" | "look" | "play" = "none", session: Session | null = null, men
 let seq = 0, left = 0, eye = HUMAN.standEye, camY = 0, bob = 0;
 let walker: Walker | null = null;
 const strides = new Map<string, { x: number; z: number; d: number }>();
-const people = new Map<string, ReturnType<typeof world.avatar>>();
+const people = new Map<string, ReturnType<typeof world.avatar>>(), swarm = new Map<string, ReturnType<typeof world.avatar>>();
+const scatter = () => { for (const l of [people, swarm]) { for (const a of l.values()) a.remove(); l.clear(); } };
+const isHunted = () => session?.state.mode === "hunted";
 // Without a second drawing surface the menu is still a plain painted board made of page elements
 const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("menu")); $("menu").classList.add("lit"); return b; } catch { return null; } })();
 const playing = () => mode !== "none" && !menu && !isPuzzleOpen() && !isInventoryOpen() && !isBenchOpen() && !isWardrobeOpen();
@@ -117,20 +122,21 @@ function enter(m: "look" | "play") {
   look.yaw = look.pitch = 0; seq = 0; left = 0; settle();
 }
 function quit(why = "") {
+  if (phase() === "play" && isHunted()) lost(); speechSynthesis?.cancel();
   const n = session; session = null; mode = "none"; toggles.fly = false; walker?.stop(); walker = null; strides.clear(); closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); hushAll(); audio.hush(); n?.leave(); wasPhase = "";
-  for (const a of people.values()) a.remove(); people.clear(); openMenu(); fail(why);
+  scatter(); openMenu(); fail(why);
 }
 const hooks = (mine: () => boolean): Hooks => ({
   moved: (x, y, z) => { if (Math.hypot(x, y, z) > 2) return settle(); slip.x += x; slip.y += y; slip.z += z; before.x -= x; before.y -= y; before.z -= z; },
   event: (e) => { if (mine()) happened(e); },
-  closed: () => { if (mine()) quit("You were disconnected from the room."); },
+  closed: () => { if (mine()) { giveBack(); quit("You were disconnected from the room."); } },
 });
 async function online(code: string | null) {
   if (busy) return; busy = true; fail(code ? "Joining..." : "Opening a room...");
   try {
     copyBody(body, newBody(spawns()[0]));
     const n: Net = await Net.open(code, body, hooks(() => session === n));
-    session = n; if (!code) { n.ask("map", chosenMap()); n.ask("level", chosenLevel()); n.ask("bots", chosenBots()); if (chosenHunt()) n.ask("bot", "host"); } n.ask("kit", kit()); if (myLook()) n.ask("look", myLook()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
+    session = n; if (!code) { n.ask("map", chosenMap()); n.ask("level", chosenLevel()); n.ask("bots", chosenBots()); n.ask("mode", chosenMode()); if (chosenHunt()) n.ask("bot", "host"); } n.ask("kit", kit()); n.ask("bring", bring()); if (myLook()) n.ask("look", myLook()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
   } catch (e) {
     const status = Number((e as { code?: number })?.code ?? 0); // 1006: the page loads but live connections are cut. 520 to 529: the server answered, and said no
     fail(status === 1006 ? "This network is blocking live connections, so online play won't work on it. Play alone still does."
@@ -147,7 +153,7 @@ function land() {
   settle();
 }
 
-$("practice").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p), chosenBots(), chosenHunt(), kit()); session = p; enter("play"); resume(); });
+$("practice").onclick = () => soon(chosenMode() === "hunted" ? "bunker" : chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p), chosenBots(), chosenHunt(), kit(), chosenMode(), bring); session = p; enter("play"); resume(); });
 $("solo").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); enter("look"); resume(); });
 $("host").onclick = () => online(null);
 $("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
@@ -213,6 +219,8 @@ setup(canvas, playing, act, () => isInventoryOpen());
 
 onSettings((o) => { look.speed = o.sensitivity; look.invert = o.invert; world.setEffect(o.camera === "off" ? 0 : o.camera === "light" ? 0.45 : 1); world.setQuality(o.quality); });
 onKit((k) => { if (mode === "play") session?.ask("kit", k); });
+onModePick((m) => { if (mode === "play") session?.ask("mode", m); });
+onGunPick((g) => { if (mode === "play") session?.ask("bring", g); });
 onLevelPick((l) => { if (mode === "play") session?.ask("level", l); });
 onBotsPick((n) => { if (mode === "play") session?.ask("bots", n); });
 onHunterPick((who) => { if (mode === "play") session?.ask("bot", who); });
@@ -246,21 +254,28 @@ const things = world.things, dollars = (n: number) => `$${n.toLocaleString("en-U
 const nameOf = (id: string) => session?.state.players.get(id)?.name ?? "Someone";
 const wears = (id: string) => session?.state.looks.get(id) ?? "";
 const short = (id: string) => nameOf(id).replace(" (bot)", "");
-const at = (id: string, up = 1.2) => { const p = session!.state.players.get(id); return p ? { x: p.x, y: p.y + up, z: p.z } : { x: 0, y: 1, z: 0 }; };
+const at = (id: string, up = 1.2) => { const w = id.startsWith("pawn:") ? session!.state.pawns.get(id.slice(5)) : null; if (w) return { x: w.x, y: w.y + up, z: w.z }; const p = session!.state.players.get(id); return p ? { x: p.x, y: p.y + up, z: p.z } : { x: 0, y: 1, z: 0 }; };
 function happened(e: GameEvent) {
   const s = session!, mine = "id" in e && e.id === s.id, hunter = !!me()?.monster;
   switch (e.e) {
-    case "start": say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
+    case "start": if (isHunted()) { takeDown(); say("Power up four computers, defend them, then take the elevator out"); break; } say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
     case "shot": {
       const shooter = s.state.players.get(e.id), gun = shooter ? fitted(e.weapon, partsOf(shooter)) : WEAPONS[e.weapon], from = mine ? muzzle() : people.get(e.id)?.muzzle() ?? at(e.id, 1.4), loud = e.weapon === "smg" ? 0 : 1;
       for (const t of e.to) things.shot(from, { x: t[0], y: t[1], z: t[2] }, e.hit && phase() === "play", loud);
       if (mine) { if (e.hit) { flash("hit"); audio.own("ding", 0.5); } }
       else { audio.play(`shot:${e.weapon}`, from, gun.noise < WEAPONS[e.weapon].noise * 0.6 ? 0.8 : 1.7, gun?.noise ?? SOUND.farRange); world.flash.position.set(from.x, from.y, from.z); world.flash.intensity = 40 * (gun.flash ?? 1); if (hunter && Math.hypot(from.x - body.x, from.z - body.z) < gun.noise) threat = { ...from, text: "Gunfire", until: performance.now() + 2500 }; }
-      if (e.hit && phase() === "play") for (const [id, a] of people) if (a.monster || id !== e.id) { const q = a.root.position, t = e.to[0]; if (Math.hypot(q.x - t[0], q.z - t[2]) < 1) a.hurt(); }
+      if (e.hit && phase() === "play" && !isHunted()) for (const [id, a] of people) if (a.monster || id !== e.id) { const q = a.root.position, t = e.to[0]; if (Math.hypot(q.x - t[0], q.z - t[2]) < 1) a.hurt(); }
       break;
     }
     case "say": if (!hunter) sayOver(e.id, e.text); break;
     case "answer": if (e.to === s.id) say(e.off ? `${short(e.id)} stopped following you` : e.yes ? `${short(e.id)} is coming with you` : `${short(e.id)} would rather go alone`); break;
+    // Hunted
+    case "vent": { const p = { x: e.at[0], y: e.at[1] + 1.6, z: e.at[2] }; audio.play("knock", p, 1.3, 34); setTimeout(() => audio.play("creak", p, 0.9, 30), 420); if (Math.hypot(p.x - body.x, p.z - body.z) < 32 && Math.abs(e.at[1] - body.y) < 3) threat = { ...p, text: "Something is coming", until: performance.now() + 2400 }; break; }
+    case "bite": { const p = at(`pawn:${e.pawn}`, 1.5); swarm.get(e.pawn)?.swing(); audio.play("jaw", p, 0.9, 18); break; }
+    case "squeal": swarm.get(e.pawn)?.hurt(); audio.play("grunt", at(`pawn:${e.pawn}`, 1.4), 0.55, 18); break;
+    case "splat": swarm.get(e.pawn)?.hurt(); audio.play("snarl", at(`pawn:${e.pawn}`, 1.2), 0.7, 24); break;
+    case "slip": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("fail", 0.5); else audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 0.9, HUNTED.slipNoise); break; }
+    case "hunted": news(e.what); break;
     case "bang": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; things.fx.bang(e.kind, p); audio.play("bang", p, e.kind === "flash" ? 2 : 0.6, SOUND.farRange); if (e.kind === "flash" && map.firstHit(world.camera.position, { ...p, y: p.y + 0.3 }, shutDoors(s.state)) >= 1) { const d = world.camera.position.distanceTo(p as any); dazzle = Math.max(dazzle, (hunter ? 1.6 : 0.8) * Math.max(0, 1 - d / 16)); shake(0.5 * Math.max(0, 1 - d / 14)); } break; }
     case "door": { const d = map.def.doors[e.door], p = { x: d.at[0], y: d.at[1] + 1, z: d.at[2] }; audio.play(e.how === "break" ? "crack" : e.how === "locked" ? "locked" : e.how === "card" || e.how === "pick" || e.how === "jam" ? "latch" : e.how === "barricade" ? "knock" : e.open ? "latch" : "wood", p, e.how === "break" ? 2 : 0.9, e.how === "break" ? SOUND.farRange : 16); if (e.how === "break") shake(0.35 * Math.max(0, 1 - Math.hypot(p.x - body.x, p.z - body.z) / 10)); break; }
     case "sense": { const p = { x: e.at[0], y: e.at[1], z: e.at[2] }; audio.play("sense", p, 1.4, 60); if (!hunter) { say("Your motion sensor picked something up"); threat = { ...p, text: "Movement", until: performance.now() + 3000 }; } break; }
@@ -287,16 +302,40 @@ function happened(e: GameEvent) {
     case "hurt": if (mine) { const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play(s.state.players.get(e.id)?.monster ? "grunt" : "hurt", at(e.id), .86, 20); people.get(e.id)?.hurt(); } if ("by" in e && e.by === s.id) flash("hit"); break;
     case "hack": if (!mine) audio.play("beep", at(e.id), 0.5, 10); break;
     case "fail": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
-    case "solved": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
+    case "solved": { if (isHunted()) { if (mine) audio.own("solved", 0.6); break; } const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
     case "allDone": audio.own("door", 0.6); say(hunter ? "The exits and vault are open. Wreck a generator to shut one" : "Security override complete. Exits and vault open"); break;
     case "sabotage": { const [x, , z] = map.def.generators[e.what].at; audio.play("door", { x, y: 1, z }, 1.2, SOUND.farRange); if (!hunter) say(e.what === "exits" ? "Warning. Exit generator under attack" : "Warning. Vault generator under attack"); break; }
     case "exitsSealed": audio.own("door", 0.8); say(hunter ? "The exits are sealed. Keep them in" : "Emergency power failure. All exits sealed. Kill the monster to open them"); break;
     case "exitsBack": audio.own("door", 0.7); say("The monster is dead. The exits are open again"); break;
     case "vaultCut": say("Vault power lost. Evacuate now"); break;
     case "vaultSealed": audio.play("door", { x: map.def.gates.vault.c[0], y: 1.3, z: map.def.gates.vault.c[2] }, 2, 60); say("The vault is sealed"); break;
-    case "died": { const p = s.state.players.get(e.id); audio.play(p?.monster ? "snarl" : "hurt", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
-    case "out": say(mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
+    case "died": { const p = s.state.players.get(e.id); audio.play(p?.monster ? "snarl" : "hurt", at(e.id), 0.8, 30); if (mine) { died = performance.now(); lost(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
+    case "out": if (mine && isHunted()) bank(me()!); say(mine && isHunted() ? "You got out. Everything you carried is saved" : mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
   }
+}
+
+/** What Hunted says out loud. The words are always on screen too. */
+function news(what: (GameEvent & { e: "hunted" })["what"]) {
+  const m = session!.state, on = aboard(m, map.def.exitAreas, body);
+  if (what === "power") { audio.own("relay", 0.9); say("Power's back. The computer is starting up"); }
+  else if (what === "upload") { audio.own("beep", 0.6); say("Sending. Don't let them break it"); }
+  else if (what === "broken") { audio.own("alarm", 0.35); say("The computer is broken. Repair it to go on"); }
+  else if (what === "repaired") say("Sending again");
+  else if (what === "sent") { audio.own("solved", 0.6); say(`Authorization ${m.done} of 4. Supplies are by the computer`); }
+  else if (what === "last") { audio.own("relay", 1); darkUntil = performance.now() + HUNTED.quiet * 1000 + 700; }
+  else if (what === "alarm") { siren = 0; const t = "Final authorization accepted. Facility destruction sequence initiated. All remaining personnel must evacuate immediately."; say(t); try { const u = new SpeechSynthesisUtterance(t); u.lang = "en-US"; u.rate = 0.88; u.pitch = 0.35; u.volume = Math.min(1, Number($<HTMLInputElement>("volume").value)); speechSynthesis.speak(u); } catch {} }
+  else if (what === "alpha") { const p = at("computer", 2); audio.play("growl", p, 2.4, 90); tear = Math.max(tear, 0.5); say("The Alpha is loose"); }
+  else if (what === "called") { audio.own("door", 0.4); say(m.clock < HUNTED.arrive + 2 ? "The elevator is coming, but the bomb will be first" : `The elevator is coming. ${HUNTED.arrive} seconds`); }
+  else if (what === "here") { const g = map.def.gates.exits[m.exit].c; audio.play("door", { x: g[0], y: g[1], z: g[2] }, 1.8, 70); say("The elevator is here"); }
+  else if (what === "gone") { audio.own("door", 0.5); if (!on && me()?.status !== "out") say("The elevator left without you"); }
+  else { dazzle = 1.6; shake(1); audio.own("bang", 1); }
+}
+/** Hunted: where you are needed, and what that room is called. */
+function needed(): { at: { x: number; y: number; z: number }; name: string } | null {
+  const m = session?.state; if (!m || m.mode !== "hunted" || m.phase !== "play") return null;
+  if (m.stage === "escape") { if (m.lift === "gone") return null; const { c, s } = map.def.gates.exits[m.exit], [x0, x1, z0, z1] = map.def.exitAreas[m.exit], y = c[1] - s[1] / 2, in_ = { x: (x0 + x1) / 2, z: (z0 + z1) / 2 }, k = m.lift === "here" ? 0.6 : -0.3; return { at: { x: c[0] + (in_.x - c[0]) * k, y, z: c[2] + (in_.z - c[2]) * k }, name: map.roomAt({ x: c[0] + (c[0] - in_.x) * 0.4, y: y + 0.5, z: c[2] + (c[2] - in_.z) * 0.4 })?.name ?? "" }; }
+  const t = m.terminals[Math.min(3, m.done) * 2 + (m.stage === "power" ? 0 : 1)]; if (!t || m.stage === "quiet") return null; const s = map.def.terminals[t.spot], at = { x: s.at[0] + Math.sin(s.yaw) * 0.5, y: s.at[1] - 1.45, z: s.at[2] + Math.cos(s.yaw) * 0.5 };
+  return { at, name: map.roomAt({ ...at, y: at.y + 0.5 })?.name ?? "" };
 }
 
 /** The line next to the thing you could use. */
@@ -304,7 +343,7 @@ function prompt() {
   const s = session, p = me(); if (!s || !p || isPuzzleOpen()) return "";
   const u = usable(s.state, p); if (!u) return "";
   if (u.kind === "sabotage") return p.using ? "Keep holding" : `Hold to wreck the ${u.what === "exits" ? "exit" : "vault"} generator`;
-  if (u.kind === "terminal") return "Use the computer";
+  if (u.kind === "terminal") return s.state.terminals[u.spot].kind === "power" ? "Restore the power" : "Use the computer";
   if (u.kind === "save") return p.using ? "Keep holding" : `Hold to save ${nameOf(u.id)}`;
   if (u.kind === "door") {
     const d = s.state.doors[u.door]; if (p.using) return "Keep still"; if (d.bar) return p.monster ? "Swing to break the barricade" : "Barricaded"; if (d.jam) return p.monster ? "Something is holding this door" : `Held shut for ${d.jam} s`; if (p.monster) return d.lock ? "Push through to break it down" : "Push through the door"; if (!d.lock) return d.open ? "Shut the door" : "Open the door";
@@ -319,6 +358,8 @@ function prompt() {
   if (u.kind === "hide") return "Hide in here";
   if (u.kind === "unhide") return "Climb out";
   if (u.kind === "search") return "Search this hiding place";
+  if (u.kind === "lift") return "Call the elevator";
+  if (u.kind === "repair") return p.using ? "Keep holding" : "Hold to repair the computer";
   const kind = s.state.items.get(u.id)!.kind, v = VALUABLES[kind], gun = WEAPONS[kind];
   if (gun) { const have = p[gun.slot]; return have === kind ? `Take the rounds from this ${small(gun.name)}` : have ? `Swap your ${small(WEAPONS[have].name)} for the ${small(gun.name)}` : `Take the ${small(gun.name)}`; }
   if (!v) return `Take the ${small(nameItem(kind))}`;
@@ -339,6 +380,7 @@ function steady(now: number) {
   };
   if (phase() === "lobby") for (const t of map.def.props) { if (t.kind === "target") test(t.at[0], t.at[1] + 1.35, t.at[2], 0.23); }
   else for (const o of s.others.values()) { if (o.p.monster === hunter || o.p.status !== "up" || o.p.hidden >= 0 || o.p.vanished || !o.snaps.length) continue; const q = where(o, now); test(q.x, q.y + (o.p.monster ? 1.45 : o.p.crouch ? 0.65 : 1.2), q.z, 0.35); }
+  if (!hunter) for (const [id, snaps] of s.pawns) { if (!snaps.length || !s.state.pawns.get(id)?.hp) continue; const q = where({ snaps }, now); test(q.x, q.y + PAWN.height * 0.62, q.z, 0.32); }
   if (best < 1) { const k = 1 - best; assist.slow = 1 - 0.5 * Math.min(1, k * 1.6); assist.pull = Math.min(1, 0.25 + k) * (p.aiming ? 1 : 0.7); }
 }
 
@@ -353,7 +395,8 @@ function follow() {
   if (phase() !== wasPhase) {
     if (wasPhase && phase() !== "results") audio.hush();
     const first = !wasPhase; wasPhase = phase(); darkUntil = staticUntil = 0; strides.clear(); threat = null; watch = ""; closePuzzle(); closeInventory(); closeBench(); closeWardrobe();
-    for (const a of people.values()) a.remove(); people.clear();
+    scatter();
+    if (phase() === "lobby" && isHunted()) s.ask("bring", bring());
     toggles.crouch = false; toggles.light = true; settle();
     if (phase() === "play") { look.yaw = me()?.yaw ?? 0; look.pitch = 0; if (menu) resume(); }
     else if (phase() === "results") { died = died || performance.now(); setTimeout(() => { if (session === s && phase() === "results") openMenu(); }, 1800); }
@@ -362,7 +405,7 @@ function follow() {
   const p = me(), spot = p?.using.startsWith("t") ? p.using : "";
   if (spot && !isPuzzleOpen() && asked !== spot && !menu) {
     asked = spot; clear(); const t = s.state.terminals[Number(spot.slice(1))];
-    openPuzzle(makePuzzle(t.seed), (turns) => s.ask("solve", turns), () => { closePuzzle(); bail = 6; });
+    openPuzzle(t.kind === "power" ? makeBreakers(t.seed) : t.kind === "hack" ? { kind: "lanes", seed: t.seed, step: () => t.step } : makePuzzle(t.seed), (turns) => s.ask("solve", turns), () => { closePuzzle(); bail = 6; });
     if (document.pointerLockElement) document.exitPointerLock();
   } else if (!spot) { asked = ""; if (isPuzzleOpen()) { closePuzzle(); clear(); lockMouse(canvas); } }
   if (isInventoryOpen() && (!p || p.status !== "up" || phase() !== "play" || menu)) closeInventory();
@@ -385,7 +428,7 @@ function tickOnce() {
   if (bail > 0) { bail--; i.buttons = bail > 2 ? i.buttons & ~USE : i.buttons | USE; } // step away from the computer
   if (mode === "look") { if (!menu) step(body, i, { world: map, fly: true }); return; }
   if (!session || session.offline) return;
-  const o = session.others.values().next().value as { snaps: Snap[] } | undefined;
+  const herd = session.pawns.values().next().value, o = (session.others.values().next().value ?? (herd && { snaps: herd })) as { snaps: Snap[] } | undefined;
   i.at = o?.snaps.length ? where(o as any, performance.now()).tick : session.state.tick;
   // Your own shots and swings show at once instead of waiting for the server to confirm
   wait = Math.max(0, wait - DT);
@@ -414,6 +457,7 @@ let last = performance.now(), seen = 0; // behind the board the building is draw
 function frame(now: number) {
   requestAnimationFrame(frame);
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); world.pace((now - last) / 1000); last = now;
+  if (isHunted() || (mode === "none" && chosenMode() === "hunted")) world.fetchHunted();
   steady(now); pollPad(dt, playing(), act, aim);
   follow();
   if (mode !== "none") { left += dt; while (left >= DT) { left -= DT; tickOnce(); } }
@@ -481,18 +525,18 @@ function frame(now: number) {
   // The camera's exposure: a wall right in front of you doesn't bleach the picture
   { const f = cam.getWorldDirection(cam.position.clone()), a = cam.position, far = map.firstHit(a, { x: a.x + f.x * 7, y: a.y + f.y * 7, z: a.z + f.z * 7 }, session ? shutDoors(session.state) : undefined) * 7; glare += (Math.min(1, 0.12 + far / 6) - glare) * Math.min(1, dt * 7); }
   world.beam.intensity = (toggles.light && !hunter && !out && !(p && p.hidden >= 0)) || mode === "none" ? 95 * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) : 0;
-  gloom += ((now < darkUntil && !hunter ? 0 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom); if (now < staticUntil) tear = Math.max(tear, 0.35);
+  gloom += ((now < darkUntil && !hunter ? 0 : session?.state.stage === "escape" ? 0.3 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom); if (now < staticUntil) tear = Math.max(tear, 0.35);
   world.flash.intensity *= Math.exp(-dt * 26);
   { const u = world.tape, hp = p && !hunter && p.maxHp ? p.hp / p.maxHp : 1; const shut = p && p.hidden >= 0 && !out ? 1 : 0; u.slats.value += (shut - u.slats.value) * Math.min(1, dt * 10); u.glitch.value = calm.matches ? 0 : tear; u.white.value = Math.min(1, dazzle); u.low.value += ((p && !out && hp < 0.4 ? (0.4 - hp) * 1.6 : p?.status === "down" ? 0.8 : 0) - u.low.value) * Math.min(1, dt * 3); }
 
   const m = session?.state ?? null;
   things.update(m, dt, now, cam.position);
   if (m && phase() === "lobby") things.boards(m, session!.code, host());
-  let near = 99;
+  let near = 99, swarmNear = 99;
   if (session) {
     for (const [id, o] of session.others) {
-      let a = people.get(id); if (a && (a.monster !== o.p.monster || (a.plain && world.haveBody(a.monster)) || a.look !== wears(id))) { a.remove(); people.delete(id); a = undefined; }
-      if (!a) people.set(id, (a = world.avatar(id, o.p.name, o.p.monster, wears(id))));
+      let a = people.get(id); if (a && (a.monster !== o.p.monster || (a.plain && world.haveBody(a.monster, o.p.monster && isHunted() ? "alpha" : "")) || a.look !== wears(id))) { a.remove(); people.delete(id); a = undefined; }
+      if (!a) people.set(id, (a = world.avatar(id, o.p.name, o.p.monster, wears(id), false, o.p.monster && isHunted() ? "alpha" : "")));
       if (!o.snaps.length) continue;
       const q = where(o, now), dead = o.p.status === "dead";
       a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0) && o.p.hidden < 0 && !o.p.vanished; if (!a.root.visible) continue; // got out, or arrived too late to play
@@ -502,25 +546,35 @@ function frame(now: number) {
       const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved;
       if (s.d > (o.p.monster ? SOUND.monsterStride : SOUND.stride) && !dead) {
         s.d = 0; const spot = { x: q.x, y: q.y + 0.1, z: q.z };
-        if (o.p.monster) { if (!o.p.sneak) audio.monsterStep(spot); }
+        if (o.p.monster) { if (!o.p.sneak) { audio.monsterStep(spot); if (isHunted()) shake(0.22 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, (q.y + 1.6 - cam.position.y) * 2, q.z - cam.position.z) / 13)); } }
         else audio.play("boot", spot, o.p.crouch ? 0.3 : o.p.sprint ? 1.15 : 0.8, o.p.crouch ? SOUND.crouchRange : SOUND.stepRange);
       }
     }
+    for (const [id, snaps] of session.pawns) {
+      const w = m!.pawns.get(id); let a = swarm.get(id); if (!w || !snaps.length) continue; if (a?.plain && world.haveBody(true, "pawn")) { a.remove(); a = undefined; } if (!a) swarm.set(id, (a = world.avatar(id, "", true, "", false, "pawn")));
+      const q = where({ snaps }, now), dead = w.hp <= 0; a.set(q, { crouch: false, light: false, gun: "", parts: "", dead, down: false, leap: false, stunned: false, busy: false }, dt); if (dead) continue;
+      swarmNear = Math.min(swarmNear, Math.hypot(q.x - cam.position.x, (q.y + 1.5 - cam.position.y) * 2, q.z - cam.position.z));
+      const s = strides.get(`pawn:${id}`) ?? { x: q.x, z: q.z, d: 0 }; strides.set(`pawn:${id}`, s); const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved; if (s.d > 1.25) { s.d = 0; audio.play("claw", { x: q.x, y: q.y + 0.1, z: q.z }, 0.7, 20); }
+    }
+    for (const [id, a] of swarm) if (!session.pawns.has(id)) { a.remove(); swarm.delete(id); strides.delete(`pawn:${id}`); }
     for (const [id, a] of people) if (!session.others.has(id)) { a.remove(); people.delete(id); strides.delete(id); }
     const danger = !hunter && !out && phase() === "play" && p?.hidden === -1 ? near : 99;
     audio.danger(danger, dt);
     if (hunter && !out && p) audio.shield(p.shield);
-    if ((siren -= dt) < 0) { if (m!.vault === "closing" && m!.vaultLeft <= 8) { siren = m!.vaultLeft <= 3 ? 0.55 : 1; audio.play("alarm", { x: map.def.gates.vault.c[0], y: 3, z: map.def.gates.vault.c[2] }, 1.6, 70); } else if (m!.lockLeft && phase() === "play") { siren = 3; audio.own("alarm", 0.12); } }
+    if ((siren -= dt) < 0) { if (m!.vault === "closing" && m!.vaultLeft <= 8) { siren = m!.vaultLeft <= 3 ? 0.55 : 1; audio.play("alarm", { x: map.def.gates.vault.c[0], y: 3, z: map.def.gates.vault.c[2] }, 1.6, 70); } else if (m!.stage === "escape" && phase() === "play") { siren = 3.2; audio.own("alarm", 0.1); } else if (m!.lockLeft && phase() === "play") { siren = 3; audio.own("alarm", 0.12); } }
   }
   if (mode !== "none") {
-    const urgent = (near < 15 && !out && p?.hidden === -1) || m?.vault === "closing" || !!m?.lockLeft || p?.using.startsWith("r:") || p?.status === "down";
+    const urgent = m?.stage === "escape" || (swarmNear < 12 && !out) || (near < 15 && !out && p?.hidden === -1) || m?.vault === "closing" || !!m?.lockLeft || p?.using.startsWith("r:") || p?.status === "down";
     audio.room(map.roomAt(cam.position)?.kind ?? "", dt, urgent, now < darkUntil);
   }
   // Unsolved computers chirp, so in a place this big your ears lead you to the next one
-  if (m && phase() === "play" && !hunter && (chirp -= dt) < 0) { chirp = 3.2; m.terminals.forEach((t) => { if (t.state !== "locked") return; const [tx, ty, tz] = map.def.terminals[t.spot].at; audio.play("beep", { x: tx, y: ty, z: tz }, 0.9, 20); }); }
+  if (m && phase() === "play" && !hunter && (chirp -= dt) < 0) { chirp = 3.2; m.terminals.forEach((t) => { if (t.state !== "locked" && t.state !== "broken") return; const [tx, ty, tz] = map.def.terminals[t.spot].at; audio.play("beep", { x: tx, y: ty, z: tz }, 0.9, 20); }); }
   drawBubbles(cam, (id) => { const o = session?.others.get(id), a = people.get(id); return !hunter && !menu && o?.p.status === "up" && a?.root.visible ? a.root.position.clone().setY(a.root.position.y + 2.5) : null; }, (q) => map.firstHit(cam.position, { x: q.x, y: q.y - 0.9, z: q.z }, m ? shutDoors(m) : undefined) === 1, (id) => session?.others.get(id)?.p.asks === session!.id);
   world.alarm.position.set(map.def.gates.vault.c[0], 3.2, map.def.gates.vault.c[2]); world.alarm.intensity = m?.vault === "closing" ? 30 + 26 * Math.sin(now / 160) : m?.lockLeft ? 9 + 7 * Math.sin(now / 420) : 0;
 
+  // Emergency lighting: a red beacon turning over your head, wherever you are
+  if (m?.stage === "escape" && phase() === "play") { world.alarm.position.set(cam.position.x + Math.sin(now / 420) * 2.2, cam.position.y + 1, cam.position.z + Math.cos(now / 420) * 2.2); world.alarm.intensity = calm.matches ? 3.5 : 3.6 + 2 * Math.sin(now / 420); }
+  const goal = out ? null : needed(); drawMarker(map, m!, cam, body, goal?.at ?? null, dt);
   tape(mode === "play" && phase() === "play" && !menu ? (ROUND.maxSeconds - m!.roundLeft) : null);
   // Words on screen
   const n = session && phase() === "lobby" && session instanceof Net ? [...session.others.values()].filter((o) => !o.p.bot).length + 1 : 0, robots = n ? session!.others.size + 1 - n : 0, e = cam.position, q = walker?.at;
@@ -528,7 +582,7 @@ function frame(now: number) {
   put("note", session?.offline ? "Connection lost. Reconnecting..." : session && [...session.others.values()].some((o) => !o.p.connected) ? "A player lost connection"
     : q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${map.wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "");
   if (threat && now > threat.until) threat = null;
-  drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: !!gun && world.mine.aim > 0.5, touch: isTouch, pad: padSeen, watching, threat: threat ? { angle: from(threat), text: threat.text } : null });
+  drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: !!gun && world.mine.aim > 0.5, touch: isTouch, pad: padSeen, watching, place: needed()?.name ?? "", threat: threat ? { angle: from(threat), text: threat.text } : null });
   for (const [id, on] of [["t-fly", mode === "look"], ["t-sneak", !!walker], ["t-fire", !!gun || (hunter && !out)], ["t-use", !!line], ["t-reload", !!gun && loaded(p!) < gun.magazine], ["t-aim", !!gun], ["t-swap", !!p?.primary && !!p.secondary && !out], ["t-bag", !!p && !hunter && !out && phase() === "play"], ["t-heal", !!p && !hunter && !out && phase() === "play" && ((p.bandages > 0 && p.hp < 75) || (p.medkits > 0 && p.hp < 100))], ["t-gear", (!!p?.gear || hunter) && !out], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) { const b = $(id); if (b && b.hidden === on) b.hidden = !on; }
   $("t-sneak").classList.toggle("on", !!walker?.sneaking);
   for (const [id, on] of [["t-crouch", toggles.crouch], ["t-light", toggles.light], ["t-fly", toggles.fly]] as const) $(id).classList.toggle("on", on);

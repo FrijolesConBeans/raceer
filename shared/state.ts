@@ -51,6 +51,7 @@ export type Player = SchemaType<typeof Player>;
 export const Terminal = schema({
   spot: t.uint8(), state: t.string(), // "locked", "busy", "jammed", "done"
   user: t.string(), seed: t.uint32(), left: t.uint8(), // seconds left while busy or jammed
+  kind: t.string(), step: t.uint8(), // Hunted only. kind: "power" (a breaker) or "hack". step: pulses caught so far. More states: "off" (not its turn), "upload", "broken"
 }, "Terminal");
 export type Terminal = SchemaType<typeof Terminal>;
 
@@ -67,7 +68,12 @@ export type Device = SchemaType<typeof Device>;
 export const Door = schema({ open: t.boolean(), lock: t.string(), broken: t.boolean(), bar: t.uint8(), jam: t.uint8() }, "Door");
 export type Door = SchemaType<typeof Door>;
 
+/** One of the small monsters in Hunted. hp 0: dead, and gone in a moment. */
+export const Pawn = schema({ x: t.float32(), y: t.float32(), z: t.float32(), yaw: t.float32(), hp: t.uint8() }, "Pawn");
+export type Pawn = SchemaType<typeof Pawn>;
+
 export const Match = schema({
+  mode: t.string(), // "heist" or "hunted"
   map: t.string(),
   level: t.string(), // "easy", "normal" or "hard", for the computer monster
   host: t.string(), // who starts the round and picks the map
@@ -91,6 +97,11 @@ export const Match = schema({
   roundLeft: t.uint16(),
   monsterDead: t.boolean(),
   resultsLeft: t.uint8(),
+  // Hunted. stage: "power", "hack", "upload", "repair", "quiet", "escape". done counts the computers finished, 0 to 4
+  stage: t.string(), upload: t.uint8(), panel: t.uint8(), // percent sent, and how whole the computer is
+  clock: t.uint16(), // seconds left: for the mission, then until the bomb
+  lift: t.string(), liftLeft: t.uint8(), exit: t.uint8(), // "", "called", "here", "gone"; seconds until it comes or goes; which way out it is
+  pawns: t.map(Pawn),
 }, "Match");
 export type Match = SchemaType<typeof Match>;
 
@@ -110,4 +121,9 @@ export type GameEvent =
   | { e: "allDone" | "vaultCut" | "vaultSealed" | "exitsSealed" | "exitsBack" | "start" | "results" }
   | { e: "say"; id: string; text: string } // a helpful bot, for the humans only
   | { e: "answer"; id: string; to: string; yes: boolean; off: boolean } // a bot answering someone who asked it along, or sent it off
-  | { e: "sabotage"; what: "exits" | "vault" };
+  | { e: "sabotage"; what: "exits" | "vault" }
+  // Hunted
+  | { e: "vent"; at: [number, number, number] } // something is about to come out here
+  | { e: "bite" | "squeal" | "splat"; pawn: string } // a pawn goes for something, is hit, dies
+  | { e: "slip"; id: string; spot: number } // missed a pulse
+  | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" };

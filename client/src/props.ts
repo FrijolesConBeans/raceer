@@ -32,8 +32,16 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
   const screens: Record<string, THREE.Material> = {
     locked: screen("Locked", "#ff9a7a", "#2c130c", padlock), busy: screen("In use", "#ffca74", "#2b1f0a", (g) => { for (const x of [-50, 0, 50]) { g.beginPath(); g.arc(x, 20, 10, 0, 7); g.fill(); } }),
     jammed: screen("Jammed", "#d9d4c6", "#22211d", (g) => { path(g, 0, -40, 62, 62, -62, 62, 0, -40); path(g, 0, -2, 0, 28); g.beginPath(); g.arc(0, 46, 4, 0, 7); g.fill(); }), done: screen("Working", "#93e8a4", "#0c2614", (g) => path(g, -48, 16, -12, 50, 54, -28)),
+    // Hunted
+    off: screen("No power", "#8f8a7a", "#0d0d0b", (g) => path(g, 12, -56, -22, 10, 14, 10, -14, 66)), ready: screen("Ready to hack", "#ffca74", "#2b1f0a", (g) => { for (const y of [-34, 4, 42]) path(g, -56, y, 56, y); }), upload: screen("Sending", "#8fd0ff", "#0b1c2a", (g) => { path(g, 0, 60, 0, -46); path(g, -36, -12, 0, -48, 36, -12); }), broken: screen("Broken", "#ff7a62", "#32100a", (g) => { path(g, -44, -40, 44, 48); path(g, 44, -40, -44, 48); }), sent: screen("Sent", "#93e8a4", "#0c2614", (g) => path(g, -48, 16, -12, 50, 54, -28)),
   };
-  const casing = paint(0x6b6a5c, 0.7), keysMat = paint(0x34342f), pc: { root: THREE.Group; face: THREE.Mesh }[] = [];
+  const casing = paint(0x6b6a5c, 0.7), keysMat = paint(0x34342f), pc: { root: THREE.Group; face: THREE.Mesh; desk: THREE.Object3D; fuse: THREE.Object3D; lamp: THREE.Mesh; arm: THREE.Object3D }[] = [];
+  const lamps = { off: new THREE.MeshBasicMaterial({ color: 0x3a0d08 }), on: new THREE.MeshBasicMaterial({ color: 0xffa63a }), done: new THREE.MeshBasicMaterial({ color: 0x7be08a }) };
+  /** Hunted's breaker: a cabinet with a lever and one lamp. */
+  const breaker = () => {
+    const g = new THREE.Group(), lamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), lamps.off), arm = new THREE.Group(); lamp.position.set(0.16, 0.2, 0.17); arm.position.set(-0.02, 0.02, 0.17); arm.add(box(0.05, 0.24, 0.05, paint(0xb33426), 0, 0.12, 0.03));
+    g.add(box(0.5, 0.62, 0.28, casing, 0, -0.02, 0), box(0.42, 0.54, 0.02, keysMat, 0, -0.02, 0.145), box(0.46, 0.05, 0.03, paint(0xd2ad3c), 0, -0.3, 0.15), lamp, arm); return { g, lamp, arm };
+  };
 
   // A tube television: rounded box, dark lip, bulging glass
   const round = (w: number, h: number, r: number) => { const q = new THREE.Shape(), x = -w / 2, y = -h / 2; q.moveTo(x + r, y); q.lineTo(x + w - r, y); q.quadraticCurveTo(x + w, y, x + w, y + r); q.lineTo(x + w, y + h - r); q.quadraticCurveTo(x + w, y + h, x + w - r, y + h); q.lineTo(x + r, y + h); q.quadraticCurveTo(x, y + h, x, y + h - r); q.lineTo(x, y + r); q.quadraticCurveTo(x, y, x + r, y); return q; };
@@ -81,7 +89,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
 
   // Everything that depends on the map: big gates that slide up, ordinary doors that swing, signs and generators
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x74776f, roughness: 0.55, metalness: 0.4 }), wood = paint(0x5c4a38, 0.85), tint: Record<string, THREE.Material> = { green: paint(0x4fa35a), blue: paint(0x4a7fc4), yellow: paint(0xd2ad3c), red: paint(0xc0463a), black: paint(0x222226) };
-  let w: World, fixed = new THREE.Group(), slabs: { o: THREE.Group; y: number; tall: number }[] = [], signs: ((open: boolean) => void)[] = [], gens: Record<string, THREE.MeshBasicMaterial> = {}, swings: { o: THREE.Group; k: number; strip: THREE.Mesh; bar: THREE.Group; jam: THREE.Object3D }[] = [];
+  let w: World, fixed = new THREE.Group(), slabs: { o: THREE.Group; y: number; tall: number }[] = [], signs: ((open: boolean, say?: string) => void)[] = [], gens: Record<string, THREE.MeshBasicMaterial> = {}, swings: { o: THREE.Group; k: number; strip: THREE.Mesh; bar: THREE.Group; jam: THREE.Object3D }[] = [];
   let notes: ((m: Match, code: string, host: boolean) => void)[] = [];
   /** A chalkboard on the wall of the hall. */
   const chalk = (at: readonly number[], yaw: number, lines: (m: Match, code: string, host: boolean) => string[], size = 1) => {
@@ -120,7 +128,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     signs = [d.signs.vault, ...d.signs.exits].map(({ at, yaw }, i) => {
       const c = document.createElement("canvas"); c.width = 256; c.height = 72; const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
       const o = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.34), new THREE.MeshBasicMaterial({ map: t })); o.position.set(...at); o.rotation.y = yaw; fixed.add(o); let was = "";
-      return (open: boolean) => { const word = `${i ? "Exit" : "Vault"} ${open ? "open" : "shut"}`; if (word === was) return; was = word; const g = c.getContext("2d")!; g.fillStyle = open ? "#0d3a1c" : "#3a0f0b"; g.fillRect(0, 0, 256, 72); g.fillStyle = open ? "#a9f0b6" : "#ffab9b"; g.font = "700 40px sans-serif"; g.textAlign = "center"; g.fillText(word, 128, 50); t.needsUpdate = true; };
+      return (open: boolean, say = "") => { const word = say || `${i ? "Exit" : "Vault"} ${open ? "open" : "shut"}`; if (word === was) return; was = word; const g = c.getContext("2d")!; g.fillStyle = open ? "#0d3a1c" : "#3a0f0b"; g.fillRect(0, 0, 256, 72); g.fillStyle = open ? "#a9f0b6" : "#ffab9b"; g.font = "700 40px sans-serif"; g.textAlign = "center"; g.fillText(word, 128, 50); t.needsUpdate = true; };
     });
     gens = Object.fromEntries(Object.entries(d.generators).map(([k, { at: [x, y, z] }]) => {
       const lampMat = new THREE.MeshBasicMaterial({ color: 0x7be08a }), o = new THREE.Group(); o.position.set(x, y, z);
@@ -137,6 +145,8 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     });
   }
 
+  // The freight elevator: a steel deck with warning edges, filling the way out it stands in
+  const cage = new THREE.Group(); { const edge = paint(0xd2ad3c); cage.add(box(2, 0.05, 2, metal, 0, 0.025, 0)); for (const s of [-1, 1]) cage.add(box(2, 0.012, 0.06, edge, 0, 0.056, s * 0.96), box(0.06, 0.012, 2, edge, s * 0.96, 0.056, 0)); cage.visible = false; scene.add(cage); }
   const fx = effects(scene, shapes);
 
   return {
@@ -149,14 +159,15 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     update(m: Match | null, dt: number, now: number, cam: THREE.Vector3) {
       const count = m?.phase !== "lobby" && m ? m.terminals.length : 0;
       while (pc.length < count) {
-        const root = new THREE.Group(); root.add(shell.clone());
-        const face = new THREE.Mesh(glass, screens.locked); face.position.set(0, 0.02, 0.26); root.add(face); scene.add(root); pc.push({ root, face });
+        const root = new THREE.Group(), desk = shell.clone(), { g: fuse, lamp, arm } = breaker(); root.add(desk, fuse);
+        const face = new THREE.Mesh(glass, screens.locked); face.position.set(0, 0.02, 0.26); root.add(face); scene.add(root); pc.push({ root, face, desk, fuse, lamp, arm });
       }
       let near = Infinity; // one light, always beside the nearest screen
       pc.forEach((p, i) => {
         p.root.visible = i < count; if (i >= count) return; const t = m!.terminals[i], s = w.def.terminals[t.spot];
-        p.root.position.set(...s.at); p.root.rotation.y = s.yaw; p.face.material = screens[t.state] ?? screens.locked;
-        const d = cam.distanceToSquared(p.root.position); if (d < near) { near = d; glow.color.set(t.state === "done" ? 0x7be08a : t.state === "busy" ? 0xffca74 : 0xff9a7a); glow.position.set(s.at[0] + Math.sin(s.yaw) * 0.75, s.at[1], s.at[2] + Math.cos(s.yaw) * 0.75); }
+        p.root.position.set(...s.at); p.root.rotation.y = s.yaw; p.face.material = screens[t.kind === "hack" && t.state === "locked" ? "ready" : t.kind === "hack" && t.state === "done" ? "sent" : t.state] ?? screens.locked;
+        const power = t.kind === "power"; p.fuse.visible = power; p.desk.visible = p.face.visible = !power; if (power) { p.lamp.material = t.state === "done" ? lamps.done : t.state === "off" || now % 700 < 350 ? lamps.off : lamps.on; p.arm.rotation.x = t.state === "done" ? 0.35 : 2.6; }
+        const d = cam.distanceToSquared(p.root.position); if (d < near) { near = d; glow.color.set(t.state === "off" ? 0x120a06 : t.state === "upload" ? 0x8fd0ff : t.state === "done" ? 0x7be08a : t.state === "busy" ? 0xffca74 : 0xff9a7a); glow.position.set(s.at[0] + Math.sin(s.yaw) * 0.75, s.at[1], s.at[2] + Math.cos(s.yaw) * 0.75); }
       });
       glow.intensity = near < 400 ? 1.1 : 0;
 
@@ -171,10 +182,11 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
 
       const vault = m?.vault === "open" || m?.vault === "closing", out = m?.exits === "open";
       slabs.forEach((d, i) => {
-        const closing = !i && m?.vault === "closing"; let up = (i ? out : vault) ? d.tall * 0.97 : 0; if (closing) up = d.tall * (m!.vaultLeft > 5 ? 0.97 : 0.62); // stays high enough to walk under until it slams
+        const closing = !i && m?.vault === "closing"; let up = (i ? out || (m?.lift === "here" && i - 1 === m.exit) : vault) ? d.tall * 0.97 : 0; if (closing) up = d.tall * (m!.vaultLeft > 5 ? 0.97 : 0.62); // stays high enough to walk under until it slams
         d.o.position.y += Math.max(-dt * (closing ? 0.25 : 5), Math.min(dt * 1.6, d.y + up - d.o.position.y));
       });
-      signs.forEach((s, i) => s(i ? !!out : !!vault));
+      const lift = m?.stage === "escape" ? m.exit : -1; signs.forEach((s, i) => (i && i - 1 === lift ? s(m!.lift === "here", { "": "Elevator", called: "On its way", here: "Get on", gone: "Gone" }[m!.lift]) : s(i ? !!out : !!vault)));
+      cage.visible = lift >= 0; if (lift >= 0) { const [x0, x1, z0, z1] = w.def.exitAreas[lift], g = w.def.gates.exits[lift]; cage.position.set((x0 + x1) / 2, g.c[1] - g.s[1] / 2, (z0 + z1) / 2); cage.scale.set((x1 - x0 - 0.2) / 2, 1, (z1 - z0 - 0.2) / 2); }
       swings.forEach((s, i) => { const d = m?.doors[i], base = w.def.doors[i].along === "x" ? 0 : -Math.PI / 2; s.k += ((d?.open ? 1 : 0) - s.k) * Math.min(1, dt * 9); s.o.rotation.y = base + s.k * 1.62; s.strip.visible = !!d?.lock; s.bar.visible = !!d?.bar; s.jam.visible = !!d?.jam; s.o.visible = !d?.broken; });
       const wreck = (k: "exits" | "vault") => { let busy = false; m?.players.forEach((p) => { if (p.using === `g:${k}`) busy = true; }); return busy; };
       gens.exits.color.set(m?.exits === "sealed" ? 0x3a0d08 : wreck("exits") && now % 300 < 150 ? 0xff4a2e : 0x7be08a);

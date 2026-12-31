@@ -16,6 +16,7 @@
 <canvas id="view"></canvas>
 
 <div id="says" aria-hidden="true"></div>
+<div id="mark" aria-hidden="true" hidden><i></i><span></span></div>
 <div id="hud" hidden>
   <div id="low" hidden></div>
   <div id="hurt"></div>
@@ -73,6 +74,8 @@
     <ul id="back" class="hang" aria-label="Got out" hidden></ul>
     <nav>
       <button id="practice" type="button" data-shape="eight">Play alone</button>
+      <button id="modebtn" type="button" data-shape="oblong">Mode: Heist</button>
+      <button id="bringbtn" type="button" data-shape="oblong" data-metal="zinc" hidden>Bring: nothing</button>
       <button id="solo" type="button" data-shape="arch" data-metal="zinc">Look around</button>
       <button id="ready" type="button" data-shape="eight" hidden>Start round</button>
       <button id="vsbot" type="button" data-shape="oblong" data-metal="zinc" aria-pressed="false" hidden>Monster: one of us</button>

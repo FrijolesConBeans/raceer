@@ -39,6 +39,8 @@ export class BelowRoom extends Room<{ state: Match }> {
     this.onMessage("bots", (c: Client, n: unknown) => { if (host(c)) this.game.setBots(n); });
     this.onMessage("map", (c: Client, id: unknown) => { if (host(c)) this.game.setMap(String(id)); });
     this.onMessage("level", (c: Client, l: unknown) => { if (host(c)) this.game.setLevel(String(l)); });
+    this.onMessage("mode", (c: Client, mode: unknown) => { if (host(c)) this.game.setMode(String(mode)); });
+    this.onMessage("bring", (c: Client, gun: unknown) => this.game.bring(c.sessionId, gun));
     this.onMessage("kit", (c: Client, kit: unknown) => this.game.kit(c.sessionId, kit));
     this.onMessage("look", (c: Client, look: unknown) => this.game.dress(c.sessionId, look));
     this.onMessage("act", (c: Client, msg: unknown) => this.game.act(c.sessionId, msg));

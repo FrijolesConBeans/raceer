@@ -201,3 +201,28 @@ export const LEVELS = {
 } as const;
 export type Level = keyof typeof LEVELS;
 
+
+/** Hunted: restore power, hack and defend four computers one after the other, then leave on the elevator before the bomb. Every number for that mode is here. */
+export const HUNTED = {
+  mission: 1080, quiet: 5, finale: 120, arrive: 30, board: 20, early: 5, // seconds. early: how soon the elevator goes once everyone alive is on it
+  sites: [{ seconds: 30, pawns: 6 }, { seconds: 45, pawns: 9 }, { seconds: 60, pawns: 13 }, { seconds: 75, pawns: 18 }], // pawns: for seven or more people
+  solo: 0.4, // share of those pawns one person faces
+  cap: [4, 8], roamers: [1, 2], // most pawns alive at once, and how many wander between computers: alone, and in a full group
+  bursts: [0.05, 0.4, 0.74], // how far along the upload each burst of pawns comes
+  repair: 5, repaired: 60, // seconds of holding, and how whole the panel is after
+  locks: 6, slip: 1.2, slipNoise: 30, // pulses to catch in a hack; a miss costs this many seconds and is heard this far
+  relayNoise: 45, callNoise: 90, rounds: 60, // metres; and the pistol rounds everyone starts with
+  finaleGap: [6.5, 2.6], // seconds between pawns during the escape: alone, and in a full group
+  levels: { easy: { pawns: 0.75, hit: 0.7, panel: 0.7 }, normal: { pawns: 1, hit: 1, panel: 1 }, hard: { pawns: 1.4, hit: 1.35, panel: 1.4 } }, // how many pawns come and how hard they bite, by the host's difficulty
+  release: 4, // seconds the Alpha needs to come out
+} as const;
+/** The pawns. */
+export const PAWN = {
+  hp: 22, speed: 5.1, wander: 1.7, radius: 0.3, height: 2, eye: 1.65, // Gus: a little bigger than a person (1.8), smaller than the Alpha (2.3)
+  hit: 9, windup: 0.38, every: 1.5, reach: 1.45, // damage to people, seconds before a bite lands and between bites, metres
+  panel: 7, // damage to a computer per bite
+  see: 13, bold: 3.5, // metres: how far it spots someone, and how close someone must be to pull it off a computer
+  door: 1.1, bar: 12, // seconds to get through a shut door, damage to a barricade per bite
+  cue: 1.7, near: 13, far: 36, clear: 11, // seconds a vent rattles first; how many steps from the computer it comes out, and metres from any person
+  gone: 4, // seconds a dead one lies there
+};
