@@ -62,7 +62,7 @@ function guarded(w: World, none: (s: Spot) => number, all: (s: Spot) => number) 
     // Two ordinary rooms and both open to all: nothing says which one the door is for
     if (!far.length || (!shut.length && rooms.length !== 1)) continue;
     const had = out.get(far[0]);
-    if (!had || RANK.indexOf(lock) > RANK.indexOf(had)) out.set(far[0], lock);
+    if (!had || RANK.indexOf(lock as Clearance) > RANK.indexOf(had as Clearance)) out.set(far[0], lock as Clearance);
   }
   return out;
 }
@@ -74,12 +74,12 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
   const none = walking(w, new Set()), all = walking(w, new Set(colours)), [sx, , sz] = def.spawns[0];
   const rooms = guarded(w, none, all);
   // Rooms further in have no locked door of their own: the card they need is the one without which you can't get there
-  const without = colours.map((c) => [c, walking(w, new Set(colours.filter((x) => x !== c)))] as const).sort((a, b) => RANK.indexOf(a[0]) - RANK.indexOf(b[0]));
+  const without = colours.map((c) => [c, walking(w, new Set(colours.filter((x) => x !== c)))] as const).sort((a, b) => RANK.indexOf(a[0] as Clearance) - RANK.indexOf(b[0] as Clearance));
   const places: Place[] = def.loot.map((at) => {
     const d = all(at), locked = d < Infinity && none(at) === Infinity;
     let colour: Clearance | undefined;
     for (const [room, c] of rooms) if (inside(room.area, { x: at[0], z: at[2] }) && at[1] > room.y - 1 && at[1] < room.y + room.h) colour = c;
-    if (!colour && locked) for (const [c, walk] of without) if (walk(at) === Infinity) colour = c; // the rarest one needed
+    if (!colour && locked) for (const [c, walk] of without) if (walk(at) === Infinity) colour = c as Clearance; // the rarest one needed
     return { at, locked, colour, worth: (d < Infinity ? d : Math.hypot(at[0] - sx, at[2] - sz)) + (locked ? LOCKED_BONUS : 0) };
   });
   let free = [...places];

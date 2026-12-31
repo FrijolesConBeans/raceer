@@ -2,7 +2,7 @@
 import { spawn } from "node:child_process";
 import { deflateSync, gzipSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { MAPS, world } from "../shared/maps/index.ts";
+import { BUILT, world } from "../shared/maps/index.ts";
 import type { KitLamp } from "../shared/maps/kit.ts";
 import { along, circuits, layout, pointOn, RANGE, WIDTH, type Face } from "../shared/lightmap.ts";
 
@@ -112,4 +112,4 @@ const wires = gzipSync(Buffer.concat(planes), { level: 9 }); writeFileSync(new U
 console.log(`light for ${id}: ${faces.length} faces, ${WIDTH}x${height}, ${Math.round(png.length / 1024)} KB and ${Math.round(wires.length / 1024)} KB of circuits, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 if (process.argv[2]) bake(process.argv[2]);
-else for (const m of [...MAPS, { id: "lobby" }]) spawn(process.execPath, [...process.execArgv, process.argv[1], m.id], { stdio: "inherit" }).on("exit", (code) => { if (code) process.exitCode = 1; });
+else for (const m of [...BUILT, { id: "lobby" }]) spawn(process.execPath, [...process.execArgv, process.argv[1], m.id], { stdio: "inherit" }).on("exit", (code) => { if (code) process.exitCode = 1; });

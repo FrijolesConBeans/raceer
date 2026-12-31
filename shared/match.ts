@@ -2,6 +2,7 @@
 import { add, everything, fresh, gear, gunSlot, list, partsKey, remove, setGear, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
 import { aboard, atLift, headroom, Hunted } from "./hunted.ts";
+import { hasPerk, holesOf, newHorde, stall, type Stall } from "./horde.ts";
 import { Mate } from "./mate.ts";
 import { random } from "./circuit.ts";
 import { readLook } from "./look.ts";
@@ -12,11 +13,11 @@ import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
 import { AMMO, AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon, GEAR } from "./items.ts";
-import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level, CREW } from "./tuning.ts";
+import { BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level, CREW, ZOMBIES } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
-type Seat = {
+export type Seat = {
   queue: Input[]; budget: number; last: number; held: number; past: Where[];
   hp: number; shield: number; calm: number; // calm: seconds since last hurt
   wait: number; reload: number; bleed: number; saves: number;
@@ -42,7 +43,7 @@ export function envFor(m: Match, p: { monster: boolean }): Env {
     if (envs.size > 400) envs.clear();
     const w = world(placeOf(m)), { gates } = w.def;
     // The monster can never walk out of the exits
-    envs.set(key, (e = { world: w, monster: p.monster, shut: [...(open ? [] : [toSolid(gates.vault)]), ...gates.exits.filter((_, i) => p.monster || !(out || i === lift)).map(toSolid), ...w.doors.filter((_, i) => m.doors[i] && !m.doors[i].open)] }));
+    envs.set(key, (e = { world: w, monster: p.monster, shut: [...(open ? [] : [toSolid(gates.vault)]), ...gates.exits.filter((_, i) => p.monster || !(out || i === lift)).map(toSolid), ...w.doors.filter((_, i) => m.doors[i] && !m.doors[i].open && (p.monster || w.def.doors[i].lock !== "boards"))] }));
   }
   return e;
 }
@@ -51,6 +52,7 @@ export function moveEnv(m: Match, p: Player, i: Input): Env {
   const env = envFor(m, p);
   if (p.hidden >= 0 || p.stunned || p.vanished) return { ...env, slow: 0, leap: "ambush" };
   if (p.monster) return { ...env, leap: p.kit.split(",")[0] as Env["leap"] };
+  if (m.mode === "zombies" && m.phase === "play") { const e = moveHuman(env, p, i); return { ...e, shut: [...env.shut!, ...holesOf(env.world)], slow: (e.slow ?? 1) * (p.status === "up" && hasPerk(m, p, "feet") ? 1.14 : 1) }; } // nobody climbs out through the boards
   if (p.winded || p.zapped) return { ...moveHuman(env, p, i), winded: !!p.winded, dark: !!p.zapped };
   return moveHuman(env, p, i);
 }
@@ -71,7 +73,7 @@ export function gunLine(w: World, eye: Point, i: Input, shut: Solid[]): { a: Poi
 }
 
 export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: number } | { kind: "sabotage"; what: "exits" | "vault" } | { kind: "save"; id: string }
-  | { kind: "repair"; spot: number } | { kind: "lift" } | { kind: "start" } | { kind: "look" } | { kind: "shop" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string };
+  | { kind: "repair"; spot: number } | { kind: "lift" } | { kind: "start" } | { kind: "look" } | { kind: "shop" } | { kind: "map" } | { kind: "level" } | { kind: "door"; door: number } | { kind: "hide"; hide: number } | { kind: "unhide" } | { kind: "bench"; bench: number } | { kind: "search"; hide: number } | { kind: "ask"; id: string } | Stall | { kind: "plank"; door: number };
 /** Still in the building: standing or down. */
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 
@@ -96,18 +98,19 @@ export function usable(m: Match, p: Player): Use | null {
   if (hall) for (const [kind, { at }] of [["look", hall.table], ["shop", hall.shop]] as const) if (Math.hypot(p.x - at[0], p.z - at[2]) < ROUND.reach + (kind === "shop" ? 0.5 : 0) && near(at[0], at[2], ROUND.reach + 0.5) < Infinity) return { kind };
   let best: Use | null = null, far = Infinity;
   const eye = eyeOf(p), shut = shutDoors(m); // nothing is reached through a shut door
-  m.items.forEach((i, id) => { const d = near(i.x, i.z, ROUND.reach); if (d < far && Math.abs(i.y - p.y) < 1.9 && !shut.some((s) => enters(s, eye, { x: i.x, y: i.y + 0.1, z: i.z }) >= 0)) { far = d; best = { kind: "item", id }; } });
+  m.items.forEach((i, id) => { if (i.kind.startsWith("boost:")) return; const d = near(i.x, i.z, ROUND.reach); if (d < far && Math.abs(i.y - p.y) < 1.9 && !shut.some((s) => enters(s, eye, { x: i.x, y: i.y + 0.1, z: i.z }) >= 0)) { far = d; best = { kind: "item", id }; } });
   m.terminals.forEach((t, spot) => { const s = def.terminals[t.spot]; const d = near(s.at[0], s.at[2], ROUND.reach) - (t.kind ? 1.2 : 0); /* Hunted: the job comes before whatever lies around it */ if (d < far && Math.abs(s.at[1] - 1.45 - p.y) < 1.9 && (t.state === "locked" || t.state === "broken")) { far = d; best = { kind: t.state === "broken" ? "repair" : "terminal", spot }; } });
   m.players.forEach((q, id) => { if (q === p || q.status !== "down") return; const d = near(q.x, q.z, ROUND.reach); if (d < far && Math.abs(q.y - p.y) < 1.9) { far = d; best = { kind: "save", id }; } });
   if (!hall) def.hides.forEach((h, hide) => { const d = near(h.at[0], h.at[2], HIDE.reach); if (d < far && Math.abs(h.at[1] - p.y) < 1.5 && ![...m.players.values()].some((q) => q.hidden === hide)) { far = d; best = { kind: "hide", hide }; } });
   def.benches.forEach((b, bench) => { const d = near(b.at[0] + Math.sin(b.yaw) * 0.6, b.at[2] + Math.cos(b.yaw) * 0.6, ROUND.reach); if (d < far && Math.abs(b.at[1] - p.y) < 1.5) { far = d; best = { kind: "bench", bench }; } });
   // A door counts as a little further off, so things lying by it are picked up first
   def.doors.forEach((o, door) => {
-    if (m.doors[door]?.broken || Math.abs(o.at[1] - p.y) > 1.9) return;
+    const boards = o.lock === "boards"; if ((boards ? m.phase !== "play" || m.doors[door].bar >= 100 : m.doors[door]?.broken) || Math.abs(o.at[1] - p.y) > 1.9) return;
     const half = o.w / 2, x = o.along === "x" ? Math.max(o.at[0] - half, Math.min(o.at[0] + half, p.x)) : o.at[0], z = o.along === "z" ? Math.max(o.at[2] - half, Math.min(o.at[2] + half, p.z)) : o.at[2];
     const d = near(x, z, ROUND.reach) + 0.3;
-    if (d < far) { far = d; best = { kind: "door", door }; }
+    if (d < far) { far = d; best = { kind: boards ? "plank" : "door", door }; }
   });
+  if (def.horde && m.phase === "play" && (best as Use | null)?.kind !== "save") { const s = stall(m, p, near); if (s) return s; }
   // A bot you look straight at, if there is nothing else to use. One that already follows someone else is left alone
   if (!best && !p.bot && m.phase === "play") m.players.forEach((q, id) => {
     const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (!q.bot || q.monster || q.status !== "up" || q.hidden >= 0 || q.using || d > MATE.behind + 0.6 || d >= far || Math.abs(q.y - p.y) > 1.9 || (dx * fx + dz * fz) / (d || 1) < 0.9 || (q.follow && m.players.get(q.follow) !== p)) return;
@@ -131,11 +134,11 @@ export function smoky(m: Match, a: Point, b: Point) {
 }
 
 /** Is the computer going to be the monster? With one real person it is, unless they chose to hunt the bots. */
-export const computerHunts = (m: Match) => { if (m.mode === "hunted") return true; let real = 0; m.players.forEach((p) => { if (!p.bot) real++; }); return m.players.size < 2 || (!m.hostHunts && (m.vsBot || real < 2)); };
+export const computerHunts = (m: Match) => { if (m.mode !== "heist") return true; let real = 0; m.players.forEach((p) => { if (!p.bot) real++; }); return m.players.size < 2 || (!m.hostHunts && (m.vsBot || real < 2)); };
 /** Easy, normal, hard, and round again. */
 export const nextLevel = (l: string): string => { const all = Object.keys(LEVELS); return all[(all.indexOf(l) + 1) % all.length]; };
 /** Hunted's own state when there is no such round. */
-const NOTHING = { stage: "", upload: 0, panel: 0, clock: 0, lift: "", liftLeft: 0, exit: 0 };
+const NOTHING = { stage: "", upload: 0, panel: 0, clock: 0, lift: "", liftLeft: 0, exit: 0, round: 0, power: false, togo: 0, box: "", boost: "" };
 const EVERY_PART = Object.keys(PARTS).join();
 
 export class Game {
@@ -159,14 +162,14 @@ export class Game {
   see(a: Point, b: Point) { return this.world.firstHit(a, b, shutDoors(this.state)); }
 
   /** Heist, or Hunted, which so far only has the bunker. */
-  setMode(mode: string) { const m = this.state; if (m.phase !== "lobby" || (mode !== "heist" && mode !== "hunted")) return; if (mode === "hunted") this.setMap("bunker"); m.mode = mode; this.starting = false; this.fill(); }
+  setMode(mode: string) { const m = this.state; if (m.phase !== "lobby" || !["heist", "hunted", "zombies"].includes(mode)) return; m.mode = "heist"; this.setMap("bunker"); if (mode === "zombies") m.map = "clinic"; m.mode = mode; this.starting = false; this.fill(); }
   /** A saved gun someone wants to take into the next Hunted round. */
   bring(id: string, what: unknown) {
     const s = this.seats.get(id); if (s && this.state.phase === "lobby") s.bring = writeShop(readShop(what));
   }
   /** Changes the map while everyone is still waiting. */
   setMap(id: string) {
-    const m = this.state; if (m.phase !== "lobby" || m.mode === "hunted" || id === m.map || !MAPS.some((x) => x.id === id)) return;
+    const m = this.state; if (m.phase !== "lobby" || m.mode !== "heist" || id === m.map || !MAPS.some((x) => x.id === id)) return;
     m.map = id; this.starting = false; m.players.forEach((p) => { p.ready = false; });
   }
   /** Lays out the waiting hall: one of every gun, never used up. */
@@ -180,7 +183,7 @@ export class Game {
   setGiant(on: unknown) { if (this.state.phase === "lobby") this.state.giant = on === true; }
   setLevel(level: string) { if (this.state.phase === "lobby" && Object.hasOwn(LEVELS, level)) this.state.level = level; }
   private clearDevices() { this.state.devices.clear(); this.flying.clear(); this.jammers.clear(); }
-  private shutAll() { const m = this.state; m.doors.clear(); for (const d of this.world.def.doors) { const o = new Door(); Object.assign(o, { open: false, lock: d.lock ?? "", broken: false, bar: 0, jam: 0 }); m.doors.push(o); } }
+  private shutAll() { const m = this.state; m.doors.clear(); for (const d of this.world.def.doors) { const o = new Door(); Object.assign(o, { open: false, lock: d.lock === "boards" ? "" : d.lock ?? "", broken: false, bar: d.lock === "boards" ? 100 : 0, jam: 0 }); m.doors.push(o); } }
 
   // ---- people coming and going
 
@@ -375,7 +378,7 @@ export class Game {
   start() {
     const m = this.state, ids = [...m.players.keys()]; m.phase = "play"; this.starting = false; // from here on, places mean the round's map
     let hunter = "";
-    if (m.mode === "hunted") { /* the Alpha comes later */ }
+    if (m.mode !== "heist") { /* the Alpha comes later */ }
     else if (computerHunts(m)) { hunter = "computer"; this.join(hunter, "The computer", new Bot(this.rnd, m.level as Level)); }
     else if (m.hostHunts) hunter = m.host;
     else { const real = ids.filter((i) => !m.players.get(i)!.bot), pool = real.filter((i) => i !== this.lastMonster || real.length === 1); hunter = pool[Math.floor(this.rnd() * pool.length)]; }
@@ -390,22 +393,25 @@ export class Game {
       p.maxShield = p.shield = seat.shield = MONSTER.shield + MONSTER.shieldPerHuman * (humans - 1);
     });
     const mix = <T>(list: T[]) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-    m.terminals.clear(); m.items.clear(); this.clearDevices(); m.done = 0; m.pawns.clear(); Object.assign(m, NOTHING); this.hunted = null;
-    if (m.mode !== "hunted") for (const spot of computers(this.world, this.rnd, Math.min(12, Math.ceil(humans / 2) * 3))) {
+    m.terminals.clear(); m.items.clear(); this.clearDevices(); m.done = 0; m.pawns.clear(); Object.assign(m, NOTHING); this.wipe(); this.hunted = null;
+    if (m.mode === "heist") for (const spot of computers(this.world, this.rnd, Math.min(12, Math.ceil(humans / 2) * 3))) {
       const t = new Terminal(); Object.assign(t, { spot, state: "locked", user: "", seed: this.seed(), left: 0, kind: "", step: 0 }); m.terminals.push(t);
     }
-    this.shutAll(); if (m.mode === "hunted") { this.hunted = new Hunted(this); this.hunted.begin(); m.players.forEach((p, id) => this.outfit(p, this.seats.get(id)!)); }
-    for (const [kind, at] of lootRound(this.world, this.rnd, humans)) this.lay(kind, at);
+    this.shutAll(); if (m.mode !== "heist") { this.hunted = m.mode === "zombies" ? newHorde(this) : new Hunted(this); this.hunted.begin(); m.players.forEach((p, id) => { this.outfit(p, this.seats.get(id)!); this.hunted!.start(p, id); }); }
+    if (m.mode !== "zombies") for (const [kind, at] of lootRound(this.world, this.rnd, humans)) this.lay(kind, at);
     mix(VAULT_LOOT).forEach((k, i) => this.lay(k, def.vaultLoot[i]));
     this.round = ROUND.maxSeconds; this.activity.length = 0; this.lock = 0; this.count = 0;
     Object.assign(m, { phase: "play", countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, monsterDead: false, roundLeft: ROUND.maxSeconds });
     this.emit({ e: "start" });
   }
+  /** Zombies' own lists. */
+  private wipe() { const m = this.state; for (const l of [m.points, m.kills, m.perks, m.forged]) l.clear(); }
   /** Hunted starts everyone with what they took from the shop, or a loaded pistol. Bots shop too. */
-  private outfit(p: Player, seat: Seat) {
+  outfit(p: Player, seat: Seat) {
     const give = (kind: string, parts: string) => { const { slot, magazine, ammo } = WEAPONS[kind], i = AMMO_KINDS.indexOf(ammo); p[slot] = kind; p[partsKey(slot)] = parts; p.mags[gunSlot(slot)] = magazine; p.ammo[i] = Math.max(p.ammo[i], AMMO[ammo].most); p.hands = slot; };
     const l = readShop(p.bot ? `${CREW.guns[Math.floor(this.rnd() * CREW.guns.length)]}|;;vest1;` : seat.bring);
-    give(l.secondary, l.parts2); if (l.primary) give(l.primary, l.parts1); if (l.vest) add(p, l.vest, fresh(l.vest)); for (const k of l.gear) add(p, k, GEAR[k].most); seat.bring = "";
+    if (this.state.mode === "zombies") Object.assign(l, { primary: "", secondary: "pistol", parts2: "", vest: "", gear: l.gear.slice(0, 1) });
+    give(l.secondary, l.parts2); if (l.primary) give(l.primary, l.parts1); if (l.vest) add(p, l.vest, fresh(l.vest)); for (const k of l.gear) add(p, k, GEAR[k].most); seat.bring = this.state.mode === "zombies" ? seat.bring : "";
   }
   seed = () => Math.floor(this.rnd() * 2 ** 31);
   lay(kind: string, at?: Spot, n = fresh(kind), parts = "") {
@@ -418,7 +424,7 @@ export class Game {
     const m = this.state; m.phase = "lobby";
     for (const [id, p] of [...m.players]) if (p.bot && !this.seats.get(id)?.mate) { m.players.delete(id); this.seats.delete(id); }
     let n = 0; m.players.forEach((p, id) => { this.place(p, id, this.world.def.spawns[n++], false); p.ready = false; });
-    m.terminals.clear(); m.items.clear(); this.clearDevices(); m.pawns.clear(); Object.assign(m, NOTHING); this.hunted = null; this.hall(); this.pickHost(); this.fill();
+    m.terminals.clear(); m.items.clear(); this.clearDevices(); m.pawns.clear(); Object.assign(m, NOTHING); this.wipe(); this.hunted = null; this.hall(); this.pickHost(); this.fill();
     Object.assign(m, { phase: "lobby", done: 0, countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 0, monsterDead: false, resultsLeft: 0 });
   }
 
@@ -440,7 +446,7 @@ export class Game {
     if (!p.monster) { seat.strode += Math.hypot(p.x - x, p.z - z); if (seat.strode > SOUND.stride) { seat.strode = 0; if (!p.crouch) this.noise(p, p.sprint ? 15 : 7); } }
 
     // Walking off breaks off anything but a bandage; so does pressing a button for something else
-    const off = p.using && ((p.using !== "h:bandage" && Math.hypot(i.mx, i.mz) > 0.3) || (p.using[0] === "t" && pressed & USE) || (p.using[0] === "h" && pressed & (FIRE | USE | SWAP)) || ((p.using[0] === "r" || p.using[0] === "x") && !(i.buttons & USE)) || ((p.using[0] === "d" || p.using[0] === "b" || p.using[0] === "l") && pressed & USE));
+    const off = p.using && ((p.using !== "h:bandage" && Math.hypot(i.mx, i.mz) > 0.3) || (p.using[0] === "t" && pressed & USE) || (p.using[0] === "h" && pressed & (FIRE | USE | SWAP)) || ("rxw".includes(p.using[0]) && !(i.buttons & USE)) || ((p.using[0] === "d" || p.using[0] === "b" || p.using[0] === "l") && pressed & USE));
     if (off) { this.stopUsing(p, id); if (pressed & (USE | FIRE)) return; }
     if (p.monster) this.hunt(id, p, seat, i, pressed, leaping); else this.survive(id, p, seat, i, pressed);
   }
@@ -456,7 +462,9 @@ export class Game {
       else if (u?.kind === "terminal") {
         const t = m.terminals[u.spot]; t.state = "busy"; t.user = id; p.using = `t${u.spot}`; seat.hackLeft = ROUND.hackSeconds; seat.hackTime = 0;
         this.emit({ e: "hack", id, spot: u.spot });
-      } else if (u?.kind === "save" && (p.medkits || p.bandages >= HEALTH.bandagesToSave)) this.begin(p, seat, `r:${u.id}`);
+      } else if (u?.kind === "save" && (m.mode === "zombies" || p.medkits || p.bandages >= HEALTH.bandagesToSave)) this.begin(p, seat, `r:${u.id}`);
+      else if (u?.kind === "stall") return this.hunted?.buy(id, p, u);
+      else if (u?.kind === "plank") this.begin(p, seat, `w${u.door}`);
       else if (u?.kind === "repair") this.begin(p, seat, `x${u.spot}`);
       else if (u?.kind === "lift") return this.hunted?.call();
       else if (u?.kind === "door") this.useDoor(p, seat, u.door);
@@ -474,7 +482,7 @@ export class Game {
   private begin(p: Player, seat: Seat, what: string) { p.using = what; p.progress = 0; seat.work = 0; seat.reload = 0; p.reloading = 0; }
   private heal(p: Player, seat: Seat, what?: string) {
     if (p.using) return;
-    const med = p.medkits > 0 && seat.hp < HUMAN.hp, band = p.bandages > 0 && seat.hp < HEALTH.bandageTo;
+    const med = p.medkits > 0 && seat.hp < p.maxHp, band = p.bandages > 0 && seat.hp < HEALTH.bandageTo;
     const pick = what ?? (med && (seat.hp <= HEALTH.badly || !band) ? "medkit" : "bandage");
     if (pick === "medkit" ? med : pick === "bandage" && band) this.begin(p, seat, `h:${pick}`);
   }
@@ -482,21 +490,22 @@ export class Game {
   private working(id: string, p: Player, seat: Seat) {
     if (p.using[0] === "d") return this.picking(id, p, seat);
     if (p.using[0] === "x") { const spot = Number(p.using.slice(1)); if (this.state.terminals[spot]?.state !== "broken") return this.stopUsing(p, id); seat.work += DT; p.progress = Math.min(100, Math.floor((seat.work / HUNTED.repair) * 100)); if (seat.work >= HUNTED.repair) { this.stopUsing(p, id); this.hunted?.mended(id, spot); } return; }
-    const save = p.using[0] === "r", mate = save ? this.state.players.get(p.using.slice(2)) : null;
+    if (p.using[0] === "w") { const door = Number(p.using.slice(1)); seat.work += DT; p.progress = Math.min(100, Math.floor((seat.work / ZOMBIES.board) * 100)); if (seat.work >= ZOMBIES.board) { seat.work = 0; if (!this.hunted?.plank(id, door)) this.stopUsing(p, id); } return; }
+    const save = p.using[0] === "r", free = this.state.mode === "zombies", mate = save ? this.state.players.get(p.using.slice(2)) : null;
     // Someone else got there first, or they are gone
     if (save && (mate?.status !== "down" || Math.hypot(mate.x - p.x, mate.z - p.z) > ROUND.reach + 0.3)) return this.stopUsing(p, id);
-    const need = save ? HEALTH.saveSeconds : p.using === "h:medkit" ? HEALTH.medkitSeconds : HEALTH.bandageSeconds;
+    const need = save ? free ? ZOMBIES.revive : HEALTH.saveSeconds : p.using === "h:medkit" ? HEALTH.medkitSeconds : HEALTH.bandageSeconds;
     seat.work += DT; p.progress = Math.min(100, Math.floor((seat.work / need) * 100));
     if (seat.work < need - 1e-9) return;
     if (mate) {
       const other = p.using.slice(2), theirs = this.seats.get(other)!, med = p.medkits > 0;
-      if (!med && p.bandages < HEALTH.bandagesToSave) return this.stopUsing(p, id);
-      if (med) p.medkits--; else p.bandages -= HEALTH.bandagesToSave;
+      if (!free && !med && p.bandages < HEALTH.bandagesToSave) return this.stopUsing(p, id);
+      if (free) theirs.saves = -1; else if (med) p.medkits--; else p.bandages -= HEALTH.bandagesToSave;
       mate.status = "up"; mate.bleed = 0; theirs.saves++; theirs.hp = mate.hp = med ? HEALTH.medkitSaved : HEALTH.bandageSaved;
       this.emit({ e: "saved", id: other });
     } else {
       const med = p.using === "h:medkit";
-      if (med) { p.medkits--; seat.hp = HUMAN.hp; } else { p.bandages--; seat.hp = Math.max(seat.hp, Math.min(HEALTH.bandageTo, seat.hp + HEALTH.bandage)); }
+      if (med) { p.medkits--; seat.hp = p.maxHp; } else { p.bandages--; seat.hp = Math.max(seat.hp, Math.min(HEALTH.bandageTo, seat.hp + HEALTH.bandage)); }
       p.hp = Math.ceil(seat.hp); this.emit({ e: "healed", id });
     }
     this.stopUsing(p, id);
@@ -561,6 +570,7 @@ export class Game {
   }
   private useDoor(p: Player, seat: Seat, door: number) {
     const d = this.state.doors[door];
+    if (Number(d.lock) > 0) return void this.hunted?.open(p, door);
     if (d.bar || d.jam) this.swing(door, false, "locked");
     else if (d.open) { if (!this.occupied(door)) this.swing(door, false, "hand"); }
     else if (!d.lock) this.swing(door, true, "hand");
@@ -692,16 +702,18 @@ export class Game {
   }
   private reload(id: string, p: Player, seat: Seat, w: Weapon, k: number) {
     if (seat.reload || p.mags[k] >= w.magazine || !p.ammo[AMMO_KINDS.indexOf(w.ammo)]) return false;
-    seat.reload = w.reload; this.emit({ e: "reload", id }); return true;
+    seat.reload = this.quick(p, w); this.emit({ e: "reload", id }); return true;
   }
+  /** Seconds a reload takes this person. */
+  private quick(p: Player, w: Weapon) { return w.reload * (hasPerk(this.state, p, "hands") ? 0.55 : 1); }
   private loading(p: Player, seat: Seat) {
     const slot = p.hands as "primary" | "secondary" | "", w = slot && p[slot] ? fitted(p[slot], p[partsKey(slot)]) : null;
     if (!w) { seat.reload = 0; p.reloading = 0; return; }
     seat.reload = Math.max(0, seat.reload - DT);
-    if (seat.reload) { p.reloading = Math.max(1, Math.round((1 - seat.reload / w.reload) * 100)); return; }
+    if (seat.reload) { p.reloading = Math.max(1, Math.round((1 - seat.reload / this.quick(p, w)) * 100)); return; }
     const k = gunSlot(slot), a = AMMO_KINDS.indexOf(w.ammo), n = Math.min(w.each ? 1 : w.magazine - p.mags[k], p.ammo[a]);
     p.mags[k] += n; p.ammo[a] -= n; p.reloading = 0;
-    if (w.each && p.mags[k] < w.magazine && p.ammo[a]) { seat.reload = w.reload; p.reloading = 1; }
+    if (w.each && p.mags[k] < w.magazine && p.ammo[a]) { seat.reload = this.quick(p, w); p.reloading = 1; }
   }
 
   /** Picking a gun up in the hall: it stays on the counter for the next person. One long gun and one pistol at a time. */
@@ -731,7 +743,7 @@ export class Game {
       targets.push({ id: other, monster: q.monster, head: at.y + h - (big ? 0.48 : 0.34), box: { x0: at.x - r, x1: at.x + r, z0: at.z - r, z1: at.z + r, y0: at.y, y1: at.y + h } });
     }
     for (const q of this.hunted?.targets(then) ?? []) targets.push({ id: q.id, monster: true, head: q.y + q.h * 0.83, box: { x0: q.x - q.r, x1: q.x + q.r, z0: q.z - q.r, z1: q.z + q.r, y0: q.y, y1: q.y + q.h } });
-    const to: Spot[] = [], harm = new Map<string, number>();
+    const to: Spot[] = [], harm = new Map<string, number>(), heads = new Set<string>(), punch = this.hunted?.punch(id, weapon) ?? 1, team = m.mode === "zombies" ? 0 : HUMAN.friendlyFire;
     for (let n = 0; n < w.pellets; n++) {
       const off = spread * Math.sqrt(this.rnd()), turn = this.rnd() * Math.PI * 2;
       const pitch = pitch0 + off * Math.sin(turn), yaw = yaw0 + (off * Math.cos(turn)) / Math.cos(pitch0), c = Math.cos(pitch);
@@ -744,11 +756,11 @@ export class Game {
       to.push([a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t]);
       if (!who) continue;
       const head = enters({ ...who.box, y0: who.head }, a, b) >= 0, share = Math.max(0, Math.min(1, (t * range - w.near) / (w.far - w.near)));
-      harm.set(who.id, (harm.get(who.id) ?? 0) + w.damage * (1 - (1 - w.least) * share) * (head ? GUN.headshot : 1) * (who.monster ? 1 : HUMAN.friendlyFire));
+      harm.set(who.id, (harm.get(who.id) ?? 0) + w.damage * (1 - (1 - w.least) * share) * (head ? GUN.headshot : 1) * (who.monster ? punch : team)); if (head) heads.add(who.id);
     }
     this.emit({ e: "shot", id, weapon, to, hit: struck || harm.size > 0 });
     this.noise(p, w.noise);
-    for (const [who, amount] of harm) if (who.startsWith("pawn:")) this.hunted?.hurt(who, amount, id); else this.hurt(who, amount, id);
+    for (const [who, amount] of harm) if (who.startsWith("pawn:")) this.hunted?.hurt(who, amount, id, heads.has(who)); else if (amount) this.hurt(who, amount, id);
   }
 
   private hunt(id: string, p: Player, seat: Seat, i: Input, pressed: number, leaping: boolean) {
@@ -867,7 +879,7 @@ export class Game {
     this.emit({ e: "hurt", id, by });
     if (seat.hp > 0) return;
     let helper = false; this.state.players.forEach((q) => { if (q !== p && !q.monster && q.status === "up") helper = true; });
-    if (p.monster || !helper || seat.saves >= HEALTH.saves) return this.die(id, p);
+    if (p.monster || (!helper && !hasPerk(this.state, p, "wind")) || seat.saves >= HEALTH.saves) return this.die(id, p);
     seat.hp = p.hp = 0; p.status = "down"; p.crouch = true; seat.bleed = HEALTH.bleed; p.bleed = HEALTH.bleed; seat.reload = 0; p.reloading = 0; p.aiming = false;
     this.emit({ e: "down", id });
   }
@@ -879,7 +891,7 @@ export class Game {
     if (p.monster) {
       m.monsterDead = true;
       if (m.exits === "sealed") { m.exits = "open"; this.lock = 0; m.lockLeft = 0; this.emit({ e: "exitsBack" }); }
-    } else this.drop(p);
+    } else if (m.mode !== "zombies") this.drop(p);
     this.emit({ e: "died", id });
   }
   /** Everything a fallen player carried ends up on the floor around them. */
@@ -909,7 +921,7 @@ export class Game {
     if (seat.zapped) { seat.zapped = Math.max(0, seat.zapped - DT); p.zapped = Math.ceil(seat.zapped * 10 - 1e-6) || 0; }
     seat.wait = Math.max(p.monster ? 0 : -DT, seat.wait - DT); seat.calm += DT;
     if (seat.reload) this.loading(p, seat);
-    if (p.using[0] === "h" || p.using[0] === "r" || p.using[0] === "d" || p.using[0] === "x") this.working(id, p, seat);
+    if (p.using[0] === "h" || p.using[0] === "r" || p.using[0] === "d" || p.using[0] === "x" || p.using[0] === "w") this.working(id, p, seat);
     if (p.monster) {
       seat.stun = Math.max(0, seat.stun - DT); seat.resist = Math.max(0, seat.resist - DT); p.stunned = Math.max(0, Math.ceil(seat.stun * 10 - 1e-6));
       seat.sneak = Math.max(0, seat.sneak - DT); seat.sneakWait = Math.max(0, seat.sneakWait - DT); seat.disrupt = Math.max(0, seat.disrupt - DT);
@@ -957,10 +969,10 @@ export class Game {
       if (p.monster || p.status !== "up") return;
       if (m.exits === "open" && this.world.def.exitAreas.some((a) => inside(a, p))) this.away(id, p); else up++;
     });
-    if (!up) m.players.forEach((p, id) => { if (p.status === "down") this.die(id, p); });
+    if (!up) m.players.forEach((p, id) => { if (p.status === "down" && !hasPerk(m, p, "wind")) this.die(id, p); });
     // Nobody wants to wait for the bots to finish on their own
     let real = 0, still = 0; m.players.forEach((p) => { if (!p.bot) { real++; if (alive(p)) still++; } });
-    this.alone = real && !still ? this.alone + DT : 0; if (this.alone > ROUND.botsOnly) up = 0;
+    this.alone = real && !still ? this.alone + DT : 0; if (this.alone > (m.mode === "zombies" ? ZOMBIES.quiet : ROUND.botsOnly)) up = 0; if (!up && m.mode === "zombies") m.players.forEach((p) => { if (p.status === "down") up++; }); // second wind
     if (!up) { m.phase = "results"; this.results = ROUND.results; m.resultsLeft = ROUND.results; m.lockLeft = 0; m.vaultLeft = 0; this.emit({ e: "results" }); }
   }
   private seal() { this.state.exits = "sealed"; this.lock = ROUND.lockdown; this.state.lockLeft = ROUND.lockdown; this.emit({ e: "exitsSealed" }); }

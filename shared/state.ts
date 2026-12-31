@@ -73,7 +73,7 @@ export const Pawn = schema({ x: t.float32(), y: t.float32(), z: t.float32(), yaw
 export type Pawn = SchemaType<typeof Pawn>;
 
 export const Match = schema({
-  mode: t.string(), // "heist" or "hunted"
+  mode: t.string(), // "heist", "hunted" or "zombies"
   map: t.string(),
   level: t.string(), // "easy", "normal" or "hard", for the computer monster
   host: t.string(), // who starts the round and picks the map
@@ -104,6 +104,11 @@ export const Match = schema({
   clock: t.uint16(), // seconds left: for the mission, then until the bomb
   lift: t.string(), liftLeft: t.uint8(), exit: t.uint8(), // "", "called", "here", "gone"; seconds until it comes or goes; which way out it is
   pawns: t.map(Pawn),
+  // Zombies. stage: "fight" or "break". The lists are by player id
+  round: t.uint8(), power: t.boolean(), togo: t.uint8(), // togo: how many of this round are left
+  points: t.map("uint32"), kills: t.map("uint16"), perks: t.map("string"), forged: t.map("string"), // perks, and guns made stronger at the bench, joined by commas
+  box: t.string(), // "where|who|gun": where the mystery box is, who paid, and what came out ("" while it is still picking)
+  boost: t.string(), // what is running, "double:12,one:8" with seconds left
 }, "Match");
 export type Match = SchemaType<typeof Match>;
 
@@ -128,5 +133,7 @@ export type GameEvent =
   | { e: "vent"; at: [number, number, number] } // something is about to come out here
   | { e: "bite" | "squeal" | "splat" | "scream" | "rise"; pawn: string } // a pawn goes for something, is hit, dies, calls the others, gets up again
   | { e: "wave"; n: number; at: [number, number, number] } // the next wave howls from where it will come
+  | { e: "round"; n: number; kind: string } // Zombies: a round starts, "" or the one kind that comes. n 0: it is over
+  | { e: "buy"; id: string; what: string; ok: boolean } | { e: "boost"; id: string; what: string } | { e: "plank"; door: number }
   | { e: "slip"; id: string; spot: number } // missed a pulse
   | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" | "giant" | "giantHurt" | "giantDead" };

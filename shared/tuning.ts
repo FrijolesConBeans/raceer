@@ -247,6 +247,25 @@ export const WAVES: { mix: Partial<Record<PawnKind, number>>; first: PawnKind[] 
   { mix: { runner: 3, crawler: 2, stalker: 1, screamer: 1, brute: 1 }, first: ["brute", "screamer"] },
   { mix: { runner: 4, crawler: 3, stalker: 1, screamer: 1, brute: 1 }, first: [] },
 ];
+/** Zombies: rounds that never stop, in a closed-off piece of the hospital. Every number for that mode is here. */
+export const ZOMBIES = {
+  start: 500, hit: 10, kill: 60, head: 100, plank: 10, planks: 30, // points: to begin with, for a hit, a kill, a kill to the head and a board put back, and how many boards a round pay
+  first: 6, rest: 11, // seconds before the first round, and between rounds
+  count: [5, 2.2, 0.12], each: 0.4, most: 110, level: { easy: 0.75, normal: 1, hard: 1.25 }, // how many come: a + b x round + c x round squared, and more per extra person
+  alive: [4, 0.55, 1.3, 14], gap: [2.6, 0.15, 0.4], // most alive at once: to begin with, per round, per extra person, and never more than. seconds between them: at first, less each round, and never less than
+  hp: [0.5, 0.17, 1.1], pace: [0.36, 0.06, 1.05], bite: [0.6, 0.04, 1.8], ring: 3, // health: to begin with, per round up to nine, then times this each round. speed and bite: to begin with, per round, and never more than
+  regen: [5, 14], down: 1.8, revive: 3, wind: 5, // seconds unhurt before health comes back, and how much a second. seconds to pick someone up, and until second wind picks you up
+  board: 0.7, plankHp: 17, // seconds per board, and how much of the window it mends
+  gun2: 0.5, ammo: 0.5, box: 950, boxPick: 4, boxWait: 9, boxStay: [4, 9], forge: 5000, stronger: 2.3, perks: 4, // cost of rounds for a gun you have, as a share of its price. seconds the box takes and waits. how many goes before it moves. how much harder an upgraded gun hits. most perks at once
+  drop: 0.035, drops: 4, dropStay: 25, boost: 30, clear: 400, boards: 200, // chance a kill leaves a power-up, most a round, seconds it lies there and lasts, points for the two that pay
+  boss: 1500, quiet: 100, // points for everyone when a big one dies. seconds of only bots standing before the game is over
+} as const;
+/** Perks, bought at the machines once the power is on. Everyone starts with one of their choice. */
+export const PERKS: Record<string, { name: string; what: string; cost: number; tint: string }> = {
+  blood: { name: "Iron blood", what: "Half as much health again", cost: 2500, tint: "#b8413a" }, hands: { name: "Quick hands", what: "Reload much faster", cost: 3000, tint: "#4f9a5c" }, feet: { name: "Fast feet", what: "Walk and run faster", cost: 2000, tint: "#d2a53c" },
+  wind: { name: "Second wind", what: "Get yourself up once", cost: 1500, tint: "#4a86b8" }, trigger: { name: "Heavy trigger", what: "Every shot hits a third harder", cost: 2000, tint: "#c0763a" },
+};
+export const BOOSTS: Record<string, { name: string; tint: string }> = { ammo: { name: "Full ammo", tint: "#5fae6a" }, double: { name: "Double points", tint: "#e0b84a" }, one: { name: "One hit kills", tint: "#c8463c" }, clear: { name: "Clear out", tint: "#e08a3c" }, boards: { name: "All boarded up", tint: "#6d9ac0" } };
 /** Bots in Hunted. patience: seconds they leave a job to the people before doing it themselves. guard: metres round the computer. shoots: metres. */
 export const CREW = { guns: ["smg", "compact", "double"], patience: 9, polite: 30, // polite: the same when a person stands right there without doing it
   near: 9, guard: [2, 5], shoots: 14, strength: 0.75 }; // near: a person this close is doing it. strength: how much of a person one counts for when waves are sized

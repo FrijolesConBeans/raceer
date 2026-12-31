@@ -168,7 +168,7 @@ export class Mate {
 
     const goal = this.goal; if (!goal) return i;
     if (goal.kind === "lift" && !m.lift && atLift(toSolid(def.gates.exits[m.exit]), p)) { if (t - this.left > CREW.patience * TICK) press(USE); return i; } // people get to call it first
-    if (goal.kind === "guard" && flat(p, goal.at) < 0.9) { const c = g.hunted!.front; i.yaw = Math.atan2(c.x - p.x, c.z - p.z) + Math.sin(t / 70 + this.phase) * 1.1; return i; } // back to the computer, watching the room
+    if (goal.kind === "guard" && flat(p, goal.at) < 0.9) { if (m.mode === "zombies") { i.yaw = p.yaw + Math.sin(t / 60 + this.phase) * 0.03; return i; } const c = g.hunted!.front; i.yaw = Math.atan2(c.x - p.x, c.z - p.z) + Math.sin(t / 70 + this.phase) * 1.1; return i; } // back to the computer, watching the room
     if (goal.kind === "follow" && boss) {
       goal.at = { x: boss.x, y: boss.y, z: boss.z }; const far = flat(p, boss);
       if (far < MATE.behind && Math.abs(boss.y - p.y) < 1.5) { this.path = []; if (far > 1) face({ x: p.x * 2 - boss.x, y: 0, z: p.z * 2 - boss.z }); this.goal = null; return i; } // looks the other way, to watch their back
@@ -186,7 +186,7 @@ export class Mate {
       const door = t % 3 ? this.opened : w.doors.findIndex((s, k) => !m.doors[k].open && enters(s, { x: p.x, y: p.y + 1, z: p.z }, ahead) >= 0); this.opened = door;
       if (door >= 0 && !m.doors[door].open) {
         const { lock, bar, jam } = m.doors[door];
-        if (bar || jam || (lock && !list(p.cards).includes(lock) && !gear(p).has("lockpick"))) { this.locked.add(door); if (lock) this.say(g, id, `We need a ${CARDS[lock].name.toLowerCase()} for this door`, 60); this.goal = null; } // picks again, going round it
+        if (bar || jam || (lock && !list(p.cards).includes(lock) && !gear(p).has("lockpick"))) { this.locked.add(door); if (CARDS[lock]) this.say(g, id, `We need a ${CARDS[lock].name.toLowerCase()} for this door`, 60); this.goal = null; } // picks again, going round it
         else { const u = usable(m, p); if (u?.kind === "door") press(USE); }
       }
       if (++this.checked > 4 * TICK) { if (flat(p, this.was) < 1) { this.skip.add(goal.key); this.goal = null; } this.was = { x: p.x, y: p.y, z: p.z }; this.checked = 0; }
@@ -218,7 +218,7 @@ export class Mate {
   private choose(g: Game, id: string, p: Player, boss: Player | null) {
     const m = g.state, w = g.world, { def } = w, { how, rnd } = this, t = m.tick, shut = shutDoors(m), kind = () => this.goal?.kind, idle = () => !this.goal || kind() === "room" || kind() === "follow" || kind() === "guard";
     const within = (q: Point) => !boss || flat(q, boss) < MATE.leash; // while following, only bothers with things close to who it follows
-    if (kind() !== "save" && (p.medkits > 0 || p.bandages >= 2)) {
+    if (kind() !== "save" && (m.mode === "zombies" || p.medkits > 0 || p.bandages >= 2)) {
       let who = "", far: number = how.saves; m.players.forEach((q, k) => { if (q.monster || q.status !== "down" || this.skip.has(`s${k}`)) return; const d = flat(p, q); if (d < far && Math.abs(q.y - p.y) < 2) { far = d; who = k; } });
       const q = who && m.players.get(who); if (q) { p.asks = ""; this.go(g, p, { kind: "save", at: { x: q.x, y: q.y, z: q.z }, key: `s${who}` }); this.say(g, id, "Hang on, I'm coming", 10); }
     }
@@ -283,6 +283,11 @@ export class Mate {
   /** What the team needs next. People come first at every job; a bot only steps in when nobody does. */
   private team(g: Game, id: string, p: Player, boss: Player | null): boolean {
     const m = g.state, w = g.world, { def } = w, t = m.tick, kind = this.goal?.kind; if (kind === "item" || kind === "computer") return true;
+    if (m.mode === "zombies") { // stays around the nearest person, and never spends anything
+      if (boss) return false; let at = g.hunted!.front, far = Infinity; m.players.forEach((q) => { if (!q.bot && q.status === "up" && flat(p, q) < far) { far = flat(p, q); at = { x: q.x, y: q.y, z: q.z }; } });
+      if (kind !== "guard" || flat(this.goal!.at, at) > 9) { const { p: grid } = w.nav(), shut = shutDoors(m); for (let n = 0; n < 400; n++) { const q = grid[Math.floor(this.rnd() * grid.length)], d = flat(q, at); if (d > 2.5 && d < 7 && w.firstHit({ ...at, y: at.y + 1.4 }, { ...q, y: q.y + 1.4 }, shut) === 1) { this.skip.delete("gz"); this.go(g, p, { kind: "guard", at: q, key: "gz" }); break; } } }
+      return false;
+    }
     if (m.stage === "escape") {
       if (m.lift === "gone") { this.goal = null; return true; }
       const e = def.gates.exits[m.exit], [x0, x1, z0, z1] = def.exitAreas[m.exit], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, y = e.c[1] - e.s[1] / 2, out = Math.hypot(e.c[0] - cx, e.c[2] - cz) || 1, nx = (e.c[0] - cx) / out, nz = (e.c[2] - cz) / out, side = ((this.phase % 5) - 2) * 0.45, here = m.lift === "here";

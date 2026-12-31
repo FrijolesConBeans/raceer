@@ -2,7 +2,7 @@
 // Everything comes out as a plain MapDef: upright boxes and positions, nothing else.
 import { DRESS, MORE, SPLIT } from "./dress.ts";
 import { THINGS } from "./things.ts";
-import type { Box, Clearance, DoorDef, Facing, Lamp, MapDef, Prop, Room as RoomDef, Spot } from "./types.ts";
+import type { Box, DoorDef, Facing, Lamp, MapDef, Prop, Room as RoomDef, Spot } from "./types.ts";
 
 export type Rect = [x: number, z: number, w: number, d: number]; // in cells
 export type Side = "n" | "s" | "e" | "w"; // n is -z, e is +x
@@ -23,12 +23,12 @@ const key = (x: number, z: number) => (x + 100) * 1000 + z + 100;
 const DIRS: Record<Side, [number, number]> = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
 /** One number for a square on a floor, and for stepping out of it in one of the four directions. */
 const spot = (lv: number, x: number, z: number) => (lv + 4) * 1e6 + key(x, z), WAYS = [[0, -1], [0, 1], [1, 0], [-1, 0]] as const, stepOut = (lv: number, [x, z]: readonly number[], [a, b]: readonly number[]) => spot(lv, x, z) * 4 + (a > x ? 2 : a < x ? 3 : b > z ? 1 : 0);
-export const HALLS = new Set(["corridor", "hall", "stairs", "shaft", "tunnel", "exit", "crawl"]);
+export const HALLS = new Set(["corridor", "hall", "stairs", "shaft", "tunnel", "exit", "crawl", "den"]);
 
 export class Kit {
   rooms: R[] = []; private byId = new Map<string, R>(); private grid = new Map<number, Map<number, R>>();
   private holes = new Map<string, Hole[]>(); private cuts = new Map<number, Way>(); private locks = new Set<number>();
-  private links: { a: string; b: string; way: Way; at: number; lock?: Clearance }[] = [];
+  private links: { a: string; b: string; way: Way; at: number; lock?: string }[] = [];
   bright = false; // every lamp works, for the hall where people wait
   boxes: Box[] = []; props: Prop[] = []; lamps: KitLamp[] = []; doors: DoorDef[] = []; hides: Facing[] = []; terminals: Facing[] = []; benches: Facing[] = [];
   private gates: Record<string, Box> = {}; private signs: Record<string, Facing> = {}; private tops: { at: Spot; room: R }[] = [];
@@ -58,7 +58,7 @@ export class Kit {
   /** An empty shaft through several floors: people can drop down it, nothing can climb it. */
   shaft(id: string, lv: number, name: string, rect: Rect, tall: number, opts: Opts = {}) { return this.room(id, lv, name, "shaft", [rect], opts, { tall }); }
   /** Joins two rooms that share a wall. at: how far along the shared wall, 0 to 1. */
-  link(a: string, b: string, way: Way = "door", at = 0.5, lock?: Clearance) { this.links.push({ a, b, way, at, lock }); }
+  link(a: string, b: string, way: Way = "door", at = 0.5, lock?: string) { this.links.push({ a, b, way, at, lock }); }
 
   // ---- shared walls
   private edges(a: R, b: R, way: Way) {
@@ -81,6 +81,7 @@ export class Kit {
 
   private open() {
     for (const { a, b, way, at, lock } of this.links) {
+      const price = Number(lock) > 0, card = lock && !price && lock !== "boards" ? lock : undefined; // Zombies: a door with a price on it, or a doorway only monsters come through
       const A = this.get(a), B = this.get(b), E = this.edges(A, B, way), top = A.tall || B.tall || A.look.h !== B.look.h ? Math.min(A.look.h, B.look.h) : 99;
       const e = E[Math.min(E.length - 1, Math.round(at * (E.length - 1)))], base = (r: "x" | "z") => (r === "x" ? this.X : this.Z), y = e.lv * STOREY;
       const cut = (f: typeof e) => { for (const k of [stepOut(f.lv, f.c, f.d), stepOut(f.lv, f.d, f.c)]) { this.cuts.set(k, way); if (lock) this.locks.add(k); } };
@@ -102,7 +103,7 @@ export class Kit {
       clear(c - w / 2 - 0.35, c + w / 2 + 0.35, way === "window" ? 0.3 : way === "vent" ? 1.1 : 1.7);
       const [px, pz] = mid(0, e.line), cx = e.axis === "x" ? c : px, cz = e.axis === "x" ? pz : c, yaw = e.axis === "x" ? 0 : Math.PI / 2;
       const trim = { door: "frame", arch: "frame", wide: "framewide", gate: "framegate", vent: "framevent", window: "framewindow" }[way as "door"];
-      this.props.push({ kind: `${trim}${lock ? ":" + lock : ""}`, at: [cx, y, cz], yaw });
+      this.props.push({ kind: `${trim}${card ? ":" + card : ""}`, at: [cx, y, cz], yaw });
       if (way === "door") this.doors.push({ at: [cx, y, cz], along: e.axis, w, h: hh, ...(lock ? { lock } : {}) });
       if (way !== "vent" && way !== "window") { const f = (e.axis === "x" ? e.c[1] < e.line : e.c[0] < e.line) ? -1 : 1; A.ways.push(e.axis === "x" ? { x: cx, z: cz + f } : { x: cx + f, z: cz }); B.ways.push(e.axis === "x" ? { x: cx, z: cz - f } : { x: cx - f, z: cz }); }
       // Names over doors, readable from the side you come from. Locked ones get a panel in the card's colour
@@ -111,8 +112,8 @@ export class Kit {
         const nx = e.axis === "x" ? 0 : s, nz = e.axis === "x" ? s : 0, face = Math.atan2(nx, nz);
         if (way === "gate") { const g: Facing = { at: [cx + nx * 0.22, y + 2.85, cz + nz * 0.22], yaw: face }; if (other.kind === "exit") this.signs[other.id] = g; else if (other.kind === "vault") this.signs.vault = g; continue; }
         if (way === "vent" || way === "window") continue;
-        if (!HALLS.has(other.kind)) this.props.push({ kind: `sign:${lock ?? other.look.tint}:${other.name}${lock ? `~${lock[0].toUpperCase()}${lock.slice(1)} card` : ""}`, at: [cx + nx * 0.19, y + 2.75, cz + nz * 0.19], yaw: face });
-        if (lock) this.props.push({ kind: `cardpanel:${lock}`, at: [cx + nx * 0.17 + (e.axis === "x" ? 1 : 0), y + 1.3, cz + nz * 0.17 + (e.axis === "x" ? 0 : 1)], yaw: face });
+        if (!HALLS.has(other.kind)) this.props.push({ kind: `sign:${card ?? other.look.tint}:${other.name}${price ? `~$${Number(lock).toLocaleString("en-US")}` : card ? `~${card[0].toUpperCase()}${card.slice(1)} card` : ""}`, at: [cx + nx * 0.19, y + 2.75, cz + nz * 0.19], yaw: face });
+        if (card) this.props.push({ kind: `cardpanel:${card}`, at: [cx + nx * 0.17 + (e.axis === "x" ? 1 : 0), y + 1.3, cz + nz * 0.17 + (e.axis === "x" ? 0 : 1)], yaw: face });
       }
       if (way === "gate") { const other = [A, B].find((r) => r.kind === "exit" || r.kind === "vault")!; this.gates[other.id] = { c: [cx, y + 1.3, cz], s: e.axis === "x" ? [w, 2.6, 0.24] : [0.24, 2.6, w] }; }
     }
@@ -369,6 +370,9 @@ export class Kit {
     return far;
   }
   /** Signs with arrows on corridor walls, each pointing the shorter way to a few places. */
+  /** A map of this floor on the wall of every passage, with a dot where it hangs. Rolls its own dice, so nothing else moves. */
+  private plans() { const was = this.seed; for (const r of this.rooms) if (["corridor", "hall", "tunnel", "reception", "lifts", "lobby"].includes(r.kind) && r.cells.length > 11) this.hang(r, "plan", r.cells.length > 40 ? 2 : 1, 1.1); this.seed = was; }
+
   private guide(marks: string[]) {
     const maps = marks.map((id) => ({ r: this.get(id), far: this.flood(this.get(id), true) }));
     for (const r of this.rooms) {
@@ -394,8 +398,8 @@ export class Kit {
     S.taken.push({ x0: mx - 2.4, x1: mx + 2.4, z0: mz - 1.3, z1: mz + 1.3, soft: true, h: 0 });
     const M = this.get(o.monster ?? o.spawn), [ax, az, aw, ad] = M.rects[0], monsterSpawn: Spot = [this.X(ax) + (aw >> 1) * 2 + 1, M.lv * STOREY, this.Z(az) + (ad >> 1) * 2 + 1]; M.taken.push({ x0: monsterSpawn[0] - 1.5, x1: monsterSpawn[0] + 1.5, z0: monsterSpawn[2] - 1.5, z1: monsterSpawn[2] + 1.5, soft: true, h: 0 });
     this.computers(); if (o.vault) this.pillars(); o.custom?.(this);
-    for (const r of this.rooms) { DRESS[r.kind]?.(this, r); if (o.vault) this.safely(r, () => this.split(r)); this.safely(r, () => this.fill(r)); }
-    this.guide(o.marks); this.lights(); this.overhead();
+    for (const r of this.rooms) { const dress = () => DRESS[r.kind]?.(this, r); if (o.exits?.length && !o.vault) this.safely(r, dress); else dress(); if (o.vault) this.safely(r, () => this.split(r)); this.safely(r, () => this.fill(r)); }
+    this.guide(o.marks); this.plans(); this.lights(); this.overhead();
     // Loot: no more than a few places a room, more behind locked doors, and those come first in the list
     const paths = new Map<R, ReturnType<Kit["walk"]>>(), near = (t: { at: Spot; room: R }) => { if (HALLS.has(t.room.kind)) return true; let w = paths.get(t.room); if (!w) paths.set(t.room, (w = this.walk(t.room))); return w.list.some((p) => Math.hypot(p.x - t.at[0], p.z - t.at[2]) < 1.7); };
     const count = new Map<R, number>(), vaultLoot: Spot[] = [], loot: Spot[][] = [[], []];

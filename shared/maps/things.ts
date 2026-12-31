@@ -33,7 +33,7 @@ export const THINGS: Record<string, Thing> = {
   // armoury: gunbench is the one you fit gun parts at (vice, lamp, tools on a board behind it)
   gunbench: low(2.6, 2.2, 0.95, 0.95), gunrack: t(1.8, 1.9, 0.45), guncab: t(1.1, 2, 0.5, [[0.1, 1.02, 0.1]]), vest: t(0.6, 1.7, 0.5), mesh: t(2, 2.5, 0.1), ammocrates: t(1.3, 0.8, 0.8, [[-0.2, 0.82, 0]]),
   // stores
-  crate: t(1, 1, 1, [[0, 1.02, 0]]), crates: t(2.1, 1.9, 1.1, [[0.55, 1.02, 0.1]], [[0.55, 0.5, 0, 1, 1, 1.05], [-0.5, 0.95, 0, 1.1, 1.9, 1.1]]), barrel: t(0.6, 0.9, 0.6, [[0, 0.92, 0]]), barrels: t(1.35, 0.9, 1.3, [[0.3, 0.92, 0.3]]), sandbags: t(1.8, 0.95, 0.6, [[0, 0.95, 0]]),
+  zbox: t(1.7, 0.95, 0.85), zperk: t(1, 2.05, 0.8), zforge: t(2, 1.5, 1), crate: t(1, 1, 1, [[0, 1.02, 0]]), crates: t(2.1, 1.9, 1.1, [[0.55, 1.02, 0.1]], [[0.55, 0.5, 0, 1, 1, 1.05], [-0.5, 0.95, 0, 1.1, 1.9, 1.1]]), barrel: t(0.6, 0.9, 0.6, [[0, 0.92, 0]]), barrels: t(1.35, 0.9, 1.3, [[0.3, 0.92, 0.3]]), sandbags: t(1.8, 0.95, 0.6, [[0, 0.95, 0]]),
   gas: t(1.2, 1.6, 0.45), safe: t(1.6, 2, 0.6, [[-0.4, 1.05, 0.12], [0.4, 0.55, 0.12]]), vending: t(0.9, 1.9, 0.8), liftcar: t(1.5, 2.3, 1.4), bars: t(2, 2.6, 0.12),
   // thin things that never block: on walls and floors
   target: thin(0.5, 1.8, 0.2), radiator: thin(1.2, 0.75, 0.14), extinguisher: thin(0.2, 1.2, 0.2), clock: thin(0.34, 0.34, 0.08), board: thin(1.4, 1, 0.06), firebox: thin(0.6, 0.7, 0.18), valve: thin(0.6, 1.6, 0.25), fan: thin(1.1, 1.1, 0.2),

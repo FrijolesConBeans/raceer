@@ -1,4 +1,4 @@
-import { MAPS, placeOf, world as loadMap } from "../../shared/maps/index.ts";
+import { BUILT, MAPS, placeOf, world as loadMap } from "../../shared/maps/index.ts";
 import { makeBreakers, makePuzzle } from "../../shared/puzzles.ts";
 import { hasRoom, nextLevel, smoky, shutDoors, usable } from "../../shared/match.ts";
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
@@ -52,7 +52,7 @@ let loading = false;
 function soon(id: string, then: () => void, ahead = false) {
   if (!id || id === map.def.id) return then();
   if (world.ready(loadMap(id))) { goTo(id); return then(); }
-  if (loading) return; loading = true; $("loading").textContent = `Loading ${MAPS.find((x) => x.id === id)?.name.toLowerCase() ?? "the map"}`; $("loading").hidden = false;
+  if (loading) return; loading = true; $("loading").textContent = `Loading ${BUILT.find((x) => x.id === id)?.name.toLowerCase() ?? "the map"}`; $("loading").hidden = false;
   raf(() => setTimeout(() => { if (ahead) world.prepare(loadMap(id)); else goTo(id); loading = false; $("loading").hidden = true; then(); }, 60));
 }
 const body = newBody(spawns()[0]), before = newBody(spawns()[0]);

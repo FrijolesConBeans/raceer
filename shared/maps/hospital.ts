@@ -1,7 +1,7 @@
 // The hospital: abandoned in a hurry, three floors. Ground: reception, clinics, emergency. Upstairs: wards, theatres, offices. Basement: morgue, laundry, boilers, the drug vault.
 import { Kit, type Look } from "./kit.ts";
 
-const LOOKS: Record<string, Partial<Look>> = {
+export const LOOKS: Record<string, Partial<Look>> = {
   all: { floor: "lino:cream", wall: "plaster", ceil: "ceiltile", tint: "grey", cold: true, h: 3.2 },
   reception: { floor: "terrazzo", light: "lit", h: 3.6 }, waiting: { floor: "terrazzo" }, ward: { floor: "lino:green" }, kids: { floor: "lino:blue", cold: false }, xray: { light: "dark" }, consult: {}, theatre: { floor: "floortile", wall: "tile", light: "lit" }, pharmacy: { wall: "tile" },
   washroom: { floor: "floortile", wall: "tile" }, kitchen: { floor: "floortile", wall: "tile" }, canteen: { floor: "terrazzo", light: "lit" }, chapel: { floor: "terrazzo", wall: "plaster", ceil: "concrete", h: 5.4, cold: false, light: "lit" }, nurse: { light: "lit" }, lifts: { floor: "terrazzo", light: "lit" },
