@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { drift, MIST } from "./mist.ts"; // first, it changes how every material is built
 import type { Solid, World } from "../../shared/world.ts";
 import type { Match } from "../../shared/state.ts";
 import { lampAt, raise, type Building } from "./building.ts";
@@ -21,7 +22,7 @@ export function build(canvas: HTMLCanvasElement) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x030303);
-  scene.fog = new THREE.FogExp2(0x030303, 0.035);
+  scene.fog = new THREE.FogExp2(0x030303, MIST.thick);
   const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 80);
   camera.rotation.order = "YXZ";
   const ambient = new THREE.HemisphereLight(0x6a6f76, 0x3a342e, 0.25);
@@ -206,7 +207,7 @@ export function build(canvas: HTMLCanvasElement) {
   const fog = scene.fog as THREE.FogExp2; let shine = 0, gloom = 1, spill = 1, tick = 0;
   /** Flying turns the work lights on and takes the ceilings off once you're above them. The monster sees in the dark. */
   const draw = (view: "human" | "monster" | "fly", hands = true, headset?: THREE.Camera) => {
-    ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.07; fog.density = view === "fly" ? 0 : view === "monster" ? 0.02 : 0.03;
+    ambient.intensity = view === "fly" ? 3 : view === "monster" ? 1.5 : 0.07; fog.density = view === "fly" ? 0 : MIST.thick * (view === "monster" || place?.def.hall ? 0.6 : 1); drift(performance.now() / 1000, shine, matchMedia("(prefers-reduced-motion: reduce)").matches);
     building?.update(camera.position, view === "fly", tick, performance.now());
     lit.sort((a, b) => a.d - b.d);
     beams.forEach((l, i) => { const o = lit[i]; l.intensity = o ? 46 : 0; if (!o) return; const c = Math.cos(o.pitch), ray = { x: o.x - Math.sin(o.yaw) * c * 24, y: o.y + Math.sin(o.pitch) * 24, z: o.z - Math.cos(o.yaw) * c * 24 }; l.distance = Math.max(2, place!.firstHit(o, ray, shut) * 24 + 2.2); /* a friend's beam stops at the wall it hits */ l.position.set(o.x, o.y, o.z); l.target.position.set(o.x - Math.sin(o.yaw) * c * 5, o.y + Math.sin(o.pitch) * 5, o.z - Math.cos(o.yaw) * c * 5); });
