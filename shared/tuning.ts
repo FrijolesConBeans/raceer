@@ -171,7 +171,7 @@ export const BOT = {
 };
 /** Computer-played looters, up to seven to fill a round. */
 export const MATE = {
-  names: ["Mira", "Dex", "Otis", "Juno", "Cole", "Vera", "Nash", "Ivy"],
+  names: ["Milo", "Dex", "Otis", "Jude", "Cole", "Vic", "Nash", "Ike"],
   sees: 18, hears: 20, // metres: the monster in the open, and a computer's chirp
   behind: 3.2, leash: 11, // how close it follows, and how far it strays from who it follows
   asks: 9, askGap: 60, quiet: 4, rest: [140, 110], // seconds: a question stands, between questions put to one person by any bot, between things said, before another puzzle (sharpest, and how much longer the clumsiest take)

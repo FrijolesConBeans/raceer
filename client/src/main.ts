@@ -464,12 +464,12 @@ function frame(now: number) {
   let near = 99;
   if (session) {
     for (const [id, o] of session.others) {
-      let a = people.get(id); if (a && a.monster !== o.p.monster) { a.remove(); people.delete(id); a = undefined; }
-      if (!a) people.set(id, (a = world.avatar(o.p.name, o.p.monster)));
+      let a = people.get(id); if (a && (a.monster !== o.p.monster || (a.plain && world.haveBody(a.monster)))) { a.remove(); people.delete(id); a = undefined; }
+      if (!a) people.set(id, (a = world.avatar(id, o.p.name, o.p.monster)));
       if (!o.snaps.length) continue;
       const q = where(o, now), dead = o.p.status === "dead";
       a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0) && o.p.hidden < 0 && !o.p.vanished; if (!a.root.visible) continue; // got out, or arrived too late to play
-      a.set(q, { crouch: o.p.crouch, light: o.p.light && o.p.connected, gun: held(o.p), parts: partsOf(o.p), dead, down: o.p.status === "down", leap: o.p.lunge > 0, stunned: o.p.stunned > 0 }, dt);
+      a.set(q, { crouch: o.p.crouch, light: o.p.light && o.p.connected, gun: held(o.p), parts: partsOf(o.p), dead, down: o.p.status === "down", leap: o.p.lunge > 0, stunned: o.p.stunned > 0, busy: !o.p.monster && !!o.p.using }, dt);
       if (o.p.monster && !dead && !o.p.sneak) { const d = Math.hypot(q.x - cam.position.x, q.y + 1.9 - cam.position.y, q.z - cam.position.z); if (d < 15 && map.wallsBetween({ x: q.x, y: q.y + 1.9, z: q.z }, cam.position, shutDoors(m!)) === 0) near = d; }
       const s = strides.get(id) ?? { x: q.x, z: q.z, d: 0 }; strides.set(id, s);
       const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved;
