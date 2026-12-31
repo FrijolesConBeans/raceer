@@ -121,7 +121,7 @@ export function pawnBody(kind: PawnKind = "runner") {
     // A cycle is a step with each foot: its length, and how much of it a foot is down
     const stride = (crawl ? mix(0.75, 1.05, fast) : stalk ? mix(1.3, 2.3, fast) : brute ? 1.65 : 1.75) * Math.max(0.4, clamp(v.speed / 1.2));
     const duty = crawl ? mix(0.62, 0.5, fast) : stalk ? mix(0.6, 0.36, fast) : brute ? 0.55 : 0.42;
-    step = (step + (v.speed * dt * (v.fwd < -0.3 ? -1 : 1)) / stride + 1) % 1;
+    step = (((step + (v.speed * dt * (v.fwd < -0.3 ? -1 : 1)) / stride) % 1) + 1) % 1;
     if ((next -= dt) < 0) { next = screech ? 0.08 + Math.random() ** 2 * 0.9 : 0.4 + Math.random() * 3; tilt = (Math.random() - 0.5) * 0.9; pan = (Math.random() - 0.5) * 0.8; if (Math.random() < 0.4) tilt = pan = 0; }
     const s = 1 - v.swing, on = v.swing > 0 ? 1 : 0, wave = Math.sin(step * Math.PI * 2), bob = Math.cos(step * Math.PI * 4) * go, fl = v.flinch * alive, breath = stalk ? 0 : Math.sin(t * 2.1) * alive;
     // A blow: brute heaves up high and only then brings it down; the rest strike at once
@@ -188,7 +188,7 @@ export function pawnBody(kind: PawnKind = "runner") {
       fast += (clamp((v.speed - 2.2) / 2.4) - fast) * ease; go += (clamp(v.speed / 0.6) - go) * ease;
       // One cycle is a step with each foot. A foot on the ground goes back exactly as fast as he goes forward, so it stays put
       const stride = mix(1.5, 3, fast) * Math.max(0.4, clamp(v.speed / 1.2)), duty = mix(0.56, 0.3, fast), back = v.fwd < -0.3 ? -1 : 1;
-      step = (step + (v.speed * dt * back) / stride + 1) % 1;
+      step = (((step + (v.speed * dt * back) / stride) % 1) + 1) % 1; // dt is long for one that was out of sight
       if ((next -= dt) < 0) { next = 0.15 + Math.random() ** 2 * 3; tilt = (Math.random() - 0.5) * 0.9; pan = (Math.random() - 0.5) * 0.8; if (Math.random() < 0.55) tilt = pan = 0; }
       if (v.swing > was + 0.3) arm = -arm; was = v.swing;
       const s = 1 - v.swing, on = v.swing > 0 ? 1 : 0, up = on * soft(clamp(s / 0.3)), cut = on * soft(clamp((s - 0.3) / 0.3)), out = up * (1 - soft(clamp((s - 0.7) / 0.3)));
@@ -226,6 +226,6 @@ export function pawnBody(kind: PawnKind = "runner") {
         toes(l, lift, fall); // flat on the ground, pointing down in the air
       }
     },
-    free() { material.dispose(); },
+    free() { material.dispose(); mesh.skeleton.dispose(); },
   };
 }

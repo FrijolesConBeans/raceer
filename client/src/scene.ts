@@ -5,7 +5,7 @@ import { lampAt, raise, type Building } from "./building.ts";
 import { camcorder } from "./camcorder.ts";
 import { arms, gun as gunModel, gunCopy, gunsIn, loadGuns } from "./guns.ts";
 import { props } from "./props.ts";
-import { clawMesh, creature, haveBody, loadBodies, person, type Moving } from "./bodies.ts";
+import { clawMesh, creature, haveBody, loadBodies, person, type Moving, type Stance } from "./bodies.ts";
 import { alphaBody, haveAlpha, loadAlpha } from "./alphabody.ts";
 import { headroom } from "../../shared/hunted.ts";
 import { PAWNS, type PawnKind } from "../../shared/tuning.ts";
@@ -76,13 +76,25 @@ export function build(canvas: HTMLCanvasElement) {
   // A soft dark patch under everybody, so they stand on the floor instead of over it
   const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMat = new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, alphaMap: cookie });
 
+  // The monsters' bodies are kept and used again. A new one per spawn leaked its bone texture, and freeing the last of a kind threw away its
+  // shader, to be compiled again in the middle of the next wave
+  type Beast = ReturnType<typeof pawnBody> | ReturnType<typeof alphaBody>;
+  const spare: Record<string, Beast[]> = {}, fresh: THREE.Object3D[] = [], pit = new THREE.Group(); pit.position.y = -300;
+  const make = (key: string): Beast => (key === "alpha" ? alphaBody() : pawnBody(key as PawnKind));
+  const stock = (key: string) => { const b = make(key); (spare[key] ??= []).push(b); fresh.push(b.inner); };
+  /** Draws new bodies once far under the floor, so shaders and textures are ready before the first one is met. */
+  const warm = () => { for (const o of fresh) if (!o.parent) pit.add(o); fresh.length = 0; const all = (on: boolean) => pit.traverse((o) => { o.frustumCulled = on; }); all(false); scene.add(pit); return () => { all(true); pit.clear(); scene.remove(pit); }; };
+  const sight = new THREE.Frustum(), lensed = new THREE.Matrix4(), around = new THREE.Sphere();
+
   /** Someone else, by who they are. Plain figures stand in until the models have arrived. */
   function avatar(id: string, name: string, monster: boolean, look = "", self = false, kind: "" | "pawn" | "alpha" = "", breed: PawnKind = "runner") {
-    const own = (kind === "pawn" && havePawn()) || (kind === "alpha" && haveAlpha()), giant = own && kind === "alpha" ? alphaBody() : null; let room = 3.2, howl = 0; const slam = breed === "brute" ? 1.25 : 2.6; // a brute takes its time
-    const real = giant ?? (own ? pawnBody(breed) : haveBody(monster) ? (monster ? creature() : person(id, look)) : null);
+    const own = (kind === "pawn" && havePawn()) || (kind === "alpha" && haveAlpha()), key = own ? (kind === "alpha" ? "alpha" : breed) : ""; let room = 3.2, howl = 0; const slam = breed === "brute" ? 1.25 : 2.6; // a brute takes its time
+    const real = own ? spare[key]?.pop() ?? make(key) : haveBody(monster) ? (monster ? creature() : person(id, look)) : null, giant = key === "alpha" ? (real as ReturnType<typeof alphaBody>) : null;
+    if (own) real!.material.emissiveIntensity = 0;
     const root = new THREE.Group(), body = new THREE.Group(), top = new THREE.Group();
     const cloth = new THREE.MeshStandardMaterial({ color: monster ? 0x8c8272 : 0x5d6f6b, roughness: 1 }), dark = monster ? cloth : new THREE.MeshStandardMaterial({ color: 0x2b2a28, roughness: 1 }), face = monster ? cloth : skin.clone();
-    const part = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = body) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
+    const spent: { dispose(): void }[] = [cloth, dark, face]; // what is made here for this one body, and has to go with it
+    const part = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, to: THREE.Object3D = body) => { spent.push(g); if (m !== grip && m !== bulb) spent.push(m); const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     const limb = (r: number, l: number, m: THREE.Material, x: number, y: number, to: THREE.Object3D) => { const j = new THREE.Group(); j.position.set(x, y, 0); part(new THREE.CapsuleGeometry(r, l, 4, 10), m, 0, -l / 2, 0, j); to.add(j); return j; };
     let legs: THREE.Object3D[] = [], arms: THREE.Object3D[] = [], lens: THREE.Object3D | null = null; const holds = new THREE.Group(), grips = new THREE.Group();
     const lamp = new THREE.Group();
@@ -103,12 +115,20 @@ export function build(canvas: HTMLCanvasElement) {
       lens = part(new THREE.CircleGeometry(0.032, 14), bulb, 0.24, -0.08, -0.545, top); lens.rotation.y = Math.PI; lens.castShadow = false;
       part(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), cloth, -0.2, -0.16, -0.2, grips).rotation.set(1.2, 0, 0.25); holds.position.set(-0.08, -0.12, -0.36); grips.add(holds); top.add(grips);
     }
-    const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d")!; g.font = "600 30px sans-serif"; g.textAlign = "center"; g.fillStyle = "#e9e4d8"; g.fillText(name, 128, 34);
-    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.8 })); tag.scale.set(0.9, 0.17, 1); tag.visible = !monster && !self;
-    body.add(top); root.add(body, tag); const under = new THREE.Mesh(blobGeo, blobMat); under.position.y = 0.012; under.scale.setScalar(kind === "alpha" ? 2.4 : breed === "brute" ? 2 : breed === "crawler" ? 1.7 : 1.15); under.renderOrder = 2; root.add(under);  if (kind === "pawn" && !own) root.scale.setScalar(0.87); // until its own model is in, a smaller copy of the monster
+    let tag: THREE.Sprite | null = null;
+    if (!monster && !self) {
+      const c = document.createElement("canvas"); c.width = 256; c.height = 48; const g = c.getContext("2d")!; g.font = "600 30px sans-serif"; g.textAlign = "center"; g.fillStyle = "#e9e4d8"; g.fillText(name, 128, 34);
+      const map = new THREE.CanvasTexture(c); tag = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, opacity: 0.8 })); tag.scale.set(0.9, 0.17, 1); spent.push(map, tag.material); root.add(tag);
+    }
+    body.add(top); root.add(body); const under = new THREE.Mesh(blobGeo, blobMat); under.position.y = 0.012; under.scale.setScalar(kind === "alpha" ? 2.4 : breed === "brute" ? 2 : breed === "crawler" ? 1.7 : 1.15); under.renderOrder = 2; root.add(under);  if (kind === "pawn" && !own) root.scale.setScalar(0.87); // until its own model is in, a smaller copy of the monster
     scene.add(root); const mirrored = () => { if (self) root.traverse((o) => o.layers.set(1)); }; mirrored(); // your own body: only the mirror sees it
     const v: Moving = { fwd: 0, side: 0, speed: 0, pitch: 0, swing: 0, flinch: 0, fall: 0 }; let first = true;
     let phase = 0, swing = 0, fall = 0, low = 1, glow = 0, wait = 0, flinch = 0, held = "", build = "|";
+    // Bodies are only posed when they can be seen, and less often far off
+    const st: Stance = { crouch: false, light: false, gun: "", long: false, front: null, dead: false, down: false, leap: false, stunned: false, busy: false };
+    let owed = 0, beat = 0, away = true, shade = true, gone = false;
+    const casters: THREE.Object3D[] = []; const cast = () => root.traverse((o) => { if (o.castShadow && !casters.includes(o)) casters.push(o); }); cast();
+    const pose = () => { real!.pose(body, holds, lamp, st, v, Math.min(owed, 1.5), giant ? room : howl > 0 ? Math.min(1, (1 - howl) * 6, howl * 4) : 0); owed = 0; };
     return {
       root, monster, look, plain: !real || (!!kind && !own),
       swing() { swing = 1; },
@@ -116,7 +136,7 @@ export function build(canvas: HTMLCanvasElement) {
       /** A hit has to look like a hit: the body jerks back and lights up for an instant. */
       hurt() { flinch = 1; },
       /** Where a shot from this person seems to come from. */
-      muzzle() { const g = gunModel(held || "pistol"); return holds.localToWorld(new THREE.Vector3(0, g.muzzle[1] * 0.01, -g.muzzle[0] * 0.01)); },
+      muzzle() { if (away && real) pose(); const g = gunModel(held || "pistol"); return holds.localToWorld(new THREE.Vector3(0, g.muzzle[1] * 0.01, -g.muzzle[0] * 0.01)); },
       set(p: { x: number; y: number; z: number; yaw: number; pitch: number }, o: { crouch: boolean; light: boolean; gun: string; parts: string; dead: boolean; down: boolean; leap: boolean; stunned: boolean; busy: boolean }, dt: number) {
         if (Math.hypot(p.x - root.position.x, p.z - root.position.z) > 1.5) { first = true; v.speed = 0; } // put somewhere else, not walked there
         const dx = first ? 0 : p.x - root.position.x, dz = first ? 0 : p.z - root.position.z; first = false;
@@ -128,18 +148,31 @@ export function build(canvas: HTMLCanvasElement) {
         arms.forEach((a, i) => { a.rotation.x = reach + (i ? 1 : -1) * Math.sin(phase) * stride * 0.5; });
         root.position.set(p.x, p.y, p.z); body.rotation.y = p.yaw;
         fall += ((o.dead || o.down ? 1 : 0) - fall) * Math.min(1, dt * 7);
-        if (!real || monster) body.rotation.x = -fall * 1.5 * (o.down ? -1 : 1) + flinch * (monster ? 0.22 : 0.15); if (!real || monster) body.position.y = fall * (breed === "stalker" ? 0.18 : real ? 0.3 : 0.22); tag.material.opacity = o.down ? 1 : 0.8;
-        low += ((o.crouch ? 0.56 : 1) - low) * Math.min(1, dt * 12); if (!real) body.scale.y = low; tag.position.y = (real ? 2.1 - (1 - low) * 0.95 : 2.02 * low) - fall * 1.4;
-        top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (`${o.gun}|${o.parts}|${gunsIn}` !== build) { build = `${o.gun}|${o.parts}|${gunsIn}`; held = o.gun; holds.clear(); if (held) holds.add(gunCopy(held, o.parts)); mirrored(); } const armed = !!held && !o.dead && !o.down; grips.visible = armed;
+        if (!real || monster) body.rotation.x = -fall * 1.5 * (o.down ? -1 : 1) + flinch * (monster ? 0.22 : 0.15); if (!real || monster) body.position.y = fall * (breed === "stalker" ? 0.18 : real ? 0.3 : 0.22); if (tag) tag.material.opacity = o.down ? 1 : 0.8;
+        low += ((o.crouch ? 0.56 : 1) - low) * Math.min(1, dt * 12); if (!real) body.scale.y = low; if (tag) tag.position.y = (real ? 2.1 - (1 - low) * 0.95 : 2.02 * low) - fall * 1.4;
+        top.rotation.x = p.pitch * 0.8; if (lens) lens.visible = o.light && !o.dead; if (`${o.gun}|${o.parts}|${gunsIn}` !== build) { build = `${o.gun}|${o.parts}|${gunsIn}`; held = o.gun; holds.clear(); if (held) holds.add(gunCopy(held, o.parts)); mirrored(); cast(); shade = true; } const armed = !!held && !o.dead && !o.down; grips.visible = armed;
         if (giant) { const to = headroom(place!, p.x, p.y, p.z, p.yaw, 0.9 + v.speed * 0.17); room += (to - room) * Math.min(1, dt * (to < room ? 11 : 3.5)); }
-        if (real) { holds.visible = armed && !o.busy; lamp.visible = !armed && !o.dead && !o.down && !o.busy; Object.assign(v, { pitch: p.pitch, swing, flinch, fall }); real.pose(body, holds, lamp, { ...o, gun: armed ? held : "", long: armed && gunModel(held).long, front: armed ? gunModel(held).front : null }, v, dt, giant ? room : howl > 0 ? Math.min(1, (1 - howl) * 6, howl * 4) : 0); }
+        const far = camera.position.distanceToSquared(root.position), low2 = cuts > 0 && !self; // low2: this machine has had to lower its quality
+        if (real) {
+          holds.visible = armed && !o.busy; lamp.visible = !armed && !o.dead && !o.down && !o.busy; v.pitch = p.pitch; v.swing = swing; v.flinch = flinch; v.fall = fall; Object.assign(st, o); st.gun = armed ? held : ""; st.long = armed && gunModel(held).long; st.front = armed ? gunModel(held).front : null;
+          // The hall has a mirror, which shows what is behind you
+          let seen = self || !!place?.def.hall;
+          if (!seen) { camera.updateMatrixWorld(); sight.setFromProjectionMatrix(lensed.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); around.center.set(p.x, p.y + (giant ? 1.7 : 1), p.z); around.radius = giant ? 3.5 : 2.5; seen = sight.intersectsSphere(around); }
+          owed += dt; if (seen && (away || ++beat >= (self ? 1 : far > 400 ? (low2 ? 3 : 2) : low2 && far > 144 ? 2 : 1))) { pose(); beat = 0; }
+          away = !seen;
+        }
+        const lit2 = !low2 || far < (breed === "crawler" ? 36 : 100); if (lit2 !== shade) { shade = lit2; for (const o of casters) o.castShadow = lit2; }
         // Baked light doesn't reach moving things, so they pick up the brightness of the spot they stand on
         if ((wait -= dt) < 0) { wait = 0.12; glow = lampAt(place!, p.x, p.y + 1.2, p.z, building?.power.lamp) * gloom; }
         if (real) real.material.emissiveIntensity += (0.04 + glow * 0.42 + flinch * 0.9 - real.material.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6));
         else for (const m of [cloth, dark, face]) { m.emissive.copy(m.color); m.emissiveIntensity += (glow * 0.3 + flinch * 0.9 - m.emissiveIntensity) * Math.min(1, dt * (flinch ? 30 : 6)); }
         if (o.light && !o.dead && !self) lit.push({ d: camera.position.distanceToSquared(root.position), x: p.x + Math.cos(p.yaw) * 0.24, y: p.y + 1.42 * low, z: p.z - Math.sin(p.yaw) * 0.24, yaw: p.yaw, pitch: p.pitch });
       },
-      remove() { scene.remove(root); real?.free(); },
+      remove() {
+        if (gone) return; gone = true; scene.remove(root); for (const o of casters) o.castShadow = true; for (const s of spent) s.dispose();
+        if (own) { body.remove(real!.inner); spare[key] ??= []; spare[key].push(real as Beast); }
+        else if (real) { real.inner.traverse((o) => (o as THREE.SkinnedMesh).skeleton?.dispose()); real.free(); }
+      },
     };
   }
 
@@ -181,7 +214,9 @@ export function build(canvas: HTMLCanvasElement) {
     front.environmentIntensity = 0.015 + spill * 0.085 + shine * 0.5; key.intensity = 0.03 + spill * 0.2 + shine * 0.85; fill.intensity = 0.02 + spill * 0.1 + shine * 0.32; blink.intensity = flash.intensity * 0.06;
     const paint = () => { renderer.autoClear = true; renderer.render(scene, camera); if (hands) { renderer.autoClear = false; renderer.clearDepth(); renderer.render(front, eye); } };
     const u = film.uniforms; u.amount.value = effect; u.night.value = view === "monster" ? 1 : 0;
+    const cool = fresh.length ? warm() : null;
     film.film(paint);
+    cool?.();
   };
   /** Swaps in another map. */
   // The hall and one big map stay built, so going between them is instant
@@ -194,7 +229,7 @@ export function build(canvas: HTMLCanvasElement) {
   return {
     renderer, load, prepare, ready, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, haveBody: (monster: boolean, kind = "") => (kind === "pawn" ? havePawn() : kind === "alpha" ? haveAlpha() : haveBody(monster)),
     /** Hunted's two monsters are only fetched by people who play it. */
-    fetchHunted: () => { if (!asked) { asked = true; loadPawn().then(() => { for (const k of Object.keys(PAWNS) as PawnKind[]) pawnBody(k).free(); /* shapes each kind now, not mid-fight */ }).catch((e) => console.warn("Pawns stay plain:", e)); loadAlpha().catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
+    fetchHunted: () => { if (!asked) { asked = true; loadPawn().then(() => { for (const k of Object.keys(PAWNS)) stock(k); /* shapes each kind now, not mid-fight */ }).catch((e) => console.warn("Pawns stay plain:", e)); loadAlpha().then(() => stock("alpha")).catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */
     setEffect: (n: number) => { effect = n; },
     /** What the lamps do this frame. doorway: how open a door is drawn. bodies: everyone and everything that could stand in the light. */
