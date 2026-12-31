@@ -213,7 +213,7 @@ export const HUNTED = {
   locks: 6, slip: 1.2, slipNoise: 30, // pulses to catch in a hack; a miss costs this many seconds and is heard this far
   relayNoise: 45, callNoise: 90, rounds: 60, // metres; and the pistol rounds everyone starts with
   finaleGap: [6.5, 2.6], // seconds between pawns during the escape: alone, and in a full group
-  levels: { easy: { pawns: 0.6, hit: 0.55, panel: 0.6, release: 22 }, normal: { pawns: 1, hit: 1, panel: 1, release: 4 }, hard: { pawns: 1.4, hit: 1.35, panel: 1.4, release: 4 } }, // how many pawns come and how hard they bite, and seconds before the Alpha comes out, by the host's difficulty
+  levels: { easy: { pawns: 0.6, hit: 0.55, panel: 0.6, release: 9, rush: 0.4 }, normal: { pawns: 1, hit: 1, panel: 1, release: 4, rush: 1 }, hard: { pawns: 1.4, hit: 1.35, panel: 1.4, release: 4, rush: 1.25 } }, // how many pawns come and how hard they bite, seconds before the Alpha comes out, and how thick the escape gets, by the host's difficulty
 } as const;
 /** What every pawn shares. */
 export const PAWN = {

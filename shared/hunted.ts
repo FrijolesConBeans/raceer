@@ -111,7 +111,7 @@ export class Hunted {
   }
   call() {
     const m = this.g.state; if (m.stage !== "escape" || m.lift) return;
-    m.lift = "called"; this.lift = HUNTED.arrive; const [x, y, z] = this.g.world.def.gates.exits[m.exit].c; this.g.noise({ x, y: y - 1.3, z }, HUNTED.callNoise); this.tell("called");
+    m.lift = "called"; this.lift = HUNTED.arrive; const [x, y, z] = this.g.world.def.gates.exits[m.exit].c; this.g.noise({ x, y: y - 1.3, z }, HUNTED.callNoise * this.level.rush); this.tell("called");
   }
 
   // ---- one tick
@@ -155,7 +155,7 @@ export class Hunted {
   private escape(dt: number) {
     const { g } = this, m = g.state;
     if (this.release > 0 && (this.release -= dt) <= 0) this.alpha();
-    if ((this.gap -= dt) <= 0) { this.gap = HUNTED.finaleGap[0] + (HUNTED.finaleGap[1] - HUNTED.finaleGap[0]) * this.crowd; if (this.owed.length < 3) this.want("hunt", this.pick(4)); }
+    if ((this.gap -= dt) <= 0) { this.gap = (HUNTED.finaleGap[0] + (HUNTED.finaleGap[1] - HUNTED.finaleGap[0]) * this.crowd) / this.level.rush; if (this.owed.length < 3) this.want("hunt", this.pick(4)); }
     if (m.lift === "called" && (this.lift -= dt) <= 0) { m.lift = "here"; this.lift = HUNTED.board; this.early = HUNTED.early; this.tell("here"); }
     else if (m.lift === "here") {
       this.lift -= dt; const areas = g.world.def.exitAreas, people = this.people().filter(([, p]) => p.connected), real = people.filter(([, p]) => !p.bot), all = real.length ? real : people; /* it never waits for a bot */ this.early = all.length && all.every(([, p]) => aboard(m, areas, p)) ? this.early - dt : HUNTED.early;
