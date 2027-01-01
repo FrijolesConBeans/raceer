@@ -10,6 +10,7 @@ import * as audio from "./audio.ts";
 import { music, nowPlaying } from "./music.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
+import { drawMap, toggleMap } from "./minimap.ts";
 import { drawHud, flash, nextGear, say } from "./hud.ts";
 import { drawMarker } from "./marker.ts";
 import { closeShop, isShopOpen, kitRows, openShop, picked, shopAct } from "./shop.ts";
@@ -223,6 +224,7 @@ function act(a: Action) {
   if (isBenchOpen()) { if (a === "menu" || a === "bag") closeBench(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) benchAct(a as "up"); return; }
   if (isShopOpen()) { if (a === "menu" || a === "bag") closeShop(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) shopAct(a as "up"); return; }
   if (isWardrobeOpen()) { if (a === "menu" || a === "bag") closeWardrobe(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) wardrobeAct(a as "up"); return; }
+  if (a === "map") return toggleMap();
   if (a === "bag") return bag();
   if (isInventoryOpen()) { if (a === "menu") closeInventory(); else if (["up", "down", "left", "right", "accept", "back", "drop"].includes(a)) inventoryAct(a as "up"); return; }
   if (a === "drop") return;
@@ -655,6 +657,7 @@ function frame(now: number) {
   put("note", session?.offline ? "Connection lost. Reconnecting..." : session && [...session.others.values()].some((o) => !o.p.connected) ? "A player lost connection"
     : q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${map.wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "");
   if (threat && now > threat.until) threat = null;
+  drawMap(map, m, p, vr ? p?.yaw ?? 0 : look.yaw, now, !!vr);
   drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: !!gun && world.mine.aim > 0.5, touch: isTouch, pad: padSeen, watching, place: needed()?.name ?? "", threat: threat ? { angle: from(threat), text: threat.text } : null });
   for (const [id, on] of [["t-fly", mode === "look"], ["t-sneak", !!walker], ["t-fire", !!gun || (hunter && !out)], ["t-use", !!line], ["t-reload", !!gun && loaded(p!) < gun.magazine], ["t-aim", !!gun], ["t-swap", !!p?.primary && !!p.secondary && !out], ["t-bag", !!p && !hunter && !out && phase() === "play"], ["t-heal", !!p && !hunter && !out && phase() === "play" && ((p.bandages > 0 && p.hp < 75) || (p.medkits > 0 && p.hp < 100))], ["t-gear", (!!p?.gear || hunter) && !out], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) { const b = $(id); if (b && b.hidden === on) b.hidden = !on; }
   $("t-sneak").classList.toggle("on", !!walker?.sneaking);

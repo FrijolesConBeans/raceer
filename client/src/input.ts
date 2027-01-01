@@ -8,7 +8,7 @@ export const assist = { slow: 1, yaw: 0, pitch: 0, pull: 0 };
 /** Set by main.ts: the monster uses some of the same buttons for other things. ready: there is something to use, so X on a controller won't reload. */
 export const role = { hunter: false, ready: false, looking: false };
 export const toggles = { crouch: false, light: true, fly: false };
-export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "back" | "fly" | "sound" | "sneak" | "bag" | "drop" | "slot1" | "slot2" | "slot0" | "gear";
+export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "back" | "fly" | "sound" | "sneak" | "bag" | "drop" | "slot1" | "slot2" | "slot0" | "gear" | "map";
 
 const SETTINGS = { mouse: 0.0022, touch: 0.005, stickX: 3.4, stickY: 2.3, beam: 1100, deadzone: 0.16 };
 const keys = new Set<string>();
@@ -35,6 +35,7 @@ export function setup(canvas: HTMLCanvasElement, playing: () => boolean, act: (a
     if (e.code === "Tab" || e.code === "KeyI") { if (act("bag")) e.preventDefault(); }
     if (!playing()) { const a = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", KeyE: "accept", KeyX: "drop" } as Record<string, Action>)[e.code]; if (a && bagOpen()) { act(a); e.preventDefault(); } return; }
     keys.add(e.code);
+    if (e.code === "KeyM") act("map");
     if (e.code === "KeyC") toggles.crouch = !toggles.crouch;
     if (e.code === "KeyF") toggles.light = !toggles.light;
     if (e.code === "KeyV") act("fly");
@@ -133,6 +134,7 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => unknow
     if (hit(8)) act("bag");
     if (hit(5) && !role.hunter) act("gear");
     if (hit(10)) { sprintToggle = !sprintToggle; if (sprintToggle) toggles.crouch = false; }
+    if (hit(13) && !role.looking) act("map");
     if (role.looking) { if (hit(12)) act("fly"); if (hit(13)) act("sound"); if (hit(14)) act("sneak"); }
   }
   pad.buttons = playing ? (now[7] ? FIRE : 0) | (now[0] ? USE : 0) | (now[2] ? (role.ready ? USE : RELOAD | USE) : 0) | (now[12] ? HEAL : 0)

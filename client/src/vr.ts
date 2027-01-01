@@ -14,7 +14,8 @@ import { flush, ride } from "./raf.ts";
 import type { build } from "./scene.ts";
 import { change, settings } from "./settings.ts";
 import { nudge, STOCK, stockWords } from "./stock.ts";
-import { emptyHud, perksOf, readHud, vrPanels, type VrHud } from "./vrpanels.ts";
+import { drawBig } from "./minimap.ts";
+import { emptyHud, perksOf, readHud, sheet, vrPanels, type VrHud } from "./vrpanels.ts";
 import { looseMag, makeReload, type ReloadOut } from "./vrreload.ts";
 import { puzzlePanel } from "./vrpuzzle.ts";
 
@@ -109,6 +110,7 @@ export async function enterVR(o: Host) {
   const blast = new THREE.Mesh(new THREE.CircleGeometry(0.035, 7), new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); blast.visible = false;
 
   const panels = vrPanels(), puzzle = puzzlePanel(`Press ${settings.vrHand === "right" ? "B" : "Y"} to step away`); rig.add(panels.view, panels.setup, puzzle.root, panels.wrist);
+  const chart = sheet(0.36, 0.18, 1536, true); chart.mesh.visible = false; chart.mesh.renderOrder = 30; rig.add(chart.mesh); let charted = 0; // the Zombies map, over the free hand
   eye.add(panels.warn); const hud = emptyHud();
   const hold = new Hold(), reloading = makeReload(), body = new THREE.Group(); body.add(blast); rig.add(body); let loose: THREE.Object3D | null = null, looseKind = "";
   const guns = new Map<string, Shown>(), mags = new Map<string, THREE.Object3D>(); let shown: Shown | null = null, key = "";
@@ -143,7 +145,7 @@ export async function enterVR(o: Host) {
     l.push({ name: "Leave VR", value: "", go: () => { void session.end(); } }); return l;
   }
   /** Under the menu: how the round went, or which perks you have. */
-  const news = () => { const m = o.match(), said = (id: string) => { const e = document.getElementById(id); return e && !e.hidden ? e.textContent ?? "" : ""; }; if (m?.phase === "results") return [said("own"), said("fate"), said("when")].filter(Boolean).join(" "); const l = m?.mode === "zombies" && m.phase === "play" ? perksOf() : ""; return l && `Your perks: ${l}`; };
+  const news = () => { const m = o.match(), said = (id: string) => { const e = document.getElementById(id); return e && !e.hidden ? e.textContent ?? "" : ""; }; if (m?.phase === "results") return [said("own"), said("fate"), said("when")].filter(Boolean).join(" "); const l = m?.mode === "zombies" && m.phase === "play" ? perksOf() : ""; return m?.mode === "zombies" && m.phase === "play" ? `${l ? `Your perks: ${l}. ` : ""}Map: take your free hand off the gun and look at it.` : ""; };
   const lines2 = () => [...STOCK.map(({ key, name }) => ({ name, value: stockWords(key, settings[key]) })), { name: "Reset all", value: "" }, { name: "Done", value: "" }];
 
   /** Both sticks and all buttons, once a frame, before anything moves. */
@@ -257,6 +259,9 @@ export async function enterVR(o: Host) {
     panels.update(hud, dt);
     // On the gun's left side, or over the back of the other hand
     const W = panels.wrist, left = M.side === "right" ? -1 : 1; if (held && shown) { W.position.set(left * 0.085, shown.gun.long ? 0.03 : 0.045, shown.gun.long ? -0.06 : 0.02).applyQuaternion(body.quaternion).add(body.position); W.quaternion.copy(body.quaternion).multiply(Q.setFromEuler(E.set(-0.35, -left * 0.25, 0))); } else { W.visible &&= O.seen && !h.hidden; W.position.set(0, 0.07, 0.05).applyQuaternion(O.turn).add(O.at); W.quaternion.copy(O.turn).multiply(Q.setFromEuler(E.set(-0.7, 0, 0))); }
+    // The map: take the free hand off the gun, hold it up and look at it
+    { const m = o.match(), on = !!p && m?.mode === "zombies" && m.phase === "play" && p.status === "up" && !menu && !setup && !dialog && !h.hidden && O.seen && !(held && joined) && !!o.map().def.horde; A.copy(O.at).sub(head); const d = A.length(), look = on && d < 0.75 && O.at.y > head.y - 0.6 && A.divideScalar(d || 1).dot(B.set(0, 0, -1).applyQuaternion(headTurn)) > (chart.mesh.visible ? 0.72 : 0.86);
+      chart.mesh.visible = look; if (look) { chart.mesh.position.copy(O.at).y += 0.15; chart.mesh.lookAt(C.copy(head).applyMatrix4(rig.matrixWorld)); if ((charted -= dt) <= 0) { charted = 0.1; drawBig(chart.g, chart.w, chart.h, o.map(), m!, p!); chart.send(); } } else charted = 0; }
     const near = (from: number, to: number, rate: number) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return Math.abs(d) > 1.6 ? to : from + d * k(rate); }, put = (g: THREE.Object3D, yaw: number, right: number, down: number, out: number) => { g.position.set(right, down, -out).applyAxisAngle(UP, yaw).add(head); g.lookAt(A.copy(head).applyMatrix4(rig.matrixWorld)); };
     if (dialog && !asked) { viewYaw = facing; put(puzzle.root, viewYaw, 0, -0.12, 1); } asked = dialog; puzzle.update(dt); // it stays where it opened, so he can look around it
     viewYaw = near(viewYaw, facing, 3); panels.view.visible = !menu && !setup && !dialog && !h.hidden; low += ((aiming && held ? -0.78 : -0.55) - low) * k(6); put(panels.view, viewYaw, 0, low, 1.15); // out of the way of the sights

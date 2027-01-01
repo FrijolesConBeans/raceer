@@ -47,6 +47,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color:
 #purse { position: absolute; left: 24px; bottom: 100px; display: grid; justify-items: start; gap: 2px; } #purse[hidden] { display: none; } #purse b { font-size: 26px; line-height: 1.1; color: #f0cf72; } #purse em { font-style: normal; font-size: 13px; color: var(--q); }
 #purse div { display: flex; gap: 6px; margin-top: 4px; } #purse .chip { display: flex; align-items: center; gap: 4px; } #purse img { display: block; width: 26px; height: 26px; } #purse i { font-style: normal; font-size: 14px; }
 .thumbs #purse { left: 16px; top: 34px; bottom: auto; } .thumbs #purse em:nth-of-type(n+4) { display: none; } /* the bag and gear buttons sit where it would be */
+/* Zombies: the corner map, and the whole floor over the middle when it is opened */
+#mini { position: absolute; right: 24px; top: 44px; width: 190px; height: 190px; } #floor { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(1100px, 100vw - 32px, 192vh); aspect-ratio: 2; } :is(#mini, #floor)[hidden] { display: none; }
+.thumbs :is(#mini, #floor) { pointer-events: auto; touch-action: none; } .thumbs #mini { right: auto; left: 12px; top: 34px; width: 104px; height: 104px; } .thumbs:has(#mini:not([hidden])) #purse { left: 124px; }
+body:has(#floor:not([hidden])) :is(#touch button, #arms, #dot, #event, #goal, #prompt, #purse, #mini, #vital) { visibility: hidden; } body:has(:is(#inv, #bench, #wardrobe, #shop):not([hidden])) #mini { visibility: hidden; }
 #event { position: absolute; left: 50%; bottom: 29%; translate: -50%; width: max-content; max-width: min(520px, 100vw - 32px); transition: opacity .5s; text-wrap: balance; } #event.gone { opacity: 0; }
 
 #vital { position: absolute; left: 24px; bottom: 24px; display: grid; gap: 12px; justify-items: start; text-align: left; }
