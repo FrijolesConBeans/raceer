@@ -1,5 +1,6 @@
 import { Room, type Client } from "colyseus";
 import { Game } from "../shared/match.ts";
+import { tryCode } from "./code.ts";
 import type { Match } from "../shared/state.ts";
 import { NET, TICK } from "../shared/tuning.ts";
 
@@ -22,11 +23,11 @@ export class BelowRoom extends Room<{ state: Match }> {
   private game = new Game((ev) => {
     // What the echo shows is for the monster's eyes only
     if (ev.e === "say") { for (const c of this.clients) if (!this.state.players.get(c.sessionId)?.monster) c.send("e", ev, { afterNextPatch: true }); }
-    else if (ev.e === "echo" || ev.e === "ping" || ev.e === "order") this.clients.getById(ev.id)?.send("e", ev, { afterNextPatch: true });
+    else if (ev.e === "echo" || ev.e === "ping" || ev.e === "order" || ev.e === "spook") this.clients.getById(ev.id)?.send("e", ev, { afterNextPatch: true });
     else this.broadcast("e", ev, { afterNextPatch: true });
   });
   state = this.game.state;
-  private carry = 0; private load = { ticks: 0, ms: 0, worst: 0, lost: 0 };
+  private admins = new Set<string>(); private carry = 0; private load = { ticks: 0, ms: 0, worst: 0, lost: 0 };
 
   async onCreate() {
     this.roomId = newCode();
@@ -46,6 +47,9 @@ export class BelowRoom extends Room<{ state: Match }> {
     this.onMessage("look", (c: Client, look: unknown) => this.game.dress(c.sessionId, look));
     this.onMessage("act", (c: Client, msg: unknown) => this.game.act(c.sessionId, msg));
     this.onMessage("solve", (c: Client, turns: unknown) => this.game.solve(c.sessionId, turns));
+    // The admin panel: the code opens it for this person in this room, and only they hear back
+    this.onMessage("admin", (c: Client, code: unknown) => { const how = tryCode(code); if (how === "ok") this.admins.add(c.sessionId); c.send("admin", { open: how === "ok", said: how }); });
+    this.onMessage("boss", (c: Client, msg: unknown) => { if (this.admins.has(c.sessionId)) c.send("admin", { open: true, said: this.game.admin.act(c.sessionId, msg) }); });
     this.setSimulationInterval((ms) => {
       this.load.lost += Math.max(0, this.carry + ms - 250); this.carry = Math.min(this.carry + ms, 250);
       while (this.carry >= 1000 / TICK) { this.carry -= 1000 / TICK; const t = performance.now(); this.game.tick(); const took = performance.now() - t, l = this.load; l.ticks++; l.ms += took; l.worst = Math.max(l.worst, took); }
@@ -67,6 +71,6 @@ export class BelowRoom extends Room<{ state: Match }> {
     const p = this.state.players.get(client.sessionId);
     if (p) p.connected = true;
   }
-  onLeave(client: Client) { this.game.leave(client.sessionId); }
+  onLeave(client: Client) { this.admins.delete(client.sessionId); this.game.leave(client.sessionId); }
   onDispose() { taken.delete(this.roomId); }
 }

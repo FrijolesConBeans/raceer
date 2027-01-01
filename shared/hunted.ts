@@ -45,7 +45,7 @@ export class Hunted {
   protected toPanel: Int16Array | null = null; protected toPeople: Int16Array | null = null; protected fresh = 0; protected walls = ""; protected closed = new Uint8Array(0); protected no = new Set<Point>();
   constructor(protected g: Game) {}
   /** The person playing the Alpha, "" when the computer does. He is loose from the start, and then there is no giant. */
-  rage: number = 1; protected led = ""; private told_ = 0; private pinged = new Map<string, number>();
+  rage: number = 1; led = ""; private told_ = 0; private pinged = new Map<string, number>();
   protected get huge() { return this.g.state.giant && !this.led; }
   /** An order off his map: "go:x:y:z", "me", "computer" or "free", with ":half" behind it for only half of them. */
   order(id: string, p: Player, what: unknown) {
@@ -273,6 +273,16 @@ export class Hunted {
   open(_p: Player, _door: number) {}
   plank(_id: string, _door: number) { return false; }
 
+  // ---- for the admin panel
+  /** Someone becomes the Alpha in the middle of a round, or stops ("") being him. */
+  lead(id: string) { this.led = id; this.rage = id ? ALPHA.tough : 1; }
+  clear() { this.owed.length = 0; for (const [id, c] of this.minds) { c.rose = true; c.rise = 0; if (c.hp > 0) this.hurt(`pawn:${id}`, 1e6, ""); } }
+  /** On to the next thing. */
+  skip(): string {
+    const m = this.g.state, s = Math.min(m.done, HUNTED.sites.length - 1) * 2; if (m.stage === "power" || m.stage === "hack") { const n = m.stage === "power" ? s : s + 1; m.terminals[n].state = "done"; m.terminals[n].user = ""; this.solved(n); return m.stage === "hack" ? "Power is on" : "Hacked. It's sending"; }
+    if (m.stage === "upload" || m.stage === "repair") { m.stage = "upload"; this.waves.length = 0; this.sent = 100; return "Sent"; } if (m.stage === "quiet") { this.left = 0; return "Alarm on"; }
+    if (m.stage === "escape") { if (!m.lift) { this.call(); this.lift = 1; return "The elevator is here"; } this.lift = 0; return "The elevator moves on"; } return "Nothing to skip";
+  }
   /** Someone made a noise. Wanderers go and look. */
   hear(at: Point, radius: number) {
     // What the Alpha's map shows of a noise: the 6 m square it came from, never more, and not his own

@@ -93,6 +93,8 @@ const rules = () => class Horde extends Hunted {
     if (r >= 15 && r % 10 === 5 && !m.players.has("computer")) { this.alpha(); this.beast = true; }
     g.emit({ e: "round", n: r, kind: one });
   }
+  override clear() { super.clear(); this.coming.length = 0; }
+  override skip() { if (this.g.state.stage === "break") this.wait = 0; else { this.due.length = 0; this.clear(); } return "Next round"; }
   private over() {
     const { g } = this, m = g.state; m.stage = "break"; this.wait = Z.rest; g.emit({ e: "round", n: 0, kind: "" });
     if (special(m.round)) this.boost("", "ammo");

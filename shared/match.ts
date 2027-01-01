@@ -11,8 +11,9 @@ import { computers, lootRound } from "./loot.ts";
 import { DUELS, MAPS, placeOf, world } from "./maps/index.ts";
 import { checkPuzzle, makeBreakers } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
-import { AIM, FIRE, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
+import { AIM, FIRE, FLY, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
+import { Admin, FORMS } from "./admin.ts";
 import { AMMO, AMMO_KINDS, fitted, keyFor, PARTS, PART_SLOTS, WEAPONS, type Weapon, GEAR } from "./items.ts";
 import { ALPHA, BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level, CREW, ZOMBIES } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
@@ -27,6 +28,7 @@ export type Seat = {
   push: number; door: number; // how long the monster has been shoving which door
   // Hiding: the last tick a monster saw them, whether it saw them go in, and where they got in from
   seenAt: number; spotted: boolean; from: Point; sneak: number; sneakWait: number; work: number; hackLeft: number; hackTime: number; strode: number; leapHit: boolean;
+  grabs: boolean; // in a headset: things are taken by hand, and the Use button leaves them alone
   bring: string; // Hunted: a gun from what they saved, "kind|parts"
   bot: Bot | null; mate: Mate | null; // the computer monster, or a computer looter
 };
@@ -49,10 +51,11 @@ export function envFor(m: Match, p: { monster: boolean }): Env {
   return e;
 }
 /** envFor, plus whatever is slowing this player on this input. The browser must use the same to predict. */
-export function moveEnv(m: Match, p: Player, i: Input): Env {
+export function moveEnv(m: Match, p: Player, i: Input): Env { const e = walkEnv(m, p, i); if (m.free.size) for (const [id, q] of m.players) if (q === p && m.free.has(id)) return { ...e, fly: true }; return e; }
+function walkEnv(m: Match, p: Player, i: Input): Env {
   const env = envFor(m, p);
   if (p.hidden >= 0 || p.stunned || p.vanished) return { ...env, slow: 0, leap: "ambush" };
-  if (p.monster) return { ...env, leap: p.kit.split(",")[0] as Env["leap"] };
+  if (p.monster) { let k = 1; if (m.forms.size) for (const [id, f] of m.forms) if (m.players.get(id) === p) k = FORMS[f]?.speed ?? 1; return { ...env, leap: p.kit.split(",")[0] as Env["leap"], ...(k === 1 ? {} : { slow: k }) }; }
   if (m.mode === "zombies" && m.phase === "play") { const e = moveHuman(env, p, i); return { ...e, shut: [...env.shut!, ...holesOf(env.world)], slow: (e.slow ?? 1) * (p.status === "up" && hasPerk(m, p, "feet") ? 1.14 : 1) }; } // nobody climbs out through the boards
   if (p.winded || p.zapped) return { ...moveHuman(env, p, i), winded: !!p.winded, dark: !!p.zapped };
   return moveHuman(env, p, i);
@@ -79,7 +82,8 @@ export type Use = { kind: "item"; id: string } | { kind: "terminal"; spot: numbe
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 
 /** What pressing "use" would do from here. The browser shows the same answer as the prompt. */
-export function usable(m: Match, p: Player): Use | null {
+/** What the Use button would do here. items: false for someone in a headset, who takes things with his hands. */
+export function usable(m: Match, p: Player, items = true): Use | null {
   if (m.phase === "results" || p.status !== "up") return null;
   const { def } = world(placeOf(m)), fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
   const near = (x: number, z: number, reach: number) => { const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); return d > reach ? Infinity : d < 0.7 ? d : (dx * fx + dz * fz) / d < 0.35 ? Infinity : d; };
@@ -99,7 +103,7 @@ export function usable(m: Match, p: Player): Use | null {
   if (hall) for (const [kind, { at }] of [["look", hall.table], ["shop", hall.shop]] as const) if (Math.hypot(p.x - at[0], p.z - at[2]) < ROUND.reach + (kind === "shop" ? 0.5 : 0) && near(at[0], at[2], ROUND.reach + 0.5) < Infinity) return { kind };
   let best: Use | null = null, far = Infinity;
   const eye = eyeOf(p), shut = shutDoors(m); // nothing is reached through a shut door
-  m.items.forEach((i, id) => { if (i.kind.startsWith("boost:")) return; const d = near(i.x, i.z, ROUND.reach); if (d < far && Math.abs(i.y - p.y) < 1.9 && !shut.some((s) => enters(s, eye, { x: i.x, y: i.y + 0.1, z: i.z }) >= 0)) { far = d; best = { kind: "item", id }; } });
+  if (items) m.items.forEach((i, id) => { if (i.kind.startsWith("boost:")) return; const d = near(i.x, i.z, ROUND.reach); if (d < far && Math.abs(i.y - p.y) < 1.9 && !shut.some((s) => enters(s, eye, { x: i.x, y: i.y + 0.1, z: i.z }) >= 0)) { far = d; best = { kind: "item", id }; } });
   m.terminals.forEach((t, spot) => { const s = def.terminals[t.spot]; const d = near(s.at[0], s.at[2], ROUND.reach) - (t.kind ? 1.2 : 0); /* Hunted: the job comes before whatever lies around it */ if (d < far && Math.abs(s.at[1] - 1.45 - p.y) < 1.9 && (t.state === "locked" || t.state === "broken")) { far = d; best = { kind: t.state === "broken" ? "repair" : "terminal", spot }; } });
   m.players.forEach((q, id) => { if (q === p || q.status !== "down") return; const d = near(q.x, q.z, ROUND.reach); if (d < far && Math.abs(q.y - p.y) < 1.9) { far = d; best = { kind: "save", id }; } });
   if (!hall) def.hides.forEach((h, hide) => { const d = near(h.at[0], h.at[2], HIDE.reach); if (d < far && Math.abs(h.at[1] - p.y) < 1.5 && ![...m.players.values()].some((q) => q.hidden === hide)) { far = d; best = { kind: "hide", hide }; } });
@@ -152,6 +156,7 @@ export class Game {
   readonly rnd: () => number;
 
   hunted: Hunted | null = null;
+  readonly admin = new Admin(this);
   fast = 1; // for tests and development: Hunted's clocks run this many times faster
   constructor(readonly emit: (ev: GameEvent) => void = () => {}, seed = (Math.random() * 2 ** 31) | 0) {
     this.rnd = random(seed);
@@ -214,7 +219,7 @@ export class Game {
     const p = new Player(), used = [...this.state.players.values()].map((q) => q.name);
     let n = 1; while (used.includes(`Player ${n}`)) n++;
     p.name = name || `Player ${n}`; p.kit = KIT; p.connected = true; p.bot = !!bot; p.ready = false; p.seq = 0;
-    this.seats.set(id, { queue: [], budget: 0, last: 0, held: 0, past: [], hp: 0, shield: 0, calm: 99, wait: 0, reload: 0, bleed: 0, saves: 0, disrupt: 0, grip: 0, vanish: 0, winded: 0, zapped: 0, stun: 0, resist: 0, push: 0, door: -1, seenAt: -1e9, spotted: false, from: { x: 0, y: 0, z: 0 }, sneak: 0, sneakWait: 0, work: 0, hackLeft: 0, hackTime: 0, strode: 0, leapHit: false, bring: "", bot, mate: null });
+    this.seats.set(id, { queue: [], budget: 0, grabs: false, last: 0, held: 0, past: [], hp: 0, shield: 0, calm: 99, wait: 0, reload: 0, bleed: 0, saves: 0, disrupt: 0, grip: 0, vanish: 0, winded: 0, zapped: 0, stun: 0, resist: 0, push: 0, door: -1, seenAt: -1e9, spotted: false, from: { x: 0, y: 0, z: 0 }, sneak: 0, sneakWait: 0, work: 0, hackLeft: 0, hackTime: 0, strode: 0, leapHit: false, bring: "", bot, mate: null });
     this.place(p, id, this.world.def.spawns[Math.min(this.state.players.size, 7)], false);
     // Someone who arrives mid-round watches until the next one
     if (this.state.phase !== "lobby" && !bot) p.status = "dead";
@@ -223,7 +228,7 @@ export class Game {
   }
 
   leave(id: string) {
-    const p = this.state.players.get(id); if (!p) return;
+    const p = this.state.players.get(id); if (!p) return; if (this.admin.kept.has(id)) this.admin.back(id); this.state.free.delete(id); this.admin.safe.delete(id);
     if (this.state.phase === "play" && p.monster && p.status === "up") {
       // The hunt goes on: the computer takes over
       p.bot = true; p.name = "The computer"; p.connected = true; this.seats.get(id)!.bot = new Bot(this.rnd, this.state.level as Level); return;
@@ -287,13 +292,15 @@ export class Game {
   act(id: string, msg: unknown) {
     const p = this.state.players.get(id), seat = this.seats.get(id);
     if (p?.monster && this.hunted && this.state.phase === "play" && msg && typeof msg === "object" && (msg as { do?: unknown }).do === "order") return this.hunted.order(id, p, (msg as { what?: unknown }).what);
+    if (seat && msg && typeof msg === "object" && (msg as { do?: unknown }).do === "headset") { seat.grabs = (msg as { what?: unknown }).what === "on"; return; }
     if (!p || !seat || this.state.phase === "results" || p.monster || p.status !== "up" || !msg || typeof msg !== "object") return;
     const { do: verb, what } = msg as { do?: unknown; what?: unknown };
     if (typeof what !== "string") return;
-    if (this.state.phase === "lobby" && !["hands", "fit", "strip"].includes(verb as string)) return;
+    if (this.state.phase === "lobby" && !["hands", "fit", "strip", "grab"].includes(verb as string)) return;
     if (verb === "hands" && (what === "" || ((what === "primary" || what === "secondary") && p[what]))) this.hold(p, seat, what);
     else if (verb === "gear" && gear(p).has(what)) p.chosen = what;
     else if (verb === "drop") { const x = this.without(p, seat, what); if (x) this.scatter(p, x, 0); }
+    else if (verb === "grab") this.grab(id, p, seat, what);
     else if (verb === "give") this.give(id, p, seat, what);
     else if ((verb === "fit" || verb === "strip") && p.using[0] === "b") this.workbench(p, verb, what);
     else if (verb === "heal" && (what === "bandage" || what === "medkit")) this.heal(p, seat, what);
@@ -384,7 +391,7 @@ export class Game {
     else if (computerHunts(m)) { hunter = "computer"; this.join(hunter, "The computer", new Bot(this.rnd, m.level as Level)); }
     else if (m.hostHunts) hunter = m.host;
     else { const real = ids.filter((i) => !m.players.get(i)!.bot), pool = real.filter((i) => i !== this.lastMonster || real.length === 1); hunter = pool[Math.floor(this.rnd() * pool.length)]; }
-    this.lastMonster = hunter; this.alone = 0; this.askedAt.clear(); for (const s of this.seats.values()) s.mate?.fresh();
+    this.admin.reset(); this.lastMonster = hunter; this.alone = 0; this.askedAt.clear(); for (const s of this.seats.values()) s.mate?.fresh();
     let n = 0; const humans = m.players.size - (hunter ? 1 : 0), { def } = this.world;
     m.players.forEach((p, id) => {
       p.ready = false;
@@ -425,7 +432,7 @@ export class Game {
   }
 
   private reset() {
-    const m = this.state; m.phase = "lobby";
+    const m = this.state; m.phase = "lobby"; this.admin.reset();
     for (const [id, p] of [...m.players]) if (p.bot && !this.seats.get(id)?.mate) { m.players.delete(id); this.seats.delete(id); }
     let n = 0; m.players.forEach((p, id) => { this.place(p, id, this.world.def.spawns[n++], false); p.ready = false; });
     m.terminals.clear(); m.items.clear(); this.clearDevices(); m.pawns.clear(); Object.assign(m, NOTHING); this.wipe(); this.hunted = null; this.hall(); this.pickHost(); this.fill();
@@ -447,7 +454,7 @@ export class Game {
     if (p.status === "down" || p.stunned || p.vanished) return;
 
     // Footsteps carry: running is loud, crouching is silent
-    if (!p.monster) { seat.strode += Math.hypot(p.x - x, p.z - z); if (seat.strode > SOUND.stride) { seat.strode = 0; if (!p.crouch) this.noise(p, p.sprint ? 15 : 7); } }
+    if (!p.monster && !(i.buttons & FLY && m.free.has(id))) { seat.strode += Math.hypot(p.x - x, p.z - z); if (seat.strode > SOUND.stride) { seat.strode = 0; if (!p.crouch) this.noise(p, p.sprint ? 15 : 7); } }
 
     // Walking off breaks off anything but a bandage; so does pressing a button for something else
     const off = p.using && ((p.using !== "h:bandage" && Math.hypot(i.mx, i.mz) > 0.3) || (p.using[0] === "t" && pressed & USE) || (p.using[0] === "h" && pressed & (FIRE | USE | SWAP)) || ("rxw".includes(p.using[0]) && !(i.buttons & USE)) || ((p.using[0] === "d" || p.using[0] === "b" || p.using[0] === "l") && pressed & USE));
@@ -458,7 +465,7 @@ export class Game {
   private survive(id: string, p: Player, seat: Seat, i: Input, pressed: number) {
     const m = this.state;
     if (pressed & USE && !p.using) {
-      const u = usable(m, p);
+      const u = usable(m, p, !seat.grabs);
       if (u?.kind === "start") return this.go(id);
       if (u?.kind === "map") { const l = m.mode === "duel" ? DUELS : MAPS; return this.setMap(l[(l.findIndex((x) => x.id === m.map) + 1) % l.length].id); }
       if (u?.kind === "level") return this.setLevel(nextLevel(m.level));
@@ -726,6 +733,11 @@ export class Game {
     p[slot] = kind; p[partsKey(slot)] = ""; p.mags[gunSlot(slot)] = magazine; p.hands = ""; this.stock(p); this.hold(p, seat, slot);
     this.emit({ e: "take", id, kind, at: [item.x, item.y, item.z] });
   }
+  /** In a headset: a hand closes on something, or points at it from a step away. Never through a wall or a shut door. */
+  private grab(id: string, p: Player, seat: Seat, key: string) {
+    const i = this.state.items.get(key); if (!i || i.kind.startsWith("boost:") || p.hidden >= 0 || Math.hypot(i.x - p.x, i.z - p.z) > ROUND.grab || Math.abs(i.y - p.y) > 2.2 || this.see(eyeOf(p), { x: i.x, y: i.y + 0.12, z: i.z }) < 0.97) return;
+    if (this.state.phase === "lobby") { if (WEAPONS[i.kind]) this.borrow(id, p, seat, key); } else this.take(id, p, key);
+  }
   private take(id: string, p: Player, key: string) {
     const item = this.state.items.get(key)!, { kind } = item, got = add(p, kind, item.n, item.parts);
     if (!got) return;
@@ -788,7 +800,7 @@ export class Game {
       this.emit({ e: "swing", id, hit: !!v });
       if (v) this.hurt(v, damage, id); else this.batter(p, damage);
     }
-    const u = i.buttons & USE ? usable(m, p) : null;
+    const u = i.buttons & USE ? usable(m, p, !seat.grabs) : null;
     if (u?.kind === "search" && pressed & USE && seat.wait <= 0) {
       seat.wait = MONSTER.missCooldown;
       m.players.forEach((q, other) => { if (q.hidden === u.hide && alive(q)) this.drag(other, id); });
@@ -870,6 +882,7 @@ export class Game {
   }
 
   hurt(id: string, amount: number, by: string) {
+    const safe = this.admin.safe.get(id); if (safe === "full") return;
     const p = this.state.players.get(id)!, seat = this.seats.get(id)!;
     if (p.status === "down") return this.die(id, p); // only the monster reaches someone on the floor
     if (this.seats.get(by)?.bot) amount = Math.round(amount * LEVELS[this.state.level as Level].hit);
@@ -877,7 +890,7 @@ export class Game {
     const soak = Math.min(seat.shield, amount); seat.shield -= soak;
     // A vest takes it first, and is gone at nothing
     const armour = Math.min(p.vest, amount - soak); if (armour) { p.vest = Math.floor(p.vest - armour); if (!p.vest) p.vestMax = 0; }
-    seat.hp -= amount - soak - armour;
+    seat.hp -= amount - soak - armour; if (safe) seat.hp = Math.max(seat.hp, Math.ceil(p.maxHp * 0.12)); // only looks like it hurts
     p.hp = Math.max(0, Math.ceil(seat.hp));
     if (p.monster) { seat.work = 0; p.progress = 0; p.using = ""; const from = this.state.players.get(by); if (from) { seat.bot?.hear(from, 1); seat.bot?.shot(amount, from); } } else this.stopUsing(p, id);
     this.emit({ e: "hurt", id, by });
@@ -892,6 +905,7 @@ export class Game {
   /** Out of the building with everything they carry. */
   away(id: string, p: Player) { p.status = "out"; p.banked = p.bagValue; this.stopUsing(p, id); this.emit({ e: "out", id }); }
   die(id: string, p: Player) {
+    if (this.admin.safe.has(id)) return; if (p.monster && this.admin.kept.has(id)) return void this.admin.back(id); // borrowed, not his own death
     const m = this.state; if (p.hidden >= 0) this.unhide(id, p); this.seats.get(id)!.hp = 0; p.hp = 0; p.bleed = 0; p.status = "dead"; this.stopUsing(p, id);
     if (p.monster) {
       m.monsterDead = true;
@@ -961,7 +975,7 @@ export class Game {
       m.players.forEach((q, id) => { if (!q.monster && alive(q) && this.canSee(hunter, q)) this.seats.get(id)!.seenAt = m.tick; });
     });
     for (const [spot, left] of this.jams) { const n = left - DT, t = m.terminals[spot]; if (n <= 0) { this.jams.delete(spot); if (t?.state === "jammed") { t.state = "locked"; t.left = 0; } } else { this.jams.set(spot, n); if (t) t.left = Math.ceil(n); } }
-    if (this.hunted) this.hunted.tick();
+    if (this.hunted) this.hunted.tick(); this.admin.tick(DT);
     if (m.vault === "closing") {
       this.vaultTime -= DT; m.vaultLeft = Math.max(0, Math.ceil(this.vaultTime));
       if (this.vaultTime <= 0) { m.vault = "sealed"; m.vaultLeft = 0; this.emit({ e: "vaultSealed" }); m.players.forEach((p, id) => { if (alive(p) && !p.monster && inside(this.world.def.vaultArea, p)) this.die(id, p); }); this.freeMonster(); }
@@ -971,6 +985,7 @@ export class Game {
     let up = 0;
     m.players.forEach((p, id) => {
       if (p.status === "down" && this.hunted && aboard(m, this.world.def.exitAreas, p)) up++; // someone carried onto the elevator still gets out
+      if (this.admin.kept.has(id)) up++; // he will be one of the people again
       if (p.monster || p.status !== "up") return;
       if (m.exits === "open" && this.world.def.exitAreas.some((a) => inside(a, p))) this.away(id, p); else up++;
     });
@@ -979,8 +994,12 @@ export class Game {
     let real = 0, still = 0; m.players.forEach((p) => { if (!p.bot) { real++; if (alive(p)) still++; } });
     this.alone = real && !still ? this.alone + DT : 0; if (this.alone > (m.mode === "zombies" ? ZOMBIES.quiet : ROUND.botsOnly)) up = 0; if (!up && m.mode === "zombies") m.players.forEach((p) => { if (p.status === "down") up++; }); // second wind
     if (m.mode === "duel") up = this.hunted!.ended ? 0 : 1;
-    if (!up) { m.phase = "results"; this.results = ROUND.results; m.resultsLeft = ROUND.results; m.lockLeft = 0; m.vaultLeft = 0; this.emit({ e: "results" }); }
+    if (!up) this.finishRound();
   }
+  finishRound() { const m = this.state; m.phase = "results"; this.results = ROUND.results; m.resultsLeft = ROUND.results; m.lockLeft = 0; m.vaultLeft = 0; this.emit({ e: "results" }); }
+  /** Heist: as if every computer were done. */
+  unlockAll() { const m = this.state; m.players.forEach((p, id) => { if (p.using[0] === "t") this.stopUsing(p, id); }); m.terminals.forEach((t) => { t.state = "done"; t.user = ""; t.left = 0; }); m.done = m.terminals.length; m.exits = "open"; m.vault = "open"; this.lock = 0; m.lockLeft = 0; this.emit({ e: "allDone" }); }
+  shutNow() { return shutDoors(this.state); }
   private seal() { this.state.exits = "sealed"; this.lock = ROUND.lockdown; this.state.lockLeft = ROUND.lockdown; this.emit({ e: "exitsSealed" }); }
   /** The monster shut in the vault would end the round for everyone, so it gets out in front of the door. */
   private freeMonster() { this.state.players.forEach((p) => { if (p.monster && inside(this.world.def.vaultArea, p)) { const [x0, x1, z0, z1] = this.world.def.vaultArea, [gx, , gz] = this.world.def.gates.vault.c; p.x = gx + (gx - (x0 + x1) / 2 > 0 ? 1.4 : -1.4) * (this.world.def.gates.vault.s[0] < this.world.def.gates.vault.s[2] ? 1 : 0); p.z = gz + (gz - (z0 + z1) / 2 > 0 ? 1.4 : -1.4) * (this.world.def.gates.vault.s[0] < this.world.def.gates.vault.s[2] ? 0 : 1); p.vx = p.vz = 0; } }); }

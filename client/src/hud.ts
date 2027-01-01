@@ -40,7 +40,7 @@ export const chosenGear = (me: Player, told = "") => { const l = gearOf(me); ret
 export function nextGear(me: Player) { const l = gearOf(me), i = l.findIndex((g) => g.kind === chosenGear(me)); picked = l[(i + 1) % (l.length || 1)]?.kind ?? ""; return picked; }
 
 // Touch buttons carry drawings; their names are in aria-label for screen readers
-for (const [id, name] of [["t-fire", "fire"], ["t-aim", "aim"], ["t-reload", "reload"], ["t-swap", "swap"], ["t-use", "use"], ["t-bag", "bag"], ["t-heal", "medkit"], ["t-gear", "flash"], ["t-crouch", "crouch"], ["t-light", "light"], ["t-menu", "menu"], ["t-lunge", "lunge"], ["t-sneak2", "mute"], ["t-sneak", "mute"], ["t-fly", "fly"]]) { const b = document.getElementById(id); if (b) b.innerHTML = icon(name); }
+for (const [id, name] of [["t-fire", "fire"], ["t-aim", "aim"], ["t-reload", "reload"], ["t-swap", "swap"], ["t-use", "use"], ["t-bag", "bag"], ["t-admin", "crown"], ["t-heal", "medkit"], ["t-gear", "flash"], ["t-crouch", "crouch"], ["t-light", "light"], ["t-menu", "menu"], ["t-lunge", "lunge"], ["t-sneak2", "mute"], ["t-sneak", "mute"], ["t-fly", "fly"]]) { const b = document.getElementById(id); if (b) b.innerHTML = icon(name); }
 
 /** A number with its drawing and a thin bar. */
 function meter(id: string, name: string, n: number, max: number, what: string, low: boolean) {

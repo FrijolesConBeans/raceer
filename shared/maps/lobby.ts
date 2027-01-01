@@ -27,6 +27,6 @@ export function lobby(): MapDef {
     for (let i = 0; i < 8; i++) guns.push([x0 + ((i + 0.5) * n * w) / 8, h, z]);
   } });
   map.props.push(...map_.map(([x, z]) => ({ kind: "sign:green:Shop", at: [x, 2.35, z] as Spot, yaw: -Math.PI / 2 })));
-  return { ...map, hall: { guns, shop: { at: shop, yaw: -Math.PI / 2 }, map: { at: [wall[0] - 3, 1.75, wall[2]], yaw: 0 }, level: { at: [wall[0] + 3, 1.75, wall[2]], yaw: 0 }, start: { at: [wall[0], 1.75, wall[2]], yaw: 0 }, mirror: { at: glass, yaw: Math.PI / 2 }, table: { at: table, yaw: Math.PI / 2 } } };
+  return { ...map, hall: { guns, shop: { at: shop, yaw: -Math.PI / 2 }, map: { at: [wall[0] - 3, 1.75, wall[2]], yaw: 0 }, level: { at: [wall[0] + 3, 1.75, wall[2]], yaw: 0 }, start: { at: [wall[0], 1.75, wall[2]], yaw: 0 }, mirror: { at: glass, yaw: Math.PI / 2 }, table: { at: table, yaw: Math.PI / 2 }, pad: { at: [glass[0] + 0.02, 1.4, glass[2] - 1.75], yaw: Math.PI / 2 } } };
 }
 export { STOREY };

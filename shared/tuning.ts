@@ -142,6 +142,7 @@ export const ROUND = {
   breakExits: 12, breakVault: 8, // seconds of uninterrupted sabotage
   results: 25, botsOnly: 40, // seconds a round goes on once no real person is in it
   reach: 2.1, // how close you must be to use something
+  grab: 2.9, // and to take something by hand in a headset
   hackSeconds: 45, // too slow counts as a mistake
   jam: 5,
   minHack: 2, // nobody honestly solves one faster

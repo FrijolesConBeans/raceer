@@ -6,9 +6,9 @@ export const look = { yaw: 0, pitch: 0, slow: 1, speed: 1, invert: false };
 /** Aim assist for the controller, worked out in main.ts each frame. slow: 1 is normal look speed. yaw, pitch: how far off the target is. pull: 0 to 1, how hard it helps. */
 export const assist = { slow: 1, yaw: 0, pitch: 0, pull: 0 };
 /** Set by main.ts: the monster uses some of the same buttons for other things. ready: there is something to use, so X on a controller won't reload. */
-export const role = { hunter: false, ready: false, looking: false };
+export const role = { hunter: false, ready: false, looking: false, boss: false }; // boss: the admin panel is unlocked
 export const toggles = { crouch: false, light: true, fly: false };
-export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "back" | "fly" | "sound" | "sneak" | "bag" | "drop" | "slot1" | "slot2" | "slot0" | "gear" | "map";
+export type Action = "menu" | "up" | "down" | "left" | "right" | "accept" | "back" | "fly" | "sound" | "sneak" | "bag" | "drop" | "slot1" | "slot2" | "slot0" | "gear" | "map" | "admin";
 
 const SETTINGS = { mouse: 0.0022, touch: 0.005, stickX: 3.4, stickY: 2.3, beam: 1100, deadzone: 0.16 };
 const keys = new Set<string>();
@@ -17,6 +17,8 @@ const pad = { mx: 0, mz: 0, lx: 0, ly: 0, sprint: false, buttons: 0 };
 let mouse = 0, thumbs = 0, pulse = 0;
 const touch = { mx: 0, mz: 0, sprint: false };
 let held: boolean[] = [];
+/** B twice, fast: the admin panel (Gus). */
+let bAt = -1e9; const twice = () => { const t = performance.now(), yes = t - bAt < 350; bAt = yes ? -1e9 : t; return yes; };
 let sprintToggle = false, sights = false; // sights: aiming on a touch screen is a tap on, tap off
 /** Stops aiming on touch, for when the gun goes away. */
 export const lower = () => { if (sights) { sights = false; document.getElementById("t-aim")?.classList.remove("on"); } };
@@ -35,7 +37,7 @@ export function setup(canvas: HTMLCanvasElement, playing: () => boolean, act: (a
     if (e.code === "Tab" || e.code === "KeyI") { if (act("bag")) e.preventDefault(); }
     if (!playing()) { const a = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", KeyE: "accept", KeyX: "drop" } as Record<string, Action>)[e.code]; if (a && bagOpen()) { act(a); e.preventDefault(); } return; }
     keys.add(e.code);
-    if (e.code === "KeyM") act("map");
+    if (e.code === "KeyM") act("map"); if (e.code === "Backquote" || (e.code === "KeyB" && twice())) act("admin");
     if (e.code === "KeyC") toggles.crouch = !toggles.crouch;
     if (e.code === "KeyF") toggles.light = !toggles.light;
     if (e.code === "KeyV") act("fly");
@@ -120,6 +122,7 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => unknow
   const flick = (g.axes[1] ?? 0) < -0.6 ? -1 : (g.axes[1] ?? 0) > 0.6 ? 1 : 0;
   now[90] = flick < 0; now[91] = flick > 0;
   if (hit(9)) act("menu");
+  else if ((hit(10) && now[11]) || (hit(11) && now[10])) act("admin"); // both sticks pressed in
   else if (!playing) {
     if (hit(12) || hit(90)) act("up");
     if (hit(13) || hit(91)) act("down");
@@ -129,7 +132,7 @@ export function pollPad(dt: number, playing: boolean, act: (a: Action) => unknow
     if (hit(1) || hit(8)) act("back");
     if (hit(2)) act("drop");
   } else {
-    if (hit(1)) { toggles.crouch = !toggles.crouch; sprintToggle = false; }
+    if (hit(1)) { toggles.crouch = !toggles.crouch; sprintToggle = false; if (role.boss && twice()) act("admin"); }
     if (hit(11)) toggles.light = !toggles.light;
     if (hit(8)) act("bag");
     if (hit(5) && !role.hunter) act("gear");

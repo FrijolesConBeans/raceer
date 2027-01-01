@@ -33,6 +33,7 @@ const rules = () => class Duel extends Hunted {
   }
   private fill(p: Player) { for (const s of ["primary", "secondary"] as const) if (p[s]) { const w = fitted(p[s], p[partsKey(s)]); p.mags[gunSlot(s)] = w.magazine; p.ammo[AMMO_KINDS.indexOf(w.ammo)] = AMMO[w.ammo].most; } }
 
+  override skip() { return "Nothing to skip in a 1v1"; }
   override tick() {
     const { g } = this, m = g.state, dt = DT * g.fast; if (this.ended) return; if (m.players.size < 2) { this.ended = true; return; } // the other one left
     for (const [id, n] of this.back) { const p = m.players.get(id); if (!p) this.back.delete(id); else if (n > dt) this.back.set(id, n - dt); else { this.back.delete(id); const s = g.seats.get(id)!; g.place(p, id, g.world.def.spawns[0], false); g.outfit(p, s); this.away(p, id); } }

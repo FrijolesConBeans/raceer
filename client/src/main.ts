@@ -9,6 +9,8 @@ import { BOOSTS, PERKS, DT, DUEL, HUD, HUMAN, HUNTED, PAWNS, MONSTER, NET, POWER
 import * as audio from "./audio.ts";
 import { music, nowPlaying } from "./music.ts";
 import { makeHaunt } from "./haunt.ts";
+import { admin, adminAct, closeAdmin, drawAdmin, isAdminOpen, openAdmin, PAGES, people as adminPeople, saved, WORDS, type Button } from "./admin.ts";
+import { keyAt, makeKeypad, ROOM } from "./keypad.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawMap, noise as loudNoise, onMapTap, toggleMap } from "./minimap.ts";
@@ -82,7 +84,7 @@ const isHunted = () => !!session && session.state.mode !== "heist";
 const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("menu")); $("menu").classList.add("lit"); return b; } catch { return null; } })();
 /** Set while the game is in a headset. `putting`: the headset is being put on, so the flat picture waits. */
 let vr: VR | null = null, putting = false, canVR = false;
-const playing = () => mode !== "none" && !menu && !isPuzzleOpen() && !isInventoryOpen() && !isBenchOpen() && !isWardrobeOpen() && !isShopOpen() && !isOrdersOpen();
+const playing = () => mode !== "none" && !menu && !isPuzzleOpen() && !isInventoryOpen() && !isBenchOpen() && !isWardrobeOpen() && !isShopOpen() && !isOrdersOpen() && !isAdminOpen();
 const me = () => session?.me ?? null;
 const phase = () => session?.state.phase ?? "";
 /** Guns work in a round and in the hall before it. */
@@ -129,7 +131,7 @@ $("vrbtn").onclick = async () => {
     vr = await enterVR({
       world, frame: () => frame(performance.now()), ended: () => { const was = vr; vr = null; putting = false; if (was) { flat(); mirrored = null; openMenu(); } },
       me, match: () => session?.state ?? null, map: () => map, host, mode: () => mode, menu: () => menu, dialog: () => (isPuzzleOpen() ? "puzzle" : ""),
-      act, playing, resume, solo: () => $("practice").click(), start: () => $("ready").click(), kit: () => (inMode() === "zombies" || inMode() === "duel" ? kitRows(shopped, inMode() === "duel" ? "hunted" : "zombies") : []), tally: () => { if (session) tally(); }, code: () => (session instanceof Net ? session.code : ""), quit: () => quit(), goal: needed, threat: () => (threat ? { angle: from(threat), text: threat.text } : null), own: (name, loud) => audio.own(name as "dry", loud),
+      act, playing, resume, solo: () => $("practice").click(), start: () => $("ready").click(), kit: () => (inMode() === "zombies" || inMode() === "duel" ? kitRows(shopped, inMode() === "duel" ? "hunted" : "zombies") : []), tally: () => { if (session) tally(); }, code: () => (session instanceof Net ? session.code : ""), quit: () => quit(), goal: needed, pad, admin: { get on() { return admin.on; }, said: () => admin.said, to: () => adminPeople(session!.state, session!.id).find(([id]) => id === admin.to)?.[1] ?? "You", next: () => { const l = adminPeople(session!.state, session!.id); admin.to = l[(l.findIndex(([id]) => id === admin.to) + 1) % l.length][0]; }, pages: PAGES, ask: press }, grab: (id) => doAct("grab", id), named: nameItem, why: () => $("error").textContent ?? "", threat: () => (threat ? { angle: from(threat), text: threat.text } : null), own: (name, loud) => audio.own(name as "dry", loud),
     });
     const { session: worn } = vr, wake = () => { if (worn.visibilityState !== "hidden") audio.pause(false); }; worn.addEventListener("visibilitychange", wake); wake(); // the page itself may count as hidden behind the headset
     mirrored?.remove(); mirrored = null; closeInventory(); closeBench(); closeWardrobe(); climb = drift = 0; fail(""); if (mode !== "none" && menu) resume(); show(); vr.go();
@@ -157,7 +159,7 @@ const openMenu = () => { menu = true; clear(); if (document.pointerLockElement) 
 /** Where a phone allows it, go full screen and hold it sideways. iPhones don't, so they get a message instead. */
 const sideways = () => { if (!isTouch || vr) return; const o = screen.orientation as ScreenOrientation & { lock?: (w: string) => Promise<void> }; document.documentElement.requestFullscreen?.().then(() => o.lock?.("landscape")).catch(() => {}); };
 const resume = () => { menu = false; sideways(); (document.activeElement as HTMLElement | null)?.blur(); show(); if (!vr) lockMouse(canvas); };
-const fail = (t: string) => { $("error").textContent = t; $("error").classList.toggle("wait", t.endsWith("...")); board?.refresh(); };
+const fail = (t: string) => { pad.say(t); $("error").textContent = t; $("error").classList.toggle("wait", t.endsWith("...")); board?.refresh(); };
 const settle = () => { slip.x = slip.y = slip.z = 0; copyBody(before, body); camY = body.y; };
 
 function enter(m: "look" | "play") {
@@ -166,20 +168,21 @@ function enter(m: "look" | "play") {
 }
 function quit(why = "") {
   speechSynthesis?.cancel();
-  const n = session; session = null; mode = "none"; unhaunt(); toggles.fly = false; walker?.stop(); walker = null; strides.clear(); closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); closeShop(); hushAll(); audio.hush(); n?.leave(); wasPhase = "";
+  const n = session; session = null; mode = "none"; unhaunt(); toggles.fly = false; walker?.stop(); walker = null; strides.clear(); closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); closeShop(); closeAdmin(); admin.on = false; admin.said = ""; hushAll(); audio.hush(); n?.leave(); wasPhase = "";
   scatter(); openMenu(); fail(why);
 }
 const hooks = (mine: () => boolean): Hooks => ({
   moved: (x, y, z) => { if (Math.hypot(x, y, z) > 2) return settle(); slip.x += x; slip.y += y; slip.z += z; before.x -= x; before.y -= y; before.z -= z; },
   event: (e) => { if (mine()) happened(e); },
+  admin: (a) => { if (mine()) answered(a); },
   closed: () => { if (mine()) { quit("You were disconnected from the room."); } },
 });
 async function online(code: string | null) {
   if (busy) return; busy = true; fail(code ? "Joining..." : "Opening a room...");
   try {
-    copyBody(body, newBody(spawns()[0]));
-    const n: Net = await Net.open(code, body, hooks(() => session === n));
-    session = n; if (!code) { n.ask("level", chosenLevel()); n.ask("bots", chosenBots()); n.ask("mode", chosenMode()); n.ask("map", chosenMap()); n.ask("giant", chosenGiant()); if (chosenHunt()) n.ask("bot", "host"); } n.ask("kit", kit()); n.ask("bring", picked()); if (myLook()) n.ask("look", myLook()); enter("play"); resume(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
+    const at = session ? newBody([0, 0, 0]) : body; if (!session) copyBody(body, newBody(spawns()[0]));
+    const n: Net = await Net.open(code, at, hooks(() => session === n)); if (session) { quit(); copyBody(body, at); n.body = body; } // from the keypad in the hall: out of his own room only once the other one let him in
+    session = n; vr?.shut(); if (saved()) n.ask("admin", saved()); if (!code) { n.ask("level", chosenLevel()); n.ask("bots", chosenBots()); n.ask("mode", chosenMode()); n.ask("map", chosenMap()); n.ask("giant", chosenGiant()); if (chosenHunt()) n.ask("bot", "host"); } n.ask("kit", kit()); n.ask("bring", picked()); if (myLook()) n.ask("look", myLook()); enter("play"); resume(); pad.clear(); say(code ? "Try a gun while you wait" : "Send an invite from the menu, then start at the board");
   } catch (e) {
     const status = Number((e as { code?: number })?.code ?? 0); // 1006: the page loads but live connections are cut. 520 to 529: the server answered, and said no
     fail(status === 1006 ? "This network is blocking live connections, so online play won't work on it. Play alone still does."
@@ -199,6 +202,20 @@ function land() {
 $("practice").onclick = () => soon({ hunted: "bunker", zombies: "clinic" }[chosenMode()] ?? chosenMap(), () => { copyBody(body, newBody(spawns()[0])); const p: Practice = new Practice(chosenMap(), chosenLevel(), body, hooks(() => session === p), chosenBots(), chosenHunt(), kit(), chosenMode(), () => picked(chosenMode()), chosenGiant()); session = p; enter("play"); resume(); });
 $("solo").onclick = () => soon(chosenMap(), () => { copyBody(body, newBody(spawns()[0])); enter("look"); resume(); });
 $("host").onclick = () => online(null);
+/** The keypad by the mirror, and the one in the headset. Four letters are a room, anything longer the secret code. */
+const pad = makeKeypad((code) => { if (code.length === ROOM) { if (session instanceof Net && session.code === code) return pad.say("You're in this room"); void online(code); } else if (code.length < ROOM) pad.say("Room codes are 4 letters"); else if (session) { pad.say("Checking..."); typed = code.trim(); session.ask("admin", typed); } else pad.say("Start a game first"); }, (k) => audio.own(k === "ok" ? "latch" : "beep", 0.4));
+let typed = "";
+/** The server's word on the code, or on what a button did. */
+function answered(a: { open: boolean; said: string }) {
+  const fresh = a.open && !admin.on; if (a.said in WORDS) { if (a.open && typed) saved(typed); if (a.said === "no" && !typed) saved(null); if (typed) pad.say(WORDS[a.said]); typed = ""; if (fresh) say("Admin is on. Open it with the button, the ` key, or both sticks"); } admin.on = a.open; admin.said = WORDS[a.said] ?? a.said; drawAdmin(); if (!isAdminOpen() && !fresh && !(a.said in WORDS)) say(admin.said);
+}
+const press = (b: Button) => session?.ask("boss", { do: b.do, to: admin.to, what: b.what ?? "" });
+function openBoss() {
+  if (!session || vr || isPuzzleOpen()) return; clear(); if (menu) resume(); openAdmin({ ask: press, unlock: (c) => { typed = c; admin.said = "Checking..."; drawAdmin(); session?.ask("admin", c); }, lock: () => { saved(null); admin.on = false; admin.said = ""; drawAdmin(); closeAdmin(); }, match: () => session?.state ?? null, me: () => session?.id ?? "", closed: () => { clear(); if (!menu) lockMouse(canvas); } }); if (document.pointerLockElement) document.exitPointerLock();
+}
+$("t-admin").onclick = openBoss;
+// Without a keyboard, and without a word about it anywhere: five taps on the title
+let taps = 0, tapped = 0; $("title").addEventListener("pointerdown", () => { const t = performance.now(); taps = t - tapped < 700 ? taps + 1 : 1; tapped = t; if (taps >= 5) { taps = 0; openBoss(); } });
 $("join").onsubmit = (e) => { e.preventDefault(); if (mode !== "none") return; const c = $<HTMLInputElement>("code").value.trim().toUpperCase(); if (c.length === NET.codeLength) online(c); else fail("Room codes are 4 letters."); };
 $("ready").onclick = () => { session?.ask("go", true); resume(); };
 $("resume").onclick = resume;
@@ -230,6 +247,8 @@ function act(a: Action) {
   if (isBenchOpen()) { if (a === "menu" || a === "bag") closeBench(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) benchAct(a as "up"); return; }
   if (isShopOpen()) { if (a === "menu" || a === "bag") closeShop(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) shopAct(a as "up"); return; }
   if (isWardrobeOpen()) { if (a === "menu" || a === "bag") closeWardrobe(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) wardrobeAct(a as "up"); return; }
+  if (isAdminOpen()) { if (a === "menu" || a === "bag" || a === "admin") closeAdmin(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) adminAct(a as "up"); return; }
+  if (a === "admin") return openBoss();
   if (isOrdersOpen()) { if (a === "menu" || a === "bag" || a === "map") closeOrders(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) ordersAct(a as "up"); return; }
   if (a === "map") { if (!command()) toggleMap(); return; }
   if (a === "bag") return bag();
@@ -377,6 +396,7 @@ function happened(e: GameEvent) {
     case "vaultCut": say("Vault power lost. Evacuate now"); break;
     case "vaultSealed": audio.play("door", { x: map.def.gates.vault.c[0], y: 1.3, z: map.def.gates.vault.c[2] }, 2, 60); say("The vault is sealed"); break;
     case "ping": if (mine) loudNoise(e.at); break;
+    case "spook": if (mine) spooked(e.what); break;
     case "order": if (mine) { ordersHeard(e.n); audio.own(e.n > 0 ? "growl" : "fail", 0.35); } break;
     case "kill": if (mine || e.by === s.id) audio.own(e.by === s.id ? "relay" : "hurt", 0.6); say(mine ? (e.by ? `${nameOf(e.by)} got you` : "It got you") : e.by === s.id ? `You got ${nameOf(e.id)}` : e.by ? `${nameOf(e.by)} got ${nameOf(e.id)}` : `It got ${nameOf(e.id)}`); break;
     case "died": { if (duel()) { audio.play("hurt", at(e.id), 1, 30); if (mine) died = performance.now(); break; } if (s.state.mode === "zombies") { audio.play(e.id === "computer" ? "snarl" : "hurt", at(e.id), 0.8, 30); if (e.id === "computer") say("The Alpha is dead"); else if (mine) { died = performance.now(); say(`You're dead. You come back next round if someone lasts`); } else say(`${nameOf(e.id)} is dead until the next round`); break; } const p = s.state.players.get(e.id); audio.play(p?.monster ? "snarl" : "hurt", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
@@ -384,10 +404,19 @@ function happened(e: GameEvent) {
   }
 }
 
+/** A scare someone with the admin panel sent you. */
+function spooked(what: string) {
+  const c = world.camera.position, bx = Math.sin(look.yaw), bz = Math.cos(look.yaw), behind = (d: number, up = -1.4) => ({ x: c.x + bx * d, y: c.y + up, z: c.z + bz * d });
+  if (what === "dark") { darkUntil = performance.now() + 9000; staticUntil = darkUntil; audio.own("relay", 0.9); }
+  else if (what === "steps") [0, 430, 850, 1240, 1600, 1900, 2150].forEach((t, i) => setTimeout(() => audio.play("boot", behind(6 - i * 0.75), 1.3, 20), t));
+  else if (what === "breath") audio.play("breath", behind(0.5, 0), 1.8, 12);
+  else haunt.soon(what as "face");
+}
 /** The one who is behind you and then isn't (haunt.ts). near, swarm: metres to the closest real ones. */
 function haunted(near: number, swarm: number, dt: number, now: number, p: ReturnType<typeof me>, not: boolean) {
   const m = session!.state, cam = world.camera.position, shut = shutDoors(m); let real = Math.min(near, swarm); m.players.forEach((q) => { if (q.monster && q.status === "up") real = Math.min(real, Math.hypot(q.x - cam.x, q.z - cam.z)); });
   const ok = (m.mode === "heist" || m.mode === "hunted") && m.phase === "play" && !not && p?.status === "up" && p.hidden < 0 && m.stage !== "escape" && m.stage !== "quiet" && real > 20 && now - hurtAt > 10000 && !menu;
+  if (m.phase !== "play" || not || p?.status !== "up") { if (haunt.on) unhaunt(); return; }
   const beat = haunt.update(dt, { w: map, shut, eye: cam, yaw: look.yaw, still: body.vx * body.vx + body.vz * body.vz < 0.3, ok }), at = { ...haunt.at, y: haunt.at.y + 1.8 };
   if (beat === "breath") audio.play("breath", at, haunt.how === "face" ? 1.4 : 1.1, 18); // the only hint that you should turn round
   if (beat === "seen") {
@@ -434,8 +463,9 @@ function needed(): { at: { x: number; y: number; z: number }; name: string } | n
 const short$ = (cost: number) => { const n = cost - (session?.state.points.get(session.id) ?? 0); return n > 0 ? `. You need ${dollars(n)} more` : ""; };
 /** The line next to the thing you could use. */
 function prompt() {
+  if (pad.over && !vr) return pad.over === "ok" ? "Enter the code" : pad.over === "<" ? "Erase the last one" : `Press ${pad.over}`;
   const s = session, p = me(); if (!s || !p || isPuzzleOpen()) return "";
-  const u = usable(s.state, p); if (!u) return "";
+  const u = usable(s.state, p, !vr); if (!u) return "";
   if (u.kind === "sabotage") return p.using ? "Keep holding" : `Hold to wreck the ${u.what === "exits" ? "exit" : "vault"} generator`;
   if (u.kind === "terminal") return s.state.terminals[u.spot].kind === "power" ? "Restore the power" : "Use the computer";
   if (u.kind === "save") return p.using ? "Keep holding" : `Hold to save ${nameOf(u.id)}`;
@@ -524,13 +554,22 @@ function follow() {
   if (spot && isPuzzleOpen()) puzzleTime(s.state.terminals[Number(spot.slice(1))].left);
 }
 
+let padHeld = false, toldWho: Session | null = null, toldVR = false;
+/** Hangs the keypad where it belongs, and finds the key you look at. */
+function keypad(_now: number) {
+  const at = map.def.hall?.pad, wall = !!at && !!session && phase() === "lobby" && !menu; if (vr?.padding) return; // the headset has it in hand
+  if (!wall) { if (pad.root.parent) { pad.root.removeFromParent(); pad.point(""); } return; }
+  if (pad.root.parent !== world.scene) { world.scene.add(pad.root); pad.root.scale.setScalar(1); pad.root.position.set(at!.at[0], at!.at[1], at!.at[2]); pad.root.rotation.set(0, at!.yaw, 0); pad.root.updateMatrixWorld(); } if (vr) return;
+  const c = world.camera, o = pad.root.worldToLocal(c.position.clone()), f = c.getWorldDirection(c.position.clone()).transformDirection(pad.root.matrixWorld.clone().invert()), t = f.z < -0.05 ? -o.z / f.z : 99; pad.point(playing() && o.z > 0 && t < 2.2 ? keyAt(o.x + f.x * t, o.y + f.y * t) : "");
+}
 function tickOnce() {
   copyBody(before, body);
   const i: Input = vr ? vr.sample(++seq) : sample(++seq), p = me();
-  if (menu || isPuzzleOpen() || isInventoryOpen() || isBenchOpen() || isWardrobeOpen() || isShopOpen() || isOrdersOpen()) { i.mx = i.mz = 0; i.buttons &= ~(1 | FIRE | USE | HEAL | SWAP | THROW | RELOAD | AIM); }
+  if (menu || isPuzzleOpen() || isInventoryOpen() || isBenchOpen() || isWardrobeOpen() || isShopOpen() || isOrdersOpen() || isAdminOpen()) { i.mx = i.mz = 0; i.buttons &= ~(1 | FIRE | USE | HEAL | SWAP | THROW | RELOAD | AIM); }
   if (bail > 0) { bail--; i.buttons = bail > 2 ? i.buttons & ~USE : i.buttons | USE; } // step away from the computer
   if (mode === "look") { if (!menu) step(body, i, { world: map, fly: true }); return; }
   if (!session || session.offline) return;
+  if (!vr && i.buttons & USE && !padHeld && pad.over) pad.press(pad.over); padHeld = !!(i.buttons & USE);
   const herd = session.pawns.values().next().value, o = (session.others.values().next().value ?? (herd && { snaps: herd })) as { snaps: Snap[] } | undefined;
   i.at = o?.snaps.length ? where(o as any, performance.now()).tick : session.state.tick;
   // Your own shots and swings show at once instead of waiting for the server to confirm
@@ -620,7 +659,7 @@ function frame(now: number) {
   // Hands
   const kind = !out && !hunter && armed() && p?.hidden === -1 ? held(p) : "", parts = kind ? partsOf(p) : "", gun = kind ? fitted(kind, parts) : undefined, sx = Math.sin(bob) * 0.012 * sway, sy = Math.abs(Math.cos(bob)) * 0.014 * sway, r = world.reach();
   const line = playing() ? prompt() : "";
-  role.hunter = hunter; role.ready = !!line; role.looking = mode === "look"; if (!gun) lower();
+  role.hunter = hunter; role.ready = !!line; role.looking = mode === "look"; role.boss = admin.on; if (!gun) lower();
   const turnX = Math.atan2(Math.sin(look.yaw - yawWas), Math.cos(look.yaw - yawWas)), turnY = look.pitch - pitchWas; yawWas = look.yaw; pitchWas = look.pitch;
   clawed = Math.max(0, clawed - dt * 2.4);
   world.mine.pose({ kind, parts, aiming: !!p?.aiming, sprint: body.sprint && v > 5, reload: p?.reloading ?? 0, each: !!gun?.each, dt, bobX: sx, bobY: sy, turnX, turnY, narrow: Math.min(1, Math.max(0.55, cam.aspect)), fall: landed, busy: !!p?.using });
@@ -646,8 +685,9 @@ function frame(now: number) {
   if (session) {
     for (const [id, o] of session.others) {
       const tag = duel() && phase() !== "lobby" ? "" : o.p.name; // no names over heads in a 1v1
-      let a = people.get(id); if (a && (a.monster !== o.p.monster || (a.plain && world.haveBody(a.monster, o.p.monster && isHunted() ? "alpha" : "")) || a.look !== wears(id) || tagged.get(id) !== tag)) { a.remove(); people.delete(id); a = undefined; }
-      if (!a) tagged.set(id, tag), people.set(id, (a = world.avatar(id, tag, o.p.monster, wears(id), false, o.p.monster && isHunted() ? "alpha" : "")));
+      const shape = m!.forms.get(id), form: ["" | "pawn" | "alpha", "runner"] = !o.p.monster ? ["", "runner"] : shape ? [shape === "him" ? "" : shape === "alpha" ? "alpha" : "pawn", (shape in PAWNS ? shape : "runner") as "runner"] : [isHunted() ? "alpha" : "", "runner"];
+      let a = people.get(id); if (a && (a.monster !== o.p.monster || (a.plain && world.haveBody(a.monster, form[0])) || a.look !== wears(id) || tagged.get(id) !== `${tag}|${form}`)) { a.remove(); people.delete(id); a = undefined; }
+      if (!a) tagged.set(id, `${tag}|${form}`), people.set(id, (a = world.avatar(id, tag, o.p.monster, wears(id), false, ...form)));
       if (!o.snaps.length) continue;
       const q = where(o, now), dead = o.p.status === "dead";
       a.root.visible = o.p.status !== "out" && !(dead && o.p.hp > 0) && o.p.hidden < 0 && !o.p.vanished; if (!a.root.visible) continue; // got out, or arrived too late to play
@@ -697,10 +737,14 @@ function frame(now: number) {
   put("note", session?.offline ? "Connection lost. Reconnecting..." : session && [...session.others.values()].some((o) => !o.p.connected) ? "A player lost connection"
     : q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${map.wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "");
   if (threat && now > threat.until) threat = null;
+  if (isAdminOpen()) { if (menu || !session) closeAdmin(); else drawAdmin(); }
+  if (session !== toldWho || !!vr !== toldVR) { toldWho = session; toldVR = !!vr; session?.ask("act", { do: "headset", what: vr ? "on" : "off" }); } // who takes things by hand
+  { const can = mode === "play" && !!session?.state.free.has(session.id); if (mode === "play" && can !== toggles.fly) { toggles.fly = can; clear(); } }
+  keypad(now);
   if (isOrdersOpen()) { if (menu || !p?.monster || m?.phase !== "play") closeOrders(); else drawOrders(map, m, p, now); }
   drawMap(map, m, p, vr ? p?.yaw ?? 0 : look.yaw, now, !!vr);
   drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: !!gun && world.mine.aim > 0.5, touch: isTouch, pad: padSeen, watching, place: needed()?.name ?? "", threat: threat ? { angle: from(threat), text: threat.text } : null });
-  for (const [id, on] of [["t-fly", mode === "look"], ["t-sneak", !!walker], ["t-fire", !!gun || (hunter && !out)], ["t-use", !!line], ["t-reload", !!gun && loaded(p!) < gun.magazine], ["t-aim", !!gun], ["t-swap", !!p?.primary && !!p.secondary && !out], ["t-bag", !!p && !hunter && !out && phase() === "play"], ["t-heal", !!p && !hunter && !out && phase() === "play" && ((p.bandages > 0 && p.hp < 75) || (p.medkits > 0 && p.hp < 100))], ["t-gear", (!!p?.gear || hunter) && !out], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) { const b = $(id); if (b && b.hidden === on) b.hidden = !on; }
+  for (const [id, on] of [["t-fly", mode === "look"], ["t-admin", admin.on && !!session], ["t-sneak", !!walker], ["t-fire", !!gun || (hunter && !out)], ["t-use", !!line], ["t-reload", !!gun && loaded(p!) < gun.magazine], ["t-aim", !!gun], ["t-swap", !!p?.primary && !!p.secondary && !out], ["t-bag", !!p && !hunter && !out && phase() === "play"], ["t-heal", !!p && !hunter && !out && phase() === "play" && ((p.bandages > 0 && p.hp < 75) || (p.medkits > 0 && p.hp < 100))], ["t-gear", (!!p?.gear || hunter) && !out], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) { const b = $(id); if (b && b.hidden === on) b.hidden = !on; }
   $("t-sneak").classList.toggle("on", !!walker?.sneaking);
   for (const [id, on] of [["t-crouch", toggles.crouch], ["t-light", toggles.light], ["t-fly", toggles.fly]] as const) $(id).classList.toggle("on", on);
   drawBar();
@@ -711,4 +755,4 @@ const said = new Map<string, string>();
 function put(id: string, t: string) { if (said.get(id) === t) return; said.set(id, t); $(id).textContent = t; }
 show();
 flat();
-if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { haunt, change, body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio, nowPlaying } });
+if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { pad, admin, haunt, change, body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio, nowPlaying } });

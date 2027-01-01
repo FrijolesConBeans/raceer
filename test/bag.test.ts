@@ -65,3 +65,9 @@ test("a fallen player drops everything", () => {
   assert.deepEqual(floor(), ["ammo:light:3", "bandage:2", "card:green:1", "chain:1", "medkit:1", "pistol:12", "smoke:1"]);
   assert.equal(A.gear + A.cards + A.bag + A.secondary, ""); assert.equal(A.bandages + A.medkits, 0);
 });
+
+test("in a headset things are taken by hand, and the Use button leaves them alone", () => {
+  const { r, A, a } = two(); const key = r.lay("medkit", 0.5, 2.2), far = r.lay("medkit", 0.5, 5); assert.ok(key); const n = A.medkits;
+  r.g.act(a, { do: "headset", what: "on" }); const near = r.lay("bandage", 0, -0.6); r.tap(a, USE); assert.ok(r.m.items.has(near), "Use leaves it");
+  r.g.act(a, { do: "grab", what: far }); assert.ok(r.m.items.has(far), "too far"); r.g.act(a, { do: "grab", what: key }); assert.equal(A.medkits, n + 1); assert.equal(r.m.items.has(key), false); r.g.act(a, { do: "grab", what: "nope" }); r.g.act(a, { do: "headset", what: "off" }); r.tap(a, USE); assert.equal(r.m.items.has(near), false);
+});

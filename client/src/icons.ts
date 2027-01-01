@@ -8,6 +8,7 @@ const I: Record<string, string> = {
   watch: "M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0M9 8V3h6v5M9 16v5h6v-5M12 10v2h2", phone: "M7 3h10v18H7ZM11 18h2", chain: "M4 5c0 8 4 12 8 12s8-4 8-12M10 19a2 2 0 1 0 4 0a2 2 0 1 0-4 0", ring: "M6 15a6 6 0 1 0 12 0a6 6 0 1 0-12 0M9 6l3-3 3 3-3 3Z",
   laptop: "M5 5h14v11H5ZM2 19h20", bar: "M3 18l3-9h12l3 9ZM9 12h6", papers: "M6 3h9l4 4v14H6ZM14 3v5h5M9 12h7M9 16h7", artifact: "M9 3h6M10 3v4c-5 3-5 9-2 12h8c3-3 3-9-2-12V3M8 21h8M7 12h10",
   gem: "M7 4h10l4 6-9 11-9-11ZM3 10h18M9 10l3 11 3-11", intel: "M3 6h7l2 3h9v11H3ZM12 12v3M12 17v.1", tech: "M7 7h10v10H7ZM10 10h4v4h-4ZM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4", classified: "M4 8l8-5 8 5v9l-8 4-8-4ZM4 8l8 4 8-4M12 12v9",
+  crown: "M4 18h16M4 15l-1-8 5 4 4-7 4 7 5-4-1 8Z",
   person: "M9 7a3 3 0 1 0 6 0a3 3 0 1 0-6 0M5 21c0-10 14-10 14 0", close: "M6 6l12 12M18 6 6 18", check: "M5 13l5 5 9-11", up: "M6 15l6-6 6 6", down: "M6 9l6 6 6-6", minus: "M5 12h14", plus: "M5 12h14M12 5v14",
   fire: "M12 3v5M12 16v5M3 12h5M16 12h5M11 12h2", aim: "M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 2v7M12 15v7M2 12h7M15 12h7", reload: "M19 12a7 7 0 1 1-3-6M16 2v5h-5", swap: "M4 8h15l-4-4M20 16H5l4 4",
   use: "M8 12V6a1.5 1.5 0 0 1 3 0v5V4.5a1.5 1.5 0 0 1 3 0V11V6a1.5 1.5 0 0 1 3 0v9c0 4-2 6-5 6-4 0-5-3-8-8 1-2 3-1 4 1", crouch: "M11 5a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 9l-4 5h6v7M9 14l-3 7", light: "M3 9h8l4-3v12l-4-3H3ZM18 9l3-2M18 12h4M18 15l3 2", menu: "M4 7h16M4 12h16M4 17h16",

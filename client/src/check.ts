@@ -5,7 +5,7 @@ import { Net } from "./net.ts";
 
 const say = (t: string) => { const li = document.createElement("li"); li.textContent = t; document.getElementById("log")!.append(li); };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const none = { moved() {}, event() {}, closed() {} };
+const none = { moved() {}, event() {}, closed() {}, admin() {} };
 const gl = (() => { try { return !!document.createElement("canvas").getContext("webgl2"); } catch { return false; } })();
 say(gl ? "3D graphics: working" : "3D graphics: not available in this browser, so the game can't run here");
 try {

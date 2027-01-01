@@ -108,6 +108,8 @@ export const Match = schema({
   round: t.uint8(), power: t.boolean(), togo: t.uint8(), // togo: how many of this round are left
   points: t.map("uint32"), kills: t.map("uint16"), perks: t.map("string"), forged: t.map("string"), // perks, and guns made stronger at the bench, joined by commas
   box: t.string(), // "where|who|gun": where the mystery box is, who paid, and what came out ("" while it is still picking)
+  forms: t.map("string"), // who is which monster for a while, by id (the admin panel)
+  free: t.map("uint8"), // who may fly through walls right now, by id (the admin panel)
   boost: t.string(), // what is running, "double:12,one:8" with seconds left
 }, "Match");
 export type Match = SchemaType<typeof Match>;
@@ -137,6 +139,7 @@ export type GameEvent =
   | { e: "buy"; id: string; what: string; ok: boolean } | { e: "boost"; id: string; what: string } | { e: "plank"; door: number }
   | { e: "slip"; id: string; spot: number } // missed a pulse
   | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" | "giant" | "giantHurt" | "giantDead" | "soon" | "loose" }
+  | { e: "spook"; id: string; what: string } // for one person alone: a scare from the admin panel
   | { e: "ping"; id: string; at: [number, number, number] } // for the Alpha alone: a loud noise, only roughly where
   | { e: "order"; id: string; n: number } // for the Alpha alone: how many heard his order
   | { e: "kill"; id: string; by: string }; // 1v1: who died, and who did it ("": a monster)

@@ -112,6 +112,15 @@ Gus, Dec 31: stiff and lame before; he picked all four of broken and twitchy, fa
 ## Key cards (Gus, Dec 31)
 Ranks, lowest first, are the order of `CARDS` in items.ts: green, yellow, blue, red, black. A card opens its own doors and every lower one (`keyFor`). All five are in every Heist, each reachable with the ones below it. Bots never pick one up.
 
+## Admin panel (Gus, Dec 31)
+For Gus alone, and nobody is told when it is used. The secret code is `ADMIN_CODE` in the service's Environment on Render (8 or more letters or numbers, big and small count the same), never in this repository; without it the panel stays shut. `server/code.ts` checks it, 8 wrong tries lock it for ten minutes. Rules: `shared/admin.ts` (give, scare, monster, safe, fly, heal, goto, bring, round). Page: `client/src/admin.ts`. Opens with B twice, the ` key, both sticks, or five taps on the title; in a headset with B twice once unlocked, or Y, Admin. The code stays on the device until Lock is pressed.
+- Turning into the monster keeps everything he had (`kept`) and gives it back, also when he is killed as him. `FORMS`: which one, its health and speed. `m.forms` tells everyone what to draw, `m.free` who may fly.
+- "fake": hits look real but stop at 12% health, and it comes back.
+
+## Keypad and hands
+`client/src/keypad.ts`: on the wall by the mirror in the hall, and floating from the menu in a headset (Join a friend's room, Enter a code). Four letters are a room, longer is the secret code. Push the keys or point and pull the trigger; on a flat screen look at a key and press Use.
+In a headset things are taken by closing a hand on them, or pointing from a step away (`taker` in vr.ts, `grab` in match.ts). A no longer picks things up there (`seat.grabs`).
+
 ## Wall maps
 `plans()` in kit.ts hangs "plan" boards in halls and lobbies on its own dice, so nothing else in a map moves. `client/src/plans.ts` draws one sheet per floor and a red arrow per board that points the way the reader faces.
 

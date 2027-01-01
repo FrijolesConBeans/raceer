@@ -2,9 +2,9 @@
 // The rules don't know about VR: this makes the same Input everybody sends, plus where the gun is and where its barrel points.
 import * as THREE from "three";
 import type { Match, Player } from "../../shared/state.ts";
-import { AIM, CROUCH, FIRE, GEAR, HEAL, LIGHT, LUNGE, RELOAD, SNEAK, SPRINT, SWAP, USE, type Aim, type Input } from "../../shared/sim.ts";
+import { AIM, CROUCH, FIRE, FLY, GEAR, HEAL, LIGHT, LUNGE, RELOAD, SNEAK, SPRINT, SWAP, USE, type Aim, type Input } from "../../shared/sim.ts";
 import { AMMO_KINDS, GEAR as THINGS, WEAPONS } from "../../shared/items.ts";
-import { GUN, HUMAN, MONSTER } from "../../shared/tuning.ts";
+import { GUN, HUMAN, MONSTER, ROUND } from "../../shared/tuning.ts";
 import { shutDoors } from "../../shared/match.ts";
 import type { World } from "../../shared/world.ts";
 import { fist, gun as gunModel, gunCopy, gunsIn, type Gun } from "./guns.ts";
@@ -20,6 +20,8 @@ import { looseMag, magLight, makeReload, type ReloadOut } from "./vrreload.ts";
 import { after, INK_NAME, INKS, MARK_NAME, MARKS, OPTIC_NAME, OPTICS } from "./sightnames.ts";
 import { makeScope, makeSight, setMark, type Sight } from "./vrsights.ts";
 import { puzzlePanel } from "./vrpuzzle.ts";
+import type { Button } from "./admin.ts";
+import { keyAt, type Keypad } from "./keypad.ts";
 
 onSettings((s) => setMark(s.vrMark, s.vrInk));
 
@@ -30,6 +32,8 @@ export type Host = {
   /** none: the main menu. look: walking round alone. play: in a room or a round. */
   mode(): "none" | "look" | "play"; menu(): boolean; playing(): boolean; dialog(): "" | "puzzle";
   act(a: Action): void; resume(): void; solo(): void; start(): void; quit(): void;
+  /** For typing a room's code or the secret one. why: what the page last complained about. */ pad: Keypad; why(): string; /** Takes an item by hand. */ grab(id: string): void; named(kind: string): string;
+  admin: { on: boolean; said(): string; to(): string; next(): void; pages: Record<string, { name: string; list(m: Match): Button[] }>; ask(b: Button): void };
   /** The Zombies loadout, a line each. */ kit(): { name: string; value: string; go(): void }[]; code(): string; /** Brings the flat page's tags up to date. */ tally(): void;
   goal(): { at: { x: number; y: number; z: number }; name: string } | null; threat(): VrHud["threat"]; own(sound: string, loud: number): void;
 };
@@ -113,13 +117,15 @@ export async function enterVR(o: Host) {
   const spot = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff4a2e, fog: false, toneMapped: false, depthTest: false, transparent: true })); ray.visible = spot.visible = false; scene.add(ray, spot);
   // Where to go next in Hunted, seen through walls
   const way = new THREE.Mesh(new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ color: 0xffd98a, fog: false, toneMapped: false, depthTest: false, transparent: true, opacity: 0.5 })); way.visible = false; way.renderOrder = 50; scene.add(way);
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.007, 10, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false })); dot.visible = false; scene.add(dot);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.006, 6, 28), new THREE.MeshBasicMaterial({ color: 0xffd98a, fog: false, toneMapped: false, transparent: true, opacity: 0.9, depthTest: false })); ring.visible = false; ring.renderOrder = 45; scene.add(ring); let taking = ""; // round whatever a hand would take // where a hand points on the keypad
   const blast = new THREE.Mesh(new THREE.CircleGeometry(0.035, 7), new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); blast.visible = false;
 
   const panels = vrPanels(), puzzle = puzzlePanel(`Press ${settings.vrHand === "right" ? "B" : "Y"} to step away`); rig.add(panels.view, panels.setup, puzzle.root, panels.wrist);
   const chart = sheet(0.36, 0.18, 1536, true); chart.mesh.visible = false; chart.mesh.renderOrder = 30; rig.add(chart.mesh); let charted = 0, mapped = false; // the Zombies map. mapped: he has it open
   eye.add(panels.warn); const hud = emptyHud();
   const hold = new Hold(), reloading = makeReload(), body = new THREE.Group(); body.add(blast); rig.add(body); let loose: THREE.Object3D | null = null, looseKind = "";
-  const scope = makeScope(renderer, scene, rig), guide = magLight(), hip = new THREE.Vector3(); rig.add(guide.root); let trying = false; // trying: on a line about sights in the menu, so there is a gun to see it on
+  const scope = makeScope(renderer, scene, rig), guide = magLight(), hip = new THREE.Vector3(); rig.add(guide.root); let twiceAt = -1e9, trying = false, page = ""; /* inside the menu: "" the first list, "pad" the keypad, "admin" or one of its pages */ const wasZ: Record<string, number> = { left: 9, right: 9 }; // trying: on a line about sights in the menu, so there is a gun to see it on
   const guns = new Map<string, Shown>(), mags = new Map<string, THREE.Object3D>(); let shown: Shown | null = null, key = "";
 
   // ---- state
@@ -134,8 +140,13 @@ export async function enterVR(o: Host) {
   type Line = { name: string; value: string; go: () => void };
   /** The menu inside the headset. The rest of the menu stays on the flat page. */
   function lines(): Line[] {
+    const now = o.match(), back = (to: string): Line => ({ name: "Back", value: "", go: () => { page = to; at = 0; } });
+    if (page === "admin" && o.admin.on && now) return [back(""), { name: "For", value: o.admin.to(), go: () => o.admin.next() }, ...Object.entries(o.admin.pages).map(([k, p]): Line => ({ name: p.name, value: "", go: () => { page = `admin ${k}`; at = 0; } }))];
+    if (page.startsWith("admin ") && o.admin.on && now) return [back("admin"), { name: "For", value: o.admin.to(), go: () => o.admin.next() }, ...o.admin.pages[page.slice(6)].list(now).map((b): Line => ({ name: b.label, value: "", go: () => o.admin.ask(b) }))];
     const mode = o.mode(), m = o.match(), p = o.me(), l: Line[] = [], gears = p?.gear && !p.monster, tag = (id: string) => document.getElementById(id) as HTMLButtonElement;
-    if (mode === "none") l.push({ name: "Play alone", value: "", go: () => { open = false; o.solo(); } }, { name: "Host a private room", value: "", go: () => { open = false; tag("host").click(); } }); else l.push({ name: "Back to the game", value: "", go: () => { open = false; if (o.menu()) o.resume(); } });
+    if (mode === "none") l.push({ name: "Play alone", value: "", go: () => { open = false; o.solo(); } }, { name: "Host a private room", value: "", go: () => { open = false; tag("host").click(); } }, { name: "Join a friend's room", value: "", go: () => { page = "pad"; o.pad.clear(); setYaw = NaN; } }); else l.push({ name: "Back to the game", value: "", go: () => { open = false; if (o.menu()) o.resume(); } });
+    if (mode !== "none" && o.admin.on) l.push({ name: "Admin", value: "", go: () => { page = "admin"; at = 0; } });
+    if (mode === "play" && (m?.phase === "lobby" || !o.admin.on)) l.push({ name: m?.phase === "lobby" && o.code() ? "Join another room" : "Enter a code", value: "", go: () => { page = "pad"; o.pad.clear(); setYaw = NaN; } });
     if (m?.phase === "lobby" && o.host()) l.push({ name: m.countdown ? "Stop the countdown" : "Start the round", value: "", go: () => { open = false; o.start(); } });
     // The same tags as on the flat page, so what is picked here is picked there
     if (mode === "none" || (m?.phase === "lobby" && o.host())) {
@@ -173,11 +184,13 @@ export async function enterVR(o: Host) {
       if (no || (ok && at === STOCK.length + 1)) { setup = false; buzz(M, 0.3, 30); }
     } else if (dialog) {
       if (dirs(dx + dy * 3, dt)) o.act(dx ? (dx > 0 ? "right" : "left") : dy > 0 ? "down" : "up"); if (ok) { o.act("accept"); buzz(M, 0.2, 15); } if (no) o.act("back");
-    } else if (menu) {
+    } else if (menu && page === "pad") { if (no) page = ""; }
+    else if (menu) {
       const l = lines(), step = rowsRepeat(dy, dt); at = Math.min(at, l.length - 1); if (step) { at = (at + Math.sign(step) + l.length) % l.length; buzz(M, 0.15, 12); }
-      if (ok) { stale[TRIGGER] = true; buzz(M, 0.3, 25); l[at].go(); } else if (no) { open = false; if (o.mode() !== "none" && o.menu()) o.resume(); }
+      if (ok) { stale[TRIGGER] = true; buzz(M, 0.3, 25); l[at].go(); } else if (no && page) { page = page.startsWith("admin ") ? "admin" : ""; at = 0; } else if (no) { open = false; if (o.mode() !== "none" && o.menu()) o.resume(); }
     } else if (free) {
-      if (hit(O, HIGH)) { open = true; at = 0; setYaw = NaN; if (o.match()?.phase === "lobby") o.tally(); }
+      if (hit(O, HIGH)) { open = true; at = 0; page = ""; setYaw = NaN; if (o.match()?.phase === "lobby") o.tally(); }
+      if (hit(M, HIGH)) { const t = performance.now(); if (o.admin.on && t - twiceAt < 400) { open = true; at = 0; page = "admin"; setYaw = NaN; } twiceAt = t; } // B twice, fast: the admin pages (Gus)
       if (hit(O, LOW)) toggles.light = !toggles.light;
       // In Zombies the gun hand's stick opens the map and shuts it (Gus). There he crouches by really crouching
       if (hit(M, STICK)) { if (charts()) { mapped = !mapped; buzz(O, 0.3, 25); } else { toggles.crouch = !toggles.crouch; sprint = false; } }
@@ -270,9 +283,10 @@ export async function enterVR(o: Host) {
     const p = o.me(), menu = open || (o.menu() && !setup), dialog = o.dialog(), M = main(), O = off(), k = (rate: number) => 1 - Math.exp(-dt * rate);
     readHud(hud, p, o.mode() === "play" && !h.out && !dialog && !menu, o.threat(), h.kind ? reload : undefined);
     const ask = document.querySelector("#prompt span")?.textContent; if (ask && hud.prompt === ask && hud.progress < 0) hud.prompt = `${M.side === "right" ? "A" : "X"}: ${ask}`;
-    const list = menu ? lines() : null;
+    taker(p, h, menu || setup || !!dialog || !!h.hidden); if (taking) { hud.prompt = `Grip: take the ${taking.toLowerCase()}`; hud.progress = -1; }
+    const list = menu && page !== "pad" ? lines() : null;
     hud.setup = setup ? { title: "Gunstock setup", rows: lines2(), at, gunName: h.kind ? WEAPONS[h.kind].name : "Battle rifle, to practise with", hint: held && joined ? "Left and right on a stick changes it. Up and down picks a line. Match the sights to the red dot." : "Hold the gun with both grips to see it move." }
-      : list ? { title: o.mode() === "none" ? "Below" : o.match()?.phase === "results" ? "Round over" : "Menu", rows: list.map(({ name, value }) => ({ name, value })), at, gunName: "", hint: news() || "Stick to choose, trigger to press." } : null;
+      : list ? { title: page ? "Admin" : o.mode() === "none" ? "Below" : o.match()?.phase === "results" ? "Round over" : "Menu", rows: list.map(({ name, value }) => ({ name, value })), at, gunName: "", hint: (page ? o.admin.said() : o.mode() === "none" ? o.why() : news()) || "Stick to choose, trigger to press." } : null;
     panels.update(hud, dt);
     // On the gun's left side, or over the back of the other hand
     const W = panels.wrist, left = M.side === "right" ? -1 : 1; if (held && shown) { W.position.set(left * 0.085, shown.gun.long ? 0.03 : 0.045, shown.gun.long ? -0.06 : 0.02).applyQuaternion(body.quaternion).add(body.position); W.quaternion.copy(body.quaternion).multiply(Q.setFromEuler(E.set(-0.35, -left * 0.25, 0))); } else { W.visible &&= O.seen && !h.hidden; W.position.set(0, 0.07, 0.05).applyQuaternion(O.turn).add(O.at); W.quaternion.copy(O.turn).multiply(Q.setFromEuler(E.set(-0.7, 0, 0))); }
@@ -282,11 +296,34 @@ export async function enterVR(o: Host) {
     if (chart.mesh.visible) { if (O.seen) { chart.mesh.position.copy(O.at).y += 0.15; if (held && joined) chart.mesh.position.add(A.set(left * 0.2, 0, 0).applyAxisAngle(UP, facing)); chart.mesh.lookAt(C.copy(head).applyMatrix4(rig.matrixWorld)); } else put(chart.mesh, viewYaw, left * 0.08, -0.17, 0.6); if ((charted -= dt) <= 0) { charted = 0.1; drawBig(chart.g, chart.w, chart.h, o.map(), o.match()!, p!); chart.send(); } } else charted = 0;
     if (dialog && !asked) { viewYaw = facing; put(puzzle.root, viewYaw, 0, -0.12, 1); } asked = dialog; puzzle.update(dt); // it stays where it opened, so he can look around it
     viewYaw = near(viewYaw, facing, 3); panels.view.visible = !menu && !setup && !dialog && !h.hidden; low += ((aiming && held ? -0.78 : -0.55) - low) * k(6); put(panels.view, viewYaw, 0, low, 1.15); // out of the way of the sights
-    setYaw = Number.isNaN(setYaw) ? facing : near(setYaw, facing, setup ? 2 : 1.2); panels.setup.visible = setup || menu; put(panels.setup, setYaw, setup ? left * 0.48 : 0, setup ? 0.05 : -0.08, 1);
+    setYaw = Number.isNaN(setYaw) ? facing : near(setYaw, facing, setup ? 2 : 1.2); panels.setup.visible = setup || (menu && page !== "pad"); typing(menu && page === "pad", put); put(panels.setup, setYaw, setup ? left * 0.48 : 0, setup ? 0.05 : -0.08, 1);
   }
 
-  cleanUp.push(() => {
-    scene.remove(rig, ray, spot, way, beam, beam.target); beam.position.set(0.22, -0.2, 0); beam.target.position.set(0, -0.03, -10); world.camera.add(beam, beam.target); beam.castShadow = wasShadow; world.beams.forEach((b) => { b.visible = true; });
+  /** The keypad: push its keys with a finger, or point at one and pull the trigger. Floating in front of him from the menu, or on the wall of the hall. */
+  function typing(float: boolean, put: (g: THREE.Object3D, yaw: number, right: number, down: number, out: number) => void) {
+    const { root } = o.pad; if (float) { if (root.parent !== rig) { root.removeFromParent(); rig.add(root); } root.scale.setScalar(0.78); put(root, setYaw, 0, -0.24, 0.56); } else if (root.parent === rig) { root.removeFromParent(); o.pad.point(""); }
+    dot.visible = false; if (!root.parent) return; root.updateWorldMatrix(true, false); const inv = Q.setFromRotationMatrix(root.matrixWorld).invert(); let over = "";
+    for (const h of [main(), off()]) {
+      if (!h.seen || (held && h === main() && !float)) { wasZ[h.side] = 9; continue; } A.set(0, 0, -1).applyQuaternion(h.turn).transformDirection(rig.matrixWorld); const tip = root.worldToLocal(B.copy(h.at).applyMatrix4(rig.matrixWorld).addScaledVector(A, 0.09)), dir = A.applyQuaternion(inv), last = wasZ[h.side]; wasZ[h.side] = tip.z;
+      const touch = tip.z < 0.14 && tip.z > -0.12 ? keyAt(tip.x, tip.y) : ""; if (touch) { over ||= touch; if (last > 0.012 && tip.z <= 0.012) { o.pad.press(touch); buzz(h, 0.6, 30); } continue; }
+      const t = dir.z < -0.05 && tip.z > 0 ? -tip.z / dir.z : 99; if (t > (float ? 1.5 : 2.5)) continue; const k = keyAt(tip.x + dir.x * t, tip.y + dir.y * t); if (!k) continue; over ||= k; dot.visible = true; dot.position.set(tip.x + dir.x * t, tip.y + dir.y * t, 0.006).applyMatrix4(root.matrixWorld);
+      if (hit(h, TRIGGER)) { stale[TRIGGER] = true; o.pad.press(k); buzz(h, 0.5, 25); }
+    }
+    o.pad.point(over);
+  }
+
+  /** Taking things: close a hand on one, or point at it from a step away and close the hand. The gun hand only when it has no gun to hold. */
+  function taker(p: Player | null, h: Holding, busy: boolean) {
+    const m = o.match(), map = o.map(); ring.visible = false; taking = ""; if (!p || !m || busy || p.monster || p.status !== "up" || p.hidden >= 0 || !m.items.size) return; const shut = shutDoors(m), eye = world.camera.position; let who: Hand | null = null, best = "", score = Infinity;
+    for (const q of [off(), main()]) {
+      if (!q.seen || (q === main() && h.kind) || (q === off() && (joined || steadyPistol || reload.magInHand))) continue; A.set(0, 0, -1).applyQuaternion(q.turn).transformDirection(rig.matrixWorld); B.copy(q.at).applyMatrix4(rig.matrixWorld);
+      m.items.forEach((i, id) => { if (i.kind.startsWith("boost:") || Math.hypot(i.x - p.x, i.z - p.z) > ROUND.grab - 0.15 || Math.abs(i.y - p.y) > 2.1) return; C.set(i.x, i.y + 0.06, i.z).sub(B); const d = C.length(), near = d < 0.32, aimed = C.dot(A) / (d || 1); if (!near && (aimed < 0.95 || d > 2.6)) return; const s = near ? d - 1 : (1 - aimed) * 20 + d * 0.3; if (s < score && map.firstHit(eye, { x: i.x, y: i.y + 0.12, z: i.z }, shut) >= 0.97) { score = s; best = id; who = q; } });
+    }
+    const i = best && m.items.get(best), q = who as Hand | null; if (!i || !q) return; taking = o.named(i.kind); ring.visible = true; ring.position.set(i.x, i.y + 0.07, i.z); ring.lookAt(eye); if (hit(q, SQUEEZE)) { o.grab(best); buzz(q, 0.6, 50); }
+  }
+
+  cleanUp.push(() => { o.pad.root.removeFromParent();
+    scene.remove(rig, ray, spot, way, dot, ring, beam, beam.target); beam.position.set(0.22, -0.2, 0); beam.target.position.set(0, -0.03, -10); world.camera.add(beam, beam.target); beam.castShadow = wasShadow; world.beams.forEach((b) => { b.visible = true; });
     panels.dispose(); puzzle.dispose(); scope.dispose(); guide.dispose(); look.pitch = Math.max(-1.5, Math.min(1.5, look.pitch)); toggles.crouch = false; world.tape.white.value = 0;
   });
 
@@ -302,7 +339,7 @@ export async function enterVR(o: Host) {
     place,
     /** This tick's input, the same as everyone's, with the barrel added while a gun is held. */
     sample(seq: number): Input {
-      const p = o.me(), free = o.playing() && !open && !setup && !o.dialog(), hunter = !!p?.monster && o.match()?.phase === "play"; let b = (toggles.light ? LIGHT : 0) | (toggles.crouch || stoop ? CROUCH : 0), M = main(), O = off();
+      const p = o.me(), free = o.playing() && !open && !setup && !o.dialog(), hunter = !!p?.monster && o.match()?.phase === "play"; let b = (toggles.fly ? FLY | (sprint ? SPRINT : 0) : 0) | (toggles.light ? LIGHT : 0) | (toggles.crouch || stoop ? CROUCH : 0), M = main(), O = off();
       if (free) { b |= (live(LOW) ? USE : 0) | (sprint ? SPRINT : 0) | pulse | (hunter ? (O.now[TRIGGER] ? LUNGE : 0) | (live(HIGH) ? SNEAK : 0) | (fire ? FIRE : 0) : live(HIGH) ? SWAP : 0); }
       if ((free || (setup && p)) && held && !hunter) { if (fire && reload.fire) b |= FIRE; else if (hit(M, TRIGGER) && fire) dry(); if (aiming && !setup) b |= AIM; }
       pulse = 0; const d = Math.hypot(moveX, moveZ), k = d > 1 ? 1 / d : 1, i: Input = { seq, mx: free ? moveX * k : 0, mz: free ? moveZ * k : 0, yaw: look.yaw, pitch: Math.max(-1.5, Math.min(1.5, look.pitch)), buttons: b };
@@ -313,6 +350,8 @@ export async function enterVR(o: Host) {
     /** Something hit you. angle: clockwise from where you look, if known. */
     hurt(angle?: number) { panels.hurt(angle); buzz(hands.left, 0.9, 160); buzz(hands.right, 0.9, 160); },
     startle() { buzz(hands.left, 1, 300); buzz(hands.right, 1, 300); },
+    /** The menu is open on the keypad, so that is where it has to be. */ get padding() { return (open || o.menu()) && page === "pad"; },
+    /** Into a room: the menu goes away. */ shut() { open = false; page = ""; },
     /** For the tests. */
     get peek() { return { held, joined, steadyPistol, aiming, setup, open, at, stand, up, stoop, turn, aim: [...aim], hold, reload: { ...reload }, magAt: rig.worldToLocal(magAt.clone()).toArray(), lean: lean.toArray(), hud, hands, body, shown, panels, guide, scope, map: chart.mesh.visible, sprint }; },
   };

@@ -16,9 +16,10 @@ export type Hooks = {
   moved: (dx: number, dy: number, dz: number) => void; // how far the server's answer shifted us, so the camera can ease over it
   event: (e: GameEvent) => void;
   closed: () => void;
+  admin: (a: { open: boolean; said: string }) => void; // the admin panel, for the one who opened it
 };
 
-export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots" | "look" | "mode" | "bring" | "giant";
+export type Ask = "go" | "ready" | "bot" | "solve" | "act" | "map" | "level" | "kit" | "bots" | "look" | "mode" | "bring" | "giant" | "admin" | "boss";
 export abstract class Session {
   others = new Map<string, Other>();
   /** Hunted's pawns, eased the same way as people. */
@@ -28,7 +29,7 @@ export abstract class Session {
   code = "";
   abstract readonly state: Match;
   abstract readonly id: string;
-  constructor(protected body: Body, protected hooks: Hooks) {}
+  constructor(public body: Body, protected hooks: Hooks) {}
   get me() { return this.state.players?.get(this.id) ?? null; }
   /** Can this player walk right now? */
   get active() { const p = this.me; return !!p && p.status === "up" && this.state.phase !== "results"; }
@@ -62,6 +63,7 @@ export class Net extends Session {
     super(body, hooks); this.code = room.roomId;
     room.onStateChange((s) => this.read(s));
     room.onMessage("e", (e: GameEvent) => hooks.event(e));
+    room.onMessage("admin", (a: { open: boolean; said: string }) => hooks.admin(a));
     room.onDrop(() => { this.offline = true; });
     room.onReconnect(() => { this.offline = false; });
     room.onLeave(hooks.closed);
@@ -101,7 +103,7 @@ export class Net extends Session {
 /** Alone against the computer. The same rules as the server, run in this browser. */
 export class Practice extends Session {
   readonly id = "me";
-  private game: Game; private n = 0;
+  private game: Game; private n = 0; private boss = false;
   private hunting: boolean;
   constructor(map: string, level: string, body: Body, hooks: Hooks, bots = 0, hunting = false, kit = "", mode = "heist", private bring = () => "", giant = false) {
     super(body, hooks); this.hunting = hunting && bots > 0;
@@ -110,7 +112,9 @@ export class Practice extends Session {
   }
   get state() { return this.game.state; }
   leave() {}
-  ask(what: string, value: unknown) { const g = this.game; if (what === "solve") g.solve(this.id, value); else if (what === "ready") g.ready(this.id, value === true); else if (what === "act") g.act(this.id, value); else if (what === "map") g.setMap(String(value)); }
+  ask(what: string, value: unknown) { const g = this.game; if (what === "solve") g.solve(this.id, value); else if (what === "ready") g.ready(this.id, value === true); else if (what === "act") g.act(this.id, value); else if (what === "map") g.setMap(String(value));
+    else if (what === "boss") { if (this.boss) this.hooks.admin({ open: true, said: g.admin.act(this.id, value) }); }
+    else if (what === "admin") void fetch("/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: value }) }).then((r) => r.json()).then(({ said }) => { this.boss = said === "ok"; this.hooks.admin({ open: this.boss, said }); }, () => this.hooks.admin({ open: false, said: "Couldn't reach the server" })); }
   send(i: Input) {
     const { x, y, z } = this.body, was = this.state.phase;
     this.game.input(this.id, [i]); this.game.tick();
