@@ -73,7 +73,7 @@ export const Pawn = schema({ x: t.float32(), y: t.float32(), z: t.float32(), yaw
 export type Pawn = SchemaType<typeof Pawn>;
 
 export const Match = schema({
-  mode: t.string(), // "heist", "hunted" or "zombies"
+  mode: t.string(), // "heist", "hunted", "zombies" or "duel"
   map: t.string(),
   level: t.string(), // "easy", "normal" or "hard", for the computer monster
   host: t.string(), // who starts the round and picks the map
@@ -136,4 +136,5 @@ export type GameEvent =
   | { e: "round"; n: number; kind: string } // Zombies: a round starts, "" or the one kind that comes. n 0: it is over
   | { e: "buy"; id: string; what: string; ok: boolean } | { e: "boost"; id: string; what: string } | { e: "plank"; door: number }
   | { e: "slip"; id: string; spot: number } // missed a pulse
-  | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" | "giant" | "giantHurt" | "giantDead" };
+  | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" | "giant" | "giantHurt" | "giantDead" | "soon" | "loose" }
+  | { e: "kill"; id: string; by: string }; // 1v1: who died, and who did it ("": a monster)

@@ -1,7 +1,7 @@
 // What you see while playing: small plain drawings and numbers in the lower corners, and nothing in the middle unless it matters.
 import type { Match, Player } from "../../shared/state.ts";
 import { AMMO_KINDS, CARDS, GEAR, WEAPONS } from "../../shared/items.ts";
-import { BOOSTS, MONSTER, PERKS } from "../../shared/tuning.ts";
+import { BOOSTS, DUEL, MONSTER, PERKS } from "../../shared/tuning.ts";
 import { badge } from "./stands.ts";
 import { track, waiting } from "./board.ts";
 import { gun, icon } from "./icons.ts";
@@ -80,6 +80,7 @@ function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; t
   if (m.phase === "results") return { ...none, text: m.resultsLeft ? `Next round in ${m.resultsLeft} s` : "" };
   if (m.mode === "hunted") return hunted(m, me, v, inside);
   if (m.mode === "zombies") { const out = me.status === "dead"; return { clock: String(m.round || ""), why: m.round ? "Round" : "", text: out ? "You come back next round" : m.stage === "break" ? (m.round ? "Buy, board up, reload" : "They are coming. Find a wall to your back") : "", count: out && v.watching ? `Watching ${v.watching}` : m.stage === "fight" ? `${m.togo} left` : "", stays: out }; }
+  if (m.mode === "duel") { const mine = m.kills.get(v.id) ?? 0, other = Math.max(0, ...[...m.players.keys()].filter((k) => k !== v.id).map((k) => m.kills.get(k) ?? 0)), dead = me.status === "dead", loose = m.stage === "hunt"; return { clock: `${mine} : ${other}`, why: `You : them. First to ${DUEL.kills}`, text: dead ? "You're dead. Back in a moment" : loose ? "Something is in here with you both" : "", count: "", stays: dead || loose }; }
   const late = m.exits !== "sealed" && !m.monsterDead && m.roundLeft > 0 && m.roundLeft <= 180;
   const [clock, why] = m.vault === "closing" ? [String(m.vaultLeft), "Vault seals"] : m.exits === "sealed" && m.lockLeft ? [minutes(m.lockLeft), me.monster ? "Until they lose" : "Time left"] : late ? [minutes(m.roundLeft), "Until the exits seal"] : ["", ""];
   if (me.status === "out" || me.status === "dead") return { clock, why, text: me.status === "out" ? (me.banked ? `You got out with ${money(me.banked)}` : "You got out") : "You're not coming back up", count: [v.watching && `Watching ${v.watching}`, `${inside} still inside`].filter(Boolean).join(". "), stays: true };
@@ -111,7 +112,7 @@ let fadeGoal = 0;
 function top(v: HudView) {
   const { m, me } = v, g = m && me ? goal(m, me, v) : { clock: "", why: "", text: "", count: "", stays: true };
   put("clock", g.clock); put("why", g.why); put("count", g.count);
-  const urgent = m?.stage === "escape" || (m?.mode === "hunted" && m.phase === "play" && m.clock <= 60) || m?.vault === "closing" || (!!m?.lockLeft && m.lockLeft <= 15);
+  const urgent = m?.stage === "escape" || (m?.mode === "duel" && m.stage === "hunt") || (m?.mode === "hunted" && m.phase === "play" && m.clock <= 60) || m?.vault === "closing" || (!!m?.lockLeft && m.lockLeft <= 15);
   if (!same("urgent", urgent)) $("goal").classList.toggle("urgent", urgent);
   // The objective shows when it changes, then gets out of the way
   if (!same("aim-text", `${g.text}|${g.stays}`)) {

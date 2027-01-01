@@ -1,5 +1,6 @@
 // What every room's lamps are doing right now, worked out from the round itself, so someone who reconnects or arrives late sees
 // the same as everyone else. Nothing here changes the round: it only paints it.
+import { TICK } from "../../shared/tuning.ts";
 import { circuits, REST } from "../../shared/lightmap.ts";
 import type { Match } from "../../shared/state.ts";
 import type { World } from "../../shared/world.ts";
@@ -35,6 +36,8 @@ export function wiring(w: World) {
         if (on.mode === "zombies") rooms.forEach((r, i) => { // dim until someone turns the power on; what is behind the boards stays black
           const one = on.stage === "fight" && on.round % 4 === 0 && on.round % 5 !== 0; if (r.kind === "den") set(i, OFF); else if (one) set(i, [1.5, 0.3, 0.18], GLOOM.ward * (on.power ? 1.2 : 0.8)); else set(i, [0.6, 0.88, 1.36], GLOOM.ward * (r.area[1] - r.area[0] > 5 && r.area[3] - r.area[2] > 5 ? 1.7 : 1) * (on.power ? 1.4 : chance(i, 5) < 0.3 && r.kind !== "reception" ? 0.5 : 1)); // a big room has fewer tubes for its size than a hall
         });
+        // 1v1: everything fails for a few seconds now and then, the same for both, and it goes red while something is loose
+        if (on.mode === "duel") { const cut = (on.tick / TICK) % 47 > 42; rooms.forEach((_, i) => set(i, on.stage === "hunt" ? [1.5, 0.3, 0.18] : WHITE, cut ? 0.03 : GLOOM.lamps * 2)); }
         if (on.mode === "hunted" && on.terminals.length === 8) {
           const late = on.stage === "escape", done = on.done;
           // Lights fail one bank of halls at a time as the bunker gives out, and the way back is on batteries before the last one

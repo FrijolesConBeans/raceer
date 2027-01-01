@@ -105,7 +105,7 @@ export class Practice extends Session {
   private hunting: boolean;
   constructor(map: string, level: string, body: Body, hooks: Hooks, bots = 0, hunting = false, kit = "", mode = "heist", private bring = () => "", giant = false) {
     super(body, hooks); this.hunting = hunting && bots > 0;
-    this.game = new Game((e) => hooks.event(e)); this.game.setMap(map); this.game.setLevel(level); this.game.setMode(mode); this.game.setGiant(giant);
+    this.game = new Game((e) => hooks.event(e)); this.game.setLevel(level); this.game.setMode(mode); this.game.setMap(map); this.game.setGiant(giant);
     this.game.join(this.id, "You"); this.game.setBots(bots); this.game.kit(this.id, kit);
   }
   get state() { return this.game.state; }

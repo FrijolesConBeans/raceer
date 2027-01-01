@@ -82,7 +82,7 @@ export function raise(world: World): Building {
 
   // ---- walls, cut into patches so whatever is out of sight can be skipped
   type Patch = { x: number; z: number; lv: number; bufs: Map<string, Buf>; meshes: THREE.Mesh[] };
-  const patches = new Map<string, Patch>(), at = (x: number, y: number, z: number) => { const room = world.def.rooms.find(({ area: [a, b, e, g], y: q, h }) => x > a && x < b && z > e && z < g && y > q - 0.1 && y < q + h), i = Math.floor((x - 0.5) / PATCH), j = Math.floor((z - 0.5) / PATCH), lv = floorOf(room && room.h < 7.2 ? room.y : y), k = `${i},${j},${lv}`; let p = patches.get(k); if (!p) patches.set(k, (p = { x: i, z: j, lv, bufs: new Map(), meshes: [] })); return p; };
+  const patches = new Map<string, Patch>(), at = (x: number, y: number, z: number) => { const room = world.def.rooms.find(({ area: [a, b, e, g], y: q, h }) => x > a && x < b && z > e && z < g && y > q - 0.1 && y < q + h), i = Math.floor((x - 0.5) / PATCH), j = Math.floor((z - 0.5) / PATCH), lv = floorOf(room && room.h < 7.2 ? room.y + 1 : y) /* a pit in the floor still belongs to that floor */, k = `${i},${j},${lv}`; let p = patches.get(k); if (!p) patches.set(k, (p = { x: i, z: j, lv, bufs: new Map(), meshes: [] })); return p; };
   const into = (p: Patch, name: string) => { let b = p.bufs.get(name); if (!b) p.bufs.set(name, (b = buf())); return b; };
   let seed = 23; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, c = new THREE.Color();
   const lightUv = (f: Face, u: number, v: number): [number, number] => [(f.x + 0.5 + u * (f.w - 1)) / WIDTH, 1 - (f.y + 0.5 + v * (f.h - 1)) / height];

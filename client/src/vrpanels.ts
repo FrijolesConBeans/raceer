@@ -80,7 +80,7 @@ export function vrPanels() {
     const say = (text: string, px: number, colour: string, bold = false) => { if (!text) return; font(g, px, bold); for (const l of lines(text, w - 60, (t) => g.measureText(t).width)) rows.push([l, px, colour, bold]); };
     const hot = s.urgent ? BAD : INK;
     if (s.state) { say(s.big, 92, BAD, true); say(s.state, 50, BAD, true); say(s.stateMore, 42, INK); }
-    else { if (s.clock) say(s.why === "Round" ? `Round ${s.clock}` : s.why ? `${s.clock}  ${s.why.toLowerCase()}` : s.clock, 44, hot, true); say(s.objective, 46, INK, true); say(s.detail, 42, QUIET); say(s.notice, 42, INK); }
+    else { if (s.clock) say(s.why === "Round" ? `Round ${s.clock}` : s.why.startsWith("You :") ? s.clock : s.why ? `${s.clock}  ${s.why.toLowerCase()}` : s.clock, 44, hot, true); say(s.objective, 46, INK, true); say(s.detail, 42, QUIET); say(s.notice, 42, INK); }
     const mark = rows.length; say(s.prompt, 46, "#d9d5c6", true);
     let y = 0; const high = rows.reduce((sum, r) => sum + r[1] * 1.3, rows.length ? 48 + (mark && s.prompt ? 18 : 0) + (s.prompt ? 26 : 0) : 0), fit = Math.min(1, h / (high || 1));
     g.save(); g.translate((w * (1 - fit)) / 2, 0); g.scale(fit, fit); if (rows.length) plate(g, 0, 0, w, high, BACK, 26); y = 27;

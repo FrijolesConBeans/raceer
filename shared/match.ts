@@ -2,12 +2,13 @@
 import { add, everything, fresh, gear, gunSlot, list, partsKey, remove, setGear, type Thing } from "./bag.ts";
 import { Bot } from "./bot.ts";
 import { aboard, atLift, headroom, Hunted } from "./hunted.ts";
+import { newDuel } from "./duel.ts";
 import { hasPerk, holesOf, newHorde, stall, type Stall } from "./horde.ts";
 import { Mate } from "./mate.ts";
 import { random } from "./circuit.ts";
 import { readLook } from "./look.ts";
 import { computers, lootRound } from "./loot.ts";
-import { MAPS, placeOf, world } from "./maps/index.ts";
+import { DUELS, MAPS, placeOf, world } from "./maps/index.ts";
 import { checkPuzzle, makeBreakers } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
@@ -162,14 +163,14 @@ export class Game {
   see(a: Point, b: Point) { return this.world.firstHit(a, b, shutDoors(this.state)); }
 
   /** Heist, or Hunted, which so far only has the bunker. */
-  setMode(mode: string) { const m = this.state; if (m.phase !== "lobby" || !["heist", "hunted", "zombies"].includes(mode)) return; m.mode = "heist"; this.setMap("bunker"); if (mode === "zombies") m.map = "clinic"; m.mode = mode; this.starting = false; this.fill(); }
+  setMode(mode: string) { const m = this.state; if (m.phase !== "lobby" || !["heist", "hunted", "zombies", "duel"].includes(mode)) return; m.mode = "heist"; m.map = "bunker"; m.players.forEach((p) => { p.ready = false; }); if (mode === "zombies") m.map = "clinic"; if (mode === "duel") m.map = DUELS[0].id; m.mode = mode; this.starting = false; this.fill(); }
   /** A saved gun someone wants to take into the next Hunted round. */
   bring(id: string, what: unknown) {
     const s = this.seats.get(id); if (s && this.state.phase === "lobby") s.bring = writeShop(readShop(what));
   }
   /** Changes the map while everyone is still waiting. */
   setMap(id: string) {
-    const m = this.state; if (m.phase !== "lobby" || m.mode !== "heist" || id === m.map || !MAPS.some((x) => x.id === id)) return;
+    const m = this.state; if (m.phase !== "lobby" || id === m.map || !(m.mode === "duel" ? DUELS : m.mode === "heist" ? MAPS : []).some((x) => x.id === id)) return;
     m.map = id; this.starting = false; m.players.forEach((p) => { p.ready = false; });
   }
   /** Lays out the waiting hall: one of every gun, never used up. */
@@ -191,7 +192,7 @@ export class Game {
   setBots(n: unknown) { if (this.state.phase === "lobby" && Number.isInteger(n)) { this.state.bots = Math.max(0, Math.min(NET.maxPlayers - 1, n as number)); this.fill(); } }
   private fill() {
     const m = this.state; if (m.phase !== "lobby") return;
-    const mates = [...this.seats].filter(([, s]) => s.mate).map(([id]) => id), want = Math.min(m.bots, NET.maxPlayers - (m.players.size - mates.length));
+    const mates = [...this.seats].filter(([, s]) => s.mate).map(([id]) => id), want = m.mode === "duel" ? (m.players.size - mates.length < 2 ? 1 : 0) : Math.min(m.bots, NET.maxPlayers - (m.players.size - mates.length)); // in a 1v1 the computer only fills in for a missing person
     for (const id of mates.splice(want)) { m.players.delete(id); this.seats.delete(id); }
     for (let n = mates.length; n < want; n++) {
       const used = [...m.players.values()].map((p) => p.name), name = MATE.names.map((x) => `${x} (bot)`).find((x) => !used.includes(x))!;
@@ -338,7 +339,7 @@ export class Game {
     for (const [id, seat] of [...this.seats]) {
       const p = m.players.get(id); if (!p) continue;
       if (seat.bot) { this.move(id, p, seat, m.phase === "play" && p.status === "up" ? seat.bot.think(this, id, p) : { seq: 0, mx: 0, mz: 0, yaw: p.yaw, pitch: 0, buttons: 0 }); }
-      else if (seat.mate) this.move(id, p, seat, m.phase === "play" && alive(p) ? seat.mate.think(this, id, p) : seat.mate.idle(this, p));
+      else if (seat.mate) this.move(id, p, seat, m.phase === "play" && alive(p) ? this.hunted?.drive(id, p) ?? seat.mate.think(this, id, p) : seat.mate.idle(this, p));
       else {
         // One tick of real time buys one tick of movement, so sending inputs faster gains nothing
         seat.budget = Math.min(NET.catchUpTicks, seat.budget + 1);
@@ -397,9 +398,9 @@ export class Game {
     if (m.mode === "heist") for (const spot of computers(this.world, this.rnd, Math.min(12, Math.ceil(humans / 2) * 3))) {
       const t = new Terminal(); Object.assign(t, { spot, state: "locked", user: "", seed: this.seed(), left: 0, kind: "", step: 0 }); m.terminals.push(t);
     }
-    this.shutAll(); if (m.mode !== "heist") { this.hunted = m.mode === "zombies" ? newHorde(this) : new Hunted(this); this.hunted.begin(); m.players.forEach((p, id) => { this.outfit(p, this.seats.get(id)!); this.hunted!.start(p, id); }); }
-    if (m.mode !== "zombies") for (const [kind, at] of lootRound(this.world, this.rnd, humans)) this.lay(kind, at);
-    mix(VAULT_LOOT).forEach((k, i) => this.lay(k, def.vaultLoot[i]));
+    this.shutAll(); if (m.mode !== "heist") { this.hunted = m.mode === "zombies" ? newHorde(this) : m.mode === "duel" ? newDuel(this) : new Hunted(this); this.hunted.begin(); m.players.forEach((p, id) => { this.outfit(p, this.seats.get(id)!); this.hunted!.start(p, id); }); }
+    if (m.mode === "heist" || m.mode === "hunted") for (const [kind, at] of lootRound(this.world, this.rnd, humans)) this.lay(kind, at);
+    if (m.mode !== "duel") mix(VAULT_LOOT).forEach((k, i) => this.lay(k, def.vaultLoot[i]));
     this.round = ROUND.maxSeconds; this.activity.length = 0; this.lock = 0; this.count = 0;
     Object.assign(m, { phase: "play", countdown: 0, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, monsterDead: false, roundLeft: ROUND.maxSeconds });
     this.emit({ e: "start" });
@@ -409,9 +410,10 @@ export class Game {
   /** Hunted starts everyone with what they took from the shop, or a loaded pistol. Bots shop too. */
   outfit(p: Player, seat: Seat) {
     const give = (kind: string, parts: string) => { const { slot, magazine, ammo } = WEAPONS[kind], i = AMMO_KINDS.indexOf(ammo); p[slot] = kind; p[partsKey(slot)] = parts; p.mags[gunSlot(slot)] = magazine; p.ammo[i] = Math.max(p.ammo[i], AMMO[ammo].most); p.hands = slot; };
-    const l = readShop(p.bot ? `${CREW.guns[Math.floor(this.rnd() * CREW.guns.length)]}|;;vest1;` : seat.bring);
+    const l = readShop(p.bot && this.state.mode === "duel" ? `${["smg", "rifle", "compact", "double"][Math.floor(this.rnd() * 4)]}|;pistol|;vest1;` : p.bot ? `${CREW.guns[Math.floor(this.rnd() * CREW.guns.length)]}|;;vest1;` : seat.bring);
     if (this.state.mode === "zombies") Object.assign(l, { ...(p.bot ? { primary: "" } : {}), parts1: "", parts2: "", vest: "", gear: l.gear.slice(0, 1) });
-    give(l.secondary, l.parts2); if (l.primary) give(l.primary, l.parts1); if (l.vest) add(p, l.vest, fresh(l.vest)); for (const k of l.gear) add(p, k, GEAR[k].most); seat.bring = this.state.mode === "zombies" ? seat.bring : "";
+    if (this.state.mode === "duel" && !l.primary) { l.primary = "rifle"; l.parts1 = ""; } // nobody turns up to a 1v1 with only a pistol
+    give(l.secondary, l.parts2); if (l.primary) give(l.primary, l.parts1); if (l.vest) add(p, l.vest, fresh(l.vest)); for (const k of l.gear) add(p, k, GEAR[k].most); seat.bring = this.state.mode === "hunted" ? "" : seat.bring;
   }
   seed = () => Math.floor(this.rnd() * 2 ** 31);
   lay(kind: string, at?: Spot, n = fresh(kind), parts = "") {
@@ -456,7 +458,7 @@ export class Game {
     if (pressed & USE && !p.using) {
       const u = usable(m, p);
       if (u?.kind === "start") return this.go(id);
-      if (u?.kind === "map") return this.setMap(MAPS[(MAPS.findIndex((x) => x.id === m.map) + 1) % MAPS.length].id);
+      if (u?.kind === "map") { const l = m.mode === "duel" ? DUELS : MAPS; return this.setMap(l[(l.findIndex((x) => x.id === m.map) + 1) % l.length].id); }
       if (u?.kind === "level") return this.setLevel(nextLevel(m.level));
       if (u?.kind === "item") { if (m.phase === "lobby") this.borrow(id, p, seat, u.id); else this.take(id, p, u.id); }
       else if (u?.kind === "terminal") {
@@ -743,7 +745,7 @@ export class Game {
       targets.push({ id: other, monster: q.monster, head: at.y + h - (big ? 0.48 : 0.34), box: { x0: at.x - r, x1: at.x + r, z0: at.z - r, z1: at.z + r, y0: at.y, y1: at.y + h } });
     }
     for (const q of this.hunted?.targets(then) ?? []) targets.push({ id: q.id, monster: true, head: q.y + q.h * 0.83, box: { x0: q.x - q.r, x1: q.x + q.r, z0: q.z - q.r, z1: q.z + q.r, y0: q.y, y1: q.y + q.h } });
-    const to: Spot[] = [], harm = new Map<string, number>(), heads = new Set<string>(), punch = this.hunted?.punch(id, weapon) ?? 1, team = m.mode === "zombies" ? 0 : HUMAN.friendlyFire;
+    const to: Spot[] = [], harm = new Map<string, number>(), heads = new Set<string>(), punch = this.hunted?.punch(id, weapon) ?? 1, team = m.mode === "zombies" ? 0 : this.hunted?.harm ?? HUMAN.friendlyFire;
     for (let n = 0; n < w.pellets; n++) {
       const off = spread * Math.sqrt(this.rnd()), turn = this.rnd() * Math.PI * 2;
       const pitch = pitch0 + off * Math.sin(turn), yaw = yaw0 + (off * Math.cos(turn)) / Math.cos(pitch0), c = Math.cos(pitch);
@@ -878,6 +880,7 @@ export class Game {
     if (p.monster) { seat.work = 0; p.progress = 0; p.using = ""; const from = this.state.players.get(by); if (from) { seat.bot?.hear(from, 1); seat.bot?.shot(amount, from); } } else this.stopUsing(p, id);
     this.emit({ e: "hurt", id, by });
     if (seat.hp > 0) return;
+    if (this.state.mode === "duel") { this.die(id, p); return this.hunted!.fell(id, by); }
     let helper = false; this.state.players.forEach((q) => { if (q !== p && !q.monster && q.status === "up") helper = true; });
     if (p.monster || (!helper && !hasPerk(this.state, p, "wind")) || seat.saves >= HEALTH.saves) return this.die(id, p);
     seat.hp = p.hp = 0; p.status = "down"; p.crouch = true; seat.bleed = HEALTH.bleed; p.bleed = HEALTH.bleed; seat.reload = 0; p.reloading = 0; p.aiming = false;
@@ -891,7 +894,7 @@ export class Game {
     if (p.monster) {
       m.monsterDead = true;
       if (m.exits === "sealed") { m.exits = "open"; this.lock = 0; m.lockLeft = 0; this.emit({ e: "exitsBack" }); }
-    } else if (m.mode !== "zombies") this.drop(p);
+    } else if (m.mode !== "zombies" && m.mode !== "duel") this.drop(p);
     this.emit({ e: "died", id });
   }
   /** Everything a fallen player carried ends up on the floor around them. */
@@ -973,6 +976,7 @@ export class Game {
     // Nobody wants to wait for the bots to finish on their own
     let real = 0, still = 0; m.players.forEach((p) => { if (!p.bot) { real++; if (alive(p)) still++; } });
     this.alone = real && !still ? this.alone + DT : 0; if (this.alone > (m.mode === "zombies" ? ZOMBIES.quiet : ROUND.botsOnly)) up = 0; if (!up && m.mode === "zombies") m.players.forEach((p) => { if (p.status === "down") up++; }); // second wind
+    if (m.mode === "duel") up = this.hunted!.ended ? 0 : 1;
     if (!up) { m.phase = "results"; this.results = ROUND.results; m.resultsLeft = ROUND.results; m.lockLeft = 0; m.vaultLeft = 0; this.emit({ e: "results" }); }
   }
   private seal() { this.state.exits = "sealed"; this.lock = ROUND.lockdown; this.state.lockLeft = ROUND.lockdown; this.emit({ e: "exitsSealed" }); }

@@ -78,6 +78,16 @@ Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunt
 - **Music** (`client/src/music.ts`, `client/public/audio/music/`): Gus's two ChatGPT packs, Zombies only. Quiet tracks until something is within 13 m of you, then combat tracks; a stalker doesn't set it off. Each kind carries on where it left off. Eleanor's Answer plays when the game is over and is meant for the quest ending too. Its own Music row in the settings, on top of Volume.
 - Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors.
 
+## 1v1 (test mode, Gus, Dec 31)
+Fourth mode on the Mode sign, "duel". Rules in `shared/duel.ts` (`Duel`, built on `Hunted`), numbers in `DUEL`, maps in `shared/maps/duel.ts` (`DUELS`: boiler, subway), tests in `test/duel.test.ts`. `npx tsx tools/duel.ts [games] [level] [loadout]` plays whole matches, computer against computer.
+- **Gus's picks:** first to 10 kills, back after 3 s, far away and out of sight. After 90 s without a death something comes in, and it leaves when anyone dies. Guns, parts, vest and gadgets come from the Hunted shop; with no main gun picked you get the battle rifle.
+- Alone you play the computer (`Rival`); it gives up its place when a second person joins. A third person just makes it everyone for themselves.
+- No names over heads, no watching the other one while dead. The lights fail for 5 s in every 47, for both. Aim assist works on people for controllers only.
+- Headset, phone, controller and keyboard share rooms. Checked with an emulated headset and a phone-sized browser, never with real devices.
+
+## Mini map (Zombies)
+`client/src/minimap.ts`: corner map that turns with you, whole floor on M, D-pad down or a tap, and over the free hand in VR when you look at it. Shows places, prices, locked doors and friends, never monsters.
+
 ## Late rounds: no more queueing
 `SWARM` in shared/tuning.ts, used by `creatures()` in shared/hunted.ts. `wild` is 0 in Hunted and in rounds 1 and 2 of Zombies, and grows to 1 by round 10. Three parts: `findWays` (maps that lead to a spot behind, beside or ahead of someone without passing them), `swing` and the `shove` sum (each one moves away from the side its neighbours are on, circles while three are already biting), and `apart` (a crowd fills a hall instead of walking in file). `pen()` in horde.ts lets some climb out ahead of a runner. Brutes and the giant still just walk at you.
 There is no hit marker and no ding for hitting a monster (Gus asked). The ding is only for the targets on the range.

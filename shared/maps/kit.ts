@@ -7,7 +7,7 @@ import type { Box, DoorDef, Facing, Lamp, MapDef, Prop, Room as RoomDef, Spot } 
 export type Rect = [x: number, z: number, w: number, d: number]; // in cells
 export type Side = "n" | "s" | "e" | "w"; // n is -z, e is +x
 /** Lamps with a bit more character than the shared type has: red for emergency, flicker for a bad tube. */
-export type KitLamp = Lamp & { red?: boolean; flicker?: boolean };
+export type KitLamp = Lamp & { red?: boolean; flicker?: boolean; fire?: boolean }; // fire: light from something that is already there, so no lamp is drawn
 export type Look = { floor: string; wall: string; ceil: string; tint: string; h: number; cold: boolean; light: "lit" | "dim" | "dark" | "red" };
 type Opts = Partial<Look> & { pc?: number };
 type Way = "door" | "arch" | "wide" | "open" | "vent" | "window" | "gate";
@@ -350,7 +350,7 @@ export class Kit {
   /** Pipes, cable trays and ducts under the ceiling, following the walls. */
   private overhead() {
     for (const r of this.rooms) {
-      const { h } = r.look; if (r.up || ["crawl", "exit", "chapel", "shaft"].includes(r.kind) || (!HALLS.has(r.kind) && !["plant", "garage", "workshop", "store", "laundry", "kitchen"].includes(r.kind))) continue;
+      const { h } = r.look; if (r.up || ["crawl", "exit", "chapel", "shaft"].includes(r.kind) || (!HALLS.has(r.kind) && !["plant", "boilers", "garage", "workshop", "store", "laundry", "kitchen"].includes(r.kind))) continue;
       for (const u of r.runs) {
         const n = Math.round((u.to - u.from) / 2), kind = this.rnd() < 0.55 ? "pipes" : this.rnd() < 0.5 ? "tray" : "duct"; if (n < 2 || this.rnd() < (u.nx + u.nz > 0 ? 0.1 : 0.55)) continue;
         for (let i = 0; i < n; i++) { const t = u.from + 1 + i * 2; this.props.push({ kind, at: [u.axis === "x" ? t : u.line + u.nx * HALF, r.lv * STOREY + h, u.axis === "x" ? u.line + u.nz * HALF : t], yaw: Math.atan2(u.nx, u.nz) }); }

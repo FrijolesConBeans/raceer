@@ -7,7 +7,7 @@ import { computers, reachable } from "./loot.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { envFor, eyeOf, smoky, type Game } from "./match.ts";
 import { laneHit } from "./puzzles.ts";
-import { newBody, step, type Body } from "./sim.ts";
+import { newBody, step, type Body, type Input } from "./sim.ts";
 import { Pawn, Terminal, type GameEvent, type Match, type Player } from "./state.ts";
 import { DT, HUMAN, CREW, GIANT, HUNTED, MONSTER, PAWN, PAWNS, SCREAM, STALK, SWARM, WAVES, type Level, type PawnKind } from "./tuning.ts";
 import { toSolid, type Point, type Solid, type World } from "./world.ts";
@@ -119,6 +119,9 @@ export class Hunted {
     const m = this.g.state; if (m.stage !== "escape" || m.lift) return;
     m.lift = "called"; this.lift = HUNTED.arrive; const [x, y, z] = this.g.world.def.gates.exits[m.exit].c; this.g.noise({ x, y: y - 1.3, z }, HUNTED.callNoise * this.level.rush); this.tell("called");
   }
+
+  /** 1v1: how hard people hit each other, what happens when one dies, and whether it is over. */
+  get harm(): number { return HUMAN.friendlyFire; } fell(_id: string, _by: string) {} ended = false; drive(_id: string, _p: Player): Input | null { return null; }
 
   // ---- one tick
 

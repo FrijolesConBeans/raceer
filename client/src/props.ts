@@ -4,7 +4,7 @@ import type { World } from "../../shared/world.ts";
 import type { Match } from "../../shared/state.ts";
 import { AMMO, CARDS, PARTS, WEAPONS } from "../../shared/items.ts";
 import type { Point } from "../../shared/world.ts";
-import { MAPS } from "../../shared/maps/index.ts";
+import { DUELS, MAPS } from "../../shared/maps/index.ts";
 import { lampAt } from "./building.ts";
 import { gunCopy, gunsIn } from "./guns.ts";
 import { Reflector } from "three/addons/objects/Reflector.js";
@@ -114,7 +114,7 @@ export function props(scene: THREE.Scene, { metal }: Mats, pace: () => number = 
     scene.remove(fixed); fixed = new THREE.Group(); scene.add(fixed); w = next; const d = w.def; fixed.add(plans(w)); shop = stands(w); fixed.add(shop.root);
     fx.clear(); for (const p of pc) scene.remove(p.root); pc.length = 0; for (const o of loot.values()) scene.remove(o); loot.clear();
     notes = d.hall ? [
-      chalk(d.hall.map.at, d.hall.map.yaw, (m, _c, host) => [MAPS.find((x) => x.id === m.map)?.name ?? "", m.map === "bunker" ? "A Cold War command post on two floors" : "An abandoned hospital with a basement", "", host ? "Use this board to change the map" : "The host picks the map"]),
+      chalk(d.hall.map.at, d.hall.map.yaw, (m, _c, host) => [[...MAPS, ...DUELS].find((x) => x.id === m.map)?.name ?? "", m.map === "boiler" ? "Small, hot and full of pipes" : m.map === "subway" ? "A dead train you can walk through" : m.map === "bunker" ? "A Cold War command post on two floors" : "An abandoned hospital with a basement", "", host ? "Use this board to change the map" : "The host picks the map"]),
       chalk(d.hall.level.at, d.hall.level.yaw, (m, _c, host) => [`Difficulty: ${m.level}`, ...({ easy: ["It misses things and tires fast"], hard: ["It notices everything", "and rarely lets go"] }[m.level as "easy"] ?? ["It learns from what you do"]), "For the computer monster only", "", host ? "Use this board to change it" : "The host picks"]),
       chalk(d.hall.start.at, d.hall.start.yaw, (m, code, host) => [m.countdown ? `Starting in ${m.countdown}` : `Room ${code}`, ...[...m.players].filter(([, p]) => !p.bot).map(([id, p]) => p.name + (id === m.host ? ", host" : "") + (p.connected ? "" : ", lost connection")).slice(0, 7), ...((n) => (n ? [n === 1 ? "1 bot" : `${n} bots`] : []))([...m.players.values()].filter((p) => p.bot).length), host ? "Use this board to start" : "The host starts the round"]),
     ] : [];

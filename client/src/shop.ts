@@ -44,10 +44,10 @@ export function openShop(mode: string, changed: () => void, closed: () => void) 
   box.innerHTML = `<div class="sheet"><header><h2>${which === "zombies" ? "Loadout" : "Shop"}</h2><span class="what" aria-live="polite"></span><button type="button" class="close" aria-label="Leave the shop">${icon("close")}</button></header><div class="rows"></div></div>`;
   (document.activeElement as HTMLElement | null)?.blur(); draw(); addEventListener("keydown", keys, true);
 }
-/** The Zombies loadout as lines for the headset's own menu, each stepping on to the next choice. */
-export function kitRows(changed: () => void) {
-  if (open) return []; const was = which; which = "zombies"; load = loads.zombies; const l = rows().map((r) => ({ name: r.name === "Perk" ? "Starting perk" : r.name, value: r.say(r.at), go: () => { const back = which; which = "zombies"; load = loads.zombies; r.set(r.of[(r.of.indexOf(r.at) + 1) % r.of.length]); try { localStorage.setItem(KEYS_.zombies, picked("zombies")); } catch {} which = back; load = loads[back]; changed(); } }));
-  which = was; load = loads[was]; return l;
+/** The loadout as lines for the headset's own menu, each stepping on to the next choice. Gun parts are left to the flat page. */
+export function kitRows(changed: () => void, kind: keyof typeof loads = "zombies") {
+  if (open) return []; const as = <T,>(fn: () => T) => { const was = which; which = kind; load = loads[kind]; const out = fn(); which = was; load = loads[was]; return out; };
+  return as(() => rows().filter((r) => !(Object.values(PART_NAME) as string[]).includes(r.name)).map((r) => ({ name: r.name === "Perk" ? "Starting perk" : r.name === "Gun" ? r.group : r.name, value: r.say(r.at), go: () => { as(() => { r.set(r.of[(r.of.indexOf(r.at) + 1) % r.of.length]); try { localStorage.setItem(KEYS_[kind], picked(kind)); } catch {} }); changed(); } })));
 }
 export function closeShop() { if (!open) return; const { closed } = open; open = null; load = loads[which] = readShop(picked()); box.hidden = true; box.innerHTML = ""; removeEventListener("keydown", keys, true); closed(); }
 box.addEventListener("click", (e) => { const b = (e.target as HTMLElement).closest("button"); if (!b || !open) return; if (b.dataset.by) step(Number(b.closest<HTMLElement>("[data-row]")!.dataset.row), Number(b.dataset.by)); else closeShop(); });
