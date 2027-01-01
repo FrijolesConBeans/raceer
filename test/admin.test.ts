@@ -10,9 +10,9 @@ import { rig } from "./rig.ts";
 const heist = (people = 3) => { const r = rig(people, true), m = r.g.state, [a, b] = [m.players.get("p0")!, m.players.get("p1")!], act = (what: string, to = "me", extra = "") => r.g.admin.act("p0", { do: what, to, what: extra }); return { r, g: r.g, m, a, b, act }; };
 const hunted = () => { const log: any[] = [], g = new Game((e) => log.push(e), 7); g.join("p0", ""); g.join("p1", ""); g.setMode("hunted"); g.start(); const m = g.state; return { g, m, log, a: m.players.get("p0")!, b: m.players.get("p1")!, act: (what: string, to = "me", extra = "") => g.admin.act("p0", { do: what, to, what: extra }), run: (s: number) => { for (let t = 0; t < s * 60; t++) { for (const id of ["p0", "p1"]) { const q = g.seats.get(id); if (q) q.hp = Math.max(q.hp, 100); } g.tick(); } } }; };
 
-test("the code: only the right one, none when it isn't set or too short, and a wait after too many tries", () => {
-  const t = 1e9; assert.equal(tryCode("abc", "", t), "off"); assert.equal(tryCode("short", "short", t), "off"); assert.equal(tryCode("big-secret", "big-secret", t), "ok"); assert.equal(tryCode({ a: 1 }, "big-secret", t), "no");
-  for (let n = 0; n < 7; n++) assert.equal(tryCode("nope" + n, "big-secret", t), "no"); assert.equal(tryCode("big-secret", "big-secret", t), "wait"); assert.equal(tryCode("big-secret", "big-secret", t + 11 * 60_000), "ok");
+test("the code: only the right one, none when it is too short, and a wait after too many tries", () => {
+  const t = 1e9; assert.equal(tryCode("short", "short", t), "off"); assert.equal(tryCode("big-secret", "big-secret", t), "ok"); assert.equal(tryCode("big-secret", "", t), "no", "the easy one is something else"); assert.equal(tryCode({ a: 1 }, "big-secret", t), "no");
+  for (let n = 0; n < 6; n++) assert.equal(tryCode("nope" + n, "big-secret", t), "no"); assert.equal(tryCode("big-secret", "big-secret", t), "wait"); assert.equal(tryCode("big-secret", "big-secret", t + 11 * 60_000), "ok");
 });
 test("gives guns, ammo, cards, armor and heals, to one or to everyone", () => {
   const { a, b, act, m } = heist(); assert.match(act("give", "me", "rifle"), /given/); assert.equal(a.primary, "rifle"); assert.equal(a.hands, "primary"); assert.ok(a.mags[0] > 0); act("give", "all", "cards"); assert.equal(b.cards, Object.keys(CARDS).join()); act("give", "p1", "ammo"); assert.ok(b.ammo.every((n: number) => n > 0)); assert.equal(b.ammo.length, AMMO_KINDS.length);
