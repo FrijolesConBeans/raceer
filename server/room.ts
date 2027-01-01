@@ -22,7 +22,7 @@ export class BelowRoom extends Room<{ state: Match }> {
   private game = new Game((ev) => {
     // What the echo shows is for the monster's eyes only
     if (ev.e === "say") { for (const c of this.clients) if (!this.state.players.get(c.sessionId)?.monster) c.send("e", ev, { afterNextPatch: true }); }
-    else if (ev.e === "echo") this.clients.getById(ev.id)?.send("e", ev, { afterNextPatch: true });
+    else if (ev.e === "echo" || ev.e === "ping" || ev.e === "order") this.clients.getById(ev.id)?.send("e", ev, { afterNextPatch: true });
     else this.broadcast("e", ev, { afterNextPatch: true });
   });
   state = this.game.state;

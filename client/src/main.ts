@@ -10,7 +10,8 @@ import * as audio from "./audio.ts";
 import { music, nowPlaying } from "./music.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
-import { drawMap, toggleMap } from "./minimap.ts";
+import { drawMap, noise as loudNoise, onMapTap, toggleMap } from "./minimap.ts";
+import { closeOrders, drawOrders, heard as ordersHeard, isOrdersOpen, openOrders, ordersAct } from "./orders.ts";
 import { drawHud, flash, nextGear, say } from "./hud.ts";
 import { drawMarker } from "./marker.ts";
 import { closeShop, isShopOpen, kitRows, openShop, picked, shopAct } from "./shop.ts";
@@ -80,7 +81,7 @@ const isHunted = () => !!session && session.state.mode !== "heist";
 const board = (() => { try { const b = hang($<HTMLCanvasElement>("board"), $("menu")); $("menu").classList.add("lit"); return b; } catch { return null; } })();
 /** Set while the game is in a headset. `putting`: the headset is being put on, so the flat picture waits. */
 let vr: VR | null = null, putting = false, canVR = false;
-const playing = () => mode !== "none" && !menu && !isPuzzleOpen() && !isInventoryOpen() && !isBenchOpen() && !isWardrobeOpen() && !isShopOpen();
+const playing = () => mode !== "none" && !menu && !isPuzzleOpen() && !isInventoryOpen() && !isBenchOpen() && !isWardrobeOpen() && !isShopOpen() && !isOrdersOpen();
 const me = () => session?.me ?? null;
 const phase = () => session?.state.phase ?? "";
 /** Guns work in a round and in the hall before it. */
@@ -228,7 +229,8 @@ function act(a: Action) {
   if (isBenchOpen()) { if (a === "menu" || a === "bag") closeBench(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) benchAct(a as "up"); return; }
   if (isShopOpen()) { if (a === "menu" || a === "bag") closeShop(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) shopAct(a as "up"); return; }
   if (isWardrobeOpen()) { if (a === "menu" || a === "bag") closeWardrobe(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) wardrobeAct(a as "up"); return; }
-  if (a === "map") return toggleMap();
+  if (isOrdersOpen()) { if (a === "menu" || a === "bag" || a === "map") closeOrders(); else if (["up", "down", "left", "right", "accept", "back"].includes(a)) ordersAct(a as "up"); return; }
+  if (a === "map") { if (!command()) toggleMap(); return; }
   if (a === "bag") return bag();
   if (isInventoryOpen()) { if (a === "menu") closeInventory(); else if (["up", "down", "left", "right", "accept", "back", "drop"].includes(a)) inventoryAct(a as "up"); return; }
   if (a === "drop") return;
@@ -272,6 +274,12 @@ onLevelPick((l) => { if (mode === "play") session?.ask("level", l); });
 onBotsPick((n) => { if (mode === "play") session?.ask("bots", n); });
 onHunterPick((who) => { if (mode === "play") session?.ask("bot", who); });
 onMapPick((id) => { if (mode === "play") session?.ask("map", id); });
+/** Opens the Alpha's map for whoever plays him in Hunted, dead or alive. */
+function command() {
+  const p = me(); if (!p?.monster || session?.state.mode !== "hunted" || phase() !== "play" || menu) return false; if (vr) { say("The Alpha's map only works outside VR"); return true; }
+  clear(); openOrders(map, p, (what) => doAct("order", what), () => { clear(); if (!menu) lockMouse(canvas); }); if (document.pointerLockElement) document.exitPointerLock(); return true;
+}
+onMapTap(command);
 const doAct = (what: string, thing: string) => session?.ask("act", { do: what, what: thing });
 /** Opens or shuts the bag. The round keeps going, so you stop walking but nothing else waits. */
 function bag() {
@@ -305,7 +313,7 @@ const at = (id: string, up = 1.2) => { const w = id.startsWith("pawn:") ? sessio
 function happened(e: GameEvent) {
   const s = session!, mine = "id" in e && e.id === s.id, hunter = !!me()?.monster;
   switch (e.e) {
-    case "start": if (duel()) { say(`First to ${DUEL.kills} kills. It gets dark now and then`); break; } if (s.state.mode === "zombies") { say("They come in through the boards. Kills earn money, money buys guns and doors"); break; } if (isHunted()) { say("Power up four computers, defend them, then take the elevator out"); break; } say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
+    case "start": if (duel()) { say(`First to ${DUEL.kills} kills. It gets dark now and then`); break; } if (s.state.mode === "zombies") { say("They come in through the boards. Kills earn money, money buys guns and doors"); break; } if (isHunted()) { say(hunter ? "You are the Alpha. Stop them, and use your map to send the small ones" : Object.values(Object.fromEntries(s.state.players)).some((q) => q.monster) ? "The Alpha is already loose. Power up four computers, then take the elevator out" : "Power up four computers, defend them, then take the elevator out"); break; } say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
     case "shot": {
       const shooter = s.state.players.get(e.id), gun = shooter ? fitted(e.weapon, partsOf(shooter)) : WEAPONS[e.weapon], from = mine ? muzzle() : people.get(e.id)?.muzzle() ?? at(e.id, 1.4), loud = e.weapon === "smg" ? 0 : 1;
       for (const t of e.to) things.shot(from, { x: t[0], y: t[1], z: t[2] }, e.hit && phase() === "play", loud);
@@ -365,6 +373,8 @@ function happened(e: GameEvent) {
     case "exitsBack": audio.own("door", 0.7); say("The monster is dead. The exits are open again"); break;
     case "vaultCut": say("Vault power lost. Evacuate now"); break;
     case "vaultSealed": audio.play("door", { x: map.def.gates.vault.c[0], y: 1.3, z: map.def.gates.vault.c[2] }, 2, 60); say("The vault is sealed"); break;
+    case "ping": if (mine) loudNoise(e.at); break;
+    case "order": if (mine) { ordersHeard(e.n); audio.own(e.n > 0 ? "growl" : "fail", 0.35); } break;
     case "kill": if (mine || e.by === s.id) audio.own(e.by === s.id ? "relay" : "hurt", 0.6); say(mine ? (e.by ? `${nameOf(e.by)} got you` : "It got you") : e.by === s.id ? `You got ${nameOf(e.id)}` : e.by ? `${nameOf(e.by)} got ${nameOf(e.id)}` : `It got ${nameOf(e.id)}`); break;
     case "died": { if (duel()) { audio.play("hurt", at(e.id), 1, 30); if (mine) died = performance.now(); break; } if (s.state.mode === "zombies") { audio.play(e.id === "computer" ? "snarl" : "hurt", at(e.id), 0.8, 30); if (e.id === "computer") say("The Alpha is dead"); else if (mine) { died = performance.now(); say(`You're dead. You come back next round if someone lasts`); } else say(`${nameOf(e.id)} is dead until the next round`); break; } const p = s.state.players.get(e.id); audio.play(p?.monster ? "snarl" : "hurt", at(e.id), 0.8, 30); if (mine) { died = performance.now(); if (!hunter) say("You didn't make it"); } else if (p?.monster) { if (s.state.exits !== "open" || s.state.done < s.state.terminals.length) say("The monster is dead"); } else say(`${nameOf(e.id)} is lost`); break; }
     case "out": if (mine && isHunted()) bank(me()!); say(mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
@@ -386,7 +396,7 @@ function news(what: (GameEvent & { e: "hunted" })["what"]) {
   else if (what === "giant") { audio.play("growl", at(`pawn:${[...m.pawns].find(([, q]) => q.kind === "giant")?.[0]}`, 2), 3, 200); say("Something huge is in here. It's slow, so run and hide"); }
   else if (what === "giantHurt") { const left = [...m.pawns.values()].find((q) => q.kind === "giant")?.hp ?? 0; say(left > 60 ? "The giant is bleeding" : left > 35 ? "The giant is about half dead" : "The giant is nearly dead"); }
   else if (what === "giantDead") { audio.own("solved", 0.6); say("The giant is dead"); }
-  else if (what === "alpha") { const p = at("computer", 2); audio.play("growl", p, 2.4, 90); tear = Math.max(tear, 0.5); say("The Alpha is loose"); }
+  else if (what === "alpha") { const id = [...m.players].find(([, q]) => q.monster)?.[0] ?? "computer", was = id !== "computer"; audio.play("growl", at(id, 2), 2.4, 90); tear = Math.max(tear, 0.5); say(me()?.monster ? "They armed the bomb. You are stronger now. Keep them off the elevator" : was ? "The Alpha is getting stronger" : "The Alpha is loose"); }
   else if (what === "called") { audio.own("door", 0.4); say(m.clock < HUNTED.arrive + 2 ? "The elevator is coming, but the bomb will be first" : `The elevator is coming. ${HUNTED.arrive} seconds`); }
   else if (what === "here") { const g = map.def.gates.exits[m.exit].c; audio.play("door", { x: g[0], y: g[1], z: g[2] }, 1.8, 70); say("The elevator is here"); }
   else if (what === "gone") { audio.own("door", 0.5); if (!on && me()?.status !== "out") say("The elevator left without you"); }
@@ -497,7 +507,7 @@ function follow() {
 function tickOnce() {
   copyBody(before, body);
   const i: Input = vr ? vr.sample(++seq) : sample(++seq), p = me();
-  if (menu || isPuzzleOpen() || isInventoryOpen() || isBenchOpen() || isWardrobeOpen() || isShopOpen()) { i.mx = i.mz = 0; i.buttons &= ~(1 | FIRE | USE | HEAL | SWAP | THROW | RELOAD | AIM); }
+  if (menu || isPuzzleOpen() || isInventoryOpen() || isBenchOpen() || isWardrobeOpen() || isShopOpen() || isOrdersOpen()) { i.mx = i.mz = 0; i.buttons &= ~(1 | FIRE | USE | HEAL | SWAP | THROW | RELOAD | AIM); }
   if (bail > 0) { bail--; i.buttons = bail > 2 ? i.buttons & ~USE : i.buttons | USE; } // step away from the computer
   if (mode === "look") { if (!menu) step(body, i, { world: map, fly: true }); return; }
   if (!session || session.offline) return;
@@ -666,6 +676,7 @@ function frame(now: number) {
   put("note", session?.offline ? "Connection lost. Reconnecting..." : session && [...session.others.values()].some((o) => !o.p.connected) ? "A player lost connection"
     : q ? `Sound test: ${Math.round(Math.hypot(q.x - e.x, q.y + 1 - e.y, q.z - e.z))} m away, ${map.wallsBetween({ x: q.x, y: q.y + 1, z: q.z }, e) ? "behind a wall" : "nothing in the way"}${walker!.sneaking ? `, silent for ${Math.ceil(walker!.sneaking)} s` : ""}` : toggles.fly ? "Flying" : "");
   if (threat && now > threat.until) threat = null;
+  if (isOrdersOpen()) { if (menu || !p?.monster || m?.phase !== "play") closeOrders(); else drawOrders(map, m, p, now); }
   drawMap(map, m, p, vr ? p?.yaw ?? 0 : look.yaw, now, !!vr);
   drawHud({ m, me: p, id: session?.id ?? "", prompt: line, aiming: !!gun && world.mine.aim > 0.5, touch: isTouch, pad: padSeen, watching, place: needed()?.name ?? "", threat: threat ? { angle: from(threat), text: threat.text } : null });
   for (const [id, on] of [["t-fly", mode === "look"], ["t-sneak", !!walker], ["t-fire", !!gun || (hunter && !out)], ["t-use", !!line], ["t-reload", !!gun && loaded(p!) < gun.magazine], ["t-aim", !!gun], ["t-swap", !!p?.primary && !!p.secondary && !out], ["t-bag", !!p && !hunter && !out && phase() === "play"], ["t-heal", !!p && !hunter && !out && phase() === "play" && ((p.bandages > 0 && p.hp < 75) || (p.medkits > 0 && p.hp < 100))], ["t-gear", (!!p?.gear || hunter) && !out], ["t-lunge", hunter && !out], ["t-sneak2", hunter && !out], ["t-crouch", !hunter && !out], ["t-light", !hunter && !out]] as const) { const b = $(id); if (b && b.hidden === on) b.hidden = !on; }

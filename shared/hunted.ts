@@ -9,13 +9,14 @@ import { envFor, eyeOf, smoky, type Game } from "./match.ts";
 import { laneHit } from "./puzzles.ts";
 import { newBody, step, type Body, type Input } from "./sim.ts";
 import { Pawn, Terminal, type GameEvent, type Match, type Player } from "./state.ts";
-import { DT, HUMAN, CREW, GIANT, HUNTED, MONSTER, PAWN, PAWNS, SCREAM, STALK, SWARM, WAVES, type Level, type PawnKind } from "./tuning.ts";
+import { ALPHA, DT, HUMAN, CREW, TICK, GIANT, HUNTED, MONSTER, PAWN, PAWNS, SCREAM, STALK, SWARM, WAVES, type Level, type PawnKind } from "./tuning.ts";
 import { toSolid, type Point, type Solid, type World } from "./world.ts";
 
 const flat = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.z - b.z);
 const alive = (p: Player) => p.status === "up" || p.status === "down";
 export type Mode = "panel" | "hunt" | "roam"; // makes for the computer, for the nearest person, or wanders
 export type Mind = {
+  post: Point | null; heel: boolean; // ordered by a person playing the Alpha: a place to watch, or to stay by him
   way: number; side: number; turn: number; dart: number; aim: Point | null; // in a wild horde: which way round it is going (-1: the shortest), which hand it swings to, seconds until it changes its mind, seconds it breaks off for after a bite, and where it is swinging to
   kind: PawnKind; nerve: number; stared: number; howl: number; hush: number; screams: number; // seconds until a stalker strikes, and that it has been looked at; a screamer's scream under way, the wait for the next, and how many so far
   b: Body; hp: number; mode: Mode; prey: string; lost: number; angry: number; straight: boolean;
@@ -43,11 +44,23 @@ export class Hunted {
   protected giantIn = Infinity; protected prowl = 0; protected sore = 0; protected whole = 1; protected told = 0; // the giant: seconds until he comes and until he closes in, hurt since he last reeled, full health, and how hurt he was when people were last told
   protected toPanel: Int16Array | null = null; protected toPeople: Int16Array | null = null; protected fresh = 0; protected walls = ""; protected closed = new Uint8Array(0); protected no = new Set<Point>();
   constructor(protected g: Game) {}
+  /** The person playing the Alpha, "" when the computer does. He is loose from the start, and then there is no giant. */
+  rage: number = 1; protected led = ""; private told_ = 0; private pinged = new Map<string, number>();
+  protected get huge() { return this.g.state.giant && !this.led; }
+  /** An order off his map: "go:x:y:z", "me", "computer" or "free", with ":half" behind it for only half of them. */
+  order(id: string, p: Player, what: unknown) {
+    const { g } = this, m = g.state; if (id !== this.led || typeof what !== "string" || what.length > 60 || m.tick - this.told_ < ALPHA.gap * TICK) return; this.told_ = m.tick;
+    const half = what.endsWith(":half"), [verb, ...rest] = what.replace(/:half$/, "").split(":"), [x, y, z] = rest.map(Number); if (verb === "go" ? rest.length !== 3 || ![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < 500) : !["me", "computer", "free"].includes(verb)) return; if (verb === "computer" && m.stage !== "upload") return g.emit({ e: "order", id, n: -1 });
+    let l = [...this.minds.values()].filter((c) => c.hp > 0 && c.kind !== "giant" && (p.status !== "up" || flat(c.b, p) < ALPHA.near)); const w = g.world, at = verb === "go" ? w.nav().p[w.nearest({ x, y, z })] : null, from = at ?? p; l.sort((a, b) => flat(a.b, from) - flat(b.b, from)); if (half) l = l.slice(0, Math.ceil(l.length / 2));
+    for (const c of l) { c.post = at; c.heel = verb === "me"; c.path = []; c.node = c.to = -1; c.rest = 0; if (!c.prey || flat(c.b, p) < 4) { c.prey = ""; c.straight = false; } c.mode = verb === "computer" && PAWNS[c.kind].panel ? "panel" : "roam"; if (at) this.send(c, at); }
+    g.emit({ e: "order", id, n: l.length });
+  }
 
   // ---- setting up
 
   /** Four computers in walking order, each with a breaker a little way off. In m.terminals they lie breaker, computer, breaker, computer... */
   begin() {
+    for (const [id, p] of this.g.state.players) if (p.monster) { this.led = id; this.rage = ALPHA.tough; this.wander = 6; }
     const { g } = this, m = g.state, w = g.world, { at, open } = reachable(w), node = (i: number) => w.nearest({ x: at[i][0], y: at[i][1], z: at[i][2] });
     let from = this.steps([w.nearest(this.point(w.def.spawns[0]))]); const left = computers(w, g.rnd, HUNTED.sites.length, HUNTED.roomy), used = new Set(left);
     while (left.length) {
@@ -56,7 +69,7 @@ export class Hunted {
       for (const [spot, kind] of [[breaker, "power"], [site, "hack"]] as const) { const t = new Terminal(); Object.assign(t, { spot, kind, state: "off", user: "", seed: g.seed(), left: 0, step: 0 }); m.terminals.push(t); }
     }
     Object.assign(m, { stage: "power", upload: 0, panel: 100, clock: HUNTED.mission, lift: "", liftLeft: 0, exit: 0, done: 0 }); m.terminals[0].state = "locked";
-    if (m.giant) this.giantIn = GIANT.comes[0] + g.rnd() * (GIANT.comes[1] - GIANT.comes[0]);
+    if (this.huge) this.giantIn = GIANT.comes[0] + g.rnd() * (GIANT.comes[1] - GIANT.comes[0]);
     this.aim();
   }
   protected point = (s: Spot): Point => ({ x: s[0], y: s[1], z: s[2] });
@@ -100,7 +113,7 @@ export class Hunted {
     const { g } = this, m = g.state, at = this.point(g.world.def.terminals[m.terminals[spot].spot].at);
     if (m.terminals[spot].kind === "power") { m.stage = "hack"; m.terminals[spot + 1].state = "locked"; this.scout = 7 + g.rnd() * 5; g.noise(at, HUNTED.relayNoise); return this.tell("power"); }
     m.stage = "upload"; m.terminals[spot].state = "upload"; this.sent = 0; this.panel = 100; this.scout = 0;
-    const total = Math.max(2, Math.round(HUNTED.sites[m.done].pawns * this.level.pawns * (m.giant ? GIANT.waves : 1) * (HUNTED.solo + (1 - HUNTED.solo) * this.crowd))); let sum = 0, given = 0;
+    const total = Math.max(2, Math.round(HUNTED.sites[m.done].pawns * this.level.pawns * (this.huge ? GIANT.waves : 1) * (this.led ? ALPHA.waves : 1) * (HUNTED.solo + (1 - HUNTED.solo) * this.crowd))); let sum = 0, given = 0;
     this.waves = HUNTED.waves.map((v) => { sum += v.share; const n = Math.max(1, Math.round(total * sum) - given); given += n; return { at: v.at * 100, n, gap: v.gap }; }); m.wave = 0; m.hush = false;
     this.tell("upload");
   }
@@ -172,7 +185,7 @@ export class Hunted {
   protected escape(dt: number) {
     const { g } = this, m = g.state;
     if (this.release > 0 && (this.release -= dt) <= 0) this.alpha();
-    if ((this.gap -= dt) <= 0) { this.gap = (m.giant ? 1 / GIANT.waves : 1) * (HUNTED.finaleGap[0] + (HUNTED.finaleGap[1] - HUNTED.finaleGap[0]) * this.crowd) / this.level.rush; if (this.owed.length < 3) this.want("hunt", this.pick(4)); }
+    if ((this.gap -= dt) <= 0) { this.gap = (this.huge ? 1 / GIANT.waves : 1) * (HUNTED.finaleGap[0] + (HUNTED.finaleGap[1] - HUNTED.finaleGap[0]) * this.crowd) / this.level.rush; if (this.owed.length < 3) this.want("hunt", this.pick(4)); }
     if (m.lift === "called" && (this.lift -= dt) <= 0) { m.lift = "here"; this.lift = HUNTED.board; this.early = HUNTED.early; this.tell("here"); }
     else if (m.lift === "here") {
       this.lift -= dt; const areas = g.world.def.exitAreas, people = this.people().filter(([, p]) => p.connected), real = people.filter(([, p]) => !p.bot), all = real.length ? real : people; /* it never waits for a bot */ this.early = all.length && all.every(([, p]) => aboard(m, areas, p)) ? this.early - dt : HUNTED.early;
@@ -185,6 +198,8 @@ export class Hunted {
   }
   /** The big one comes out, somewhere nobody is looking. */
   protected alpha() {
+    // A person has been him all along: no second one. Dead stays dead, alive comes back whole-shielded and stronger
+    if (this.led) { const a = this.g.state.players.get(this.led), s = this.g.seats.get(this.led); if (a && s && a.status === "up") { this.rage = ALPHA.tough * ALPHA.fury; a.maxShield = a.shield = s.shield = Math.round((MONSTER.shield + MONSTER.shieldPerHuman * (Math.max(1, this.people().length) - 1)) * this.rage); this.tell("alpha"); } return; }
     const { g } = this, m = g.state, people = this.people(), n = Math.max(1, people.length), at = this.hole(26, 70, 20, this.steps(people.map(([, p]) => g.world.beside(p)))) ?? this.point(g.world.def.monsterSpawn);
     const bot = new Bot(g.rnd, m.level as Level), p = g.join("computer", "The Alpha", bot); g.place(p, "computer", [at.x, at.y, at.z], true); g.lastMonster = "computer";
     const seat = g.seats.get("computer")!; p.maxHp = p.hp = seat.hp = MONSTER.hp + MONSTER.hpPerHuman * (n - 1); p.maxShield = p.shield = seat.shield = MONSTER.shield + MONSTER.shieldPerHuman * (n - 1);
@@ -217,7 +232,7 @@ export class Hunted {
     const { g } = this, m = g.state;
     if (this.scout > 0 && (this.scout -= dt) <= 0) this.want("panel", m.done === 2 ? "stalker" : m.done && g.rnd() < 0.5 ? "crawler" : "runner");
     // Now and then something wanders between the computers. Never many: quiet is what makes the next noise count
-    if ((m.stage === "power" || m.stage === "hack") && (this.wander -= dt) <= 0) { this.wander = 40 + g.rnd() * 35; if (this.living < HUNTED.roamers[0] + Math.round((HUNTED.roamers[1] - HUNTED.roamers[0]) * this.crowd) && !this.coming.length) { const at = this.hole(30, 90, 24, this.toPanel!); if (at) this.coming.push({ at, left: 0, mode: "roam", kind: this.room(m.done >= 3 && g.rnd() < 0.4 ? "stalker" : m.done >= 2 && g.rnd() < 0.4 ? "crawler" : "runner") }); } }
+    if ((m.stage === "power" || m.stage === "hack") && (this.wander -= dt) <= 0) { const few = this.led ? ALPHA.pack : HUNTED.roamers; this.wander = this.led ? ALPHA.roam[0] + g.rnd() * ALPHA.roam[1] : 40 + g.rnd() * 35; if (this.living < few[0] + Math.round((few[1] - few[0]) * this.crowd) + (this.led && m.players.get(this.led)?.status !== "up" ? ALPHA.mourn : 0) && !this.coming.length) { const at = this.hole(30, 90, 24, this.toPanel!); if (at) this.coming.push({ at, left: 0, mode: "roam", kind: this.room(m.done >= 3 && g.rnd() < 0.4 ? "stalker" : m.done >= 2 && g.rnd() < 0.4 ? "crawler" : "runner") }); } }
     if (this.owed.length && (this.shown -= dt) <= 0 && this.living + this.coming.length < this.cap) {
       const { mode } = this.owed[0], kind = this.room(this.owed[0].kind), at = this.hole(PAWN.near, PAWN.far, PAWN.clear, m.stage === "escape" ? (this.toPeople ?? this.toPanel!) : this.toPanel!, kind === "crawler", m.stage === "upload" && (m.wave < 3 || g.rnd() < 0.4) ? this.from : null); // the last wave comes from everywhere
       this.shown = at ? this.gapNow : 1.5; if (at) { this.owed.shift(); this.coming.push({ at, left: PAWN.cue, mode, kind }); g.emit({ e: "vent", at: [at.x, at.y, at.z] }); }
@@ -227,7 +242,7 @@ export class Hunted {
   }
   add(at: Point, mode: Mode, kind: PawnKind = "runner") {
     const id = `w${this.next++}`, p = new Pawn(); Object.assign(p, { x: at.x, y: at.y, z: at.z, yaw: 0, hp: PAWNS[kind].hp, kind }); this.g.state.pawns.set(id, p);
-    this.minds.set(id, { way: -1, side: this.g.rnd() < 0.5 ? -1 : 1, turn: 0, dart: 0, aim: null, kind, nerve: STALK.patience[0] + this.g.rnd() * (STALK.patience[1] - STALK.patience[0]), stared: 0, howl: 0, hush: 1.5, screams: 0, b: newBody([at.x, at.y, at.z]), hp: PAWNS[kind].hp, mode, prey: "", lost: 9, angry: 0, straight: false, node: -1, to: -1, path: [], rest: 0, rise: 0, rose: false, stand: 0, wait: 0.6, wind: 0, push: 0, still: 0, was: { ...at }, dead: 0, age: 0, past: [] }); return id;
+    this.minds.set(id, { post: null, heel: false, way: -1, side: this.g.rnd() < 0.5 ? -1 : 1, turn: 0, dart: 0, aim: null, kind, nerve: STALK.patience[0] + this.g.rnd() * (STALK.patience[1] - STALK.patience[0]), stared: 0, howl: 0, hush: 1.5, screams: 0, b: newBody([at.x, at.y, at.z]), hp: PAWNS[kind].hp, mode, prey: "", lost: 9, angry: 0, straight: false, node: -1, to: -1, path: [], rest: 0, rise: 0, rose: false, stand: 0, wait: 0.6, wind: 0, push: 0, still: 0, was: { ...at }, dead: 0, age: 0, past: [] }); return id;
   }
 
   // ---- the pawns themselves
@@ -259,7 +274,11 @@ export class Hunted {
   plank(_id: string, _door: number) { return false; }
 
   /** Someone made a noise. Wanderers go and look. */
-  hear(at: Point, radius: number) { for (const c of this.minds.values()) if (c.hp > 0 && c.mode === "roam" && !c.prey && !(c.kind === "giant" && c.hush > 0) && flat(c.b, at) < radius * 0.7 && Math.abs(c.b.y - at.y) < 3) this.send(c, at); }
+  hear(at: Point, radius: number) {
+    // What the Alpha's map shows of a noise: the 6 m square it came from, never more, and not his own
+    if (this.led && radius >= ALPHA.hears) { const { g } = this, a = g.state.players.get(this.led), k = `${Math.round(at.x / 6)},${Math.round(at.z / 6)}`; if (a && !a.bot && flat(a, at) > 2.5 && g.state.tick - (this.pinged.get(k) ?? -1e9) > TICK * 1.5) { this.pinged.set(k, g.state.tick); g.emit({ e: "ping", id: this.led, at: [Math.round(at.x / 6) * 6, at.y, Math.round(at.z / 6) * 6] }); } }
+    for (const c of this.minds.values()) if (c.hp > 0 && c.mode === "roam" && !c.prey && !(c.kind === "giant" && c.hush > 0) && flat(c.b, at) < radius * 0.7 && Math.abs(c.b.y - at.y) < 3) this.send(c, at);
+  }
   protected send(c: Mind, to: Point) { c.rest = 0; c.path = this.g.world.path(c.b, to, (q) => !this.no.has(q)); }
   /** What a bullet could hit, where it was at that tick. */
   targets(then: number) {
@@ -326,7 +345,8 @@ export class Hunted {
         } else {
           speed = c.kind === "giant" ? K.speed * 0.8 : PAWN.wander; if (c.kind === "giant" && !c.prey && (this.prowl -= DT) <= 0) { this.prowl = GIANT.prowl[0] + g.rnd() * (GIANT.prowl[1] - GIANT.prowl[0]); this.hunting(c); } if (c.path.length > (c.kind === "giant" ? 400 : 40)) c.path.length = c.kind === "giant" ? 400 : 40;
           while (c.path.length && flat(b, c.path[0]) < 0.5) c.path.shift();
-          if (c.path.length) to = c.path[0]; else if ((c.rest -= DT) <= 0) { c.rest = 3 + g.rnd() * 6; for (let k = 0; k < 20; k++) { const q = grid[Math.floor(g.rnd() * grid.length)]; if (Math.abs(q.y - b.y) < 1 && flat(q, b) > 6 && flat(q, b) < 22) { this.send(c, q); break; } } }
+          const lord = c.heel ? m.players.get(this.led) : null; if (lord && lord.status === "up" && m.tick % 30 === n % 30) { if (flat(b, lord) > 5) this.send(c, lord); else c.path = []; }
+          if (c.path.length) to = c.path[0]; else if (c.post && (c.rest -= DT) <= 0) { c.rest = 2 + g.rnd() * 4; const q = grid[Math.floor(g.rnd() * grid.length)], near = grid.filter((s) => Math.abs(s.y - c.post!.y) < 1 && flat(s, c.post!) < ALPHA.post); this.send(c, near[Math.floor(g.rnd() * near.length)] ?? q); } else if (!c.post && !lord && (c.rest -= DT) <= 0) { c.rest = 3 + g.rnd() * 6; for (let k = 0; k < 20; k++) { const q = grid[Math.floor(g.rnd() * grid.length)]; if (Math.abs(q.y - b.y) < 1 && flat(q, b) > 6 && flat(q, b) < 22) { this.send(c, q); break; } } }
         }
       }
       if (prey && c.lost === 0) {

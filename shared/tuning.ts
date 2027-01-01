@@ -261,6 +261,9 @@ export const ZOMBIES = {
   drop: 0.035, drops: 4, dropStay: 25, boost: 30, clear: 400, boards: 200, // chance a kill leaves a power-up, most a round, seconds it lies there and lasts, points for the two that pay
   boss: 1500, quiet: 100, // points for everyone when a big one dies. seconds of only bots standing before the game is over
 } as const;
+/** Hunted with a person as the Alpha. near: metres round him in which the small ones hear an order. gap: seconds between orders. post: metres round the place they were sent to that they then watch.
+ * roam: seconds between small ones turning up on their own, pack: how many of those at once (alone, full group). waves: waves are this much smaller, since he is about all the time. fury: how much more shield he gets for the escape. tough: times the health and shield he has in Heist, because in Hunted everyone has free guns. Dead is dead (Gus), but his map keeps working, and then more small ones turn up (mourn). hears: quietest noise that shows on his map. */
+export const ALPHA = { near: 60, gap: 0.4, post: 7, roam: [9, 12], pack: [3, 6], waves: 0.65, fury: 1.6, hears: 14, tough: 3, mourn: 2 } as const;
 /** 1v1. kills: what wins. back: seconds dead. calm: seconds without a death before something comes; more: then one more this often, up to most at once. harm: how hard people hit each other, next to what monsters take.
  * heal: seconds without being hurt, then health a second. sees: metres the computer opponent sees. skill, for easy, normal and hard: seconds to react, how far off it aims at first (radians), how fast it turns. */
 export const DUEL = { kills: 10, back: 3, calm: 90, more: 22, most: 4, harm: 2.3, heal: [5, 12], sees: 30, skill: { easy: [0.8, 0.24, 3.2], normal: [0.5, 0.16, 5], hard: [0.26, 0.08, 8] } } as const;

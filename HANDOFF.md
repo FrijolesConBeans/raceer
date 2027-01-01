@@ -65,7 +65,14 @@ Second mode beside Heist, picked with the Mode sign. Built: step 1 of the brief'
 - Monster bodies are pooled and warmed up, and not posed out of sight (`avatar` in scene.ts).
 - Pawn kinds (`PAWNS`, `WAVES`, `STALK`, `SCREAM` in tuning.ts): runner; crawler from computer 2, out of vents; stalker and screamer from 3; brute at 4. Looks in `pawnbody.ts`, one model reshaped per kind. A hit stops a scream. Rare kinds have a limit alive at once.
 - Bots in Hunted (`team`, `fight` in `mate.ts`, `CREW` in tuning.ts): guard, fight, save, repair, leave each job to a person for 9 s before doing it, call and board the elevator, never hold it up, take only bandages and rounds. No order wheel, by Gus's choice; asking one to follow still works.
-- Not built yet: player Alpha, his map and orders (Gus skipped step 2 on Dec 30), taking over a bot when dead, Alpha powers, the glass chamber, more ways out than one at a time, captions and shake settings.
+- Not built yet: taking over a bot when dead, more Alpha powers, the glass chamber, more ways out than one at a time, captions and shake settings.
+
+## A person plays the Alpha (Hunted, Gus, Dec 31)
+
+- The host picks on the Monster sign (computer, you, one of us). Alone, "you" needs bots to hunt. Numbers are `ALPHA` in shared/tuning.ts; rules in shared/hunted.ts (`led`, `order`, `hear`, `rage`, `alpha`).
+- He is loose from the start with `tough` times the Heist monster's health and shield. No second Alpha and no giant come. In the escape he gets `fury` more shield. Dead is dead (Gus's choice), but his map keeps giving orders and waves get `mourn` bigger.
+- His map is client/src/orders.ts: M, D-pad down, or a tap on the corner map. A tap goes to the closest room. Loud noises reach only him, rounded to 6 m (`ping`). He stands still while it is open. Not in VR.
+- Balance came from computer-played rounds (`npx tsx tools/hunted.ts -alpha`): with tough 2.5 about half the team escaped, with 3.5 about a third. Not tuned with real people yet.
 
 ## Zombies (test mode, Gus, Dec 31)
 Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunted`, made by `newHorde` because of the import circle), numbers in `ZOMBIES`, `PERKS`, `BOOSTS` in tuning.ts, tests in `test/zombies.test.ts`. `npx tsx tools/zombies.ts [people] [games] [level] [skill] [bots] [-v]` plays whole games.

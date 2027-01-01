@@ -137,4 +137,6 @@ export type GameEvent =
   | { e: "buy"; id: string; what: string; ok: boolean } | { e: "boost"; id: string; what: string } | { e: "plank"; door: number }
   | { e: "slip"; id: string; spot: number } // missed a pulse
   | { e: "hunted"; what: "power" | "upload" | "broken" | "repaired" | "sent" | "last" | "alarm" | "alpha" | "called" | "here" | "gone" | "boom" | "giant" | "giantHurt" | "giantDead" | "soon" | "loose" }
+  | { e: "ping"; id: string; at: [number, number, number] } // for the Alpha alone: a loud noise, only roughly where
+  | { e: "order"; id: string; n: number } // for the Alpha alone: how many heard his order
   | { e: "kill"; id: string; by: string }; // 1v1: who died, and who did it ("": a monster)

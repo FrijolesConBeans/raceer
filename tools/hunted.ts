@@ -3,6 +3,7 @@
 import { atLift } from "../shared/hunted.ts";
 import { eyeOf, Game, shutDoors, usable } from "../shared/match.ts";
 import { reachable } from "../shared/loot.ts";
+import { Bot } from "../shared/bot.ts";
 import { laneHit, makeBreakers } from "../shared/puzzles.ts";
 import { AIM, FIRE, HEAL, LIGHT, RELOAD, SPRINT, USE, type Input } from "../shared/sim.ts";
 import type { GameEvent } from "../shared/state.ts";
@@ -69,16 +70,16 @@ export class Player1 {
     g.input(this.id, [i]);
   }
 }
-export function play(people: number, seed: number, level = "normal", skill = 1, log: (t: number, e: GameEvent, g: Game) => void = () => {}, max = 1500, bots = 0, shop = "", giant = false) {
-  let g!: Game; g = new Game((e) => log(g.state.tick / TICK, e, g), seed); for (let i = 0; i < people; i++) g.join(`p${i}`, ""); g.setLevel(level); g.setMode("hunted"); g.setGiant(giant); g.setBots(bots); for (let i = 0; i < people; i++) g.bring(`p${i}`, shop);
-  let r = seed; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), all = [...g.state.players.keys()].filter((id) => id[0] === "p").map((id, n) => new Player1(g, id, rnd, skill, n)); g.start(); const at = g.state.tick; let worst = 0, busy = 0;
+export function play(people: number, seed: number, level = "normal", skill = 1, log: (t: number, e: GameEvent, g: Game) => void = () => {}, max = 1500, bots = 0, shop = "", giant = false, alpha = false) {
+  let g!: Game; g = new Game((e) => log(g.state.tick / TICK, e, g), seed); for (let i = 0; i < people; i++) g.join(`p${i}`, ""); g.setLevel(level); g.setMode("hunted"); g.setGiant(giant); if (alpha) { g.join("him", ""); g.state.host = "him"; g.setBot(false, true); } g.setBots(bots); for (let i = 0; i < people; i++) g.bring(`p${i}`, shop);
+  let r = seed; const rnd = () => ((r = (r * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff), all = [...g.state.players.keys()].filter((id) => id[0] === "p").map((id, n) => new Player1(g, id, rnd, skill, n)); g.start(); if (alpha) { const a = g.state.players.get("him")!, b = new Bot(g.rnd, level as "normal"); g.seats.get("him")!.bot = b; b.wake(25, g.state.players.get("p0")); a.bot = false; } const at = g.state.tick; let worst = 0, busy = 0;
   while (g.state.phase === "play" && g.state.tick - at < max * TICK) { for (const a of all) a.tick(); const t = performance.now(); g.tick(); const ms = performance.now() - t; busy += ms; worst = Math.max(worst, ms); }
   const ps = [...g.state.players.values()].filter((p) => !p.monster); return { g, out: ps.filter((p) => p.status === "out").length, done: g.state.done, stage: g.state.stage, lift: g.state.lift, seconds: Math.round((g.state.tick - at) / TICK), ms: busy / (g.state.tick - at), worst };
 }
 if (process.argv[1]?.endsWith("hunted.ts")) {
-  const [people = "1", rounds = "8", level = "normal", skill = "1", bots = "0", shop = ""] = process.argv.slice(2).filter((x) => x[0] !== "-" ), v = process.argv.includes("-v"); let won = 0;
+  const [people = "1", rounds = "8", level = "normal", skill = "1", bots = "0", shop = ""] = process.argv.slice(2).filter((x) => x[0] !== "-" ), v = process.argv.includes("-v"), alpha = process.argv.includes("-alpha"); let won = 0;
   for (let s = 1; s <= Number(rounds); s++) {
-    let bitten = 0; const n: Record<string, number> = {}, r = play(Number(people), s * 77, level, Number(skill), (t, e, g) => { const k = e.e === "hunted" ? e.what : e.e; n[k] = (n[k] ?? 0) + 1; if (e.e === "hurt" && e.by?.startsWith("pawn")) bitten++; if (v && ["hunted", "died", "out", "squeal"].includes(e.e) && e.e !== "squeal") console.log(t.toFixed(0).padStart(5), k, `hp ${g.state.players.get("p0")!.hp} rounds ${g.state.players.get("p0")!.ammo[0]} pawns ${g.state.pawns.size} up ${g.state.upload}`); }, 1500, Number(bots), shop, process.argv.includes("-giant"));
+    let bitten = 0; const n: Record<string, number> = {}, r = play(Number(people), s * 77, level, Number(skill), (t, e, g) => { const k = e.e === "hunted" ? e.what : e.e; n[k] = (n[k] ?? 0) + 1; if (e.e === "hurt" && e.by?.startsWith("pawn")) bitten++; if (v && ["hunted", "died", "out", "squeal"].includes(e.e) && e.e !== "squeal") console.log(t.toFixed(0).padStart(5), k, `hp ${g.state.players.get("p0")!.hp} rounds ${g.state.players.get("p0")!.ammo[0]} pawns ${g.state.pawns.size} up ${g.state.upload}`); }, 1500, Number(bots), shop, process.argv.includes("-giant"), alpha);
     if (r.out) won++; console.log(`round ${s}: ${r.out}/${Number(people) + Number(bots)} out, ${r.done} of 4 done, ${r.stage}${r.lift ? `, elevator ${r.lift}` : ""}, ${Math.floor(r.seconds / 60)}:${String(r.seconds % 60).padStart(2, "0")}, pawns ${n.vent ?? 0} came ${n.splat ?? 0} died, broken ${n.broken ?? 0}, bitten ${bitten}, tick ${r.ms.toFixed(2)} ms worst ${r.worst.toFixed(0)}`);
   }
   console.log(`${won} of ${rounds} got someone out`);
