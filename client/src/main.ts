@@ -335,7 +335,7 @@ const at = (id: string, up = 1.2) => { const w = id.startsWith("pawn:") ? sessio
 function happened(e: GameEvent) {
   const s = session!, mine = "id" in e && e.id === s.id, hunter = !!me()?.monster;
   switch (e.e) {
-    case "start": if (duel()) { say(`First to ${DUEL.kills} kills. It gets dark now and then`); break; } if (s.state.mode === "zombies") { say("They come in through the boards. Kills earn money, money buys guns and doors"); break; } if (isHunted()) { say(hunter ? "You are the Alpha. Stop them, and use your map to send the small ones" : Object.values(Object.fromEntries(s.state.players)).some((q) => q.monster) ? "The Alpha is already loose. Power up four computers, then take the elevator out" : "Power up four computers, defend them, then take the elevator out"); break; } say(hunter ? "You are the monster. Don't let them out." : `Get ${s.state.terminals.length} computers working, then get out.`); break;
+    case "start": if (duel()) { say(`First to ${DUEL.kills} kills. It gets dark now and then`); break; } if (s.state.mode === "zombies") { say("They come in through the boards. Kills earn money, money buys guns and doors"); break; } if (isHunted()) { say(hunter ? "You are the Alpha. Stop them, and use your map to send the small ones" : Object.values(Object.fromEntries(s.state.players)).some((q) => q.monster) ? "The Alpha is already loose. Power up four computers, then take the elevator out" : "Power up four computers, defend them, then take the elevator out"); break; } say(hunter ? "You are the monster. Don't let them out." : `There are ${s.state.terminals.length} computers. Get any ${s.state.need} working, then get out.`); break;
     case "shot": {
       const shooter = s.state.players.get(e.id), gun = shooter ? fitted(e.weapon, partsOf(shooter)) : WEAPONS[e.weapon], from = mine ? muzzle() : people.get(e.id)?.muzzle() ?? at(e.id, 1.4), loud = e.weapon === "smg" ? 0 : 1;
       for (const t of e.to) things.shot(from, { x: t[0], y: t[1], z: t[2] }, e.hit && phase() === "play", loud);
@@ -388,7 +388,7 @@ function happened(e: GameEvent) {
     case "hurt": if (mine) { hurtAt = performance.now(); const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); vr?.hurt(by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play(s.state.players.get(e.id)?.monster ? "grunt" : "hurt", at(e.id), .86, 20); people.get(e.id)?.hurt(); } break;
     case "hack": if (!mine) audio.play("beep", at(e.id), 0.5, 10); break;
     case "fail": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
-    case "solved": { if (isHunted()) { if (mine) audio.own("solved", 0.6); break; } const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
+    case "solved": { if (isHunted()) { if (mine) audio.own("solved", 0.6); break; } const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.need) say(`${mine ? "Computer working" : `${nameOf(e.id)} got a computer working`}. ${s.state.need - s.state.done} to go`); break; }
     case "allDone": audio.own("door", 0.6); say(hunter ? "The exits and vault are open. Wreck a generator to shut one" : "Security override complete. Exits and vault open"); break;
     case "sabotage": { const [x, , z] = map.def.generators[e.what].at; audio.play("door", { x, y: 1, z }, 1.2, SOUND.farRange); if (!hunter) say(e.what === "exits" ? "Warning. Exit generator under attack" : "Warning. Vault generator under attack"); break; }
     case "exitsSealed": audio.own("door", 0.8); say(hunter ? "The exits are sealed. Keep them in" : "Emergency power failure. All exits sealed. Kill the monster to open them"); break;
@@ -423,11 +423,11 @@ function haunted(near: number, swarm: number, dt: number, now: number, p: Return
     if (haunt.how === "face") { audio.own("snarl", 1); audio.own("charge", 0.8); ghost?.scream(); ghost?.swing(); if (!calm.matches) { shake(0.8); tear = 1; } vr?.startle(); }
     else { audio.play("stalker", at, 1.5, 40); if (haunt.how === "corner") audio.play("claw", at, 1.1, 30); else { audio.own("relay", 0.45); if (!calm.matches) tear = Math.max(tear, 0.5); } }
   }
-  if (haunt.on && !ghost) ghost = world.avatar("haunt", "", true, "", false, m.mode === "hunted" ? "alpha" : ""); if (!haunt.on && ghost) { ghost.remove(); ghost = null; }
+  if (haunt.on && !ghost) ghost = world.avatar("haunt", "", true, "", false, "alpha"); if (!haunt.on && ghost) { ghost.remove(); ghost = null; }
   // Right behind you he has bent down to look at you: his face has to be where your eyes are
-  ghost?.set({ ...haunt.at, y: haunt.at.y - (haunt.how === "face" ? (m.mode === "hunted" ? STOOP.alpha : STOOP.him) - 1.55 + (haunt.at.y + 1.55 - cam.y) : 0), yaw: haunt.yaw, pitch: 0 }, GHOST, dt);
+  ghost?.set({ ...haunt.at, y: haunt.at.y - (haunt.how === "face" ? STOOP - 1.55 + (haunt.at.y + 1.55 - cam.y) : 0), yaw: haunt.yaw, pitch: 0 }, GHOST, dt);
 }
-const STOOP = { him: 2.2, alpha: 2.75 }; // how high their faces are
+const STOOP = 2.75; // how high his face is
 const GHOST = { crouch: false, light: false, gun: "", parts: "", dead: false, down: false, leap: false, stunned: false, busy: false };
 
 /** What Hunted says out loud. The words are always on screen too. */
@@ -602,7 +602,7 @@ let loop = 0;
 const flat = () => { cancelAnimationFrame(loop); loop = requestAnimationFrame((now) => { if (vr || putting) return; flat(); frame(now); }); };
 function frame(now: number) {
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); world.pace((now - last) / 1000); last = now;
-  if (isHunted() || (mode === "none" && chosenMode() !== "heist")) world.fetchHunted();
+  if (session || mode === "none") world.fetchHunted(session ? isHunted() || session.state.forms.size > 0 : chosenMode() !== "heist");
   if (vr) vr.read(dt); else { steady(now); pollPad(dt, playing(), act, aim); }
   follow();
   if (mode !== "none") { left += dt; while (left >= DT) { left -= DT; tickOnce(); } }
@@ -685,7 +685,7 @@ function frame(now: number) {
   if (session) {
     for (const [id, o] of session.others) {
       const tag = duel() && phase() !== "lobby" ? "" : o.p.name; // no names over heads in a 1v1
-      const shape = m!.forms.get(id), form: ["" | "pawn" | "alpha", "runner"] = !o.p.monster ? ["", "runner"] : shape ? [shape === "him" ? "" : shape === "alpha" ? "alpha" : "pawn", (shape in PAWNS ? shape : "runner") as "runner"] : [isHunted() ? "alpha" : "", "runner"];
+      const shape = m!.forms.get(id), form: ["" | "pawn" | "alpha", "runner"] = !o.p.monster ? ["", "runner"] : shape ? [shape === "him" ? "" : shape === "alpha" ? "alpha" : "pawn", (shape in PAWNS ? shape : "runner") as "runner"] : ["alpha", "runner"]; // the Alpha is the monster of Heist too (Gus)
       let a = people.get(id); if (a && (a.monster !== o.p.monster || (a.plain && world.haveBody(a.monster, form[0])) || a.look !== wears(id) || tagged.get(id) !== `${tag}|${form}`)) { a.remove(); people.delete(id); a = undefined; }
       if (!a) tagged.set(id, `${tag}|${form}`), people.set(id, (a = world.avatar(id, tag, o.p.monster, wears(id), false, ...form)));
       if (!o.snaps.length) continue;
@@ -697,7 +697,7 @@ function frame(now: number) {
       const moved = Math.hypot(q.x - s.x, q.z - s.z); s.x = q.x; s.z = q.z; if (moved < 1) s.d += moved;
       if (s.d > (o.p.monster ? SOUND.monsterStride : SOUND.stride) && !dead) {
         s.d = 0; const spot = { x: q.x, y: q.y + 0.1, z: q.z };
-        if (o.p.monster) { if (!o.p.sneak) { audio.monsterStep(spot); if (isHunted()) shake(0.22 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, (q.y + 1.6 - cam.position.y) * 2, q.z - cam.position.z) / 13)); } }
+        if (o.p.monster) { if (!o.p.sneak) { audio.monsterStep(spot); shake(0.22 * Math.max(0, 1 - Math.hypot(q.x - cam.position.x, (q.y + 1.6 - cam.position.y) * 2, q.z - cam.position.z) / 13)); } }
         else audio.play("boot", spot, o.p.crouch ? 0.3 : o.p.sprint ? 1.15 : 0.8, o.p.crouch ? SOUND.crouchRange : SOUND.stepRange);
       }
     }

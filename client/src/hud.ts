@@ -86,7 +86,7 @@ function goal(m: Match, me: Player, v: HudView): { clock: string; why: string; t
   if (me.status === "out" || me.status === "dead") return { clock, why, text: me.status === "out" ? (me.banked ? `You got out with ${money(me.banked)}` : "You got out") : "You're not coming back up", count: [v.watching && `Watching ${v.watching}`, `${inside} still inside`].filter(Boolean).join(". "), stays: true };
   const text = me.monster
     ? m.vault === "closing" ? "The vault is closing" : m.exits === "sealed" ? "The exits are sealed. Keep them in" : m.exits === "open" ? "The exits are open. Wreck the generator" : "Hunt them before the computers are done"
-    : m.vault === "closing" ? "Get out of the vault" : m.exits === "sealed" ? "Kill the monster to open the exits" : m.exits === "open" ? (m.vault === "open" ? "The exits and the vault are open" : "Get out") : m.monsterDead ? "The monster is dead. Finish the computers" : "Get the computers running";
+    : m.vault === "closing" ? "Get out of the vault" : m.exits === "sealed" ? "Kill the monster to open the exits" : m.exits === "open" ? (m.vault === "open" ? "The exits and the vault are open" : "Get out") : m.monsterDead ? `The monster is dead. Turn on ${m.need - m.done} more computer${m.need - m.done === 1 ? "" : "s"}` : m.done ? `${m.done} of ${m.need} computers on` : `Turn on any ${m.need} computers`;
   return { clock, why, text, count: "", stays: false };
 }
 
@@ -121,7 +121,8 @@ function top(v: HudView) {
     if (!g.stays) fadeGoal = window.setTimeout(() => e.classList.add("gone"), 6000);
   }
   const playing = !!m && !!me && m.phase === "play";
-  const marks = playing && m.exits === "shut" ? [...m.terminals].filter((t) => t.kind !== "power") : [];
+  // Heist: a mark for each one that is needed, the finished ones first and then those somebody is at
+  const marks = !playing || m.exits !== "shut" ? [] : m.need ? Array.from({ length: m.need }, (_, i) => ({ state: i < m.done ? "done" : [...m.terminals].filter((t) => t.state === "busy" || t.state === "jammed")[i - m.done]?.state ?? "locked" })) : [...m.terminals].filter((t) => t.kind !== "power");
   show("marks", marks.length > 0);
   html("marks", marks.map((t) => t.state).join(), () => marks.map((t) => `<i class="${t.state}"></i>`).join(""));
   if (marks.length && !same("marks-label", m!.done)) $("marks").ariaLabel = `${m!.done} of ${marks.length} computers done`;

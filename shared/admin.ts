@@ -9,7 +9,7 @@ import type { Point } from "./world.ts";
 export const SPOOKS = ["face", "flicker", "corner", "dark", "steps", "breath"] as const;
 /** What he can turn into, and how that one differs: times the health, times the speed. The rest is the monster of Heist, whatever he looks like. */
 export const FORMS: Record<string, { name: string; hp: number; speed: number }> = {
-  him: { name: "The Heist monster", hp: 1, speed: 1 }, alpha: { name: "The Alpha", hp: 3, speed: 1 }, runner: { name: "Runner", hp: 0.7, speed: 1.12 }, crawler: { name: "Crawler", hp: 0.6, speed: 1.15 }, stalker: { name: "Stalker", hp: 0.8, speed: 1.1 }, screamer: { name: "Screamer", hp: 0.8, speed: 1 }, brute: { name: "Brute", hp: 4, speed: 0.85 }, giant: { name: "The giant", hp: 10, speed: 0.75 },
+  alpha: { name: "The Alpha", hp: 1, speed: 1 }, him: { name: "The old Heist monster", hp: 1, speed: 1 }, runner: { name: "Runner", hp: 0.7, speed: 1.12 }, crawler: { name: "Crawler", hp: 0.6, speed: 1.15 }, stalker: { name: "Stalker", hp: 0.8, speed: 1.1 }, screamer: { name: "Screamer", hp: 0.8, speed: 1 }, brute: { name: "Brute", hp: 4, speed: 0.85 }, giant: { name: "The giant", hp: 10, speed: 0.75 },
 };
 /** What a person is carrying, to hand back once he stops being the monster. */
 const THINGS = ["primary", "secondary", "hands", "parts1", "parts2", "spare", "vest", "vestMax", "gear", "chosen", "cards", "bandages", "medkits", "bag", "bagSlots", "bagValue", "hp", "maxHp"] as const;
@@ -38,7 +38,7 @@ export class Admin {
     const { g } = this, m = g.state, me = m.players.get(by)!, seat = g.seats.get(id)!;
     if (verb === "scare") { if (!SPOOKS.includes(what as "face")) return "!No such scare"; if (p.bot) return "!Bots don't scare"; if (p.monster || p.status !== "up") return "!Not right now"; g.emit({ e: "spook", id, what }); return "Sent"; }
     if (verb === "give") { if (p.monster || p.status !== "up") return "!They can't carry anything now"; return this.give(id, p, what); }
-    if (verb === "monster") { const k = Object.hasOwn(FORMS, what) ? what : "him"; if (!p.monster) return this.become(id, k); if (!what || !this.kept.has(id) || m.forms.get(id) === k) return this.back(id); this.shape(id, p, k); return `Now ${FORMS[k].name}`; }
+    if (verb === "monster") { const k = Object.hasOwn(FORMS, what) ? what : "alpha"; if (!p.monster) return this.become(id, k); if (!what || !this.kept.has(id) || m.forms.get(id) === k) return this.back(id); this.shape(id, p, k); return `Now ${FORMS[k].name}`; }
     if (verb === "safe") { const how = what === "fake" ? "fake" : "full"; if (this.safe.get(id) === how) { this.safe.delete(id); return "Can die again"; } this.safe.set(id, how); return how === "fake" ? "Looks hurt, can't die" : "Nothing can hurt them"; }
     if (verb === "fly") { if (p.bot) return "!Bots can't fly"; if (m.free.has(id)) { m.free.delete(id); this.land(p); return "Flying off"; } if (!alive(p)) return "!Not right now"; m.free.set(id, 1); return "Flying on"; }
     if (verb === "heal") {
@@ -95,7 +95,7 @@ export class Admin {
     }
     if (what === "clear") { if (!g.hunted) return "There are none"; g.hunted.clear(); return "All gone"; }
     if (what === "doors") { let n = 0; m.doors.forEach((d) => { if (Number(d.lock) > 0 || d.lock === "boards" || d.open) return; d.lock = ""; d.bar = d.jam = 0; d.open = true; n++; }); return `${n} doors opened`; }
-    if (what === "skip") { if (!g.hunted) { if (m.exits === "open") return "The exits are open already"; g.unlockAll(); return "All computers done. The exits are open"; } return g.hunted.skip(); }
+    if (what === "skip") { if (!g.hunted) { if (m.exits === "open") return "The exits are open already"; g.unlockAll(); return "Computers done. The exits are open"; } return g.hunted.skip(); }
     if (what === "end") { g.finishRound(); return "Round over"; }
     return "That didn't work";
   }

@@ -17,9 +17,9 @@ const front = (map: string, spot: number): Spot => { const s = world(map).def.te
 
 for (const { id } of MAPS) test(`${id}: computers are spread over floors, never locked away, never close to the start`, () => {
   const w = world(id), none = walking(w, new Set()), [sx, sy, sz] = w.def.spawns[0];
-  for (let seed = 1; seed <= 20; seed++) for (const players of [1, 3, 7]) {
+  for (let seed = 1; seed <= 20; seed++) for (const players of [1, 3, 8]) {
     const g = round(id, players, seed), at = g.state.terminals.map((t) => front(id, t.spot));
-    assert.equal(at.length, Math.min(12, Math.ceil(players / 2) * 3));
+    assert.equal(at.length, Math.min(ROUND.computers, ROUND.need[players - 1] + ROUND.extra));
     for (const p of at) assert.ok(none(p) < Infinity, `locked ${p}`);
     for (const [x, y, z] of at) assert.ok(Math.hypot(x - sx, y - sy, z - sz) >= 30, `too close ${x},${y},${z}`);
     const rooms = at.map(([x, y, z]) => w.roomAt({ x, y: y + 0.5, z })?.name);

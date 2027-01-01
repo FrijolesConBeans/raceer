@@ -67,7 +67,7 @@ export function build(canvas: HTMLCanvasElement) {
   const flesh = new THREE.MeshStandardMaterial({ color: 0x8c8272, roughness: 1 });
   const claws = [-1, 1].map((s) => { const a = new THREE.Group(); const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.5, 4, 10), flesh); m.rotation.x = 1.35; a.add(m); a.visible = false; a.position.set(s * 0.3, -0.34, -0.5); front.add(a); return a; });
 
-  let asked = false;
+  let asked = false, askedAlpha = false;
   loadGuns().catch((e) => console.warn("Guns stay plain:", e));
   loadBodies().then(() => claws.forEach((c, i) => { const m = clawMesh(i ? 1 : -1); if (m) { c.clear(); m.position.set(0, 0.09, -0.2); c.add(m); } }));
 
@@ -244,7 +244,8 @@ export function build(canvas: HTMLCanvasElement) {
   return {
     renderer, scene, beams, get shine() { return shine; }, load, prepare, ready, camera, marker, beam, hand, mine, claws, flash, alarm, things, avatar, pace, draw, reach, setQuality, haveBody: (monster: boolean, kind = "") => (kind === "pawn" ? havePawn() : kind === "alpha" ? haveAlpha() : haveBody(monster)),
     /** Hunted's two monsters are only fetched by people who play it. */
-    fetchHunted: () => { if (!asked) { asked = true; loadPawn().then(() => { for (const k of Object.keys(PAWNS)) stock(k); /* shapes each kind now, not mid-fight */ }).catch((e) => console.warn("Pawns stay plain:", e)); loadAlpha().then(() => stock("alpha")).catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
+    /** The Alpha for every mode with a monster, the small ones only where there are any. */
+    fetchHunted: (small: boolean) => { if (small && !asked) { asked = true; loadPawn().then(() => { for (const k of Object.keys(PAWNS)) stock(k); /* shapes each kind now, not mid-fight */ }).catch((e) => console.warn("Pawns stay plain:", e)); } if (!askedAlpha) { askedAlpha = true; loadAlpha().then(() => stock("alpha")).catch((e) => console.warn("The Alpha stays plain:", e)); } }, tape: film.uniforms,
     /** 0 turns the camcorder look off, 1 is all of it. */
     setEffect: (n: number) => { effect = n; },
     /** What the lamps do this frame. doorway: how open a door is drawn. bodies: everyone and everything that could stand in the light. */

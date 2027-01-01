@@ -17,7 +17,7 @@ export function play(seed: number, map: string, bots: number, level = "normal") 
     if (open < 0 && m.exits === "open") open = t / TICK;
     if (t % 15 === 0 && hunter.status === "up" && mates.some(([, p]) => p.status === "up" && g.canSee(hunter, p))) { if (t - lastSeen > 20 * TICK) contacts++; lastSeen = t; }
   }
-  return { out: mates.filter(([, p]) => p.status === "out").map(([id]) => g.seats.get(id)!.mate!.kind), kinds: mates.map(([id]) => g.seats.get(id)!.mate!.kind), seconds: t / TICK, open, contacts, done: m.done / m.terminals.length, killed: m.monsterDead, fails, saves, says, ms: (performance.now() - from) / t, slow, money: mates.reduce((s, [, p]) => s + p.banked, 0) / mates.length };
+  return { out: mates.filter(([, p]) => p.status === "out").map(([id]) => g.seats.get(id)!.mate!.kind), kinds: mates.map(([id]) => g.seats.get(id)!.mate!.kind), seconds: t / TICK, open, contacts, done: m.done / m.need, killed: m.monsterDead, fails, saves, says, ms: (performance.now() - from) / t, slow, money: mates.reduce((s, [, p]) => s + p.banked, 0) / mates.length };
 }
 
 if (process.argv[1]?.endsWith("balance.ts")) {

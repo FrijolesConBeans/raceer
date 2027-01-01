@@ -15,7 +15,7 @@ import { AIM, FIRE, FLY, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, U
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
 import { Admin, FORMS } from "./admin.ts";
 import { AMMO, AMMO_KINDS, fitted, keyFor, PARTS, PART_SLOTS, WEAPONS, type Weapon, GEAR } from "./items.ts";
-import { ALPHA, BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level, CREW, ZOMBIES } from "./tuning.ts";
+import { ALPHA, BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level, CREW, ZOMBIES, PAWNS, type PawnKind } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
 type Where = { tick: number; x: number; y: number; z: number; h: number };
@@ -269,7 +269,7 @@ export class Game {
     if (this.state.mode === "hunted") { this.emit({ e: "solved", id, spot }); return this.hunted!.solved(spot); }
     this.state.done++;
     this.emit({ e: "solved", id, spot });
-    if (this.state.done === this.state.terminals.length) { this.state.exits = "open"; this.state.vault = "open"; this.emit({ e: "allDone" }); }
+    if (this.state.done >= Math.min(this.state.need, this.state.terminals.length)) this.unlockAll();
   }
   /** A mistake: the computer is out for a while, with a new puzzle, and the monster hears it. */
   private jam(id: string, p: Player, spot: number) {
@@ -404,7 +404,8 @@ export class Game {
     });
     const mix = <T>(list: T[]) => { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     m.terminals.clear(); m.items.clear(); this.clearDevices(); m.done = 0; m.pawns.clear(); Object.assign(m, NOTHING); this.wipe(); this.hunted = null;
-    if (m.mode === "heist") for (const spot of computers(this.world, this.rnd, Math.min(12, Math.ceil(humans / 2) * 3))) {
+    m.need = m.mode === "heist" ? ROUND.need[Math.max(1, Math.min(ROUND.need.length, ids.length)) - 1] : 0;
+    if (m.mode === "heist") for (const spot of computers(this.world, this.rnd, Math.min(ROUND.computers, m.need + ROUND.extra))) {
       const t = new Terminal(); Object.assign(t, { spot, state: "locked", user: "", seed: this.seed(), left: 0, kind: "", step: 0 }); m.terminals.push(t);
     }
     this.shutAll(); if (m.mode !== "heist") { this.hunted = m.mode === "zombies" ? newHorde(this) : m.mode === "duel" ? newDuel(this) : new Hunted(this); this.hunted.begin(); m.players.forEach((p, id) => { if (p.monster) return; this.outfit(p, this.seats.get(id)!); this.hunted!.start(p, id); }); }
@@ -755,7 +756,7 @@ export class Game {
     if (!range0) for (const [other, seat] of this.seats) {
       const q = m.players.get(other); if (!q || other === id || q.status !== "up" || q.hidden >= 0 || q.vanished) continue;
       const at = seat.past.reduce<Where | null>((best, x) => (!best || Math.abs(x.tick - then) < Math.abs(best.tick - then) ? x : best), null); if (!at) continue;
-      const big = q.monster && !!this.hunted, h = big ? Math.min(3.1, headroom(this.world, at.x, at.y, at.z, q.yaw) - 0.1) : at.h, r = big ? 0.5 : q.monster ? 0.42 : 0.32; // the Alpha is as tall as the ceiling lets him be
+      const f = q.monster ? m.forms.get(other) ?? "alpha" : "", big = f === "alpha" || f === "giant", k = PAWNS[f as PawnKind], h = big ? Math.min(3.1, headroom(this.world, at.x, at.y, at.z, q.yaw) - 0.1) : k?.height ?? at.h, r = big ? 0.5 : k?.wide ?? (q.monster ? 0.42 : 0.32); // the Alpha is as tall as the ceiling lets him be
       targets.push({ id: other, monster: q.monster, head: at.y + h - (big ? 0.48 : 0.34), box: { x0: at.x - r, x1: at.x + r, z0: at.z - r, z1: at.z + r, y0: at.y, y1: at.y + h } });
     }
     for (const q of this.hunted?.targets(then) ?? []) targets.push({ id: q.id, monster: true, head: q.y + q.h * 0.83, box: { x0: q.x - q.r, x1: q.x + q.r, z0: q.z - q.r, z1: q.z + q.r, y0: q.y, y1: q.y + q.h } });
@@ -997,8 +998,8 @@ export class Game {
     if (!up) this.finishRound();
   }
   finishRound() { const m = this.state; m.phase = "results"; this.results = ROUND.results; m.resultsLeft = ROUND.results; m.lockLeft = 0; m.vaultLeft = 0; this.emit({ e: "results" }); }
-  /** Heist: as if every computer were done. */
-  unlockAll() { const m = this.state; m.players.forEach((p, id) => { if (p.using[0] === "t") this.stopUsing(p, id); }); m.terminals.forEach((t) => { t.state = "done"; t.user = ""; t.left = 0; }); m.done = m.terminals.length; m.exits = "open"; m.vault = "open"; this.lock = 0; m.lockLeft = 0; this.emit({ e: "allDone" }); }
+  /** Heist: enough computers are on. The others come on by themselves, and nobody has to finish what he was doing. */
+  unlockAll() { const m = this.state; m.players.forEach((p, id) => { if (p.using[0] === "t") this.stopUsing(p, id); }); m.terminals.forEach((t) => { t.state = "done"; t.user = ""; t.left = 0; }); m.done = m.need; m.exits = "open"; m.vault = "open"; this.lock = 0; m.lockLeft = 0; this.emit({ e: "allDone" }); }
   shutNow() { return shutDoors(this.state); }
   private seal() { this.state.exits = "sealed"; this.lock = ROUND.lockdown; this.state.lockLeft = ROUND.lockdown; this.emit({ e: "exitsSealed" }); }
   /** The monster shut in the vault would end the round for everyone, so it gets out in front of the door. */

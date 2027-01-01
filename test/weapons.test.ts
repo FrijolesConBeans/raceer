@@ -57,10 +57,10 @@ test("aiming tightens the spread and slows the walk", () => {
 });
 test("damage falls with distance, headshots 1.25x, friends take half", () => {
   const { r, id, p, m } = range();
-  const shot = (key: string, far: number, pitch = 0) => { arm(p, key); r.put(p, -14, 5, -Math.PI / 2); r.put(m, -14 + far + 0.42, 5); r.run(1.5, () => r.send(id, {})); const was = r.g.seats.get(r.monster()[0])!; was.shield = 40; was.hp = 100; r.tap(id, FIRE | AIM, { pitch }); return Math.round((140 - was.shield - was.hp) * 100) / 100; };
+  const shot = (key: string, far: number, pitch = 0) => { arm(p, key); r.put(p, -14, 5, -Math.PI / 2); r.put(m, -14 + far + 0.5, 5); r.run(1.5, () => r.send(id, {})); const was = r.g.seats.get(r.monster()[0])!; was.shield = 40; was.hp = 100; r.tap(id, FIRE | AIM, { pitch }); return Math.round((140 - was.shield - was.hp) * 100) / 100; };
   assert.equal(shot("pistol", 8), 5); assert.equal(shot("pistol", 27), 4); // half way from 14 to 40: 1 to 0.6
   const hit = shot("smg", 20, -0.015); assert.ok(Math.abs(hit - 2.175) < 0.02, `${hit}`); // half way from 10 to 30: 1 to 0.45
-  assert.equal(shot("pistol", 8, 0.046), 6.25);
+  assert.equal(shot("pistol", 8, 0.145), 6.25);
   const t = rig(3), [[a, A], [b, B]] = t.humans(); t.put(t.monster()[1], 36, -13.1); arm(A, "revolver"); t.put(A, 0, 0); t.put(B, 0, -5); t.run(0.5, () => t.send(a, {}));
   t.tap(a, FIRE | AIM, { pitch: -0.1 }); assert.equal(t.g.seats.get(b)!.hp, 92.5);
 });

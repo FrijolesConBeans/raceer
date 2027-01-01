@@ -32,7 +32,7 @@ async function run() {
   }) as unknown as Player;
   const terminals = ["done", "done", "locked", "jammed", "locked"].map((state) => ({ state }));
   const match = (me: Player, o: Partial<Record<keyof Match, unknown>> = {}, others: Player[] = [player({ name: "Sam", x: 1 }), player({ name: "Priya", x: 9, z: 8 }), player({ name: "Dee", monster: true })]) => ({
-    map: "bunker", phase: "play", players: new Map([["me", me], ...others.map((p) => [p.name, p] as [string, Player])]), terminals, done: 2, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 900, monsterDead: false, countdown: 0, resultsLeft: 0, tick: 0, ...o,
+    map: "bunker", phase: "play", players: new Map([["me", me], ...others.map((p) => [p.name, p] as [string, Player])]), terminals, done: 2, need: 5, exits: "shut", vault: "shut", vaultLeft: 0, lockLeft: 0, roundLeft: 900, monsterDead: false, countdown: 0, resultsLeft: 0, tick: 0, ...o,
   }) as unknown as Match;
   const view = (me: Player, m: Match, o: Partial<HudView> = {}): HudView => ({ m, me, id: "me", prompt: "", aiming: false, touch, pad: false, watching: "", threat: null, ...o });
 

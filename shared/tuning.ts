@@ -141,6 +141,8 @@ export const ROUND = {
   vaultEvacuation: 10,
   breakExits: 12, breakVault: 8, // seconds of uninterrupted sabotage
   results: 25, botsOnly: 40, // seconds a round goes on once no real person is in it
+  // Heist, by how many are playing, bots and a person as the monster too (Gus): any of the computers will do, 3 at first and 10 for eight players. extra: how many more there are than needed
+  need: [3, 3, 4, 5, 7, 8, 9, 10], extra: 3, computers: 12,
   reach: 2.1, // how close you must be to use something
   grab: 2.9, // and to take something by hand in a headset
   hackSeconds: 45, // too slow counts as a mistake

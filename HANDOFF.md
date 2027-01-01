@@ -109,6 +109,9 @@ Gus, Dec 31: stiff and lame before; he picked all four of broken and twitchy, fa
 ## The one behind you (Heist and Hunted, Gus, Dec 31)
 `client/src/haunt.ts` decides when and how, `haunted()` in main.ts gives him a body, sounds and the dark. Once or twice a round he stands behind you; look and the lights flicker him away, he slips round a corner, or (rarely) he is right there and screams. Only the one he visits sees him, so it lives on that player's own machine and the server knows nothing. Never within 20 m of a real monster. `below.haunt.soon("face")` on `#dev` calls one up.
 
+## Heist's computers and monster (Gus, Dec 31)
+`ROUND.need`, by how many play (bots count): 3 computers for one or two, up to 10 for eight, out of `extra` more (at most 12, `m.terminals`). `m.need` is how many it takes, `m.done` how many are on; the last one opens everything and the others come on by themselves. The Alpha's body is the monster of Heist too, at the same speed as before; the old one is `him` in the admin panel's `FORMS`.
+
 ## Key cards (Gus, Dec 31)
 Ranks, lowest first, are the order of `CARDS` in items.ts: green, yellow, blue, red, black. A card opens its own doors and every lower one (`keyFor`). All five are in every Heist, each reachable with the ones below it. Bots never pick one up.
 

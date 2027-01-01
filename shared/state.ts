@@ -88,7 +88,7 @@ export const Match = schema({
   tick: t.uint32(),
   countdown: t.uint8(), // seconds until the round starts, 0 when not counting
   terminals: t.array(Terminal),
-  done: t.uint8(),
+  done: t.uint8(), need: t.uint8(), // computers on, and how many it takes in Heist. There are a few more than that
   items: t.map(Item),
   devices: t.map(Device),
   exits: t.string(), // "shut", "open", "sealed"

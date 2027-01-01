@@ -22,11 +22,11 @@ test("circuit: 3000 seeds never solved at the start, same seed same circuit", ()
   assert.deepEqual(makeCircuit(77), makeCircuit(77));
 });
 test("roles and computers for every group size", () => {
-  for (const [n, h, t] of [[2, 1, 3], [3, 2, 3], [4, 3, 6], [5, 4, 6], [6, 5, 9], [7, 6, 9], [8, 7, 12]]) {
-    const r = rig(n); assert.equal(r.humans().length, h); assert.equal(r.m.terminals.length, t);
+  for (const [n, h, t] of [[2, 1, 3], [3, 2, 4], [4, 3, 5], [5, 4, 7], [6, 5, 8], [7, 6, 9], [8, 7, 10]]) {
+    const r = rig(n); assert.equal(r.humans().length, h); assert.equal(r.m.need, t); assert.equal(r.m.terminals.length, Math.min(12, t + 3));
     const m = r.monster()[1]; assert.equal(m.maxHp, 100 + 50 * (h - 1)); assert.equal(m.maxShield, 40 + 20 * (h - 1));
   }
-  const alone = rig(1); assert.equal(alone.m.terminals.length, 3); assert.equal(alone.monster()[1].bot, true); assert.equal(rig(3, true).humans().length, 3);
+  const alone = rig(1); assert.equal(alone.m.terminals.length, 6); assert.equal(alone.m.need, 3); assert.equal(alone.monster()[1].bot, true); assert.equal(rig(3, true).humans().length, 3);
 });
 test("one press, one pickup: two players can't both get an item, and a full bag refuses", () => {
   const r = rig(3), [[a, A], [b, B]] = r.humans(); r.m.items.clear();
@@ -48,10 +48,10 @@ test("hacking: a wrong or instant answer does nothing, moving backs out, too slo
   r.run(ROUND.jam + 0.1); hack(r, id, 0); r.g.solve(id, answer(r.m.terminals[0].seed)); r.g.solve(id, good); assert.equal(r.m.done, 1);
 });
 test("two final hacks at once open the doors once", () => {
-  const r = rig(3), [[a], [b]] = r.humans(); r.put(r.monster()[1], 36, -13.1);
+  const r = rig(3), [[a], [b]] = r.humans(); r.put(r.monster()[1], 36, -13.1); r.m.need = 3;
   hack(r, a, 0); r.g.solve(a, answer(r.m.terminals[0].seed)); hack(r, a, 1); hack(r, b, 2);
   r.g.solve(a, answer(r.m.terminals[1].seed)); r.g.solve(b, answer(r.m.terminals[2].seed));
-  assert.equal(r.m.done, 3); assert.equal(r.count("allDone"), 1); assert.equal(r.m.exits, "open"); assert.equal(r.m.vault, "open");
+  assert.equal(r.m.done, 3); assert.equal(r.count("allDone"), 1); assert.equal(r.m.exits, "open"); assert.equal(r.m.vault, "open"); assert.ok([...r.m.terminals].every((t) => t.state === "done"), "the rest are no longer needed");
 });
 test("shield first, damage sticks: 40 shield, 100 HP, hit for 55 leaves 85 for good", () => {
   const r = rig(2), [id, m] = r.monster(); r.put(m, 36, -13.1); (r.g as any).hurt(id, 55, r.humans()[0][0]); r.run(DT); assert.equal(m.hp, 85); assert.equal(m.shield, 0);
@@ -68,7 +68,7 @@ test("pistol: hits, headshots, half damage to friends, magazine, reload, rewinds
   const fire = (extra = {}) => r.tap(a, FIRE | AIM, extra);
   fire({ yaw: 0, pitch: -0.25 }); r.run(DT); assert.equal(B.hp, 98); // 2.5, shown rounded up
   r.put(B, 14, 5); r.put(m, 0, -4); r.run(0.5, () => r.send(a, {})); fire({ yaw: 0 }); assert.equal(m.shield, 55);
-  r.run(0.3); fire({ yaw: 0, pitch: 0.13 }); assert.equal(m.shield, 49); // 6.25 to the head
+  r.run(0.3); fire({ yaw: 0, pitch: 0.27 }); assert.equal(m.shield, 49); // 6.25 to the head
   r.run(0.3); const seen = r.m.tick; r.run(0.1); r.put(m, 3, -4); r.run(DT); fire({ yaw: 0, at: seen }); assert.equal(m.shield, 44);
   r.run(0.3); fire({ yaw: 0 }); assert.equal(m.shield, 44); // it has moved on
   while (A.mags[1]) { r.run(0.25); fire({ yaw: 2 }); } r.run(0.3); r.tap(a, RELOAD, { yaw: 2 }); r.run(WEAPONS.pistol.reload + 0.1); assert.equal(A.mags[1], 12); assert.equal(A.ammo[0], 8);
