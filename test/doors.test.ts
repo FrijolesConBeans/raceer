@@ -4,6 +4,7 @@ import { FIRE, GEAR, USE } from "../shared/sim.ts";
 import { world } from "../shared/maps/index.ts";
 import { doorSolid } from "../shared/world.ts";
 import type { DoorDef } from "../shared/maps/types.ts";
+import { keyFor } from "../shared/items.ts";
 import { DT, TICK } from "../shared/tuning.ts";
 import { arm, rig } from "./rig.ts";
 
@@ -24,6 +25,10 @@ test("use opens and shuts a door, and it can't shut on someone", () => {
   const { r, B, use, door } = setup(); use(); assert.equal(door.open, true); use(); assert.equal(door.open, false);
   use(); r.put(B, -4, -6); use(); assert.equal(door.open, true);
   assert.equal(r.count("door"), 3);
+});
+test("a higher card opens a lower door, never the other way round", () => {
+  assert.equal(keyFor("black", "green"), "black"); assert.equal(keyFor("red", "blue"), "red"); assert.equal(keyFor("red,blue", "blue"), "blue", "uses the lowest that does"); assert.equal(keyFor("blue", "yellow"), "blue"); assert.equal(keyFor("blue", "red"), ""); assert.equal(keyFor("red", "black"), ""); assert.equal(keyFor("", "green"), ""); assert.equal(keyFor("black", "500"), "");
+  const { A, use, atLocked, locked } = setup(); atLocked(); A.cards = "green"; use(); assert.equal(locked.open, false); A.cards = "red"; use(); assert.equal(locked.open, true); assert.equal(A.cards, "red", "and he keeps it");
 });
 test("a locked door needs its card, then stays unlocked", () => {
   const { r, A, use, atLocked, locked } = setup(); atLocked(); use(); assert.equal(locked.open, false); assert.equal((r.log.at(-1) as any).how, "locked");

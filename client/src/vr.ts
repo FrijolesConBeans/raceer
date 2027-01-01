@@ -312,6 +312,7 @@ export async function enterVR(o: Host) {
     shoot(k: number, sideways: number) { const soft = joined || steadyPistol ? 0.55 : 1; kick += k * 0.9 * soft; side += sideways * soft; back = Math.min(0.05, back + 0.008 + k * 0.35); lit = 0.05; blast.rotation.z = Math.random() * 3; blast.scale.setScalar(0.8 + k * 8); buzz(main(), Math.min(1, 0.45 + k * 6), 35 + k * 500); if (joined) buzz(off(), Math.min(1, 0.3 + k * 5), 30 + k * 400); },
     /** Something hit you. angle: clockwise from where you look, if known. */
     hurt(angle?: number) { panels.hurt(angle); buzz(hands.left, 0.9, 160); buzz(hands.right, 0.9, 160); },
+    startle() { buzz(hands.left, 1, 300); buzz(hands.right, 1, 300); },
     /** For the tests. */
     get peek() { return { held, joined, steadyPistol, aiming, setup, open, at, stand, up, stoop, turn, aim: [...aim], hold, reload: { ...reload }, magAt: rig.worldToLocal(magAt.clone()).toArray(), lean: lean.toArray(), hud, hands, body, shown, panels, guide, scope, map: chart.mesh.visible, sprint }; },
   };

@@ -1,7 +1,7 @@
 // Where things lie at the start of a round. What is behind a door follows its card colour; the rest is spread by walking
 // distance, so far districts are worth the trip.
 import { fresh } from "./bag.ts";
-import { AMMO_KINDS, GEAR, PARTS, WEAPONS } from "./items.ts";
+import { AMMO_KINDS, CARDS, GEAR, PARTS, WEAPONS } from "./items.ts";
 import { inside, type Clearance, type Room, type Spot } from "./maps/types.ts";
 import { FLOOR_LOOT, ROUND, VALUABLES } from "./tuning.ts";
 import { enters, type World } from "./world.ts";
@@ -47,7 +47,7 @@ export function walking(w: World, open: Set<string>) {
 
 const PASSAGE = ["corridor", "hall", "tunnel", "stairs", "crawl", "shaft"];
 /** Where two colours guard one room, the rarer card wins. */
-const RANK: Clearance[] = ["green", "yellow", "blue", "red", "black"];
+const RANK = Object.keys(CARDS) as Clearance[];
 const RARE = ["ring", "bar", "papers", "artifact"];
 
 /** Which rooms each colour guards: of the two sides of a locked door, the one you can't simply walk into. */
@@ -100,10 +100,10 @@ export function lootRound(w: World, rnd: () => number, humans: number): [string,
 
   // Cards first. Each goes somewhere the cards before it can already open, so none is ever stuck behind itself
   const open = new Set<string>();
-  for (const colour of colours) {
+  for (const colour of RANK) { // all five, every round (Gus). Lowest first, so a high one lies deeper in
     const can = walking(w, open), ok = free.filter((q) => can(q.at) < Infinity).sort((a, b) => a.worth - b.worth);
     const q = claim(pick(ok.length > 3 ? ok.slice(ok.length >> 1) : ok));
-    out.push([`card:${colour}`, q.at]); open.add(colour);
+    out.push([`card:${colour}`, q.at]); for (const c of RANK) { open.add(c); if (c === colour) break; } // it opens the ones below it too
   }
 
   // Gus: simple guns lie around the building, up to four pistols, three SMGs and one rifle. One pistol is always close to the start

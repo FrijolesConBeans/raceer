@@ -3,11 +3,12 @@ import { makeBreakers, makePuzzle } from "../../shared/puzzles.ts";
 import { hasRoom, nextLevel, smoky, shutDoors, usable } from "../../shared/match.ts";
 import { AIM, copyBody, FIRE, GEAR as THROW, HEAL, newBody, RELOAD, step, SWAP, USE, type Input } from "../../shared/sim.ts";
 import type { GameEvent } from "../../shared/state.ts";
-import { AMMO, CARDS, fitted, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/items.ts";
+import { AMMO, CARDS, fitted, keyFor, needsCard, GEAR, PARTS, VESTS, WEAPONS } from "../../shared/items.ts";
 import { price } from "../../shared/horde.ts";
 import { BOOSTS, PERKS, DT, DUEL, HUD, HUMAN, HUNTED, PAWNS, MONSTER, NET, POWER, ROUND, SOUND, VALUABLES } from "../../shared/tuning.ts";
 import * as audio from "./audio.ts";
 import { music, nowPlaying } from "./music.ts";
+import { makeHaunt } from "./haunt.ts";
 import { drawBubbles, hushAll, sayOver } from "./bubbles.ts";
 import { board as hang, chosenBots, chosenHunt, chosenLevel, chosenMap, chosenGiant, onGiantPick, chosenMode, labelShop, onShop, onModePick, onBotsPick, onHunterPick, onLevelPick, onMapPick, clearRound, drawCrew, drawLobby, drawResults } from "./board.ts";
 import { drawMap, noise as loudNoise, onMapTap, toggleMap } from "./minimap.ts";
@@ -165,7 +166,7 @@ function enter(m: "look" | "play") {
 }
 function quit(why = "") {
   speechSynthesis?.cancel();
-  const n = session; session = null; mode = "none"; toggles.fly = false; walker?.stop(); walker = null; strides.clear(); closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); closeShop(); hushAll(); audio.hush(); n?.leave(); wasPhase = "";
+  const n = session; session = null; mode = "none"; unhaunt(); toggles.fly = false; walker?.stop(); walker = null; strides.clear(); closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); closeShop(); hushAll(); audio.hush(); n?.leave(); wasPhase = "";
   scatter(); openMenu(); fail(why);
 }
 const hooks = (mine: () => boolean): Hooks => ({
@@ -301,6 +302,8 @@ function nameItem(kind: string) {
 let leftBench = false, leftMirror = false, leftShop = false, mirrored: ReturnType<typeof world.avatar> | null = null, fitting = 0, windup = 0, darkUntil = 0, staticUntil = 0, gloom = 1, glare = 1, struck = 0, fell = 0, yawWas = 0, pitchWas = 0, tear = 0, dazzle = 0, trauma = 0, pitchKick = 0, climb = 0, drift = 0, landed = 0, lean = 0, clicks = 0;
 /** Which side something is on, clockwise from where you look. */
 const from = (o: { x: number; z: number }) => { const a = look.yaw - Math.atan2(world.camera.position.x - o.x, world.camera.position.z - o.z); return Math.atan2(Math.sin(a), Math.cos(a)); };
+const haunt = makeHaunt(); let ghost: ReturnType<typeof world.avatar> | null = null, hurtAt = 0;
+const unhaunt = () => { haunt.reset(); ghost?.remove(); ghost = null; };
 const shake = (n: number) => { trauma = Math.min(1, trauma + n); };
 /** Where your own shots leave the gun, in the building. */
 const muzzle = () => { if (vr) return vr.muzzle.clone(); const c = world.camera, m = world.mine.muzzle(); return m.applyMatrix4(c.matrixWorld); };
@@ -363,7 +366,7 @@ function happened(e: GameEvent) {
     case "swing": if (!mine) { people.get(e.id)?.swing(); audio.play("swing", at(e.id), 1, 14); } break;
     case "lunge": if (!mine) { people.get(e.id)?.swing(); audio.play("growl", at(e.id, 1.8), 1.6, SOUND.stepRange); } else audio.own("growl", 0.5); break;
     case "sneak": audio.silent(); if (mine) say("Nobody can hear you for now"); break;
-    case "hurt": if (mine) { const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); vr?.hurt(by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play(s.state.players.get(e.id)?.monster ? "grunt" : "hurt", at(e.id), .86, 20); people.get(e.id)?.hurt(); } break;
+    case "hurt": if (mine) { hurtAt = performance.now(); const by = "by" in e && e.by ? at(e.by) : null; flash("hurt", by ? from(by) : undefined); vr?.hurt(by ? from(by) : undefined); audio.own("hurt", 1); tear = 1; shake(0.7); if (by) { struck = from(by); kick = Math.sin(struck) * 0.09; pitchKick = -0.05;} else kick = 0.05; } else { audio.play(s.state.players.get(e.id)?.monster ? "grunt" : "hurt", at(e.id), .86, 20); people.get(e.id)?.hurt(); } break;
     case "hack": if (!mine) audio.play("beep", at(e.id), 0.5, 10); break;
     case "fail": { const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; audio.play("fail", { x: t[0], y: t[1], z: t[2] }, 1.4, SOUND.farRange); if (hunter) threat = { x: t[0], z: t[2], text: "A computer jammed", until: performance.now() + 5000 }; else if (mine) say("Too slow. The monster heard that"); break; }
     case "solved": { if (isHunted()) { if (mine) audio.own("solved", 0.6); break; } const t = map.def.terminals[s.state.terminals[e.spot]?.spot ?? 0].at; if (mine) audio.own("solved", 0.6); else audio.play("solved", { x: t[0], y: t[1], z: t[2] }, 1, SOUND.stepRange); if (s.state.done < s.state.terminals.length) say(mine ? "Computer working" : `${nameOf(e.id)} got a computer working`); break; }
@@ -380,6 +383,23 @@ function happened(e: GameEvent) {
     case "out": if (mine && isHunted()) bank(me()!); say(mine ? `You got out with ${dollars(me()!.banked)}` : `${nameOf(e.id)} got out`); if (mine) { died = performance.now(); audio.own("solved", 0.5); } break;
   }
 }
+
+/** The one who is behind you and then isn't (haunt.ts). near, swarm: metres to the closest real ones. */
+function haunted(near: number, swarm: number, dt: number, now: number, p: ReturnType<typeof me>, not: boolean) {
+  const m = session!.state, cam = world.camera.position, shut = shutDoors(m); let real = Math.min(near, swarm); m.players.forEach((q) => { if (q.monster && q.status === "up") real = Math.min(real, Math.hypot(q.x - cam.x, q.z - cam.z)); });
+  const ok = (m.mode === "heist" || m.mode === "hunted") && m.phase === "play" && !not && p?.status === "up" && p.hidden < 0 && m.stage !== "escape" && m.stage !== "quiet" && real > 20 && now - hurtAt > 10000 && !menu;
+  const beat = haunt.update(dt, { w: map, shut, eye: cam, yaw: look.yaw, still: body.vx * body.vx + body.vz * body.vz < 0.3, ok }), at = { ...haunt.at, y: haunt.at.y + 1.8 };
+  if (beat === "breath") audio.play("breath", at, haunt.how === "face" ? 1.4 : 1.1, 18); // the only hint that you should turn round
+  if (beat === "seen") {
+    if (haunt.how === "face") { audio.own("snarl", 1); audio.own("charge", 0.8); ghost?.scream(); ghost?.swing(); if (!calm.matches) { shake(0.8); tear = 1; } vr?.startle(); }
+    else { audio.play("stalker", at, 1.5, 40); if (haunt.how === "corner") audio.play("claw", at, 1.1, 30); else { audio.own("relay", 0.45); if (!calm.matches) tear = Math.max(tear, 0.5); } }
+  }
+  if (haunt.on && !ghost) ghost = world.avatar("haunt", "", true, "", false, m.mode === "hunted" ? "alpha" : ""); if (!haunt.on && ghost) { ghost.remove(); ghost = null; }
+  // Right behind you he has bent down to look at you: his face has to be where your eyes are
+  ghost?.set({ ...haunt.at, y: haunt.at.y - (haunt.how === "face" ? (m.mode === "hunted" ? STOOP.alpha : STOOP.him) - 1.55 + (haunt.at.y + 1.55 - cam.y) : 0), yaw: haunt.yaw, pitch: 0 }, GHOST, dt);
+}
+const STOOP = { him: 2.2, alpha: 2.75 }; // how high their faces are
+const GHOST = { crouch: false, light: false, gun: "", parts: "", dead: false, down: false, leap: false, stunned: false, busy: false };
 
 /** What Hunted says out loud. The words are always on screen too. */
 function news(what: (GameEvent & { e: "hunted" })["what"]) {
@@ -423,7 +443,7 @@ function prompt() {
   if (u.kind === "stall") { const { cost, name, no } = price(s.state, p, u); return no ? `${name}. ${no}` : cost ? `${name}, ${dollars(cost)}${short$(cost)}` : name; }
   if (u.kind === "door") {
     const d = s.state.doors[u.door]; if (Number(d.lock) > 0) return p.monster ? "Push through to break it down" : `Open the way, ${dollars(Number(d.lock))}${short$(Number(d.lock))}`; if (p.using) return "Keep still"; if (d.bar) return p.monster ? "Swing to break the barricade" : "Barricaded"; if (d.jam) return p.monster ? "Something is holding this door" : `Held shut for ${d.jam} s`; if (p.monster) return d.lock ? "Push through to break it down" : "Push through the door"; if (!d.lock) return d.open ? "Shut the door" : "Open the door";
-    const card = CARDS[d.lock]?.name.toLowerCase(); return p.cards.split(",").includes(d.lock) ? `Unlock with the ${card}` : p.gear.includes("lockpick") ? `Pick the lock, or find a ${card}` : `Locked. Needs a ${card}`;
+    const mine = keyFor(p.cards, d.lock); return mine ? `Unlock with the ${CARDS[mine].name.toLowerCase()}` : p.gear.includes("lockpick") ? `Pick the lock, or find a ${needsCard(d.lock)}` : `Locked. Needs a ${needsCard(d.lock)}`;
   }
   if (u.kind === "start") return s.state.countdown ? "Stop the countdown" : "Start the round";
   if (u.kind === "map") return `Change the map: ${((l) => l[(l.findIndex((x) => x.id === s.state.map) + 1) % l.length])(duel() ? DUELS : MAPS).name.toLowerCase()}`;
@@ -471,7 +491,7 @@ function follow() {
   if (phase() === "lobby" && s instanceof Net && !world.ready(loadMap(s.state.map))) { soon(s.state.map, () => {}, true); return; }
   if (phase() !== wasPhase) {
     if (wasPhase && phase() !== "results") audio.hush();
-    const first = !wasPhase; wasPhase = phase(); darkUntil = staticUntil = 0; strides.clear(); threat = null; watch = ""; closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); closeShop();
+    const first = !wasPhase; wasPhase = phase(); darkUntil = staticUntil = 0; unhaunt(); strides.clear(); threat = null; watch = ""; closePuzzle(); closeInventory(); closeBench(); closeWardrobe(); closeShop();
     scatter();
     if (phase() === "lobby" && isHunted()) s.ask("bring", picked(inMode()));
     toggles.crouch = false; toggles.light = true; settle();
@@ -613,8 +633,8 @@ function frame(now: number) {
   world.claws.forEach((c, i) => { const s = i ? 1 : -1; c.visible = hunter && !out; c.position.set(s * (r * 1.1 - reach * 0.12) + sx, -0.34 - sy + reach * 0.17, -0.5 - reach * 0.18); c.rotation.set(reach * 0.35, s * (0.15 - reach * 0.4), 0); });
   // The camera's exposure: a wall right in front of you doesn't bleach the picture
   { const f = vr ? vr.ahead : cam.getWorldDirection(cam.position.clone()), a = vr ? vr.lamp : cam.position, far = map.firstHit(a, { x: a.x + f.x * 10, y: a.y + f.y * 10, z: a.z + f.z * 10 }, session ? shutDoors(session.state) : undefined) * 10; glare += (Math.min(1, 0.05 + (Math.min(far, 10) / 10) ** 1.15) - glare) * Math.min(1, dt * 7); }
-  world.beam.intensity = (toggles.light && !hunter && !out && !(p && p.hidden >= 0)) || mode === "none" ? GLOOM.beam * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) : 0;
-  gloom += ((now < darkUntil && !hunter ? 0 : session?.state.hush && !hunter ? 0.3 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom); if (now < staticUntil) tear = Math.max(tear, 0.35);
+  world.beam.intensity = (toggles.light && !hunter && !out && !(p && p.hidden >= 0)) || mode === "none" ? GLOOM.beam * glare * (now < staticUntil ? (Math.random() < 0.12 ? 0.5 : 0.03) : 1) * haunt.light : 0;
+  gloom += ((now < darkUntil && !hunter ? 0 : session?.state.hush && !hunter ? 0.3 : 1) - gloom) * Math.min(1, dt * 5); world.dim(gloom * haunt.light); if (now < staticUntil) tear = Math.max(tear, 0.35);
   world.flash.intensity *= Math.exp(-dt * 26);
   { const u = world.tape, hp = p && !hunter && p.maxHp ? p.hp / p.maxHp : 1; const shut = p && p.hidden >= 0 && !out ? 1 : 0; u.slats.value += (shut - u.slats.value) * Math.min(1, dt * 10); u.glitch.value = calm.matches ? 0 : tear; u.white.value = Math.min(1, dazzle); u.low.value += ((p && !out && hp < 0.4 ? (0.4 - hp) * 1.6 : p?.status === "down" ? 0.8 : 0) - u.low.value) * Math.min(1, dt * 3); }
 
@@ -652,6 +672,7 @@ function frame(now: number) {
     }
     for (const [id, a] of swarm) if (!session.pawns.has(id)) { a.remove(); swarm.delete(id); strides.delete(`pawn:${id}`); }
     for (const [id, a] of people) if (!session.others.has(id)) { a.remove(); people.delete(id); strides.delete(id); }
+    haunted(near, swarmNear, dt, now, p, hunter || out);
     const danger = !hunter && !out && phase() === "play" && p?.hidden === -1 ? near : 99;
     audio.danger(danger, dt);
     if (hunter && !out && p) audio.shield(p.shield);
@@ -690,4 +711,4 @@ const said = new Map<string, string>();
 function put(id: string, t: string) { if (said.get(id) === t) return; said.set(id, t); $(id).textContent = t; }
 show();
 flat();
-if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { change, body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio, nowPlaying } });
+if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { haunt, change, body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio, nowPlaying } });

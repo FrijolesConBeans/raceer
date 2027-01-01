@@ -13,7 +13,7 @@ import { checkPuzzle, makeBreakers } from "./puzzles.ts";
 import { inside, type Spot } from "./maps/types.ts";
 import { AIM, FIRE, GEAR as GEARBUTTON, HEAL, LUNGE, RELOAD, SNEAK, SWAP, USE, cleanInput, newBody, step, type Env, type Input } from "./sim.ts";
 import { Device, Door, Item, Match, Player, Terminal, type GameEvent } from "./state.ts";
-import { AMMO, AMMO_KINDS, fitted, PARTS, PART_SLOTS, WEAPONS, type Weapon, GEAR } from "./items.ts";
+import { AMMO, AMMO_KINDS, fitted, keyFor, PARTS, PART_SLOTS, WEAPONS, type Weapon, GEAR } from "./items.ts";
 import { ALPHA, BOT, CARRY, DOOR, DT, GUN, HEALTH, HIDE, HUMAN, LEVELS, MATE, MONSTER, NET, BARRIER, HUNTED, POWER, POWERS, ROUND, SOUND, THROW, TICK, VAULT_LOOT, type Level, CREW, ZOMBIES } from "./tuning.ts";
 import { enters, toSolid, type Point, type Solid, type World } from "./world.ts";
 
@@ -578,7 +578,7 @@ export class Game {
     if (d.bar || d.jam) this.swing(door, false, "locked");
     else if (d.open) { if (!this.occupied(door)) this.swing(door, false, "hand"); }
     else if (!d.lock) this.swing(door, true, "hand");
-    else if (list(p.cards).includes(d.lock)) this.swing(door, true, "card");
+    else if (keyFor(p.cards, d.lock)) this.swing(door, true, "card");
     else if (gear(p).has("lockpick")) this.begin(p, seat, `d${door}`);
     else this.swing(door, false, "locked");
   }

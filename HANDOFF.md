@@ -106,6 +106,12 @@ Gus, Dec 31: stiff and lame before; he picked all four of broken and twitchy, fa
 - Runners limp on one leg without sliding (`dutyI`). Heads stay about where the server puts them, so headshots still match. Don't put a runner on all fours for that reason.
 - To judge movement here, step the clock by hand and save every frame: real time draws at 1 to 3 frames a second on this machine.
 
+## The one behind you (Heist and Hunted, Gus, Dec 31)
+`client/src/haunt.ts` decides when and how, `haunted()` in main.ts gives him a body, sounds and the dark. Once or twice a round he stands behind you; look and the lights flicker him away, he slips round a corner, or (rarely) he is right there and screams. Only the one he visits sees him, so it lives on that player's own machine and the server knows nothing. Never within 20 m of a real monster. `below.haunt.soon("face")` on `#dev` calls one up.
+
+## Key cards (Gus, Dec 31)
+Ranks, lowest first, are the order of `CARDS` in items.ts: green, yellow, blue, red, black. A card opens its own doors and every lower one (`keyFor`). All five are in every Heist, each reachable with the ones below it. Bots never pick one up.
+
 ## Wall maps
 `plans()` in kit.ts hangs "plan" boards in halls and lobbies on its own dice, so nothing else in a map moves. `client/src/plans.ts` draws one sheet per floor and a red arrow per board that points the way the reader faces.
 

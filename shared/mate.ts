@@ -1,6 +1,6 @@
 // Computer-played looters. They only know what they have seen or heard themselves: rooms they walked into, computers they came near, a monster in sight.
 import { gear, hasRoom, list } from "./bag.ts";
-import { AMMO_KINDS, CARDS, WEAPONS } from "./items.ts";
+import { AMMO_KINDS, CARDS, keyFor, needsCard, WEAPONS } from "./items.ts";
 import { eyeOf, shutDoors, usable, type Game } from "./match.ts";
 import type { Spot } from "./maps/types.ts";
 import { AIM, FIRE, HEAL, RELOAD, SPRINT, SWAP, USE, type Input } from "./sim.ts";
@@ -186,7 +186,7 @@ export class Mate {
       const door = t % 3 ? this.opened : w.doors.findIndex((s, k) => !m.doors[k].open && enters(s, { x: p.x, y: p.y + 1, z: p.z }, ahead) >= 0); this.opened = door;
       if (door >= 0 && !m.doors[door].open) {
         const { lock, bar, jam } = m.doors[door];
-        if (bar || jam || (lock && !list(p.cards).includes(lock) && !gear(p).has("lockpick"))) { this.locked.add(door); if (CARDS[lock]) this.say(g, id, `We need a ${CARDS[lock].name.toLowerCase()} for this door`, 60); this.goal = null; } // picks again, going round it
+        if (bar || jam || (lock && !keyFor(p.cards, lock) && !gear(p).has("lockpick"))) { this.locked.add(door); if (CARDS[lock]) this.say(g, id, `We need a ${needsCard(lock)} for this door`, 60); this.goal = null; } // picks again, going round it
         else { const u = usable(m, p); if (u?.kind === "door") press(USE); }
       }
       if (++this.checked > 4 * TICK) { if (flat(p, this.was) < 1) { this.skip.add(goal.key); this.goal = null; } this.was = { x: p.x, y: p.y, z: p.z }; this.checked = 0; }
@@ -230,7 +230,7 @@ export class Mate {
         const d = Math.hypot(x.x - p.x, x.z - p.z) * (how.brave && WEAPONS[x.kind] ? 0.6 : 1); if (d >= far || this.skip.has(k) || Math.abs(x.y - p.y) > 1.9 || !within(x) || !hasRoom(p, x.kind)) return;
         if (g.hunted && !this.needs(p, x.kind)) return; // the good finds are for the people
         const gun = WEAPONS[x.kind]; if (gun && p[gun.slot]) return; // one of each is enough
-        if (x.kind.startsWith("card:") && list(p.cards).includes(x.kind.slice(5))) return;
+        if (x.kind.startsWith("card:")) return; // cards are for the people (Gus)
         if (w.firstHit(eye, { x: x.x, y: x.y + 0.2, z: x.z }, shut) === 1) { far = d; key = k; }
       });
       const x = key && m.items.get(key); if (x) this.go(g, p, { kind: "item", at: { x: x.x, y: p.y, z: x.z }, key });

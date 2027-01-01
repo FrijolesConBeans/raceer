@@ -67,6 +67,7 @@ function bag(me: Player) {
   return `<section class="bagbox" aria-label="Bag"><h3>Bag <span>${me.bagSlots} of ${HUMAN.bagSlots} slots</span></h3><div class="grid">${cells}</div><p class="total"><span>Total value</span><b>${money(me.bagValue)}</b></p></section>`;
 }
 
+const cardNote = (c: string) => { const all = Object.keys(CARDS), below = all.slice(0, all.indexOf(c)); return c === all.at(-1) ? "Opens every card door" : below.length ? `Opens ${[...below, c].join(", ").replace(/, (\w+)$/, " and $1")} doors` : "Opens green doors. The lowest card"; };
 function kit(me: Player) {
   const { act } = open!, chip = (id: string, t: Thing, pic: string, label: string, cls = "") => thing(id, t, `${icon(pic)}<span>${label}</span>`, `chip ${cls}`);
   const on = chosenGear(me), out: string[] = [];
@@ -74,7 +75,7 @@ function kit(me: Player) {
   for (const [k, n, name, what] of [["bandage", me.bandages, "Bandage", "Heals a little"], ["medkit", me.medkits, "Medkit", "Heals a lot, slowly"]] as const)
     if (n) out.push(chip(k, { name, note: what, use: ["Heal", () => act("heal", k)], give: k }, k, `${n}`));
   if (me.vest) { const v = Object.values(VESTS).find((x) => x.armor === me.vestMax)?.name ?? "Vest"; out.push(chip("vest", { name: v, note: `${me.vest} of ${me.vestMax} armour left`, drop: "vest", give: "vest" }, "vest", `${me.vest}`)); }
-  for (const c of me.cards ? me.cards.split(",") : []) out.push(chip(`card:${c}`, { name: CARDS[c]?.name ?? c, note: "Opens doors of its colour", give: `card:${c}` }, "card", `<i style="background:${CARDS[c]?.colour}"></i>${c[0].toUpperCase()}${c.slice(1)}`));
+  for (const c of me.cards ? me.cards.split(",") : []) out.push(chip(`card:${c}`, { name: CARDS[c]?.name ?? c, note: cardNote(c), give: `card:${c}` }, "card", `<i style="background:${CARDS[c]?.colour}"></i>${c[0].toUpperCase()}${c.slice(1)}`));
   AMMO_KINDS.forEach((k, i) => { const n = me.ammo[i] ?? 0; if (n) out.push(chip(`ammo:${k}`, { name: AMMO[k].name, note: `${n} of ${AMMO[k].most}`, drop: k, give: k }, "ammo", `${n} <small>${AMMO[k].name.replace(" rounds", "")}</small>`)); });
   spares(me).forEach((p, i) => out.push(chip(`part:${p}:${i}`, { name: PARTS[p]?.name ?? p, note: `${PARTS[p]?.what ?? ""}. Fit it at a workbench`, drop: `part:${p}`, give: `part:${p}` }, "workbench", PARTS[p]?.name ?? p)));
   return `<section class="kit" aria-label="Kit"><h3>Kit</h3><div>${out.join("") || "<p>Nothing else on you</p>"}</div></section>`;

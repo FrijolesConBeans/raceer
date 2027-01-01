@@ -23,10 +23,10 @@ test("walking distance knows what a locked door shuts off", () => {
 });
 test("every card can be got, none only behind its own door", () => {
   for (const loot of rounds(4)) {
-    const cards = loot.filter(([k]) => k.startsWith("card:")); assert.deepEqual(cards.map(([k]) => k).sort(), ["card:blue", "card:red"]);
+    const cards = loot.filter(([k]) => k.startsWith("card:")); assert.deepEqual(cards.map(([k]) => k).sort(), ["card:black", "card:blue", "card:green", "card:red", "card:yellow"]);
     const open = new Set<string>();
-    for (let n = 0; n < 2; n++) for (const [k, at] of cards) if (walking(w, open)(at) < Infinity) open.add(k.slice(5));
-    assert.equal(open.size, 2, JSON.stringify(cards));
+    for (let n = 0; n < 5; n++) for (const [k, at] of cards) if (walking(w, open)(at) < Infinity) open.add(k.slice(5));
+    assert.equal(open.size, 5, JSON.stringify(cards));
   }
 });
 test("better things lie behind locked doors", () => {
@@ -104,4 +104,7 @@ test("there is something to find in about half the rooms, without making anyone 
       assert.ok(rare / all.length <= 3.5, `${map} ${humans}: ${rare / all.length} rare finds a round`);
     }
   }
+});
+test("all five cards are in both buildings every round, and each can be reached with the ones below it", () => {
+  for (const id of ["bunker", "hospital"]) for (let s = 1; s < 5; s++) { let r = s; const b = world(id), l = lootRound(b, () => ((r = (r * 16807) % 2147483647) / 2147483647), 4).filter(([k]) => k.startsWith("card:")), open = new Set<string>(); assert.equal(l.length, 5); for (const c of ["green", "yellow", "blue", "red", "black"]) { const at = l.find(([k]) => k === `card:${c}`)![1]; assert.ok(walking(b, open)(at) < Infinity, `${id} ${c}`); open.add(c); } }
 });

@@ -70,7 +70,11 @@ export const GEAR: Record<string, { name: string; most: number; what: string }> 
   jammer: { name: "Door jammer", most: 2, what: "Holds one door shut for a while" },
 };
 export const VESTS: Record<string, { name: string; armor: number }> = { vest1: { name: "Light vest", armor: 15 }, vest2: { name: "Vest", armor: 30 }, vest3: { name: "Heavy vest", armor: 50 } };
-export const CARDS: Record<string, { name: string; colour: string }> = { green: { name: "Green card", colour: "#4fa35a" }, blue: { name: "Blue card", colour: "#4a7fc4" }, yellow: { name: "Yellow card", colour: "#d2ad3c" }, red: { name: "Red card", colour: "#c0463a" }, black: { name: "Black card", colour: "#3a3a3e" } };
+export const CARDS: Record<string, { name: string; colour: string }> = { green: { name: "Green card", colour: "#4fa35a" }, yellow: { name: "Yellow card", colour: "#d2ad3c" }, blue: { name: "Blue card", colour: "#4a7fc4" }, red: { name: "Red card", colour: "#c0463a" }, black: { name: "Black card", colour: "#3a3a3e" } };
+/** Cards have ranks, in the order above: black opens everything, red everything but black, and so on down to green (Gus). This gives the lowest one held that opens a lock, or "". */
+export const keyFor = (cards: string, lock: string) => { const all = Object.keys(CARDS), held = cards.split(","); return all.slice(all.indexOf(lock)).find((c) => all.includes(lock) && held.includes(c)) ?? ""; };
+/** What a door asks for, in words. */
+export const needsCard = (lock: string) => { const name = CARDS[lock]?.name.toLowerCase() ?? "card"; return lock === Object.keys(CARDS).at(-1) ? name : `${name} or higher`; };
 
 /** What an Item.kind can be: a WEAPONS, VALUABLES, GEAR or VESTS key, "bandage", "medkit", "ammo:<kind>", "card:<colour>" or "part:<key>". */
 export type ItemKind = string;
