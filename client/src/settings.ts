@@ -1,5 +1,6 @@
 // Player settings, kept in this browser, and the card that changes them. Every control is a plain button so a controller can reach it.
 import { icon } from "./icons.ts";
+import { INK_NAME, MARK_NAME, OPTIC_NAME } from "./sightnames.ts";
 import { nudge, STOCK, stockWords, type Stock } from "./stock.ts";
 
 export type Settings = Stock & {
@@ -12,9 +13,10 @@ export type Settings = Stock & {
   volume: number; // 0 to 1
   music: number; // 0 to 1, on top of the volume
   vrTurn: "snap" | "smooth"; vrHand: "right" | "left"; // the hand that holds the gun
+  vrSight: string; vrMark: string; vrInk: string; // the sight on every gun in the headset, the shape of its mark and its color
 };
 const KEY = "below.settings";
-export const settings: Settings = { sensitivity: 1, assist: true, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9, music: 0.8, vrTurn: "snap", vrHand: "right", stockUp: 0, stockSide: 0, stockOut: 0, stockTilt: 0, stockAngle: 0, stockRoll: 0 };
+export const settings: Settings = { sensitivity: 1, assist: true, invert: false, camera: "full", quality: "auto", calm: matchMedia("(prefers-reduced-motion: reduce)").matches, volume: 0.9, music: 0.8, vrTurn: "snap", vrHand: "right", vrSight: "dot", vrMark: "dot", vrInk: "red", stockUp: 0, stockSide: 0, stockOut: 0, stockTilt: 0, stockAngle: 0, stockRoll: 0 };
 // Storage can be blocked (private windows, school machines); the defaults still work
 try { const old = JSON.parse(localStorage.getItem(KEY) ?? "{}"); for (const k of Object.keys(settings) as (keyof Settings)[]) if (typeof old[k] === typeof settings[k]) (settings as Record<string, unknown>)[k] = old[k]; } catch {}
 
@@ -33,7 +35,7 @@ const box = document.getElementById("settings")!, volume = document.getElementBy
 type Choice = [label: string, on: () => boolean, apply: () => void];
 type Row = [name: string, choices: Choice[], value?: () => string, vr?: boolean];
 const step = (k: "sensitivity" | "volume" | "music", by: number, lo: number, hi: number) => () => { settings[k] = Math.round(Math.max(lo, Math.min(hi, settings[k] + by)) * 100) / 100; };
-const pick = <K extends "assist" | "invert" | "camera" | "quality" | "calm" | "vrTurn" | "vrHand">(k: K, label: string, v: Settings[K]): Choice => [label, () => settings[k] === v, () => { settings[k] = v; }];
+const pick = <K extends "assist" | "invert" | "camera" | "quality" | "calm" | "vrTurn" | "vrHand" | "vrSight" | "vrMark" | "vrInk">(k: K, label: string, v: Settings[K]): Choice => [label, () => settings[k] === v, () => { settings[k] = v; }];
 const ROWS: Row[] = [
   ["Look sensitivity", [["minus", () => false, step("sensitivity", -0.25, 0.25, 3)], ["plus", () => false, step("sensitivity", 0.25, 0.25, 3)]], () => `${Math.round(settings.sensitivity * 100)}%`],
   ["Controller aim assist", [pick("assist", "Off", false), pick("assist", "On", true)]],
@@ -46,6 +48,9 @@ const ROWS: Row[] = [
   // Only shown where there is a headset. The same numbers can be set inside it, with the gun in your hands
   ["VR turning", [pick("vrTurn", "Snap", "snap"), pick("vrTurn", "Smooth", "smooth")], undefined, true],
   ["VR gun hand", [pick("vrHand", "Right", "right"), pick("vrHand", "Left", "left")], undefined, true],
+  ["VR sight", Object.entries(OPTIC_NAME).map(([k, n]) => pick("vrSight", n, k)), undefined, true],
+  ["VR sight mark", Object.entries(MARK_NAME).map(([k, n]) => pick("vrMark", n, k)), undefined, true],
+  ["VR mark color", Object.entries(INK_NAME).map(([k, n]) => pick("vrInk", n, k)), undefined, true],
   ...STOCK.map(({ key, name }): Row => [`Gunstock: ${name.toLowerCase()}`, [["minus", () => false, () => { settings[key] = nudge(key, settings[key], -1); }], ["plus", () => false, () => { settings[key] = nudge(key, settings[key], 1); }]], () => stockWords(key, settings[key]), true]),
   ["Gunstock", [["Reset", () => false, () => { for (const { key } of STOCK) settings[key] = 0; }]], undefined, true],
 ];

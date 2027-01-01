@@ -79,3 +79,9 @@ test("every gun, against the real rules: never quicker than the button, always e
   }
 });
 test("every gun has something to hold, about the right size", () => { for (const kind of Object.keys(WEAPONS)) { const g = looseMag(kind); assert.ok(g.children.length > 1, kind); assert.ok(g.children.every((o) => Math.abs(o.position.y) < 0.2)); } });
+
+test("the light points at the empty gun, then the belt, then the gun again, and goes out", () => {
+  const s = rig("rifle", 0, 60); assert.equal(s.run().light, "gun"); s.pull(); assert.equal(s.out.light, "belt"); s.fresh(); assert.equal(s.out.state, "fresh"); assert.equal(s.out.light, "gun");
+  s.hand(MAG, 1); s.run(WEAPONS.rifle.reload + 1); assert.equal(s.out.state, "in"); assert.equal(s.out.light, "");
+  assert.equal(rig("rifle", 5, 60).run().light, "", "still loaded"); assert.equal(rig("rifle", 0, 0).run().light, "", "nothing left to grab");
+});

@@ -12,12 +12,16 @@ import { boreFrom, facingOf, flicker, Hold, leaning, lift, pitchOf, raised, repe
 import { look, toggles, type Action } from "./input.ts";
 import { flush, ride } from "./raf.ts";
 import type { build } from "./scene.ts";
-import { change, settings } from "./settings.ts";
+import { change, onSettings, settings } from "./settings.ts";
 import { nudge, STOCK, stockWords } from "./stock.ts";
 import { drawBig } from "./minimap.ts";
 import { emptyHud, perksOf, readHud, sheet, vrPanels, type VrHud } from "./vrpanels.ts";
-import { looseMag, makeReload, type ReloadOut } from "./vrreload.ts";
+import { looseMag, magLight, makeReload, type ReloadOut } from "./vrreload.ts";
+import { after, INK_NAME, INKS, MARK_NAME, MARKS, OPTIC_NAME, OPTICS } from "./sightnames.ts";
+import { makeScope, makeSight, setMark, type Sight } from "./vrsights.ts";
 import { puzzlePanel } from "./vrpuzzle.ts";
+
+onSettings((s) => setMark(s.vrMark, s.vrInk));
 
 export type Host = {
   world: ReturnType<typeof build>;
@@ -40,7 +44,7 @@ const MAG: Record<string, { at: [number, number]; out: [number, number] }> = {
   pistol: { at: [-2.5, -8], out: [-0.25, -1] }, revolver: { at: [8, 2.8], out: [-1, 0.2] }, compact: { at: [5.2, -1], out: [0, -1] }, smg: { at: [12.5, -2.5], out: [0.4, -1] },
   double: { at: [9, 5.5], out: [-1, 0.6] }, rifle: { at: [15.3, -2], out: [0, -1] }, drum: { at: [14, 0], out: [0, -1] }, lmg: { at: [29, -4], out: [0, -1] },
 };
-type Shown = { root: THREE.Group; mag: THREE.Object3D[]; glow: THREE.MeshStandardMaterial[]; gun: Gun };
+type Shown = { root: THREE.Group; mag: THREE.Object3D[]; glow: THREE.MeshStandardMaterial[]; gun: Gun; sight: Sight | null };
 /** Nothing in the building lights a thing you carry, so what you hold glows a little by itself, by as much as the room does. */
 function glowing(o: THREE.Object3D, glow: THREE.MeshStandardMaterial[]) {
   const made = new Map<THREE.Material, THREE.Material>();
@@ -48,8 +52,9 @@ function glowing(o: THREE.Object3D, glow: THREE.MeshStandardMaterial[]) {
     if (!c) { c = (m.material as THREE.Material).clone(); const s = c as THREE.MeshStandardMaterial; if (s.isMeshStandardMaterial) { s.metalness *= 0.3; s.emissive.copy(s.color); s.emissiveMap = s.map; glow.push(s); } made.set(m.material as THREE.Material, c); } m.material = c; });
   return o;
 }
-function show(kind: string, parts: string): Shown {
-  parts = parts.replace("scope", "holo"); // a scope is a solid tube with nothing to see through, and the headset has no zoom
+/** optic: the sight he picked for the headset. It goes on whatever the gun has: a sight found in the round still helps, but looks like this one. */
+function show(kind: string, parts: string, optic: string, picture: THREE.Texture): Shown {
+  parts = ["none", ...parts.split(",").slice(1)].join(",");
   const root = gunCopy(kind, parts, true) as THREE.Group, mag: THREE.Object3D[] = [], glow: THREE.MeshStandardMaterial[] = [], cut = CUT[kind];
   if (cut) for (const o of [...root.children] as THREE.Mesh[]) {
     const p = o.geometry.attributes.position, keep: number[] = [], take: number[] = [];
@@ -57,7 +62,8 @@ function show(kind: string, parts: string): Shown {
     if (!take.length) continue; const half = (list: number[]) => { const g = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(o.geometry.attributes)) g.setAttribute(k, a); g.setIndex(list); return new THREE.Mesh(g, o.material); };
     const m = half(take); root.remove(o); root.add(half(keep), m); mag.push(m);
   }
-  glowing(root, glow); return { root, mag, glow, gun: gunModel(kind, parts) };
+  glowing(root, glow); const gun = { ...gunModel(kind, parts) }, sight = makeSight(optic, gun, picture); if (sight) { gun.sight = sight.sight; root.add(glowing(sight.body, glow), sight.glass); if (sight.lens) root.add(sight.lens); }
+  return { root, mag, glow, gun, sight };
 }
 
 // ---- the two hands
@@ -110,9 +116,10 @@ export async function enterVR(o: Host) {
   const blast = new THREE.Mesh(new THREE.CircleGeometry(0.035, 7), new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); blast.visible = false;
 
   const panels = vrPanels(), puzzle = puzzlePanel(`Press ${settings.vrHand === "right" ? "B" : "Y"} to step away`); rig.add(panels.view, panels.setup, puzzle.root, panels.wrist);
-  const chart = sheet(0.36, 0.18, 1536, true); chart.mesh.visible = false; chart.mesh.renderOrder = 30; rig.add(chart.mesh); let charted = 0; // the Zombies map, over the free hand
+  const chart = sheet(0.36, 0.18, 1536, true); chart.mesh.visible = false; chart.mesh.renderOrder = 30; rig.add(chart.mesh); let charted = 0, mapped = false; // the Zombies map. mapped: he has it open
   eye.add(panels.warn); const hud = emptyHud();
   const hold = new Hold(), reloading = makeReload(), body = new THREE.Group(); body.add(blast); rig.add(body); let loose: THREE.Object3D | null = null, looseKind = "";
+  const scope = makeScope(renderer, scene, rig), guide = magLight(), hip = new THREE.Vector3(); rig.add(guide.root); let trying = false; // trying: on a line about sights in the menu, so there is a gun to see it on
   const guns = new Map<string, Shown>(), mags = new Map<string, THREE.Object3D>(); let shown: Shown | null = null, key = "";
 
   // ---- state
@@ -138,6 +145,8 @@ export async function enterVR(o: Host) {
     if (m?.phase === "lobby" && o.code()) l.push({ name: "Room code", value: o.code(), go: () => {} });
     l.push({ name: "Gunstock setup", value: "", go: () => { setup = true; open = false; at = 0; } });
     if (gears) l.push({ name: "Gear to throw", value: THINGS[p!.chosen]?.name ?? "First one", go: () => o.act("gear") });
+    l.push({ name: "Sight", value: OPTIC_NAME[settings.vrSight] ?? "Red dot", go: () => change("vrSight", after(OPTICS, settings.vrSight as "dot")) });
+    if (settings.vrSight !== "none") l.push({ name: "Sight mark", value: MARK_NAME[settings.vrMark] ?? "Dot", go: () => change("vrMark", after(MARKS, settings.vrMark as "dot")) }, { name: "Mark color", value: INK_NAME[settings.vrInk] ?? "Red", go: () => change("vrInk", after(Object.keys(INKS), settings.vrInk)) });
     l.push({ name: "Turning", value: settings.vrTurn === "snap" ? "Snap" : "Smooth", go: () => change("vrTurn", settings.vrTurn === "snap" ? "smooth" : "snap") },
       { name: "Gun hand", value: settings.vrHand === "right" ? "Right" : "Left", go: () => { change("vrHand", settings.vrHand === "right" ? "left" : "right"); hold.reset(); } },
       { name: "Reset my height", value: "", go: () => { fresh(); open = false; } });
@@ -145,9 +154,11 @@ export async function enterVR(o: Host) {
     l.push({ name: "Leave VR", value: "", go: () => { void session.end(); } }); return l;
   }
   /** Under the menu: how the round went, or which perks you have. */
-  const news = () => { const m = o.match(), said = (id: string) => { const e = document.getElementById(id); return e && !e.hidden ? e.textContent ?? "" : ""; }; if (m?.phase === "results") return [said("own"), said("fate"), said("when")].filter(Boolean).join(" "); const l = m?.mode === "zombies" && m.phase === "play" ? perksOf() : ""; return m?.mode === "zombies" && m.phase === "play" ? `${l ? `Your perks: ${l}. ` : ""}Map: take your free hand off the gun and look at it.` : ""; };
+  const news = () => { const m = o.match(), said = (id: string) => { const e = document.getElementById(id); return e && !e.hidden ? e.textContent ?? "" : ""; }; if (m?.phase === "results") return [said("own"), said("fate"), said("when")].filter(Boolean).join(" "); const l = m?.mode === "zombies" && m.phase === "play" ? perksOf() : ""; return m?.mode === "zombies" && m.phase === "play" ? `${l ? `Your perks: ${l}. ` : ""}Map: press the stick on your gun hand. It opens over your other hand.` : ""; };
   const lines2 = () => [...STOCK.map(({ key, name }) => ({ name, value: stockWords(key, settings[key]) })), { name: "Reset all", value: "" }, { name: "Done", value: "" }];
 
+  /** Is there a map to open? */
+  const charts = () => { const p = o.me(), m = o.match(); return !!p && m?.mode === "zombies" && m.phase === "play" && p.status === "up" && !!o.map().def.horde; };
   /** Both sticks and all buttons, once a frame, before anything moves. */
   function input(dt: number) {
     const M = main(), O = off(), free = o.playing() && !open && !setup, dialog = o.dialog(), menu = open || (o.menu() && !setup); moveX = moveZ = 0;
@@ -168,12 +179,14 @@ export async function enterVR(o: Host) {
     } else if (free) {
       if (hit(O, HIGH)) { open = true; at = 0; setYaw = NaN; if (o.match()?.phase === "lobby") o.tally(); }
       if (hit(O, LOW)) toggles.light = !toggles.light;
-      if (hit(M, STICK)) { toggles.crouch = !toggles.crouch; sprint = false; }
+      // In Zombies the gun hand's stick opens the map and shuts it (Gus). There he crouches by really crouching
+      if (hit(M, STICK)) { if (charts()) { mapped = !mapped; buzz(O, 0.3, 25); } else { toggles.crouch = !toggles.crouch; sprint = false; } }
       if (hit(O, STICK)) { sprint = !sprint; if (sprint) toggles.crouch = false; }
       moveX = O.x; moveZ = -O.y; if (moveZ < 0.3) sprint = false;
       const t = Math.abs(M.y) > Math.abs(M.x) ? 0 : M.x; if (settings.vrTurn === "snap") turn -= (snap(t) * Math.PI) / 4; else turn -= Math.sign(t) * t * t * 2.4 * settings.sensitivity * dt;
       const n = nod(Math.abs(M.x) > 0.4 ? 0 : M.y); if (n < 0) pulse |= HEAL; else if (n > 0) pulse |= GEAR;
     }
+    trying = open && /^(Sight|Mark)/.test(lines()[at]?.name ?? "");
     // A button pressed in a menu has to come up before it does anything in the game
     if (!free) sprint = false; for (const b of [TRIGGER, LOW, HIGH]) stale[b] = !!M.now[b] && (stale[b] || (!free && !(setup && b === TRIGGER)));
     fire = live(TRIGGER);
@@ -202,8 +215,8 @@ export async function enterVR(o: Host) {
     const cam = world.camera; cam.position.copy(head).applyMatrix4(rig.matrixWorld); cam.quaternion.copy(rig.quaternion).multiply(headTurn); cam.updateMatrixWorld(true); F.set(0, 0, -1).applyQuaternion(cam.quaternion);
 
     // The gun. With none in hand, the setup shows a battle rifle to adjust
-    const kind = h.kind || (setup ? "rifle" : ""), want = kind ? `${kind}|${h.parts}|${gunsIn}` : "";
-    if (want !== key) { key = want; if (shown) body.remove(shown.root); shown = null; if (kind) { shown = guns.get(want) ?? null; if (!shown) { shown = show(kind, h.kind ? h.parts : ""); guns.set(want, shown); } body.add(shown.root); } hold.reset(); joined = false; }
+    const kind = h.kind || (setup || trying ? "rifle" : ""), want = kind ? `${kind}|${h.parts}|${settings.vrSight}|${gunsIn}` : "";
+    if (want !== key) { key = want; if (shown) body.remove(shown.root); shown = null; if (kind) { shown = guns.get(want) ?? null; if (!shown) { shown = show(kind, h.kind ? h.parts : "", settings.vrSight, scope.picture); guns.set(want, shown); } body.add(shown.root); } hold.reset(); joined = false; }
     held = !!shown && M.seen && !!M.now[SQUEEZE] && !o.dialog() && !h.hidden; if (!held) { hold.reset(); joined = steadyPistol = false; }
     const p0 = o.me(), g = shown?.gun, belt = head.y - O.at.y > 0.42 && head.y - O.at.y < 1.1 && Math.hypot(O.at.x - head.x, O.at.z - head.z) < 0.45;
     if (held && g && shown) {
@@ -231,6 +244,9 @@ export async function enterVR(o: Host) {
     { const magKind = reload.magInHand && held ? h.kind : ""; if (magKind !== looseKind) { if (loose) rig.remove(loose); loose = null; looseKind = magKind; if (magKind) { loose = mags.get(magKind) ?? null; if (!loose) mags.set(magKind, (loose = glowing(looseMag(magKind), glow))); rig.add(loose); } } if (loose) { loose.position.copy(O.at); loose.quaternion.copy(O.turn); loose.translateY(0.03); } }
     for (const q of [M, O]) { const on = held && (q === M || joined); if (!on) { q.fist.position.copy(q.at); q.fist.quaternion.copy(q.turn); } q.fist.visible = q.seen && !h.hidden; }
 
+    // Out of rounds, or the gun open: a light where the free hand has to go. The belt is anywhere round the waist, and the light hangs at the hip on that hand's side
+    { const to = held && !setup && !open && p0?.status === "up" ? s.light : ""; hip.set((O.side === "left" ? -1 : 1) * 0.17, -0.66, -0.13).applyAxisAngle(UP, viewYaw).add(head); guide.show(to === "belt" ? hip : to ? rig.worldToLocal(A.copy(magAt)) : null, to === "belt" ? h.kind : "", O.seen ? O.at : null, performance.now() / 1000); }
+
     // The flashlight: under the barrel, or in the gun hand
     if (held && g) { ahead.copy(barrel); lamp.copy(muzzle).addScaledVector(barrel, 0.02).addScaledVector(A.set(0, 1, 0).transformDirection(body.matrixWorld), -0.03); const t = map.firstHit(bore, lamp, shut); if (t < 1) lamp.copy(bore); }
     else { ahead.set(0, 0, -1).applyQuaternion(M.turn).transformDirection(rig.matrixWorld); lamp.copy(M.seen ? M.at : head).applyMatrix4(rig.matrixWorld).addScaledVector(ahead, 0.12); }
@@ -246,6 +262,7 @@ export async function enterVR(o: Host) {
     const t = world.tape, white = Math.min(0.95, t.white.value), slats = Math.max(t.slats.value * 0.55, h.out ? 0.35 : 0), red = t.low.value * 0.25;
     veil.visible = Math.max(white, slats, red) > 0.01; veilMat.color.set(white > 0.05 ? 0xe6edf2 : red > slats ? 0x5a0a06 : 0); veilMat.opacity = white > 0.05 ? white : Math.max(slats, red);
     display(h, dt);
+    const q = shown?.sight; if (q?.lens && q.on) { const near = held && raised(cam.position, F, B.copy(q.lens.position).applyMatrix4(shown!.root.matrixWorld), barrel, 0.07) && cam.position.distanceTo(B) < 0.5; q.on.value = near ? 1 : 0; if (near) scope.shoot(q.lens); }
   }
 
   /** The small panels. The words are the flat game's own, read off the page it still keeps up to date. */
@@ -259,10 +276,10 @@ export async function enterVR(o: Host) {
     panels.update(hud, dt);
     // On the gun's left side, or over the back of the other hand
     const W = panels.wrist, left = M.side === "right" ? -1 : 1; if (held && shown) { W.position.set(left * 0.085, shown.gun.long ? 0.03 : 0.045, shown.gun.long ? -0.06 : 0.02).applyQuaternion(body.quaternion).add(body.position); W.quaternion.copy(body.quaternion).multiply(Q.setFromEuler(E.set(-0.35, -left * 0.25, 0))); } else { W.visible &&= O.seen && !h.hidden; W.position.set(0, 0.07, 0.05).applyQuaternion(O.turn).add(O.at); W.quaternion.copy(O.turn).multiply(Q.setFromEuler(E.set(-0.7, 0, 0))); }
-    // The map: take the free hand off the gun, hold it up and look at it
-    { const m = o.match(), on = !!p && m?.mode === "zombies" && m.phase === "play" && p.status === "up" && !menu && !setup && !dialog && !h.hidden && O.seen && !(held && joined) && !!o.map().def.horde; A.copy(O.at).sub(head); const d = A.length(), look = on && d < 0.75 && O.at.y > head.y - 0.6 && A.divideScalar(d || 1).dot(B.set(0, 0, -1).applyQuaternion(headTurn)) > (chart.mesh.visible ? 0.72 : 0.86);
-      chart.mesh.visible = look; if (look) { chart.mesh.position.copy(O.at).y += 0.15; chart.mesh.lookAt(C.copy(head).applyMatrix4(rig.matrixWorld)); if ((charted -= dt) <= 0) { charted = 0.1; drawBig(chart.g, chart.w, chart.h, o.map(), m!, p!); chart.send(); } } else charted = 0; }
+    // The map: over the free hand, and beside the gun while that hand is on it. In front of him only if the hand can't be seen
+    if (!charts()) mapped = false; chart.mesh.visible = mapped && !menu && !setup && !dialog && !h.hidden;
     const near = (from: number, to: number, rate: number) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return Math.abs(d) > 1.6 ? to : from + d * k(rate); }, put = (g: THREE.Object3D, yaw: number, right: number, down: number, out: number) => { g.position.set(right, down, -out).applyAxisAngle(UP, yaw).add(head); g.lookAt(A.copy(head).applyMatrix4(rig.matrixWorld)); };
+    if (chart.mesh.visible) { if (O.seen) { chart.mesh.position.copy(O.at).y += 0.15; if (held && joined) chart.mesh.position.add(A.set(left * 0.2, 0, 0).applyAxisAngle(UP, facing)); chart.mesh.lookAt(C.copy(head).applyMatrix4(rig.matrixWorld)); } else put(chart.mesh, viewYaw, left * 0.08, -0.17, 0.6); if ((charted -= dt) <= 0) { charted = 0.1; drawBig(chart.g, chart.w, chart.h, o.map(), o.match()!, p!); chart.send(); } } else charted = 0;
     if (dialog && !asked) { viewYaw = facing; put(puzzle.root, viewYaw, 0, -0.12, 1); } asked = dialog; puzzle.update(dt); // it stays where it opened, so he can look around it
     viewYaw = near(viewYaw, facing, 3); panels.view.visible = !menu && !setup && !dialog && !h.hidden; low += ((aiming && held ? -0.78 : -0.55) - low) * k(6); put(panels.view, viewYaw, 0, low, 1.15); // out of the way of the sights
     setYaw = Number.isNaN(setYaw) ? facing : near(setYaw, facing, setup ? 2 : 1.2); panels.setup.visible = setup || menu; put(panels.setup, setYaw, setup ? left * 0.48 : 0, setup ? 0.05 : -0.08, 1);
@@ -270,7 +287,7 @@ export async function enterVR(o: Host) {
 
   cleanUp.push(() => {
     scene.remove(rig, ray, spot, way, beam, beam.target); beam.position.set(0.22, -0.2, 0); beam.target.position.set(0, -0.03, -10); world.camera.add(beam, beam.target); beam.castShadow = wasShadow; world.beams.forEach((b) => { b.visible = true; });
-    panels.dispose(); puzzle.dispose(); look.pitch = Math.max(-1.5, Math.min(1.5, look.pitch)); toggles.crouch = false; world.tape.white.value = 0;
+    panels.dispose(); puzzle.dispose(); scope.dispose(); guide.dispose(); look.pitch = Math.max(-1.5, Math.min(1.5, look.pitch)); toggles.crouch = false; world.tape.white.value = 0;
   });
 
   renderer.setAnimationLoop(() => { if (ready && !done && xr.isPresenting) { const now = performance.now(); flush(now); o.frame(); } });
@@ -296,7 +313,7 @@ export async function enterVR(o: Host) {
     /** Something hit you. angle: clockwise from where you look, if known. */
     hurt(angle?: number) { panels.hurt(angle); buzz(hands.left, 0.9, 160); buzz(hands.right, 0.9, 160); },
     /** For the tests. */
-    get peek() { return { held, joined, steadyPistol, aiming, setup, open, at, stand, up, stoop, turn, aim: [...aim], hold, reload: { ...reload }, magAt: rig.worldToLocal(magAt.clone()).toArray(), lean: lean.toArray(), hud, hands, body, shown, panels }; },
+    get peek() { return { held, joined, steadyPistol, aiming, setup, open, at, stand, up, stoop, turn, aim: [...aim], hold, reload: { ...reload }, magAt: rig.worldToLocal(magAt.clone()).toArray(), lean: lean.toArray(), hud, hands, body, shown, panels, guide, scope, map: chart.mesh.visible, sprint }; },
   };
   function dry() { if (dryAt > performance.now()) return; dryAt = performance.now() + 250; o.own("dry", 0.7); buzz(main(), 0.35, 20); }
 }

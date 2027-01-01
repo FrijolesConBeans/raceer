@@ -82,7 +82,7 @@ Third mode on the Mode sign. Rules in `shared/horde.ts` (`Horde`, built on `Hunt
 - **On screen:** `client/src/stands.ts` (wall guns, machines, box, bench, planks, power-ups), money and perks in `purse` in hud.ts. Money and perks live in lists on `Match`, because a player record is full.
 - No round can stall: `stray` moves one that is stuck, `by` finds open floor near someone squeezed behind furniture, and the 1911 has endless rounds, shown as ∞ (Gus, Dec 31).
 - Pretend players last about 8 rounds alone, 9 with 3 bots, on normal. No real person has played it.
-- **Music** (`client/src/music.ts`, `client/public/audio/music/`): Gus's two ChatGPT packs, Zombies only. Quiet tracks until something is within 13 m of you, then combat tracks; a stalker doesn't set it off. Each kind carries on where it left off. Eleanor's Answer plays when the game is over and is meant for the quest ending too. Its own Music row in the settings, on top of Volume.
+- **Music** (`client/src/music.ts`, `client/public/audio/music/`): Gus's two ChatGPT packs, in Zombies and (Gus, Dec 31) Heist. In Heist it is quieter and the fight tracks start only when you can see the monster, so it never gives him away. Quiet tracks until something is within 13 m of you, then combat tracks; a stalker doesn't set it off. Each kind carries on where it left off. Eleanor's Answer plays when the game is over and is meant for the quest ending too. Its own Music row in the settings, on top of Volume.
 - Not built yet: notes, tapes and the secret quest (Gus is getting the story from ChatGPT), more floors.
 
 ## 1v1 (test mode, Gus, Dec 31)
@@ -93,7 +93,7 @@ Fourth mode on the Mode sign, "duel". Rules in `shared/duel.ts` (`Duel`, built o
 - Headset, phone, controller and keyboard share rooms. Checked with an emulated headset and a phone-sized browser, never with real devices.
 
 ## Mini map (Zombies)
-`client/src/minimap.ts`: corner map that turns with you, whole floor on M, D-pad down or a tap, and over the free hand in VR when you look at it. Shows places, prices, locked doors and friends, never monsters.
+`client/src/minimap.ts`: corner map that turns with you, whole floor on M, D-pad down or a tap, and in VR a press of the gun hand's stick opens and shuts it over the other hand (Gus, Dec 31). Shows places, prices, locked doors and friends, never monsters.
 
 ## Late rounds: no more queueing
 `SWARM` in shared/tuning.ts, used by `creatures()` in shared/hunted.ts. `wild` is 0 in Hunted and in rounds 1 and 2 of Zombies, and grows to 1 by round 10. Three parts: `findWays` (maps that lead to a spot behind, beside or ahead of someone without passing them), `swing` and the `shove` sum (each one moves away from the side its neighbours are on, circles while three are already biting), and `apart` (a crowd fills a hall instead of walking in file). `pen()` in horde.ts lets some climb out ahead of a runner. Brutes and the giant still just walk at you.
@@ -111,15 +111,17 @@ Gus, Dec 31: stiff and lame before; he picked all four of broken and twitchy, fa
 
 ## VR (client/src/vr.ts, loaded only when Enter VR is pressed)
 The Enter VR sign shows where the browser has a headset (`immersive-vr`), and always on a Quest, where pressing it says why VR won't open (`whyNot`). Gus saw no sign on his Quest 2 on Dec 31, cause not known yet. Rooms, maps and difficulty are picked on the flat page first; inside, Y opens a small menu. Built for a Quest 2 and only ever run in an emulator (`iwer`, a dev dependency that never ships): no real headset, gunstock or frame rate has been tried.
-- **Gun hand (right):** hold grip to hold the gun, trigger fires, A uses and picks up, B switches guns, stick turns, stick up heals, stick down throws gear, stick click crouches.
+- **Gun hand (right):** hold grip to hold the gun, trigger fires, A uses and picks up, B switches guns, stick turns, stick up heals, stick down throws gear, stick click crouches (in Zombies it opens and shuts the map).
 - **Other hand (left):** grip in front of the gun steadies it, trigger grabs the magazine and takes a fresh one at the belt, stick walks where the head looks, stick click sprints, X flashlight, Y menu. Settings swap the hands, and snap (45 degrees) or smooth turning. Really crouching crouches.
 - **Gunstock setup** (Y, Gunstock setup): stick up and down picks a line, left and right changes it by 0.5 cm or 0.5 degrees, held it repeats. The red dot is where the bullet lands. B leaves. Same six numbers in the settings card, saved in `below.settings` (`stockUp` and so on, `stock.ts`). One setup fits all six guns with a stock, because `grip.ts` puts every gun's sights at the same height over the hand.
 - **Aiming spread:** gun raised to the eye, or two hands on it and standing still. Raised also walks at aiming speed, as on the flat screen.
 - **Shots:** `Input.aim` is barrel yaw, pitch, and the gun's place from the eye. `cleanInput` checks it and keeps it within `GUN.reach`, `gunLine` in match.ts stops a hand put through a wall. Without `aim` nothing changed. An empty trigger in VR never starts a reload. The Player record and what others receive are untouched: they see the head's direction and the gun, like anyone.
 - **Reload:** `vrreload.ts`. The server's own reload starts when the old magazine comes out, so it is never faster. Magazines are part of the gun models, so `CUT` in vr.ts says where to slice them off.
+- **Sights (Gus, Dec 31):** `vrsights.ts`, names in `sightnames.ts`. One choice for every gun, free, in the Y menu and the settings card: red dot, holo, ACOG, none, with a shape and a color for the mark. Only looks: a sight found in a round still gives its steadier aim. The mark is drawn by angle from the bullet's line 12 m out, so it only shows to the eye behind the glass. The ACOG draws the place a second time (512 px, 3x) only while it is at the eye: about 50 extra draw calls.
+- **Magazine light (Gus, Dec 31):** `reload.light` says gun or belt, `magLight` in vrreload.ts draws it: a glow, a shining magazine at the hip and beads running there from the free hand.
 - **Panels:** `vrpanels.ts` reads its words off the flat HUD, which keeps running underneath. `vrpuzzle.ts` paints the open puzzle onto a card. `raf.ts` keeps puzzles moving, because a headset stops the page's own frames.
 - **Zombies in VR:** everything is bought with A. The VR menu has Mode, Difficulty, Bots, the loadout and Host a private room: it presses the flat page's own tags, so both always agree. Next game starts by itself. Emulator scripts drew 14 monsters at about 350 draw calls and 240,000 triangles for both eyes.
-- **Not in VR:** the bag, workbench and wardrobe, scope zoom (a scope shows as a holo sight), the monster's claws, watching others after you are out, the hall mirror.
+- **Not in VR:** the bag, workbench and wardrobe, the Alpha's map, the monster's claws, watching others after you are out, the hall mirror.
 
 ## Not tested
 - A real controller, a real phone, a real school laptop, and play over the internet (only on one machine). No frame rate measured. No full round played by people yet.

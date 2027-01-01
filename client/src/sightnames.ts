@@ -1,0 +1,4 @@
+// The choices for the sights in the headset, and their words. Apart from vrsights.ts, so the flat settings card can list them without loading it.
+export const OPTICS = ["dot", "holo", "acog", "none"] as const, MARKS = ["dot", "circle", "cross", "chevron", "triangle"] as const, INKS = { red: 0xff2a1a, green: 0x4dff5e, amber: 0xffb020, blue: 0x45c8ff, white: 0xffffff };
+export const OPTIC_NAME: Record<string, string> = { dot: "Red dot", holo: "Holo", acog: "ACOG, 3x zoom", none: "None" }, MARK_NAME: Record<string, string> = { dot: "Dot", circle: "Circle and dot", cross: "Cross", chevron: "Chevron", triangle: "Triangle" }, INK_NAME: Record<string, string> = { red: "Red", green: "Green", amber: "Amber", blue: "Blue", white: "White" };
+export const after = <T,>(l: readonly T[], v: T) => l[(l.indexOf(v) + 1) % l.length];

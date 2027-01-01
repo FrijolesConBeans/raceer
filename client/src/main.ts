@@ -22,7 +22,7 @@ import { closeWardrobe, isWardrobeOpen, myLook, openWardrobe, spin, turnRound, w
 import { benchAct, closeBench, drawBench, isBenchOpen, openBench } from "./bench.ts";
 import { turnGun } from "./gunview.ts";
 import { closeKit, isKitOpen, kit, onKit } from "./kit.ts";
-import { closeSettings, isSettingsOpen, onSettings, settings } from "./settings.ts";
+import { change, closeSettings, isSettingsOpen, onSettings, settings } from "./settings.ts";
 import { assist, clear, lockMouse, look, lower, padSeen, pollPad, role, sample, setup, toggles, type Action } from "./input.ts";
 import { Net, Practice, where, type Hooks, type Session, type Snap } from "./net.ts";
 import { raf } from "./raf.ts";
@@ -592,7 +592,7 @@ function frame(now: number) {
     if (on) { world.zoom(1.3); const wide = Math.tan((cam.fov * Math.PI) / 360) * cam.aspect; cam.position.set(at.at[0] + nx * 0.3, 1.02, at.at[2] + nz * 0.3); cam.rotation.set(-0.03, at.yaw + Math.PI - (cam.aspect > 1 ? Math.atan(wide * 0.42) : 0), 0); }
     if (on !== !!fitting) { fitting = on ? 1 : 0; if (on) cam.layers.enable(1); else cam.layers.disable(1); }
   }
-  music(session?.state ?? null, cam.position, dt);
+  music(session?.state ?? null, cam.position, dt, p && !p.monster ? (q) => { const a = { x: q.x, y: q.y + 1.6, z: q.z }, dx = a.x - cam.position.x, dz = a.z - cam.position.z, d = Math.hypot(dx, dz); return (-Math.sin(look.yaw) * dx - Math.cos(look.yaw) * dz) / (d || 1) > 0.6 && map.firstHit(cam.position, a, shutDoors(session!.state)) >= 1; } : undefined);
   audio.listen(map, cam.position.x, cam.position.y, cam.position.z, cam.rotation.y, cam.rotation.x, session ? shutDoors(session.state) : undefined);
   if (walker && playing()) walker.update(dt);
   world.marker.visible = !!walker && toggles.fly; if (walker) world.marker.position.set(walker.at.x, walker.at.y + 1, walker.at.z);
@@ -690,4 +690,4 @@ const said = new Map<string, string>();
 function put(id: string, t: string) { if (said.get(id) === t) return; said.set(id, t); $(id).textContent = t; }
 show();
 flat();
-if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio, nowPlaying } });
+if (import.meta.env.DEV || location.hash === "#dev") Object.assign(window, { below: { change, body, look, toggles, get session() { return session; }, get people() { return people; }, get walker() { return walker; }, get map() { return map; }, get vr() { return vr; }, world, audio, nowPlaying } });

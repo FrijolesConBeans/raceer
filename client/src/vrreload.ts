@@ -17,6 +17,7 @@ export type ReloadOut = {
   rounds: number; fire: boolean; // what to show as loaded, and whether a shot may be sent at all
   send: "" | "reload"; haptic: number; // haptic: 0 for none, else how strong, for one short buzz
   sound: "" | "dry" | "magout" | "magin" | "rack" | "take"; hint: string;
+  light: "" | "gun" | "belt"; // where the free hand has to go next, once the gun is empty or open
 };
 
 const REACH = 0.14, PULL = 0.08, INSERT = 0.12; // metres. Forgiving, because the controllers are strapped to a real stock
@@ -28,7 +29,7 @@ const OPENS: Record<string, string> = { revolver: "Take rounds from your belt", 
 export function makeReload() {
   let kind = "", state: ReloadState = "in", held = false, squeezed = 9, since = 0, from = 0, loaded = false, told = "", telling = 0;
   const grip = { x: 0, y: 0, z: 0 };
-  const out: ReloadOut = { state: "in", magInGun: true, magInHand: "", rounds: 0, fire: false, send: "", haptic: 0, sound: "", hint: "" };
+  const out: ReloadOut = { state: "in", magInGun: true, magInHand: "", rounds: 0, fire: false, send: "", haptic: 0, sound: "", hint: "", light: "" };
   const reset = () => { state = "in"; loaded = false; squeezed = 9; telling = 0; };
   const feel = (haptic: number, sound: ReloadOut["sound"] = "") => { out.haptic = haptic; out.sound = sound; };
   const tell = (text: string) => { told = text; telling = 1.5; };
@@ -75,6 +76,7 @@ export function makeReload() {
       out.rounds = shut ? i.mag : 0; out.fire = shut && !!i.gun && i.mag > 0 && !i.serverReloading;
       out.hint = telling ? told : state === "grab" ? (opens ? "Pull to open it" : "Pull it out") : state === "old" ? "Let go to drop it" : state === "empty" ? OPENS[kind] ?? "Take a magazine from your belt" : state === "fresh" ? "Push it into the gun" : state === "wait" ? "Loading"
         : !i.gun || i.mag || i.serverReloading ? "" : i.spare ? (opens ? "Squeeze the trigger on the gun to open it" : "Grab the magazine with the trigger") : "No rounds left";
+      out.light = !i.gun ? "" : state === "empty" || state === "old" ? "belt" : state === "fresh" || (state !== "wait" && !i.mag && i.spare > 0 && !i.serverReloading) ? "gun" : "";
       return out;
     },
   };
@@ -101,3 +103,25 @@ const MAGS: Record<string, () => THREE.Object3D[]> = {
 };
 /** The loose magazine, speed loader or pair of shells for a gun. The middle of its top is at 0,0,0, it hangs down and faces -z, in metres. */
 export function looseMag(kind: string) { const g = new THREE.Group(); g.add(...(MAGS[kind] ?? MAGS.smg)()); return g; }
+
+// ---- the light that shows the hand where to go
+const GLOW = 0xffc35a, BEADS = 7;
+/** A glow where the hand has to go next, a shining copy of the magazine at the belt, and a row of beads running there from the hand. Seen through the gun and the hands. */
+export function magLight() {
+  const look = { color: GLOW, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false, blending: THREE.AdditiveBlending } as const;
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d")!, fade = g.createRadialGradient(32, 32, 0, 32, 32, 32); fade.addColorStop(0, "#fff"); fade.addColorStop(0.35, "#fff6"); fade.addColorStop(1, "#fff0"); g.fillStyle = fade; g.fillRect(0, 0, 64, 64);
+  const root = new THREE.Group(), map = new THREE.CanvasTexture(c), halo = new THREE.Sprite(new THREE.SpriteMaterial({ ...look, map })), beads = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.006, 1), new THREE.MeshBasicMaterial({ ...look, opacity: 0.8 }), BEADS), shine = new THREE.MeshBasicMaterial({ ...look, opacity: 0.35 }), copies = new Map<string, THREE.Object3D>(), M = new THREE.Matrix4(), P = new THREE.Vector3(), S = new THREE.Vector3();
+  let copy: THREE.Object3D | null = null; root.add(halo, beads); beads.frustumCulled = false; halo.renderOrder = beads.renderOrder = 40; root.visible = false;
+  return {
+    root, dispose() { map.dispose(); halo.material.dispose(); beads.dispose(); shine.dispose(); },
+    /** at: where to, or null for no light. belt: what to show there, "" for only the glow. hand: where the free hand is, if it can be seen. */
+    show(at: THREE.Vector3 | null, belt: string, hand: THREE.Vector3 | null, time: number) {
+      root.visible = !!at; if (!at) return; const pulse = 0.5 + 0.5 * Math.sin(time * 5);
+      halo.position.copy(at); halo.scale.setScalar(belt ? 0.42 + pulse * 0.1 : 0.2 + pulse * 0.06); halo.material.opacity = 0.55 + pulse * 0.35;
+      const want = belt ? copies.get(belt) ?? null : null; if (copy && copy !== want) copy.visible = false; copy = want;
+      if (belt && !copy) { copy = looseMag(belt); copy.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = shine; m.renderOrder = 41; } }); copies.set(belt, copy); root.add(copy); }
+      if (copy) { copy.visible = true; copy.position.copy(at).y += 0.05; }
+      const far = hand ? hand.distanceTo(at) : 0; beads.visible = far > 0.16; if (beads.visible) { for (let i = 0; i < BEADS; i++) { const t = (i / BEADS + time * 0.45) % 1; P.lerpVectors(hand!, at, t); M.identity().scale(S.setScalar(Math.sin(t * Math.PI) * 1.3)).setPosition(P); beads.setMatrixAt(i, M); } beads.instanceMatrix.needsUpdate = true; }
+    },
+  };
+}
